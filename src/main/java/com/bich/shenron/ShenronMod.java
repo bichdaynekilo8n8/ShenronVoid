@@ -1,0 +1,51 @@
+package com.bich.shenron;
+
+import com.bich.shenron.registry.ModEntities;
+import com.bich.shenron.registry.ModItems;
+import com.bich.shenron.registry.ModSounds;
+import com.bich.shenron.registry.ModParticles;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import com.mojang.logging.LogUtils;
+import org.slf4j.Logger;
+
+@Mod(ShenronMod.MODID)
+public final class ShenronMod {
+    public static final String MODID = "shenronvoid";
+
+    public static final Logger LOGGER = LogUtils.getLogger();
+
+    private static final DeferredRegister<CreativeModeTab> CREATIVE_TABS =
+            DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MODID);
+
+    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> SHENRON_TAB =
+            CREATIVE_TABS.register("shenron", () -> CreativeModeTab.builder()
+                    .title(Component.translatable("itemGroup.shenronvoid"))
+                    .withTabsBefore(CreativeModeTabs.COMBAT)
+                    .icon(() -> ModItems.SHENRON_SPAWN_EGG.get().getDefaultInstance())
+                    .displayItems((parameters, output) ->
+                            output.accept(ModItems.SHENRON_SPAWN_EGG.get()))
+                    .build());
+
+    public ShenronMod(IEventBus modEventBus) {
+        ModEntities.ENTITY_TYPES.register(modEventBus);
+        ModItems.ITEMS.register(modEventBus);
+        ModSounds.SOUND_EVENTS.register(modEventBus);
+        ModParticles.PARTICLES.register(modEventBus);
+        CREATIVE_TABS.register(modEventBus);
+        modEventBus.addListener(this::addCreative);
+    }
+
+    private void addCreative(BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
+            event.accept(ModItems.SHENRON_SPAWN_EGG.get());
+        }
+    }
+}

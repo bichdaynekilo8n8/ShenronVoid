@@ -1,0 +1,10 @@
+{
+  "shenron_boss_music": {
+    "sounds": [
+      {
+        "name": "shenronvoid:music/shenron_boss_music",
+        "stream": true
+      }
+    ]
+  }
+}

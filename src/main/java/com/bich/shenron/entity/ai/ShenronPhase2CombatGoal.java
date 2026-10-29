@@ -1,0 +1,1823 @@
+package com.bich.shenron.entity.ai;
+
+import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.combat.ShenronCombatDamage;
+import com.bich.shenron.combat.ShenronThrowCollisionHandler;
+import com.bich.shenron.combat.ShenronStunHandler;
+import com.bich.shenron.combat.ShenronSilverAfterglow;
+import com.bich.shenron.combat.ShenronPhase3SkillSystem;
+import com.bich.shenron.registry.ModEntities;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Holder;
+import net.minecraft.util.Mth;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+import org.joml.Vector3f;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.EnumSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.WeakHashMap;
+
+public class ShenronPhase2CombatGoal extends Goal {
+
+    // Impact tick tinh theo remainingTicks, khop voi duration/animation.
+    // Ba lan blink lien tiep trong mot animation, Void Rage them lan thu tu.
+    private static final int TELEPORT_HOP_1 = 16;
+    private static final int TELEPORT_HOP_2 = 10;
+    private static final int TELEPORT_HOP_3 = 4;
+    private static final int TELEPORT_RAGE_HOP = 2;
+    private static final double TELEPORT_MIN_DISTANCE = 3.5D;
+    private static final double TELEPORT_MAX_DISTANCE = 6.0D;
+    private static final int[] TELEPORT_HEIGHT_OFFSETS = {0, 1, -1, 2, -2, 3, -3};
+    private static final int NOVA_IMPACT_TICK = 1;
+    private static final int GRASP_IMPACT_TICK = 9;
+    private static final int COUNTER_IMPACT_TICK = 8;
+    private static final int INHERITED_SLASH_BASE_WEIGHT = 3000;
+    private static final int INHERITED_HEAL_BASE_WEIGHT = 10;
+    private static final int RECENT_SKILL_HISTORY = 4;
+    private static final int MAX_ELIGIBLE_MISSES = 12;
+    private static final int CLONE_GROUP_SKILL_INTERVAL = 60;
+    // Weak owner keys avoid keeping a despawned boss alive in this registry.
+    private static final Map<ShenronBossEntity, Integer> CLONE_GROUP_NEXT_SKILL =
+            new WeakHashMap<>();
+    private static final int GIANT_SWORD_CAST_TICKS = 200; // 10 giay
+    private static final int GIANT_SWORD_DIRECTION_LOCK_TICK = 20; // khoa huong 1 giay
+    private static final int GIANT_SWORD_IMPACT_TICK = 1;
+    private static final double GIANT_SWORD_RANGE = 24.0D;
+    private static final double GIANT_SWORD_VERTICAL_RANGE = 7.0D;
+    private static final double GIANT_SWORD_HALF_ANGLE_DEGREES = 15.0D;
+
+    // =====================================
+    // 1. DANH SACH KY NANG PHASE 2
+    // =====================================
+
+    private enum Skill {
+
+        VOID_TELEPORT(20, 36, "void_teleport"),
+        ABYSS_NOVA(40, 135, "abyss_nova"),
+        VOID_GRASP(32, 120, "void_grasp"),
+        DARK_METEOR(48, 170, "dark_meteor"),
+        COUNTER_BURST(24, 90, "counter_burst"),
+        INHERITED_SLASH(22, 42, "abyss_strike"),
+        INHERITED_HEAL(24, 95, "void_pulse"),
+        SKY_LASERS(68, 125, "sky_lasers"),
+        SHADOW_CLONES(30, 320, "shadow_clones"),
+        GIANT_SWORD(GIANT_SWORD_CAST_TICKS, 450, "giant_sword"),
+        AREA_CURSE(32, 170, "area_curse"),
+        THROAT_GRAB(110, 225, "throat_grab"),
+        PHASE3_CLONES(40, 400, "shadow_clones"),
+        TORNADO_FIELD(40, 360, "area_curse"),
+        BLACK_HOLE(30, 500, "void_annihilation"),
+        AIR_SLASH_BARRAGE(52, 190, "abyss_strike"),
+        GIANT_ARROW(170, 420, "giant_sword"),
+        RADIAL_SLASH(42, 260, "abyss_strike"),
+        REFLECT_SHIELD(60, 320, "area_curse"),
+        PHASE3_BEAM(30, 120, "void_annihilation"),
+        ABSORPTION_PUNISH(24, 120, "void_pulse");
+
+        final int duration;
+        final int cooldown;
+        final String triggerName;
+
+        Skill(int duration, int cooldown, String triggerName) {
+            this.duration = duration;
+            this.cooldown = cooldown;
+            this.triggerName = triggerName;
+        }
+    }
+
+    // =====================================
+    // 2. DU LIEU AI
+    // =====================================
+
+    private static final DustParticleOptions SILVER_SKILL_DUST =
+            new DustParticleOptions(
+                    new Vector3f(0.78F, 0.84F, 0.92F),
+                    1.5F
+            );
+    private static final DustParticleOptions LASER_WARNING_DUST =
+            new DustParticleOptions(new Vector3f(0.94F, 0.98F, 1.0F), 1.25F);
+    private static final int LASER_WARNING_TICKS = 10;
+
+    private static final class PendingLaser {
+        private final Vec3 position;
+        private final int impactTick;
+
+        private PendingLaser(Vec3 position, int impactTick) {
+            this.position = position;
+            this.impactTick = impactTick;
+        }
+    }
+
+    private final ShenronBossEntity boss;
+
+    private Skill pendingSkill;
+    private Skill activeSkill;
+
+    private LivingEntity target;
+
+    private int remainingTicks;
+    private int antiCheeseTicks;
+
+    private Skill lastSkill;
+    private final Deque<Skill> recentSkillHistory = new ArrayDeque<>();
+    private final int[] eligibleMisses = new int[Skill.values().length];
+    private final int[] skillUses = new int[Skill.values().length];
+    private List<Skill> lastOfferedSkills = List.of();
+    private int rangedSkillStreak;
+    private int tacticalApproachUntilTick;
+    private boolean pendingCounterattack;
+    private boolean activeCounterattack;
+    private boolean pendingAntiCheese;
+    private boolean activeAntiCheese;
+    private Skill queuedSynergySkill;
+    private boolean activeSynergyFinisher;
+
+    private final Vec3[] meteorPositions = new Vec3[3];
+    private int lasersRemaining;
+    private int lasersFired;
+    private int nextLaserTick;
+    private final List<PendingLaser> pendingLasers = new ArrayList<>();
+    private boolean swordInterrupted;
+    private Vec3 giantSwordLockedDirection = Vec3.ZERO;
+    private boolean giantArrowInterrupted;
+    private boolean activeWasPhase3;
+    private LivingEntity grabbedVictim;
+    private Vec3 grabThrowDirection = Vec3.ZERO;
+    private boolean grabbed;
+
+    public ShenronPhase2CombatGoal(ShenronBossEntity boss) {
+        this.boss = boss;
+
+        // Trong luc thi trien, chiem quyen
+        // di chuyen va nhin muc tieu
+        this.setFlags(EnumSet.of(
+                Goal.Flag.MOVE,
+                Goal.Flag.LOOK
+        ));
+    }
+
+    // =====================================
+    // 3. KIEM TRA CO THE DUNG SKILL KHONG
+    // =====================================
+
+    @Override
+    public boolean canUse() {
+        lastOfferedSkills = List.of();
+
+        if (!boss.isAlive()
+                || (!boss.isPhase1() && !boss.isPhase2())
+                || boss.isAwakening()
+                || ShenronStunHandler.isStunned(boss)
+                || boss.isUltimateCasting()
+                || boss.isComboAttackActive()) {
+            return false;
+        }
+
+        LivingEntity currentTarget = boss.getTarget();
+
+        if (!boss.isValidCombatTarget(currentTarget)) {
+            return false;
+        }
+
+        double distance = boss.distanceTo(currentTarget);
+        double heightDifference = currentTarget.getY() - boss.getY();
+        boolean hasLineOfSight = boss.hasLineOfSight(currentTarget);
+        boolean suspectedCheese = heightDifference > 3.5D || !hasLineOfSight;
+
+        // Phai duy tri vi tri an toan mot luc moi bi xem la cheese. Khi quay
+        // lai giao chien binh thuong, bo dem giam nhanh de khong phat nham.
+        antiCheeseTicks = boss.isPhase2()
+                ? (suspectedCheese
+                ? Math.min(antiCheeseTicks + 1, 100)
+                : Math.max(0, antiCheeseTicks - 3))
+                : 0;
+
+        // Phan cong co quyen chen qua global cooldown.
+        if (boss.isPhase2()
+                && (!boss.isShadowClone() || boss.isPhase3Clone())
+                && boss.hasCounterattackRequest()) {
+            if (isReady(Skill.COUNTER_BURST)) {
+                pendingSkill = Skill.COUNTER_BURST;
+                pendingCounterattack = true;
+                return true;
+            }
+        }
+
+        // Anti-cheese khong pha block: danh dau vi tri nguoi choi bang meteor.
+        // Vi skill co canh bao, nguoi choi van co cua so de ne.
+        if (boss.isPhase2()
+                && (!boss.isShadowClone() || boss.isPhase3Clone())
+                && antiCheeseTicks >= 35
+                && boss.isPhase2AntiCheeseReady()
+                && isReady(Skill.DARK_METEOR)) {
+            pendingSkill = Skill.DARK_METEOR;
+            pendingAntiCheese = true;
+            antiCheeseTicks = 0;
+            return true;
+        }
+
+        if (!boss.isPhase2GlobalSkillReady()) {
+            return false;
+        }
+
+        // Give the melee/pursuit brain a short opportunity to close distance
+        // after multiple ranged spells. Emergency reactions above still work.
+        if (boss.tickCount < tacticalApproachUntilTick
+                && distance > 9.5D && hasLineOfSight) return false;
+        if (boss.isPhase3Clone() && !isCloneGroupSkillReady()) return false;
+
+        List<Skill> available = new ArrayList<>();
+        List<Integer> weights = new ArrayList<>();
+
+        // Phase 2 inherits the exact phase-one slash/heal, with new AI scores.
+        if (boss.isPhase2() && distance <= 28.0D && hasLineOfSight
+                && isReady(Skill.INHERITED_SLASH)) {
+            available.add(Skill.INHERITED_SLASH);
+            weights.add(INHERITED_SLASH_BASE_WEIGHT);
+        }
+        if (boss.isPhase2() && !boss.isPhase3Clone()
+                && boss.canCastInheritedPhase2Heal()
+                && isReady(Skill.INHERITED_HEAL)) {
+            available.add(Skill.INHERITED_HEAL);
+            weights.add(INHERITED_HEAL_BASE_WEIGHT);
+        }
+
+        // Old Phase-2 shadows keep their original restricted moveset.
+        // Phase-3 copies may use the offensive skill pool below (no healing).
+        if (boss.isShadowClone() && !boss.isPhase3Clone()) {
+            if (available.isEmpty()) return false;
+            pendingSkill = selectTacticalSkill(available, weights);
+            return true;
+        }
+
+        if (boss.isPhase2() && (!boss.isShadowClone() || boss.isPhase3Clone())
+                && distance <= 32.0D && isReady(Skill.SKY_LASERS)) {
+            available.add(Skill.SKY_LASERS);
+            weights.add(200);
+        }
+        if (boss.isPhase2() && !boss.isShadowClone()
+                && distance <= 32.0D && isReady(Skill.SHADOW_CLONES)) {
+            // Cap the total number of shadows owned by this boss at two.
+            if (countLivingClones() == 0) {
+                available.add(Skill.SHADOW_CLONES);
+                weights.add(100);
+            }
+        }
+        if (boss.isPhase2() && hasEnergyForHeavyAttack()
+                && boss.getShield() >= boss.getMaxShield() * 0.45F
+                && distance <= 24.0D
+                && isReady(Skill.GIANT_SWORD)) {
+            available.add(Skill.GIANT_SWORD);
+            weights.add(boss.isPhase3() ? 200 : 80);
+        }
+        if (boss.isPhase2() && (!boss.isShadowClone() || boss.isPhase3Clone())
+                && distance <= 30.0D && isReady(Skill.AREA_CURSE)) {
+            available.add(Skill.AREA_CURSE);
+            weights.add(220);
+        }
+
+        // Phase 3 adds Throat Grab but retains every inherited Phase 1/2 skill.
+        if (boss.isPhase3() && (!boss.isShadowClone() || boss.isPhase3Clone())
+                && distance <= 28.0D && isReady(Skill.THROAT_GRAB)) {
+            available.add(Skill.THROAT_GRAB);
+            weights.add(440);
+        }
+        if (boss.isPhase3() && !boss.isShadowClone()
+                && isReady(Skill.PHASE3_CLONES) && countLivingPhase3Clones() == 0) {
+            available.add(Skill.PHASE3_CLONES);
+            weights.add(500);
+        }
+        if (boss.isPhase3() && distance <= 36.0D
+                && ShenronPhase3SkillSystem.canSpawnCloneTornadoField(boss)
+                && isReady(Skill.TORNADO_FIELD)) {
+            available.add(Skill.TORNADO_FIELD);
+            weights.add(300);
+        }
+        if (boss.isPhase3() && distance <= 36.0D
+                && ShenronPhase3SkillSystem.canSpawnCloneBlackHole(boss)
+                && isReady(Skill.BLACK_HOLE)) {
+            available.add(Skill.BLACK_HOLE);
+            weights.add(240);
+        }
+        if (boss.isPhase3() && hasLineOfSight && distance <= 42.0D
+                && isReady(Skill.AIR_SLASH_BARRAGE)) {
+            available.add(Skill.AIR_SLASH_BARRAGE);
+            weights.add(600);
+        }
+        if (boss.isPhase3() && hasEnergyForHeavyAttack()
+                && boss.getShield() >= boss.getMaxShield() * 0.45F
+                && hasLineOfSight
+                && distance <= 48.0D && isReady(Skill.GIANT_ARROW)) {
+            available.add(Skill.GIANT_ARROW);
+            weights.add(550);
+        }
+        if (boss.isPhase3() && distance <= 12.0D && isReady(Skill.RADIAL_SLASH)) {
+            available.add(Skill.RADIAL_SLASH);
+            weights.add(660);
+        }
+        if (boss.isPhase3() && isReady(Skill.REFLECT_SHIELD)) {
+            available.add(Skill.REFLECT_SHIELD);
+            weights.add(700);
+        }
+        if (boss.isPhase3() && hasLineOfSight && distance <= 36.0D
+                && isReady(Skill.PHASE3_BEAM)) {
+            available.add(Skill.PHASE3_BEAM);
+            weights.add(260);
+        }
+        if (boss.isPhase3() && targetHasAbsorption(currentTarget)
+                && isReady(Skill.ABSORPTION_PUNISH)) {
+            available.add(Skill.ABSORPTION_PUNISH);
+            weights.add(440);
+        }
+
+        double teleportMinimumDistance = boss.isPhase1()
+                ? (hasLineOfSight ? 8.0D : 4.0D) : 3.5D;
+        if (distance >= teleportMinimumDistance && distance <= 24.0D
+                && isReady(Skill.VOID_TELEPORT)) {
+            available.add(Skill.VOID_TELEPORT);
+            weights.add(distance >= 9.0D || !hasLineOfSight ? 145 : 95);
+        }
+
+        // Phase 1 only gets teleport; Phase 2 unlocks these tactical attacks,
+        // and Phase 3 inherits them without requiring a separate implementation.
+        if (boss.isPhase2() && hasLineOfSight && distance <= 6.0D
+                && isReady(Skill.ABYSS_NOVA)) {
+            available.add(Skill.ABYSS_NOVA);
+            weights.add(distance <= 3.5D ? 100 : 45);
+        }
+
+        if (boss.isPhase2() && hasLineOfSight
+                && distance >= 3.0D && distance <= 12.0D
+                && isReady(Skill.VOID_GRASP)) {
+            available.add(Skill.VOID_GRASP);
+            int graspWeight = distance >= 5.0D ? 90 : 40;
+            if (currentTarget.getDeltaMovement().horizontalDistanceSqr() > 0.045D) {
+                graspWeight += 45;
+            }
+            if (currentTarget instanceof Player player && player.isBlocking()) {
+                graspWeight += 35;
+            }
+            weights.add(graspWeight);
+        }
+
+        if (boss.isPhase2() && hasLineOfSight && distance <= 20.0D
+                && isReady(Skill.DARK_METEOR)) {
+            available.add(Skill.DARK_METEOR);
+            int meteorWeight = distance >= 10.0D ? 105 : 35;
+            if (heightDifference > 2.0D) {
+                meteorWeight += 80;
+            }
+            weights.add(meteorWeight);
+        }
+
+        if (available.isEmpty()) {
+            return false;
+        }
+
+        pendingSkill = selectTacticalSkill(available, weights);
+
+        return true;
+    }
+
+    private Skill selectTacticalSkill(List<Skill> skills, List<Integer> weights) {
+        LivingEntity focus = boss.getTarget();
+        double distance = focus == null ? 0.0D : boss.distanceTo(focus);
+        boolean evasive = focus != null
+                && focus.getDeltaMovement().horizontalDistanceSqr() > 0.045D;
+        boolean targetBlocking = focus instanceof Player player && player.isBlocking();
+        boolean targetAirborne = focus != null && !focus.onGround();
+        double targetHealthRatio = focus == null ? 1.0D
+                : focus.getHealth() / Math.max(1.0F, focus.getMaxHealth());
+        boolean lowShield = boss.getMaxShield() > 0.0F
+                && boss.getShield() < boss.getMaxShield() * 0.30F;
+        int totalWeight = 0;
+
+        for (int i = 0; i < skills.size(); i++) {
+            int weight = weights.get(i);
+
+            // Raw "points" remain the designer's priorities; tactical modifiers
+            // express when a skill is useful rather than guaranteeing a pick.
+            switch (skills.get(i)) {
+                case SKY_LASERS -> {
+                    if (evasive || distance > 13.0D || targetAirborne) weight += 95;
+                    if (lowShield) weight += 45;
+                }
+                case SHADOW_CLONES -> {
+                    if (lowShield || boss.getHealth() < boss.getMaxHealth() * 0.55F) weight += 115;
+                }
+                case AREA_CURSE -> {
+                    if (distance < 13.0D) weight += 85;
+                    if (targetBlocking) weight += 35;
+                }
+                case GIANT_SWORD -> {
+                    if (distance <= 15.0D && !evasive) weight += 105;
+                    if (targetHealthRatio <= 0.35D) weight += 45;
+                }
+                case THROAT_GRAB -> {
+                    if (distance <= 10.0D || evasive) weight += 110;
+                    if (targetBlocking) weight += 55;
+                }
+                case PHASE3_CLONES -> {
+                    if (lowShield || boss.getHealth() < boss.getMaxHealth() * 0.60F) weight += 100;
+                }
+                case BLACK_HOLE -> {
+                    if (evasive || targetAirborne) weight += 130;
+                }
+                case PHASE3_BEAM -> {
+                    if (distance >= 13.0D && distance <= 32.0D) weight += 95;
+                }
+                case GIANT_ARROW, AIR_SLASH_BARRAGE -> {
+                    if (distance > 16.0D) weight += 90;
+                }
+                case RADIAL_SLASH -> {
+                    if (distance < 8.0D) weight += 120;
+                }
+                case ABSORPTION_PUNISH -> weight += 220;
+                case VOID_TELEPORT -> {
+                    if (distance > 12.0D || !boss.hasLineOfSight(focus)) weight += 90;
+                }
+                case INHERITED_HEAL -> {
+                    double missingHealth = 1.0D - boss.getHealth() / boss.getMaxHealth();
+                    // Diem goc van la 10. Khi thuc su thieu >=10% HP, tang
+                    // utility theo muc nguy cap de skill hoi mau co co hoi that.
+                    if (missingHealth >= 0.65D) weight = Math.max(weight, 3200);
+                    else if (missingHealth >= 0.45D) weight = Math.max(weight, 2100);
+                    else if (missingHealth >= 0.25D) weight = Math.max(weight, 950);
+                    else weight = Math.max(weight, 260);
+                    if (lowShield) weight += 80;
+                }
+                case VOID_GRASP -> {
+                    if (evasive || targetBlocking) weight += 70;
+                }
+                case DARK_METEOR -> {
+                    if (distance > 10.0D || targetAirborne) weight += 75;
+                }
+                case ABYSS_NOVA -> {
+                    if (distance <= 4.0D) weight += 95;
+                }
+                case COUNTER_BURST -> {
+                    weight += 200;
+                }
+                default -> { }
+            }
+
+            // Compress very large raw scores so the 3000-point slash is favored,
+            // but does not drown out every other available Phase 3 skill.
+            weight = 80 + (int) Math.round(14.0D * Math.sqrt(Math.max(1, weight)));
+
+            // Phase 2 has fewer skills than Phase 3. Prevent inherited slash
+            // from monopolizing its shorter available list.
+            Skill candidate = skills.get(i);
+            if (candidate == Skill.INHERITED_SLASH && !boss.isPhase3()) {
+                weight = Math.max(1, (int) Math.round(weight * 0.80D));
+            }
+
+            // Fairness is earned ONLY while a skill was eligible but passed
+            // over. Skills blocked by Shield, health or distance gain no credit.
+            double fairness = 1.0D + Math.min(1.6D,
+                    eligibleMisses[candidate.ordinal()] * 0.20D);
+            weight = Math.max(1, (int) Math.round(weight * fairness));
+
+            // Han che lap cung mot tuyet ky lien tuc.
+            if (candidate == lastSkill && skills.size() > 1
+                    && candidate != Skill.VOID_TELEPORT) {
+                weight = Math.max(1, weight / 4);
+            } else if (recentSkillHistory.contains(candidate) && skills.size() > 1) {
+                weight = Math.max(1, (int) Math.round(weight * 0.60D));
+            }
+
+            // Small jitter prevents a perfectly scripted loop without replacing tactics.
+            if (boss.isVoidRage()) {
+                weight += 12 + boss.getRandom().nextInt(24);
+            } else {
+                weight += boss.getRandom().nextInt(18);
+            }
+
+            weight = Mth.clamp(weight, 1, 100_000);
+            weights.set(i, weight);
+            totalWeight = Math.min(Integer.MAX_VALUE - weight, totalWeight) + weight;
+        }
+
+        // Only an actual start() consumes the offer and increments missed
+        // selections; a higher-priority goal may still intervene before start.
+        lastOfferedSkills = List.copyOf(skills);
+        // After twelve *eligible* misses, reserve the next suitable cast for
+        // one underused skill. This is the coverage guarantee in long fights;
+        // disabled/cooling-down skills cannot force themselves into the pool.
+        List<Skill> starvedSkills = new ArrayList<>();
+        for (Skill skill : skills) {
+            if (eligibleMisses[skill.ordinal()] >= MAX_ELIGIBLE_MISSES) {
+                starvedSkills.add(skill);
+            }
+        }
+        if (!starvedSkills.isEmpty() && skills.size() > 1) {
+            // A never-used technique wins ties against familiar attacks.
+            List<Skill> unseen = new ArrayList<>();
+            for (Skill skill : starvedSkills) {
+                if (skillUses[skill.ordinal()] == 0) unseen.add(skill);
+            }
+            List<Skill> reserved = unseen.isEmpty() ? starvedSkills : unseen;
+            return reserved.get(boss.getRandom().nextInt(reserved.size()));
+        }
+        // Weighted roulette over context-adjusted, compressed scores.
+        int roll = boss.getRandom().nextInt(Math.max(1, totalWeight));
+        for (int i = 0; i < skills.size(); i++) {
+            roll -= weights.get(i);
+            if (roll < 0) return skills.get(i);
+        }
+        return skills.get(skills.size() - 1);
+    }
+
+    private boolean isReady(Skill skill) {
+        return boss.isPhase2SkillReady(skill.ordinal());
+    }
+
+    /**
+     * Phase-3 copies have no Shield by design. The original must still
+     * maintain its Shield to cast the giant sword / giant arrow.
+     */
+    private boolean hasEnergyForHeavyAttack() {
+        return boss.hasShield() || boss.isPhase3Clone();
+    }
+
+    private ShenronBossEntity getPhase3CloneOwner() {
+        if (!boss.isPhase3Clone() || !(boss.level() instanceof ServerLevel level))
+            return null;
+        UUID ownerId = boss.getShadowOwnerUUID();
+        if (ownerId == null) return null;
+        return level.getEntity(ownerId) instanceof ShenronBossEntity owner
+                && owner.isAlive() ? owner : null;
+    }
+
+    private boolean isCloneGroupSkillReady() {
+        if (!boss.isPhase3Clone()) return true;
+        ShenronBossEntity owner = getPhase3CloneOwner();
+        return owner != null && owner.tickCount
+                >= CLONE_GROUP_NEXT_SKILL.getOrDefault(owner, 0);
+    }
+
+    private void registerCloneGroupSkill() {
+        ShenronBossEntity owner = getPhase3CloneOwner();
+        if (owner != null) {
+            CLONE_GROUP_NEXT_SKILL.put(owner,
+                    owner.tickCount + CLONE_GROUP_SKILL_INTERVAL);
+        }
+    }
+
+    private void rememberOfferedSelection(Skill selected) {
+        for (Skill candidate : lastOfferedSkills) {
+            int index = candidate.ordinal();
+            if (candidate == selected) eligibleMisses[index] = 0;
+            else eligibleMisses[index] = Math.min(MAX_ELIGIBLE_MISSES,
+                    eligibleMisses[index] + 1);
+        }
+        lastOfferedSkills = List.of();
+    }
+
+    private void rememberCast(Skill skill) {
+        int index = skill.ordinal();
+        if (skillUses[index] < Integer.MAX_VALUE) skillUses[index]++;
+        recentSkillHistory.addFirst(skill);
+        while (recentSkillHistory.size() > RECENT_SKILL_HISTORY) {
+            recentSkillHistory.removeLast();
+        }
+        boolean ranged = switch (skill) {
+            case SKY_LASERS, GIANT_SWORD, DARK_METEOR, TORNADO_FIELD,
+                 BLACK_HOLE, AIR_SLASH_BARRAGE, GIANT_ARROW, PHASE3_BEAM -> true;
+            default -> false;
+        };
+        rangedSkillStreak = ranged ? Math.min(3, rangedSkillStreak + 1) : 0;
+        registerCloneGroupSkill();
+    }
+
+    // =====================================
+    // 4. BAT DAU SKILL
+    // =====================================
+
+    @Override
+    public void start() {
+
+        if (pendingSkill == null) {
+            return;
+        }
+
+        Skill selectedSkill = pendingSkill;
+        pendingSkill = null;
+        rememberOfferedSelection(selectedSkill);
+
+        activeCounterattack = pendingCounterattack;
+        pendingCounterattack = false;
+        activeAntiCheese = pendingAntiCheese;
+        pendingAntiCheese = false;
+
+        if (activeCounterattack) {
+            boss.consumeCounterattackRequest();
+        }
+
+        target = boss.getTarget();
+
+        if (activeAntiCheese) {
+            boss.setPhase2AntiCheeseCooldown(boss.isVoidRage() ? 100 : 140);
+        }
+
+        boss.cancelComboAttack();
+        boss.getNavigation().stop();
+
+        queuedSynergySkill = null;
+        activeSynergyFinisher = false;
+
+        // Skill Synergy: Grasp giu muc tieu, Nova la finisher. Nova chi duoc
+        // xep hang khi san sang, tranh bo qua cooldown rieng.
+        if (selectedSkill == Skill.VOID_GRASP
+                && target != null
+                && boss.distanceTo(target) <= 10.0D
+                && isReady(Skill.ABYSS_NOVA)
+                && !activeCounterattack
+                && !activeAntiCheese) {
+            queuedSynergySkill = Skill.ABYSS_NOVA;
+        }
+
+        activateSkill(selectedSkill, false);
+    }
+
+    private void activateSkill(Skill skill, boolean synergyFinisher) {
+        activeSkill = skill;
+        rememberCast(skill);
+        activeWasPhase3 = boss.isPhase3();
+        boss.setPhase2SkillCasting(true);
+        boss.setPhase2FlightMovementLocked(skill == Skill.THROAT_GRAB);
+        activeSynergyFinisher = synergyFinisher;
+        remainingTicks = skill.duration;
+
+        int cooldown = calculateDynamicCooldown(skill, synergyFinisher);
+        boss.setPhase2SkillCooldown(skill.ordinal(), cooldown);
+        // Also persist a recovery window from cast start. If the chunk unloads
+        // mid-animation, the fresh Goal cannot immediately choose another skill.
+        boss.setPhase2GlobalSkillCooldown(skill.duration + 20);
+
+        boss.getNavigation().stop();
+        boss.triggerAnim("attack_controller", skill.triggerName);
+
+        if (skill == Skill.SKY_LASERS) {
+            lasersRemaining = 9 + boss.getRandom().nextInt(4);
+            lasersFired = 0;
+            nextLaserTick = boss.tickCount + 6;
+            pendingLasers.clear();
+        }
+        if (skill == Skill.GIANT_SWORD) {
+            swordInterrupted = false;
+            giantSwordLockedDirection = Vec3.ZERO;
+        }
+        if (skill == Skill.GIANT_ARROW) giantArrowInterrupted = false;
+        if (skill == Skill.REFLECT_SHIELD) {
+            ShenronPhase3SkillSystem.startReflection(boss, 60);
+        }
+        if (skill == Skill.THROAT_GRAB) {
+            grabbedVictim = target;
+            grabbed = false;
+            grabThrowDirection = Vec3.ZERO;
+        }
+
+        if (skill == Skill.DARK_METEOR && target != null) {
+            Vec3 center = predictTargetPosition(target, boss.isVoidRage() ? 7.0D : 5.0D);
+            meteorPositions[0] = center;
+            meteorPositions[1] = center.add(2.3D, 0, 0);
+            meteorPositions[2] = center.add(-2.3D, 0, 1.4D);
+        }
+    }
+
+    private int calculateDynamicCooldown(Skill skill, boolean synergyFinisher) {
+        double factor = 1.0D;
+
+        if (boss.isVoidRage()) {
+            factor *= 0.55D;
+        } else if (boss.getHealth() / Math.max(1.0F, boss.getMaxHealth()) <= 0.25F) {
+            factor *= 0.82D;
+        }
+
+        if (target != null
+                && target.getDeltaMovement().horizontalDistanceSqr() > 0.045D) {
+            factor *= 0.92D;
+        }
+        if (synergyFinisher) {
+            factor *= 0.90D;
+        }
+
+        // Jitter +/-10% lam nhip skill kho doan nhung van nam trong gioi han.
+        factor *= 0.90D + boss.getRandom().nextDouble() * 0.20D;
+        int cooldown = Math.max(20, (int) Math.round(skill.cooldown * factor));
+        // Phase 1 only has teleport as a selectable Goal skill. Give its melee
+        // combos time to appear instead of selecting blink every ~1.8 seconds.
+        return skill == Skill.VOID_TELEPORT && boss.isPhase1()
+                ? Math.max(80, cooldown) : cooldown;
+    }
+
+    private Vec3 predictTargetPosition(LivingEntity predictedTarget, double ticksAhead) {
+        Vec3 movement = predictedTarget.getDeltaMovement();
+        double horizontalSpeed = Math.sqrt(
+                movement.x * movement.x + movement.z * movement.z
+        );
+
+        if (horizontalSpeed > 0.65D) {
+            double scale = 0.65D / horizontalSpeed;
+            movement = new Vec3(
+                    movement.x * scale,
+                    movement.y,
+                    movement.z * scale
+            );
+        }
+
+        return predictedTarget.position().add(
+                movement.x * ticksAhead,
+                0.0D,
+                movement.z * ticksAhead
+        );
+    }
+
+    // =====================================
+    // 5. DUY TRI SKILL
+    // =====================================
+
+    @Override
+    public boolean canContinueToUse() {
+        return activeSkill != null
+                && remainingTicks > 0
+                && boss.isAlive()
+                && (activeWasPhase3 == boss.isPhase3())
+                && (boss.isPhase2()
+                || (boss.isPhase1() && activeSkill == Skill.VOID_TELEPORT))
+                && !boss.isAwakening()
+                && !ShenronStunHandler.isStunned(boss)
+                && !boss.isUltimateCasting()
+                && boss.isValidCombatTarget(target);
+    }
+
+    // Quan trong: xu ly moi tick
+    @Override
+    public boolean requiresUpdateEveryTick() {
+        return true;
+    }
+
+    @Override
+    public void tick() {
+
+        if (!(boss.level() instanceof ServerLevel serverLevel)
+                || activeSkill == null) {
+            return;
+        }
+
+        boss.getNavigation().stop();
+
+        if (target != null && target.isAlive()) {
+            boss.getLookControl().setLookAt(target, 30.0F, 30.0F);
+        }
+
+        // Hieu ung tich tu nang luong
+        if (remainingTicks % 5 == 0) {
+            particles(serverLevel, boss.position().add(0, 1, 0), 12);
+        }
+
+        switch (activeSkill) {
+
+            case INHERITED_SLASH -> {
+                if (remainingTicks == 10) boss.castInheritedPhase2Slash();
+            }
+            case INHERITED_HEAL -> {
+                if (remainingTicks == 10) boss.castInheritedPhase2Heal();
+            }
+            case THROAT_GRAB -> {
+                tickThroatGrab(serverLevel);
+            }
+            case PHASE3_CLONES -> {
+                if (remainingTicks == 18) summonPhase3Shadows(serverLevel);
+            }
+            case TORNADO_FIELD -> {
+                if (remainingTicks == 20) {
+                    ShenronPhase3SkillSystem.spawnTornadoField(boss);
+                    spawnSilverRing(serverLevel, boss.position(), 18.0D, 56);
+                }
+            }
+            case BLACK_HOLE -> {
+                if (remainingTicks == 15) {
+                    ShenronPhase3SkillSystem.spawnBlackHole(boss, target);
+                }
+            }
+            case AIR_SLASH_BARRAGE -> {
+                if (remainingTicks == 44) {
+                    ShenronPhase3SkillSystem.launchAirSlashBarrage(boss, target);
+                }
+            }
+            case GIANT_ARROW -> {
+                if (!hasEnergyForHeavyAttack()) {
+                    giantArrowInterrupted = true;
+                    remainingTicks = 1;
+                    serverLevel.sendParticles(ParticleTypes.CLOUD,
+                            boss.getX(), boss.getY() + 2.0D, boss.getZ(),
+                            42, 1.2D, 1.2D, 1.2D, 0.08D);
+                } else {
+                    if (remainingTicks % 4 == 0) {
+                        particles(serverLevel, boss.getEyePosition(), 18);
+                    }
+                    if (remainingTicks == 10 && !giantArrowInterrupted) {
+                        ShenronPhase3SkillSystem.launchGiantArrow(boss, target);
+                    }
+                }
+            }
+            case RADIAL_SLASH -> {
+                if (remainingTicks == 20) {
+                    ShenronPhase3SkillSystem.launchRadialSlashes(boss);
+                }
+            }
+            case REFLECT_SHIELD -> {
+                if (remainingTicks % 4 == 0) {
+                    spawnSilverRing(serverLevel, boss.position(), 2.3D, 20);
+                }
+            }
+            case PHASE3_BEAM -> {
+                if (remainingTicks <= 20) {
+                    ShenronPhase3SkillSystem.fireBeam(boss, target);
+                }
+            }
+            case ABSORPTION_PUNISH -> {
+                if (remainingTicks == 10) {
+                    ShenronPhase3SkillSystem.punishAbsorption(boss, target);
+                }
+            }
+            case SKY_LASERS -> {
+                tickPendingSkyLasers(serverLevel);
+                if (lasersRemaining > 0 && boss.tickCount >= nextLaserTick) {
+                    telegraphSkyLaser(serverLevel);
+                    lasersRemaining--;
+                    nextLaserTick = boss.tickCount + 4; // 0.2s between lasers
+                }
+            }
+            case SHADOW_CLONES -> {
+                if (remainingTicks == 14) summonShadows(serverLevel);
+            }
+            case GIANT_SWORD -> {
+                if (!hasEnergyForHeavyAttack()) {
+                    swordInterrupted = true;
+                    remainingTicks = 1;
+                    serverLevel.sendParticles(ParticleTypes.CLOUD, boss.getX(), boss.getY() + 2,
+                            boss.getZ(), 30, 1, 1, 1, 0.05D);
+                } else {
+                    if (remainingTicks == GIANT_SWORD_DIRECTION_LOCK_TICK) {
+                        giantSwordLockedDirection = resolveGiantSwordDirection(2.0D);
+                        spawnSilverRing(serverLevel, boss.position(),
+                                GIANT_SWORD_RANGE, 72);
+                        serverLevel.playSound(null, boss.getX(), boss.getY(), boss.getZ(),
+                                SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE,
+                                1.6F, 0.55F);
+                    }
+                    // 10 giay tich tu; 1 giay cuoi khoa huong de co cua so ne.
+                    if (remainingTicks % 3 == 0 || remainingTicks <= 12) {
+                        showGiantSword(serverLevel);
+                    }
+                    if (remainingTicks == GIANT_SWORD_IMPACT_TICK
+                            && !swordInterrupted) impactGiantSword(serverLevel);
+                }
+            }
+            case AREA_CURSE -> {
+                if (remainingTicks > 16 && remainingTicks <= 28 && remainingTicks % 4 == 0) {
+                    spawnSilverRing(serverLevel, boss.position(), 15.0D, 32);
+                }
+                if (remainingTicks == 16) inflictAreaCurse(serverLevel);
+            }
+
+            case VOID_TELEPORT -> {
+                if (remainingTicks == TELEPORT_HOP_1
+                        || remainingTicks == TELEPORT_HOP_2
+                        || remainingTicks == TELEPORT_HOP_3
+                        || (boss.isVoidRage()
+                        && remainingTicks == TELEPORT_RAGE_HOP)) {
+                    boolean finalHop = remainingTicks == (boss.isVoidRage()
+                            ? TELEPORT_RAGE_HOP : TELEPORT_HOP_3);
+                    performVoidTeleport(serverLevel, finalHop);
+                }
+            }
+
+            case ABYSS_NOVA -> {
+                if (remainingTicks == NOVA_IMPACT_TICK) {
+                    performAbyssNova(serverLevel);
+                }
+            }
+
+            case VOID_GRASP -> {
+
+                if (remainingTicks >= 10
+                        && remainingTicks <= 25
+                        && remainingTicks % 5 == 0) {
+                    pullPlayers();
+                }
+
+                if (remainingTicks == GRASP_IMPACT_TICK) {
+                    performVoidGraspImpact(serverLevel);
+                    if (queuedSynergySkill != null) {
+                        boss.openSpecialComboBreakWindow(
+                                boss.isVoidRage() ? 3 : 7
+                        );
+                    }
+                }
+            }
+
+            case DARK_METEOR -> {
+
+                if (remainingTicks % 12 == 0) {
+                    showMeteorWarnings(serverLevel);
+                }
+
+                if (remainingTicks == 20) {
+                    meteorImpact(serverLevel, 0);
+                }
+
+                if (remainingTicks == 13) {
+                    meteorImpact(serverLevel, 1);
+                }
+
+                if (remainingTicks == 6) {
+                    meteorImpact(serverLevel, 2);
+                }
+            }
+
+            case COUNTER_BURST -> {
+                if (remainingTicks == COUNTER_IMPACT_TICK) {
+                    performCounterBurst(serverLevel);
+                }
+            }
+        }
+
+        remainingTicks--;
+
+        if (remainingTicks <= 0 && queuedSynergySkill != null) {
+            Skill followUp = queuedSynergySkill;
+            queuedSynergySkill = null;
+
+            // Combo Break: thoat khoi 8.5 block/mat duong nhin, hoac danh mot
+            // don nang khi Shield vo trong cua so sau Grasp.
+            boolean escaped = target == null
+                    || !target.isAlive()
+                    || boss.distanceTo(target) > 8.5D
+                    || !boss.hasLineOfSight(target);
+            boolean interrupted = boss.consumeSpecialComboInterrupted();
+
+            if (!escaped && !interrupted) {
+                activateSkill(followUp, true);
+            }
+        }
+    }
+
+    @Override
+    public void stop() {
+
+        if (activeSkill != null) {
+
+            // Khoang nghi chung giua cac tuyet ky
+            if (activeCounterattack) {
+                boss.setPhase2GlobalSkillCooldown(12);
+            } else if (activeSkill == Skill.VOID_TELEPORT) {
+                // Cho phep nhay lien tiep nhieu chuoi, van co nhip nghi nhe.
+                boss.setPhase2GlobalSkillCooldown((boss.isVoidRage() ? 5 : 9)
+                        + boss.getRandom().nextInt(9));
+            } else if (boss.isVoidRage()) {
+                boss.setPhase2GlobalSkillCooldown(10 + boss.getRandom().nextInt(19));
+            } else {
+                boss.setPhase2GlobalSkillCooldown(
+                        (boss.isPhase3() ? 18 : 25) + boss.getRandom().nextInt(12));
+            }
+
+            lastSkill = activeSkill;
+
+            // Consecutive ranged specials can hold Shenron at 20-40 blocks.
+            // Give normal pursuit a movement window to re-enter close range.
+            if (rangedSkillStreak >= 2 && !boss.isShadowClone()
+                    && target != null && target.isAlive()
+                    && boss.distanceTo(target) > 9.5D) {
+                tacticalApproachUntilTick = boss.tickCount + 45;
+                rangedSkillStreak = 0;
+            }
+        }
+
+        activeSkill = null;
+        boss.setPhase2SkillCasting(false);
+        boss.setPhase2FlightMovementLocked(false);
+        pendingSkill = null;
+        lastOfferedSkills = List.of();
+        queuedSynergySkill = null;
+        target = null;
+        remainingTicks = 0;
+        activeCounterattack = false;
+        activeAntiCheese = false;
+        activeSynergyFinisher = false;
+        grabbedVictim = null;
+        grabbed = false;
+        grabThrowDirection = Vec3.ZERO;
+        swordInterrupted = false;
+        giantSwordLockedDirection = Vec3.ZERO;
+        giantArrowInterrupted = false;
+        lasersRemaining = 0;
+        lasersFired = 0;
+        pendingLasers.clear();
+        boss.consumeSpecialComboInterrupted();
+    }
+
+    private void performCounterBurst(ServerLevel level) {
+        particles(level, boss.position().add(0, 1, 0), 140);
+        spawnSilverRing(level, boss.position(), 6.5D, 24);
+        playSound(SoundEvents.GENERIC_EXPLODE);
+        damagePlayersInRadius(level, boss.position(), 6.5D, 1.55F, 2.8D);
+        boss.grantSpecialHpProtection(8);
+    }
+
+    // =====================================
+    // 6. VOID TELEPORT
+    // =====================================
+
+    private void performVoidTeleport(ServerLevel level, boolean finalHop) {
+        if (target == null || !target.isAlive()
+                || (target instanceof Player player
+                && (player.isCreative() || player.isSpectator()))) {
+            return;
+        }
+
+        Vec3 destination = findSafeTeleportDestination(level, target);
+        if (destination == null) {
+            // Khong co nen dung/du khoang trong: bo qua lan nay, khong teleport mu.
+            return;
+        }
+
+        particles(level, boss.position().add(0.0D, 1.0D, 0.0D), 22);
+        boss.teleportTo(destination.x, destination.y, destination.z);
+        boss.setDeltaMovement(Vec3.ZERO);
+        boss.getNavigation().stop();
+        boss.getLookControl().setLookAt(target, 60.0F, 60.0F);
+        particles(level, boss.position().add(0.0D, 1.0D, 0.0D), 28);
+
+        playSound(SoundEvents.ENDERMAN_TELEPORT);
+
+        // Chi lan blink CUOI moi co the gay damage, tranh nhan 3-4 lan don.
+        if (finalHop) {
+            if (boss.distanceToSqr(target) <= 25.0D
+                    && ShenronCombatDamage.hit(
+                    boss, target, ShenronCombatDamage.Kind.PHYSICAL, 1.75F
+            )) {
+                target.knockback(
+                        1.2D,
+                        boss.getX() - target.getX(),
+                        boss.getZ() - target.getZ()
+                );
+                boss.markSilverAfterglow(target, 36, 0.75F);
+            }
+            boss.grantSpecialHpProtection(8);
+        }
+    }
+
+    private Vec3 findSafeTeleportDestination(ServerLevel level, LivingEntity victim) {
+        // Chon vi tri quanh nguoi choi, thay doi moi hop; khong bam sat lung.
+        Vec3 look = victim.getLookAngle();
+        Vec3 behind = new Vec3(-look.x, 0.0D, -look.z);
+        if (behind.lengthSqr() < 0.0001D) {
+            behind = new Vec3(0.0D, 0.0D, 1.0D);
+        }
+        double baseAngle = Math.atan2(behind.z, behind.x);
+        Vec3 predictedCenter = predictTargetPosition(victim, 2.0D);
+        int targetFeetY = Mth.floor(victim.getY());
+
+        for (int attempt = 0; attempt < 24; attempt++) {
+            // Quet nhieu goc quanh muc tieu thay vi thu mot diem duy nhat.
+            double angle = baseAngle + (attempt % 8) * (Math.PI / 4.0D)
+                    + boss.getRandom().nextDouble() * 0.30D;
+            double radius = TELEPORT_MIN_DISTANCE + 0.25D
+                    + boss.getRandom().nextDouble()
+                    * (TELEPORT_MAX_DISTANCE - TELEPORT_MIN_DISTANCE - 0.25D);
+            double x = predictedCenter.x + Math.cos(angle) * radius;
+            double z = predictedCenter.z + Math.sin(angle) * radius;
+
+            double dx = x - victim.getX();
+            double dz = z - victim.getZ();
+            if (dx * dx + dz * dz < TELEPORT_MIN_DISTANCE * TELEPORT_MIN_DISTANCE) {
+                continue;
+            }
+
+            for (int offset : TELEPORT_HEIGHT_OFFSETS) {
+                int y = targetFeetY + offset;
+                if (y <= level.getMinBuildHeight()
+                        || y + boss.getBbHeight() >= level.getMaxBuildHeight()
+                        || boss.distanceToSqr(x, y, z) < 4.0D) {
+                    continue;
+                }
+
+                BlockPos feet = BlockPos.containing(x, y, z);
+                BlockPos floor = feet.below();
+                if (!level.hasChunkAt(feet)
+                        || !level.getWorldBorder().isWithinBounds(feet)
+                        // A flying boss can blink into clear air; Phase 1 still needs a floor.
+                        || (!boss.isPhase2() && !level.getBlockState(floor)
+                        .isFaceSturdy(level, floor, Direction.UP))
+                        || !level.getFluidState(feet).isEmpty()
+                        || !level.getFluidState(feet.above()).isEmpty()) {
+                    continue;
+                }
+
+                AABB destinationBox = boss.getBoundingBox().move(
+                        x - boss.getX(),
+                        y - boss.getY(),
+                        z - boss.getZ()
+                );
+                if (level.noCollision(boss, destinationBox)
+                        && !destinationBox.intersects(
+                        victim.getBoundingBox().inflate(0.75D))) {
+                    return new Vec3(x, y, z);
+                }
+            }
+        }
+        return null;
+    }
+
+    // =====================================
+    // 7. ABYSS NOVA
+    // =====================================
+
+    private void performAbyssNova(ServerLevel level) {
+
+        Vec3 center = boss.position();
+
+        particles(
+                level,
+                center.add(0, 1, 0),
+                activeSynergyFinisher ? 180 : 120
+        );
+
+        playSound(SoundEvents.GENERIC_EXPLODE);
+
+        float damageMultiplier = activeSynergyFinisher
+                ? (boss.isVoidRage() ? 2.00F : 1.85F)
+                : 1.65F;
+        double knockback = activeSynergyFinisher
+                ? (boss.isVoidRage() ? 2.8D : 2.2D)
+                : 1.5D;
+
+        spawnSilverRing(level, center, 5.8D, 28);
+        damagePlayersInRadius(
+                level,
+                center,
+                5.8D,
+                damageMultiplier,
+                knockback
+        );
+
+        if (activeSynergyFinisher) {
+            for (Player player : level.getEntitiesOfClass(
+                    Player.class,
+                    boss.getBoundingBox().inflate(5.0D, 3.0D, 5.0D),
+                    candidate -> candidate.isAlive()
+                            && !candidate.isCreative()
+                            && !candidate.isSpectator()
+            )) {
+                double dx = player.getX() - center.x;
+                double dz = player.getZ() - center.z;
+                if (dx * dx + dz * dz > 25.0D) {
+                    continue;
+                }
+                player.addEffect(new MobEffectInstance(
+                        MobEffects.MOVEMENT_SLOWDOWN,
+                        boss.isVoidRage() ? 60 : 40,
+                        boss.isVoidRage() ? 1 : 0,
+                        false,
+                        true
+                ));
+            }
+        }
+        boss.grantSpecialHpProtection(8);
+    }
+
+    // =====================================
+    // 8. VOID GRASP
+    // =====================================
+
+    private void pullPlayers() {
+
+        for (Player player : boss.level().getEntitiesOfClass(
+                Player.class,
+                boss.getBoundingBox().inflate(7.0D),
+                p -> p.isAlive()
+                        && !p.isCreative()
+                        && !p.isSpectator()
+        )) {
+
+            if (!boss.hasLineOfSight(player)) {
+                continue;
+            }
+
+            Vec3 direction = boss.position()
+                    .subtract(player.position());
+
+            if (direction.lengthSqr() < 4.0D) {
+                continue;
+            }
+
+            Vec3 pull = new Vec3(
+                    direction.x,
+                    0,
+                    direction.z
+            ).normalize().scale(0.38D);
+
+            player.push(pull.x, 0.06D, pull.z);
+
+            // Dong bo van toc len client
+            player.hurtMarked = true;
+        }
+    }
+
+    private void performVoidGraspImpact(ServerLevel level) {
+
+        particles(
+                level,
+                boss.position().add(0, 1, 0),
+                75
+        );
+
+        playSound(SoundEvents.BEACON_DEACTIVATE);
+
+        damagePlayersInRadius(
+                level,
+                boss.position(),
+                3.0D,
+                1.25F,
+                queuedSynergySkill != null ? 0.45D : 2.0D
+        );
+        boss.grantSpecialHpProtection(8);
+    }
+
+    // =====================================
+    // 9. DARK METEOR
+    // =====================================
+
+    private void showMeteorWarnings(ServerLevel level) {
+
+        for (Vec3 position : meteorPositions) {
+
+            if (position == null) {
+                continue;
+            }
+
+            spawnSilverRing(level, position, 2.8D, 16);
+
+            // Danh dau vi tri sap bi thien thach danh
+            level.sendParticles(
+                    SILVER_SKILL_DUST,
+                    position.x,
+                    position.y + 0.15D,
+                    position.z,
+                    6,
+                    0.5D, 0.05D, 0.5D,
+                    0.0D
+            );
+
+            // Nang luong xuat hien tren cao
+            level.sendParticles(
+                    ParticleTypes.END_ROD,
+                    position.x,
+                    position.y + 7.0D,
+                    position.z,
+                    5,
+                    0.4D, 1.0D, 0.4D,
+                    0.08D
+            );
+        }
+    }
+
+    private void meteorImpact(ServerLevel level, int index) {
+
+        Vec3 position = meteorPositions[index];
+
+        if (position == null) {
+            return;
+        }
+
+        // Cot nang luong tu tren cao
+        for (int i = 0; i < 7; i++) {
+
+            level.sendParticles(
+                    SILVER_SKILL_DUST,
+                    position.x,
+                    position.y + i,
+                    position.z,
+                    9,
+                    0.25D, 0.2D, 0.25D,
+                    0.05D
+            );
+        }
+
+        particles(level, position.add(0, 0.5D, 0), 90);
+
+        level.playSound(
+                null,
+                position.x,
+                position.y,
+                position.z,
+                SoundEvents.GENERIC_EXPLODE,
+                SoundSource.HOSTILE,
+                1.2F,
+                0.7F
+        );
+
+        spawnSilverRing(level, position, 2.8D, 20);
+        damagePlayersInRadius(
+                level,
+                position,
+                2.8D,
+                2.10F,
+                1.0D
+        );
+        if (index == 2) {
+            boss.grantSpecialHpProtection(8);
+        }
+    }
+
+    // =====================================
+    // 10. CAC HAM DUNG CHUNG
+    // =====================================
+
+    /** Skill 7: start immediately, then drain every 10 ticks for 5 seconds. */
+    private void tickThroatGrab(ServerLevel level) {
+        LivingEntity victim = grabbedVictim;
+        if (victim == null || !victim.isAlive()
+                || (victim instanceof Player player && (player.isCreative() || player.isSpectator()))) {
+            grabbed = false;
+            remainingTicks = 1;
+            return;
+        }
+
+        if (!grabbed) {
+            Vec3 destination = findSafeGrabPosition(level, victim);
+            if (destination == null) {
+                remainingTicks = 1;
+                return;
+            }
+            particles(level, boss.position().add(0, 1, 0), 35);
+            boss.teleportTo(destination.x, destination.y, destination.z);
+            boss.getNavigation().stop();
+            Vec3 towards = victim.position().subtract(boss.position());
+            grabThrowDirection = new Vec3(towards.x, 0.0D, towards.z).normalize();
+            if (grabThrowDirection.lengthSqr() < 0.0001D) {
+                Vec3 look = boss.getLookAngle();
+                grabThrowDirection = new Vec3(look.x, 0.0D, look.z).normalize();
+            }
+            if (grabThrowDirection.lengthSqr() < 0.0001D) {
+                grabThrowDirection = new Vec3(0.0D, 0.0D, 1.0D);
+            }
+            grabbed = true;
+            playSound(SoundEvents.ENDERMAN_TELEPORT);
+        }
+
+        if (remainingTicks > 10) {
+            // Carry the enemy at throat height while ascending without phasing through blocks.
+            double rise = 0.12D;
+            if (boss.getY() + boss.getBbHeight() + rise < level.getMaxBuildHeight()
+                    && !level.getBlockCollisions(boss,
+                    boss.getBoundingBox().move(0.0D, rise, 0.0D)).iterator().hasNext()) {
+                boss.teleportTo(boss.getX(), boss.getY() + rise, boss.getZ());
+            }
+            boss.setDeltaMovement(Vec3.ZERO);
+            boss.fallDistance = 0.0F;
+
+            Vec3 heldPosition = boss.position()
+                    .add(grabThrowDirection.scale(0.7D)).add(0.0D, 1.8D, 0.0D);
+            AABB heldBox = victim.getBoundingBox().move(heldPosition.subtract(victim.position()));
+            if (!level.getBlockCollisions(victim, heldBox).iterator().hasNext()) {
+                victim.teleportTo(heldPosition.x, heldPosition.y, heldPosition.z);
+            }
+            victim.setDeltaMovement(Vec3.ZERO);
+            victim.fallDistance = 0.0F;
+            victim.hurtMarked = true;
+
+            if (remainingTicks % 5 == 0) {
+                level.sendParticles(ParticleTypes.END_ROD, victim.getX(),
+                        victim.getY() + victim.getBbHeight() * 0.7D, victim.getZ(),
+                        10, 0.25D, 0.5D, 0.25D, 0.025D);
+            }
+            // 110, 100, ... 20: exactly 10 hits; throw at 10 (5 seconds later).
+            if ((110 - remainingTicks) % 10 == 0) {
+                float stolenHealth = ShenronCombatDamage.hitPhase3Drain(boss, victim);
+                // Copies may perform the damaging grab, but cannot self-heal.
+                if (stolenHealth > 0.0F && !boss.isShadowClone()) {
+                    boss.heal(stolenHealth);
+                    level.sendParticles(ShenronSilverAfterglow.WHITE,
+                            boss.getX(), boss.getY() + boss.getBbHeight(), boss.getZ(),
+                            5, 0.4D, 0.4D, 0.4D, 0.01D);
+                }
+            }
+        } else if (remainingTicks == 10) {
+            // 18-24 blocks unless a wall, floor, or another obstacle interrupts.
+            ShenronThrowCollisionHandler.launch(boss, victim, grabThrowDirection,
+                    18.0D + boss.getRandom().nextDouble() * 6.0D);
+            particles(level, victim.position().add(0, 1, 0), 55);
+            playSound(SoundEvents.GENERIC_EXPLODE);
+            grabbed = false;
+            grabbedVictim = null;
+            remainingTicks = 1;
+        }
+    }
+
+    private Vec3 findSafeGrabPosition(ServerLevel level, LivingEntity victim) {
+        for (int attempt = 0; attempt < 24; attempt++) {
+            double angle = (Math.PI * 2.0D * attempt / 24.0D);
+            double radius = 2.0D + boss.getRandom().nextDouble() * 0.8D;
+            double x = victim.getX() + Math.cos(angle) * radius;
+            double y = victim.getY() + (attempt % 3) * 0.5D;
+            double z = victim.getZ() + Math.sin(angle) * radius;
+            BlockPos pos = BlockPos.containing(x, y, z);
+            if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos)
+                    || y <= level.getMinBuildHeight()
+                    || y + boss.getBbHeight() >= level.getMaxBuildHeight()) continue;
+            AABB candidate = boss.getBoundingBox().move(
+                    x - boss.getX(), y - boss.getY(), z - boss.getZ());
+            if (level.noCollision(boss, candidate)
+                    && !candidate.intersects(victim.getBoundingBox().inflate(0.15D))) {
+                return new Vec3(x, y, z);
+            }
+        }
+        return null;
+    }
+
+    private int countLivingClones() {
+        if (!(boss.level() instanceof ServerLevel level)) return 0;
+        return level.getEntitiesOfClass(ShenronBossEntity.class,
+                boss.getBoundingBox().inflate(64.0D),
+                copy -> copy.isAlive() && copy.isShadowClone()
+                        && boss.getUUID().equals(copy.getShadowOwnerUUID())).size();
+    }
+
+    private int countLivingPhase3Clones() {
+        if (!(boss.level() instanceof ServerLevel level)) return 0;
+        return level.getEntitiesOfClass(ShenronBossEntity.class,
+                boss.getBoundingBox().inflate(96.0D),
+                copy -> copy.isAlive() && copy.isPhase3Clone()
+                        && boss.getUUID().equals(copy.getShadowOwnerUUID())).size();
+    }
+
+    private void summonPhase3Shadows(ServerLevel level) {
+        if (boss.isShadowClone()) return;
+        // Phase 3 inherits the old two-shadow skill, but skill 8 must replace
+        // those lesser copies rather than leaving six allied shadows active.
+        for (ShenronBossEntity oldCopy : level.getEntitiesOfClass(
+                ShenronBossEntity.class, boss.getBoundingBox().inflate(96.0D),
+                copy -> copy.isAlive() && copy.isShadowClone()
+                        && !copy.isPhase3Clone()
+                        && boss.getUUID().equals(copy.getShadowOwnerUUID()))) {
+            oldCopy.discard();
+        }
+        int slots = Math.max(0, 4 - countLivingPhase3Clones());
+        for (int i = 0; i < slots; i++) {
+            ShenronBossEntity shadow = ModEntities.SHENRON.get().create(level);
+            if (shadow == null) continue;
+            double angle = Math.PI * 2.0D * i / Math.max(1, slots);
+            for (int attempt = 0; attempt < 10; attempt++) {
+                double radius = 4.5D + attempt * 0.35D;
+                double x = boss.getX() + Math.cos(angle + attempt * 0.31D) * radius;
+                double z = boss.getZ() + Math.sin(angle + attempt * 0.31D) * radius;
+                double y = boss.getY() + 1.0D + (i & 1) * 1.2D;
+                BlockPos spawnPos = BlockPos.containing(x, y, z);
+                if (!level.hasChunkAt(spawnPos)
+                        || !level.getWorldBorder().isWithinBounds(spawnPos)) continue;
+                shadow.moveTo(x, y, z, boss.getYRot(), 0.0F);
+                if (!level.noCollision(shadow)) continue;
+                shadow.initializePhase3Clone(boss);
+                if (level.addFreshEntity(shadow)) {
+                    level.sendParticles(ParticleTypes.END_ROD,
+                            x, y + 1.5D, z, 60,
+                            0.9D, 1.6D, 0.9D, 0.10D);
+                }
+                break;
+            }
+        }
+    }
+
+    private boolean targetHasAbsorption(LivingEntity candidate) {
+        return candidate != null && candidate.isAlive()
+                && candidate.getAbsorptionAmount() > 0.0F;
+    }
+
+    private void summonShadows(ServerLevel level) {
+        if (boss.isShadowClone()) return;
+        int slots = Math.max(0, 2 - countLivingClones());
+        for (int i = 0; i < slots; i++) {
+            ShenronBossEntity shadow = ModEntities.SHENRON.get().create(level);
+            if (shadow == null) continue;
+            for (int attempt = 0; attempt < 10; attempt++) {
+                double angle = boss.getRandom().nextDouble() * Math.PI * 2.0D;
+                double radius = 3.0D + boss.getRandom().nextDouble() * 3.0D;
+                double x = boss.getX() + Math.cos(angle) * radius;
+                double z = boss.getZ() + Math.sin(angle) * radius;
+                double y = boss.getY() + 0.5D + boss.getRandom().nextDouble() * 2.0D;
+                BlockPos spawnPos = BlockPos.containing(x, y, z);
+                if (!level.hasChunkAt(spawnPos)
+                        || !level.getWorldBorder().isWithinBounds(spawnPos)) continue;
+                shadow.moveTo(x, y, z, boss.getYRot(), 0.0F);
+                if (!level.noCollision(shadow)) continue;
+                shadow.initializeShadowClone(boss);
+                if (level.addFreshEntity(shadow)) {
+                    level.sendParticles(ParticleTypes.END_ROD, x, shadow.getY() + 1.0D, z,
+                            36, 0.6D, 1.0D, 0.6D, 0.04D);
+                }
+                break;
+            }
+        }
+    }
+
+    private void telegraphSkyLaser(ServerLevel level) {
+        if (!boss.isValidCombatTarget(target)) return;
+        // Lock a random point in the requested 10x10 area around the target.
+        // The warning remains honest and each impact keeps the 0.2s cadence.
+        Vec3 predicted = predictTargetPosition(target, LASER_WARNING_TICKS * 0.6D);
+        lasersFired++;
+        double x = predicted.x + (boss.getRandom().nextDouble() - 0.5D) * 10.0D;
+        double z = predicted.z + (boss.getRandom().nextDouble() - 0.5D) * 10.0D;
+        double groundY = target.getY();
+        PendingLaser pending = new PendingLaser(
+                new Vec3(x, groundY, z), boss.tickCount + LASER_WARNING_TICKS);
+        pendingLasers.add(pending);
+        spawnLaserWarning(level, pending, true);
+    }
+
+    private void tickPendingSkyLasers(ServerLevel level) {
+        Iterator<PendingLaser> iterator = pendingLasers.iterator();
+        while (iterator.hasNext()) {
+            PendingLaser pending = iterator.next();
+            if (boss.tickCount >= pending.impactTick) {
+                fireSkyLaser(level, pending.position);
+                iterator.remove();
+            } else if ((pending.impactTick - boss.tickCount) % 2 == 0) {
+                spawnLaserWarning(level, pending, false);
+            }
+        }
+    }
+
+    private void spawnLaserWarning(ServerLevel level, PendingLaser pending, boolean initial) {
+        double radius = 1.15D;
+        int points = 16;
+        for (int i = 0; i < points; i++) {
+            double angle = Math.PI * 2.0D * i / points;
+            level.sendParticles(LASER_WARNING_DUST,
+                    pending.position.x + Math.cos(angle) * radius,
+                    pending.position.y + 0.08D,
+                    pending.position.z + Math.sin(angle) * radius,
+                    1, 0.0D, 0.01D, 0.0D, 0.0D);
+        }
+        level.sendParticles(ParticleTypes.END_ROD,
+                pending.position.x, pending.position.y + 0.12D, pending.position.z,
+                initial ? 8 : 3, 0.28D, 0.02D, 0.28D, 0.0D);
+        if (initial) {
+            level.playSound(null, pending.position.x, pending.position.y, pending.position.z,
+                    SoundEvents.BEACON_DEACTIVATE, SoundSource.HOSTILE, 0.75F, 1.8F);
+        }
+    }
+
+    private void fireSkyLaser(ServerLevel level, Vec3 impactPosition) {
+        double x = impactPosition.x;
+        double z = impactPosition.z;
+        double groundY = impactPosition.y;
+        // Half as many particle packets while retaining a full-height beam.
+        for (int i = 0; i <= 22; i += 2) {
+            level.sendParticles(ParticleTypes.END_ROD, x, groundY + i, z,
+                    7, 0.18D, 0.75D, 0.18D, 0.005D);
+            level.sendParticles(SILVER_SKILL_DUST, x, groundY + i, z,
+                    4, 0.16D, 0.75D, 0.16D, 0.0D);
+        }
+        level.playSound(null, x, groundY, z, SoundEvents.LIGHTNING_BOLT_IMPACT,
+                SoundSource.HOSTILE, 0.6F, 1.5F);
+        AABB beam = new AABB(x - 0.9D, groundY - 1.5D, z - 0.9D,
+                x + 0.9D, groundY + 23.0D, z + 0.9D);
+        boolean hitSomething = false;
+        for (LivingEntity hit : level.getEntitiesOfClass(LivingEntity.class, beam,
+                boss::isValidCombatTarget)) {
+            if (ShenronCombatDamage.hitLaser(boss, hit)) {
+                boss.markSilverAfterglow(hit, 48, 0.85F);
+                hitSomething = true;
+            }
+        }
+        // Skill 3 remains offensive for phase-3 clones; no Shield recovery.
+        if (hitSomething && !boss.isShadowClone()) {
+            boss.healShield(10.0F + boss.getMaxShield() * 0.02F);
+        }
+    }
+
+    private void showGiantSword(ServerLevel level) {
+        if (target == null) return;
+        Vec3 direction = giantSwordLockedDirection.lengthSqr() > 0.001D
+                ? giantSwordLockedDirection : resolveGiantSwordDirection(2.5D);
+        Vec3 hilt = boss.position().add(0.0D, 2.2D, 0.0D);
+        // Luoi kiem hien thi dung toan bo tam danh 24 block.
+        for (double distance = 0.0D; distance <= GIANT_SWORD_RANGE; distance += 1.5D) {
+            Vec3 point = hilt.add(direction.scale(distance));
+            boolean hiltSection = distance <= 3.0D;
+            level.sendParticles(hiltSection ? ParticleTypes.CLOUD : ParticleTypes.END_ROD,
+                    point.x, point.y + (hiltSection ? 0.0D : 0.4D), point.z,
+                    2, hiltSection ? 0.20D : 0.35D, 0.15D, 0.25D, 0.0D);
+        }
+        if (remainingTicks % 20 == 0) {
+            level.playSound(null, boss.getX(), boss.getY(), boss.getZ(),
+                    SoundEvents.BEACON_AMBIENT, SoundSource.HOSTILE, 1.0F, 0.60F);
+        }
+    }
+
+    private Vec3 resolveGiantSwordDirection(double predictionTicks) {
+        Vec3 direction = target == null
+                ? boss.getLookAngle()
+                : predictTargetPosition(target, predictionTicks).subtract(boss.position());
+        direction = new Vec3(direction.x, 0.0D, direction.z);
+        if (direction.lengthSqr() < 0.001D) {
+            Vec3 look = boss.getLookAngle();
+            direction = new Vec3(look.x, 0.0D, look.z);
+        }
+        return direction.lengthSqr() < 0.001D
+                ? new Vec3(0.0D, 0.0D, 1.0D) : direction.normalize();
+    }
+
+    private void impactGiantSword(ServerLevel level) {
+        Vec3 horizontal = giantSwordLockedDirection.lengthSqr() > 0.001D
+                ? giantSwordLockedDirection : resolveGiantSwordDirection(2.0D);
+        AABB area = boss.getBoundingBox().inflate(
+                GIANT_SWORD_RANGE, GIANT_SWORD_VERTICAL_RANGE, GIANT_SWORD_RANGE);
+        final double cosineHalfAngle = Math.cos(
+                Math.toRadians(GIANT_SWORD_HALF_ANGLE_DEGREES));
+        for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, area,
+                e -> e.isAlive() && e != boss && !boss.isAlliedTo(e))) {
+            double dx = victim.getX() - boss.getX();
+            double dz = victim.getZ() - boss.getZ();
+            double distance = Math.sqrt(dx * dx + dz * dz);
+            if (distance > GIANT_SWORD_RANGE
+                    || Math.abs(victim.getY() - boss.getY())
+                    > GIANT_SWORD_VERTICAL_RANGE) continue;
+            if (distance > 0.001D
+                    && (dx * horizontal.x + dz * horizontal.z) / distance < cosineHalfAngle) continue;
+            ShenronCombatDamage.hitUncappedSword(boss, victim);
+        }
+        for (int step = 0; step <= (int) GIANT_SWORD_RANGE; step++) {
+            Vec3 center = boss.position().add(horizontal.scale(step));
+            level.sendParticles(SILVER_SKILL_DUST, center.x, center.y + 1.0D,
+                    center.z, 2, Math.max(0.3D, step * 0.13D), 1.0D,
+                    Math.max(0.3D, step * 0.13D), 0.02D);
+        }
+        level.playSound(null, boss.getX(), boss.getY(), boss.getZ(),
+                SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 2.0F, 0.5F);
+    }
+
+    private void inflictAreaCurse(ServerLevel level) {
+        AABB area = boss.getBoundingBox().inflate(15.0D, 15.0D, 15.0D);
+        for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, area,
+                e -> e.isAlive() && e != boss && !boss.isAlliedTo(e)
+                        && !(e instanceof Player p && (p.isCreative() || p.isSpectator())))) {
+            victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
+                    60, 9, false, true));
+            victim.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,
+                    400, 9, false, true));
+            ShenronStunHandler.stun(victim, 60, 10);
+        }
+        spawnSilverRing(level, boss.position(), 15.0D, 48);
+        level.sendParticles(SILVER_SKILL_DUST, boss.getX(), boss.getY() + 1.0D,
+                boss.getZ(), 70, 10.0D, 2.0D, 10.0D, 0.0D);
+        level.sendParticles(ParticleTypes.END_ROD, boss.getX(), boss.getY() + 1.0D,
+                boss.getZ(), 24, 8.0D, 1.0D, 8.0D, 0.025D);
+        playSound(SoundEvents.BEACON_ACTIVATE);
+    }
+
+    private void damagePlayersInRadius(
+            ServerLevel level,
+            Vec3 center,
+            double radius,
+            float damageMultiplier,
+            double knockback
+    ) {
+
+        AABB area = new AABB(
+                center.x - radius,
+                center.y - 2.5D,
+                center.z - radius,
+                center.x + radius,
+                center.y + 3.5D,
+                center.z + radius
+        );
+
+        for (LivingEntity victim : level.getEntitiesOfClass(
+                LivingEntity.class,
+                area,
+                entity -> entity.isAlive() && entity != boss && !boss.isAlliedTo(entity)
+                        && !(entity instanceof Player p && (p.isCreative() || p.isSpectator()))
+        )) {
+
+            double dx = victim.getX() - center.x;
+            double dz = victim.getZ() - center.z;
+
+            if (dx * dx + dz * dz > radius * radius) {
+                continue;
+            }
+
+            if (ShenronCombatDamage.hit(
+                    boss, victim, ShenronCombatDamage.Kind.VOID_MAGIC,
+                    damageMultiplier
+            )) {
+
+                victim.knockback(
+                        knockback,
+                        center.x - victim.getX(),
+                        center.z - victim.getZ()
+                );
+
+                victim.hurtMarked = true;
+                int duration = switch (activeSkill) {
+                    case ABYSS_NOVA, DARK_METEOR -> 48;
+                    case VOID_GRASP, COUNTER_BURST -> 36;
+                    default -> 0;
+                };
+                if (duration > 0) boss.markSilverAfterglow(victim, duration, 0.85F);
+            }
+        }
+    }
+
+    private void spawnSilverRing(ServerLevel level, Vec3 center, double radius, int points) {
+        for (int i = 0; i < points; i++) {
+            double angle = 2.0D * Math.PI * i / points;
+            level.sendParticles((i & 1) == 0 ? SILVER_SKILL_DUST : LASER_WARNING_DUST,
+                    center.x + Math.cos(angle) * radius, center.y + 0.14D,
+                    center.z + Math.sin(angle) * radius,
+                    1, 0.0D, 0.02D, 0.0D, 0.0D);
+        }
+    }
+
+    private void particles(
+            ServerLevel level,
+            Vec3 center,
+            int count
+    ) {
+
+        level.sendParticles(
+                SILVER_SKILL_DUST,
+                center.x,
+                center.y,
+                center.z,
+                count,
+                0.8D, 0.8D, 0.8D,
+                0.05D
+        );
+
+        level.sendParticles(
+                ParticleTypes.END_ROD,
+                center.x,
+                center.y,
+                center.z,
+                count / 2,
+                0.8D, 0.8D, 0.8D,
+                0.08D
+        );
+    }
+
+    /** Play the registered vanilla sound directly; avoid fragile Optional holder lookups. */
+    private void playSound(SoundEvent sound) {
+        boss.level().playSound(
+                null,
+                boss.getX(),
+                boss.getY(),
+                boss.getZ(),
+                sound,
+                SoundSource.HOSTILE,
+                1.2F,
+                0.8F
+        );
+    }
+
+    /** Minecraft 1.21.1 exposes several SoundEvents as registered references. */
+    private void playSound(Holder.Reference<SoundEvent> sound) {
+        boss.level().playSound(
+                null,
+                boss.getX(),
+                boss.getY(),
+                boss.getZ(),
+                sound,
+                SoundSource.HOSTILE,
+                1.2F,
+                0.8F
+        );
+    }
+}

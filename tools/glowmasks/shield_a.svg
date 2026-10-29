@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- 64x64 GeckoLib UV mask: head, body, arms, legs. -->
+  <g fill="none" stroke="#6824aa" stroke-width="2" opacity=".65"><path d="M24.5 21.5 23.5 24.5 25.5 27.5 23.5 30.5M36.5 21.5 35.5 25.5 37.5 29.5M45.5 21.5 44.5 25.5 45.5 29.5M37.5 54.5 36.5 58.5 37.5 62.5M5.5 21.5 6.5 26.5 5.5 30.5M21.5 54.5 22.5 58.5 21.5 62.5"/></g>
+  <g fill="none" stroke="#ba50f2" stroke-width="1"><path d="M24.5 21.5 23.5 24.5 25.5 27.5 23.5 30.5M36.5 21.5 35.5 25.5 37.5 29.5M45.5 21.5 44.5 25.5 45.5 29.5M37.5 54.5 36.5 58.5 37.5 62.5M5.5 21.5 6.5 26.5 5.5 30.5M21.5 54.5 22.5 58.5 21.5 62.5M10.5 11.5 11.5 12.5M14.5 11.5 13.5 12.5M42.5 11.5 43.5 13.5 45.5 11.5"/></g>
+  <g fill="#f0c1ff"><rect x="24" y="24" width="1" height="1"/><rect x="45" y="23" width="1" height="1"/><rect x="37" y="58" width="1" height="1"/><rect x="11" y="11" width="1" height="1"/><rect x="14" y="11" width="1" height="1"/></g>
+</svg>

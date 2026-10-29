@@ -1,0 +1,150 @@
+package com.bich.shenron.combat;
+
+import com.bich.shenron.entity.ShenronBossEntity;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+
+/**
+ * Day 15-16: mot diem xu ly duy nhat cho damage Shield + khoa HP.
+ * Duoc NeoForge tu dang ky vao GAME event bus; KHONG dang ky lan nua trong class mod.
+ */
+@EventBusSubscriber(modid = "shenronvoid")
+public final class ShenronShieldDamageHandler {
+
+    private ShenronShieldDamageHandler() {
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onIncomingDamage(LivingIncomingDamageEvent event) {
+        if (!(event.getEntity() instanceof ShenronBossEntity boss)) {
+            return;
+        }
+
+        // Quan ly HP/Shield tren server, khong xu ly hai lan o client.
+        if (boss.level().isClientSide || event.isCanceled()) {
+            return;
+        }
+
+        // Lenh /kill la thao tac quan tri, khong bi co che boss can thiep.
+        if (event.getSource().is(DamageTypes.GENERIC_KILL)) {
+            return;
+        }
+
+        boss.enforceCombatIntegrity();
+
+        // Van ghi nho nguoi danh gan nhat, ngay ca don dang duoc mien nhiem.
+        boss.rememberLastAttacker(event.getSource());
+
+        // Shenron mien nhiem Void va nhung damage type duoc danh dau.
+        // Khong mat Shield hay HP.
+        if (ShenronDamageRules.isImmuneDamage(event.getSource())) {
+            event.setCanceled(true);
+            return;
+        }
+
+        if (ShenronPhase3SkillSystem.tryReflectDamage(
+                boss, event.getSource(), event.getAmount())) {
+            event.setCanceled(true);
+            return;
+        }
+
+        if (boss.tryPhase3Dodge(event.getSource())) {
+            event.setCanceled(true);
+            return;
+        }
+
+        // Lay damage goc truoc moi khang damage cua Shenron.
+        // Shield KHONG nhan noi tai, cap damage HP hay khoa HP 1 giay.
+        float incomingDamage = event.getAmount();
+        if (!Float.isFinite(incomingDamage) || incomingDamage <= 0.0F) {
+            event.setCanceled(true);
+            return;
+        }
+
+        if (boss.hasShield()) {
+            float actualShieldDamage = ShenronShieldSystem.calculateShieldDamage(incomingDamage);
+            boss.recordIncomingAttack(event.getSource(), actualShieldDamage);
+            boss.tryAbsorbIncomingDamage(incomingDamage);
+            // Shield du chi 1 diem cung hap thu tron don danh, khong tran sang HP.
+            event.setCanceled(true);
+            return;
+        }
+
+        // Chi khi Shield da het moi cho damage di tiep den pipeline HP.
+        // Cap 100 va noi tai HP duoc xu ly dung mot lan
+        // trong LivingDamageEvent.Pre, sau giap/thuoc cua vanilla.
+        if (boss.isHpDamageLocked() || boss.hasSpecialHpProtection()) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** Gioi han 100 va ap dung noi tai 1 sau giap/thuoc, truoc khi HP giam. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onDamageBeforeHealth(LivingDamageEvent.Pre event) {
+        if (!(event.getEntity() instanceof ShenronBossEntity boss)
+                || boss.level().isClientSide
+                || event.getSource().is(DamageTypes.GENERIC_KILL)) {
+            return;
+        }
+        // Cua cuoi cho damage bi mod chen thang vao giai doan Pre.
+        if (ShenronDamageRules.isImmuneDamage(event.getSource())) {
+            event.setNewDamage(0.0F);
+            return;
+        }
+        // Lop chan cuoi: khong cho bat ky damage pipeline nao tru HP khi con giap.
+        if (boss.hasShield() || boss.isHpDamageLocked()
+                || boss.hasSpecialHpProtection()) {
+            event.setNewDamage(0.0F);
+            return;
+        }
+
+        // Toan bo quy tac rieng cua HP nam tai mot diem duy nhat:
+        // Khong cong them mot lop khang damage an nao ngoai noi tai 1.
+        float cappedDamage = ShenronDamageRules.capIncomingDamage(event.getNewDamage());
+        float finalDamage = ShenronDamageRules.applyPassiveOneToHealth(
+                cappedDamage, boss.getHealth(), boss.getMaxHealth()
+        );
+
+        if (!Float.isFinite(finalDamage) || finalDamage <= 0.0F) {
+            event.setNewDamage(0.0F);
+            return;
+        }
+
+        // Counter/Combo Break doc dung damage se tru vao HP; khong tao event moi.
+        boss.recordIncomingAttack(event.getSource(), finalDamage);
+
+        // Don chi mang cua Phase 1 se kich hoat thuc tinh, khong cho HP ve 0.
+        // Phase 2 nhan damage va co the chet binh thuong.
+        if (finalDamage > 0.0F && boss.isPhase1()
+                && finalDamage >= boss.getHealth()
+                && boss.awakenInsteadOfDying(event.getSource())) {
+            event.setNewDamage(0.0F);
+            return;
+        }
+
+        if (finalDamage > 0.0F && boss.isPhase2() && !boss.isPhase3()
+                && finalDamage >= boss.getHealth()
+                && boss.enterPhaseThreeInsteadOfDying(event.getSource())) {
+            event.setNewDamage(0.0F);
+            return;
+        }
+
+        event.setNewDamage(finalDamage);
+    }
+
+    @SubscribeEvent
+    public static void onHpActuallyDamaged(LivingDamageEvent.Post event) {
+        if (!(event.getEntity() instanceof ShenronBossEntity boss)) {
+            return;
+        }
+
+        if (!boss.level().isClientSide && event.getNewDamage() > 0.0F) {
+            // Chay SAU khi HP that su giam, khong chay khi chi tru Shield.
+            boss.markHpDamaged();
+        }
+    }
+}

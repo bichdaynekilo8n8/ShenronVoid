@@ -1,0 +1,41 @@
+
+package com.bich.shenron.client.event;
+
+import com.bich.shenron.ShenronMod;
+import com.bich.shenron.client.renderer.ShenronBossRenderer;
+import com.bich.shenron.client.renderer.Sandstorm_Renderer;
+import com.bich.shenron.client.particle.SandStormParticle;
+import com.bich.shenron.client.particle.StormParticle;
+import com.bich.shenron.registry.ModEntities;
+import com.bich.shenron.registry.ModParticles;
+
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
+
+@EventBusSubscriber(
+        modid = ShenronMod.MODID,
+        bus = EventBusSubscriber.Bus.MOD,
+        value = Dist.CLIENT
+)
+public class ModClientEvents {
+
+    @SubscribeEvent
+    public static void registerRenderers(
+            EntityRenderersEvent.RegisterRenderers event
+    ) {
+        event.registerEntityRenderer(
+                ModEntities.SHENRON.get(),
+                ShenronBossRenderer::new
+        );
+        event.registerEntityRenderer(ModEntities.SILVER_TORNADO.get(), Sandstorm_Renderer::new);
+    }
+
+    @SubscribeEvent
+    public static void registerParticles(RegisterParticleProvidersEvent event) {
+        event.registerSpriteSet(ModParticles.STORM_TRAIL.get(), StormParticle.Factory::new);
+        event.registerSpriteSet(ModParticles.SANDSTORM_MIST.get(), SandStormParticle.Factory::new);
+    }
+}

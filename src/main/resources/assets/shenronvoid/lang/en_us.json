@@ -1,0 +1,19 @@
+{
+  "itemGroup.shenronvoid": "Shenron: God of the Void",
+  "entity.shenronvoid.shenron_boss": "Shenron - Void Watcher",
+  "item.shenronvoid.shenron_spawn_egg": "Shenron Spawn Egg",
+  "boss.shenronvoid.name": "Shenron",
+  "boss.shenronvoid.status.idle": "Idle",
+  "boss.shenronvoid.status.combat": "In Combat",
+  "boss.shenronvoid.status.slash": "Void Slash",
+  "boss.shenronvoid.status.strike": "Abyss Strike",
+  "boss.shenronvoid.status.pulse": "Void Pulse",
+  "boss.shenronvoid.status.warning": "Awakening Soon",
+  "boss.shenronvoid.phase2.name": "Shenron - Void God",
+  "boss.shenronvoid.status.awakening": "AWAKENING",
+  "boss.shenronvoid.status.phase2_idle": "Void God",
+  "boss.shenronvoid.status.phase2_combat": "Void God - In Combat",
+  "boss.shenronvoid.status.rage": "VOID RAGE",
+  "death.attack.shenron_void": "%1$s was consumed by Shenron's Void",
+  "death.attack.shenron_void.player": "%1$s was erased by %2$s's Void"
+}

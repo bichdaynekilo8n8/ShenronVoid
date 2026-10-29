@@ -1,0 +1,3757 @@
+package com.bich.shenron.entity;
+
+import com.bich.shenron.combat.ShenronShieldSystem;
+import com.bich.shenron.combat.ShenronDamageRules;
+import com.bich.shenron.combat.ShenronCombatDamage;
+import com.bich.shenron.combat.ShenronSilverAfterglow;
+import com.bich.shenron.combat.ShenronPhase1ProjectileSystem;
+import com.bich.shenron.combat.ShenronShieldEffects;
+import com.bich.shenron.combat.ShenronStunHandler;
+import com.bich.shenron.combat.ShenronPhase3SkillSystem;
+import com.bich.shenron.entity.ai.ShenronMeleeAttackGoal;
+import com.bich.shenron.entity.ai.ShenronPhase2CombatGoal;
+import com.bich.shenron.entity.ai.ShenronUltimateGoal;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerBossEvent;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.BossEvent;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.ai.control.FlyingMoveControl;
+import net.minecraft.world.entity.ai.control.MoveControl;
+import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import software.bernie.geckolib.animatable.GeoEntity;
+import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.PlayState;
+import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.util.GeckoLibUtil;
+import org.joml.Vector3f;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+public class ShenronBossEntity extends Monster implements GeoEntity {
+    private final ShenronSilverAfterglow silverAfterglow = new ShenronSilverAfterglow();
+
+    public void markSilverAfterglow(LivingEntity victim, int durationTicks, float strength) {
+        silverAfterglow.apply(this, victim, durationTicks, strength);
+    }
+    // AttributeFix (NeoForge 1.21.1) mo gioi han MAX_HEALTH cua vanilla 1024.
+    public static final float PHASE_ONE_MAX_HEALTH = 1000.0F;
+    public static final float PHASE_TWO_MAX_HEALTH = 1200.0F;
+    public static final float PHASE_THREE_MAX_HEALTH = 2400.0F;
+    public static final float MAX_HEALTH = PHASE_ONE_MAX_HEALTH;
+    private static final float LEGACY_MAX_HEALTH = 400.0F;
+    private static final float LEGACY_FOUNDATION_MAX_HEALTH = 3600.0F;
+    private static final float SHADOW_STATS_FACTOR = 0.20F;
+    private static final float PHASE3_SHADOW_HEALTH_FACTOR = 0.10F;
+    private static final float PHASE3_SHADOW_STATS_FACTOR = 0.35F;
+    private static final EntityDataAccessor<Boolean> DATA_SHADOW_CLONE =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_PHASE3_SHADOW_CLONE =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.BOOLEAN);
+    // Trạng thái phát nhạc boss
+    private static final EntityDataAccessor<Boolean> DATA_BOSS_MUSIC_ACTIVE =
+            SynchedEntityData.defineId(
+                    ShenronBossEntity.class,
+                    EntityDataSerializers.BOOLEAN
+            );
+    // Client dùng để kiểm tra nhạc có được phép phát không
+    public boolean isBossMusicActive() {
+
+        return !this.isShadowClone()
+                && this.entityData.get(DATA_BOSS_MUSIC_ACTIVE);
+    }
+
+
+    // Server cập nhật trạng thái chiến đấu
+    private void updateBossMusicFlag() {
+
+        // Bản sao bóng tối không có nhạc riêng
+        if (this.isShadowClone()) {
+
+            this.entityData.set(
+                    DATA_BOSS_MUSIC_ACTIVE,
+                    false
+            );
+
+            return;
+        }
+
+        LivingEntity target = this.getTarget();
+
+        // Kiểm tra boss đang nhắm vào người chơi
+        boolean attackingPlayer =
+                target instanceof Player player
+                        && player.isAlive()
+                        && !player.isCreative()
+                        && !player.isSpectator();
+
+        if (attackingPlayer
+                || (this.isAwakening()
+                && this.bossMusicGraceTicks > 0)) {
+
+            // 100 tick = 5 giây
+            this.bossMusicGraceTicks = 100;
+
+        } else if (this.bossMusicGraceTicks > 0) {
+
+            this.bossMusicGraceTicks--;
+        }
+
+        boolean active =
+                this.isAlive()
+                        && this.bossMusicGraceTicks > 0;
+
+        if (this.entityData.get(DATA_BOSS_MUSIC_ACTIVE) != active) {
+
+            this.entityData.set(
+                    DATA_BOSS_MUSIC_ACTIVE,
+                    active
+            );
+        }
+    }
+
+    // Thời gian giữ nhạc khi boss tạm mất mục tiêu
+    private int bossMusicGraceTicks = 0;
+    private java.util.UUID shadowOwner;
+    private int shadowOwnerPhase = 2;
+
+    public boolean isShadowClone() {
+        return this.entityData.get(DATA_SHADOW_CLONE);
+    }
+
+    public boolean isPhase3Clone() {
+        return this.isShadowClone() && this.entityData.get(DATA_PHASE3_SHADOW_CLONE);
+    }
+
+    public java.util.UUID getShadowOwnerUUID() {
+        return shadowOwner;
+    }
+
+    public float getAttackOutputScale() {
+        return isPhase3Clone() ? PHASE3_SHADOW_STATS_FACTOR
+                : (isShadowClone() ? SHADOW_STATS_FACTOR : 1.0F);
+    }
+
+    /** Clone keeps the phase-2 combat brain, but never gains the original's shield. */
+    public void initializeShadowClone(ShenronBossEntity original) {
+        if (this.level().isClientSide || original.isShadowClone()) return;
+        this.entityData.set(DATA_SHADOW_CLONE, true);
+        this.entityData.set(DATA_PHASE3_SHADOW_CLONE, false);
+        this.entityData.set(DATA_PHASE, original.isPhase3() ? PHASE_THREE : PHASE_TWO);
+        this.shadowOwner = original.getUUID();
+        this.shadowOwnerPhase = original.getCombatPhase();
+        this.aliveGrowthTicks = original.aliveGrowthTicks;
+        this.entityData.set(DATA_SHIELD, 0.0F);
+        this.enforceMaximumHealth();
+        copyShadowAttribute(original, Attributes.ATTACK_DAMAGE, SHADOW_STATS_FACTOR);
+        copyShadowAttribute(original, Attributes.MOVEMENT_SPEED, SHADOW_STATS_FACTOR);
+        copyShadowAttribute(original, Attributes.FLYING_SPEED, SHADOW_STATS_FACTOR);
+        copyShadowAttribute(original, Attributes.ARMOR, SHADOW_STATS_FACTOR);
+        copyShadowAttribute(original, Attributes.KNOCKBACK_RESISTANCE, SHADOW_STATS_FACTOR);
+        this.setHealthFromBossLogic(this.getMaxHealth());
+        this.setTargetFromBossLogic(original.getTarget());
+        this.setNoGravity(true);
+        this.setAirborne(true);
+        this.ensurePhase2FlightNavigation();
+    }
+
+    /** Phase 3 skill 8: four larger, faster and stronger attack-only shadows. */
+    public void initializePhase3Clone(ShenronBossEntity original) {
+        if (this.level().isClientSide || original.isShadowClone() || !original.isPhase3()) return;
+        this.entityData.set(DATA_SHADOW_CLONE, true);
+        this.entityData.set(DATA_PHASE3_SHADOW_CLONE, true);
+        this.entityData.set(DATA_PHASE, PHASE_THREE);
+        this.shadowOwner = original.getUUID();
+        this.shadowOwnerPhase = PHASE_THREE;
+        // Inherit the owner's growth before applying the clone damage factor.
+        this.aliveGrowthTicks = original.aliveGrowthTicks;
+        this.entityData.set(DATA_SHIELD, 0.0F);
+        this.enforceMaximumHealth();
+        copyShadowAttribute(original, Attributes.ATTACK_DAMAGE, PHASE3_SHADOW_STATS_FACTOR);
+        copyShadowAttribute(original, Attributes.MOVEMENT_SPEED, 0.48F);
+        copyShadowAttribute(original, Attributes.FLYING_SPEED, 0.48F);
+        copyShadowAttribute(original, Attributes.ARMOR, PHASE3_SHADOW_STATS_FACTOR);
+        copyShadowAttribute(original, Attributes.KNOCKBACK_RESISTANCE,
+                PHASE3_SHADOW_STATS_FACTOR);
+        AttributeInstance scale = this.getAttribute(Attributes.SCALE);
+        if (scale != null) scale.setBaseValue(1.5D);
+        this.setHealthFromBossLogic(this.getMaxHealth());
+        this.setTargetFromBossLogic(original.getTarget());
+        this.setNoGravity(true);
+        this.setAirborne(true);
+        this.ensurePhase2FlightNavigation();
+    }
+
+    private void copyShadowAttribute(ShenronBossEntity original,
+                                     net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute,
+                                     float factor) {
+        AttributeInstance instance = this.getAttribute(attribute);
+        if (instance != null) {
+            instance.setBaseValue(original.getAttributeValue(attribute) * factor);
+        }
+    }
+
+    // Phase 2/3 switch between ground and aerial brains instead of hovering forever.
+    private boolean flightNavigationInstalled;
+    private boolean landingRequested;
+    private int flightModeUntilTick;
+    private int nextFlightDecisionTick;
+    private int nextFlightDestinationTick;
+    private int nextFlightTargetSearchTick;
+    private int flightStuckTicks;
+    private Vec3 previousFlightCheckPosition;
+    private static final int TARGET_REASSESS_INTERVAL = 6;
+    private static final double TACTICAL_TARGET_RANGE_SQR = 96.0D * 96.0D;
+    private static final double PURSUIT_TELEPORT_TRIGGER_SQR = 28.0D * 28.0D;
+    private static final double PURSUIT_TELEPORT_MIN_DISTANCE = 5.0D;
+    private static final double PURSUIT_TELEPORT_MAX_DISTANCE = 8.5D;
+    private static final int PURSUIT_TELEPORT_COOLDOWN_TICKS = 12;
+    private static final int PURSUIT_RETRY_COOLDOWN_TICKS = 4;
+    private static final int[] PURSUIT_HEIGHT_OFFSETS = {0, 1, -1, 2, -2, 3, -3};
+    private final Map<UUID, Double> combatThreat = new HashMap<>();
+    private int nextTacticalTargetTick;
+    private int pursuitTeleportCooldownTicks;
+    private int pursuitNoLineOfSightTicks;
+    // Khac voi lastAttackerTarget, khoa nay duoc tao ca khi Boss tu phat hien
+    // nguoi choi. UUID duoc giu qua unload/doi chieu va chi bo khi muc tieu chet.
+    private LivingEntity relentlessPursuitTarget;
+    private UUID relentlessPursuitTargetUuid;
+    private boolean relentlessPursuitTargetIsPlayer;
+    private int targetMutationAuthorizationDepth;
+    private boolean ownsPursuitForcedChunk;
+    private long pursuitForcedChunk = Long.MIN_VALUE;
+    private String pursuitForcedChunkDimension = "";
+
+    private void ensurePhase2FlightNavigation() {
+        if (!this.isPhase2() || this.flightNavigationInstalled) return;
+        this.getNavigation().stop();
+        this.navigation = new FlyingPathNavigation(this, this.level());
+        this.navigation.setCanFloat(true);
+        this.moveControl = new FlyingMoveControl(this, 24, true);
+        this.flightNavigationInstalled = true;
+        this.nextFlightDestinationTick = 0;
+        this.previousFlightCheckPosition = this.position();
+        this.flightStuckTicks = 0;
+        this.setNoGravity(true);
+    }
+
+    private void ensureGroundNavigation() {
+        if (!this.flightNavigationInstalled) {
+            this.setNoGravity(false);
+            setAirborne(false);
+            return;
+        }
+        this.getNavigation().stop();
+        this.navigation = new GroundPathNavigation(this, this.level());
+        this.navigation.setCanFloat(true);
+        this.moveControl = new MoveControl(this);
+        this.flightNavigationInstalled = false;
+        this.nextFlightDestinationTick = 0;
+        this.previousFlightCheckPosition = this.position();
+        this.flightStuckTicks = 0;
+        this.setNoGravity(false);
+        setAirborne(false);
+    }
+
+    private void setAirborne(boolean airborne) {
+        if (!this.level().isClientSide) {
+            this.entityData.set(DATA_AIRBORNE, airborne);
+        }
+    }
+
+    public boolean isAirborne() {
+        return this.entityData.get(DATA_AIRBORNE);
+    }
+
+    private void beginTacticalFlight() {
+        this.landingRequested = false;
+        ensurePhase2FlightNavigation();
+        setAirborne(true);
+        this.setNoGravity(true);
+        this.setDeltaMovement(this.getDeltaMovement().x, 0.28D,
+                this.getDeltaMovement().z);
+        this.flightModeUntilTick = this.tickCount + 90 + this.getRandom().nextInt(71);
+        this.nextFlightDecisionTick = this.tickCount + 35;
+    }
+
+    private void beginTacticalLanding() {
+        if (!this.flightNavigationInstalled) return;
+        this.landingRequested = true;
+        this.getNavigation().stop();
+        this.setNoGravity(false);
+        this.nextFlightDecisionTick = this.tickCount + 30;
+    }
+
+    /** Called after the goal scheduler: steer with the aerial controller, never a ground velocity override. */
+    private void tickPhase2Flight() {
+        if (!this.isPhase2() || this.isAwakening()) return;
+
+        if (this.isShadowClone() && !this.flightNavigationInstalled) {
+            beginTacticalFlight();
+        }
+
+        if (this.landingRequested) {
+            this.getNavigation().stop();
+            this.setNoGravity(false);
+            Vec3 motion = this.getDeltaMovement();
+            this.setDeltaMovement(motion.x * 0.72D,
+                    Math.min(motion.y, -0.08D), motion.z * 0.72D);
+            if (this.onGround()) {
+                this.landingRequested = false;
+                ensureGroundNavigation();
+                this.setDeltaMovement(Vec3.ZERO);
+            }
+            return;
+        }
+
+        if (this.phase2FlightMovementLocked) {
+            // THROAT_GRAB owns both positions. Do not let the normal orbit AI
+            // enqueue another aerial waypoint while the victim is being held.
+            this.getNavigation().stop();
+            this.getMoveControl().setWantedPosition(
+                    this.getX(), this.getY(), this.getZ(), 0.0D);
+            this.setDeltaMovement(Vec3.ZERO);
+            this.nextFlightDestinationTick = this.tickCount + 2;
+            this.previousFlightCheckPosition = this.position();
+            this.flightStuckTicks = 0;
+            return;
+        }
+
+        if (this.isUltimateCasting()) {
+            // Ultimate deliberately channels in place, but normal combat never freezes.
+            this.getNavigation().stop();
+            this.setDeltaMovement(this.getDeltaMovement().scale(0.65D));
+            return;
+        }
+
+        LivingEntity focus = this.getTarget();
+        if (!this.isValidCombatTarget(focus)) {
+            this.setTargetFromBossLogic(null);
+            focus = findFlightTarget();
+            if (focus != null) this.setTargetFromBossLogic(focus);
+        }
+
+        if (!this.isShadowClone() && this.tickCount >= this.nextFlightDecisionTick
+                && !this.phase2SkillCasting && !this.isUltimateCasting()) {
+            if (!this.flightNavigationInstalled) {
+                boolean tacticalTakeoff = focus != null && (
+                        this.distanceToSqr(focus) > 12.0D * 12.0D
+                                || Math.abs(focus.getY() - this.getY()) > 2.75D
+                                || !this.hasLineOfSight(focus)
+                                || this.getRandom().nextFloat() < 0.16F);
+                if (tacticalTakeoff) beginTacticalFlight();
+                else this.nextFlightDecisionTick = this.tickCount + 45
+                        + this.getRandom().nextInt(46);
+            } else if (this.tickCount >= this.flightModeUntilTick) {
+                boolean stillNeedsAltitude = focus != null && (
+                        this.distanceToSqr(focus) > 15.0D * 15.0D
+                                || focus.getY() - this.getY() > 3.0D
+                                || !this.hasLineOfSight(focus));
+                if (!stillNeedsAltitude && this.getRandom().nextFloat() < 0.72F) {
+                    beginTacticalLanding();
+                    return;
+                }
+                this.flightModeUntilTick = this.tickCount + 55
+                        + this.getRandom().nextInt(51);
+                this.nextFlightDecisionTick = this.tickCount + 25;
+            }
+        }
+
+        if (!this.flightNavigationInstalled) {
+            this.setNoGravity(false);
+            setAirborne(false);
+            return;
+        }
+
+        this.setNoGravity(true);
+        setAirborne(true);
+        this.fallDistance = 0.0F;
+
+        if (focus == null) {
+            // No opponent: land and patrol on foot instead of idling in the sky.
+            if (!this.isShadowClone()) beginTacticalLanding();
+            this.previousFlightCheckPosition = this.position();
+            this.flightStuckTicks = 0;
+            return;
+        }
+
+        Vec3 focusMotion = focus.getDeltaMovement();
+        double motionSpeed = Math.sqrt(
+                focusMotion.x * focusMotion.x + focusMotion.z * focusMotion.z);
+        if (motionSpeed > 0.75D) {
+            focusMotion = focusMotion.scale(0.75D / motionSpeed);
+        }
+        double rawHorizontalDistance = Math.sqrt(
+                this.distanceToSqr(focus.getX(), this.getY(), focus.getZ()));
+        double leadTicks = Mth.clamp(rawHorizontalDistance * 0.28D, 1.5D, 5.5D);
+        double predictedX = focus.getX() + focusMotion.x * leadTicks;
+        double predictedZ = focus.getZ() + focusMotion.z * leadTicks;
+        double predictedY = focus.getY() + Mth.clamp(focusMotion.y * 2.5D, -2.0D, 2.0D);
+
+        double relativeX = this.getX() - predictedX;
+        double relativeZ = this.getZ() - predictedZ;
+        double horizontalDistance = Math.sqrt(relativeX * relativeX + relativeZ * relativeZ);
+        double desiredY = Mth.clamp(predictedY + Math.max(2.6D, focus.getBbHeight() + 1.0D),
+                this.level().getMinBuildHeight() + 2.0D,
+                this.level().getMaxBuildHeight() - 4.0D);
+
+        // Pursue at range; within range, circle around the player instead of parking at 4 blocks.
+        double aimX;
+        double aimZ;
+        if (horizontalDistance > 12.0D) {
+            double invDistance = 1.0D / Math.max(0.01D, horizontalDistance);
+            aimX = predictedX + relativeX * invDistance * 5.2D;
+            aimZ = predictedZ + relativeZ * invDistance * 5.2D;
+        } else {
+            double orbitRadius = this.isPhase3() ? 5.0D
+                    : (this.getShieldRatio() < 0.30F ? 7.4D : 6.2D);
+            double orbitDirection = this.isShadowClone() ? -1.0D
+                    : ((this.getId() & 1) == 0 ? 1.0D : -1.0D);
+            double orbitAngle = this.tickCount * 0.052D * orbitDirection
+                    + this.getId() * 1.618D;
+            aimX = predictedX + Math.cos(orbitAngle) * orbitRadius;
+            aimZ = predictedZ + Math.sin(orbitAngle) * orbitRadius;
+            if (!this.hasLineOfSight(focus)) {
+                desiredY = Mth.clamp(desiredY + 2.5D,
+                        this.level().getMinBuildHeight() + 2.0D,
+                        this.level().getMaxBuildHeight() - 4.0D);
+            }
+        }
+
+        double speed = this.isShadowClone() ? 0.92D
+                : (this.isVoidRage() ? 1.36D : (this.isPhase3() ? 1.28D : 1.18D));
+        if (horizontalDistance > 24.0D) speed *= 1.18D;
+        if (this.phase2SkillCasting) {
+            // Skill goals stop the path navigator; direct flight steering still works.
+            this.getMoveControl().setWantedPosition(aimX, desiredY, aimZ, speed * 0.20D);
+        } else if (this.tickCount >= this.nextFlightDestinationTick
+                || this.getNavigation().isDone()) {
+            boolean foundPath = this.getNavigation().moveTo(aimX, desiredY, aimZ, speed);
+            if (!foundPath) {
+                // Flying pathfinding can fail over cliffs, caves and tall structures.
+                this.getMoveControl().setWantedPosition(aimX, desiredY, aimZ, speed);
+            }
+            this.nextFlightDestinationTick = this.tickCount + 4;
+        }
+
+        if (this.tickCount % 20 == 0 && !this.phase2SkillCasting) {
+            if (this.previousFlightCheckPosition != null
+                    && this.position().distanceToSqr(this.previousFlightCheckPosition) < 0.36D
+                    && horizontalDistance > 10.0D) {
+                this.flightStuckTicks += 20;
+            } else {
+                this.flightStuckTicks = 0;
+            }
+            this.previousFlightCheckPosition = this.position();
+            if (this.flightStuckTicks >= 60 && tryUnstickFlight(focus)) {
+                this.flightStuckTicks = 0;
+                this.nextFlightDestinationTick = 0;
+            }
+        }
+    }
+
+    private LivingEntity findFlightTarget() {
+        if (this.relentlessPursuitTargetUuid != null) {
+            LivingEntity pursued = this.resolveRelentlessPursuitTarget();
+            return pursued != null && pursued.level() == this.level()
+                    ? pursued : null;
+        }
+        LivingEntity tacticalTarget = this.selectBestThreatTarget(this.getTarget());
+        if (tacticalTarget != null) {
+            return tacticalTarget;
+        }
+        if (this.tickCount < this.nextFlightTargetSearchTick) {
+            return null;
+        }
+        this.nextFlightTargetSearchTick = this.tickCount + 20 + this.getRandom().nextInt(11);
+
+        LivingEntity closest = null;
+        double distanceSqr = 64.0D * 64.0D;
+        for (Player player : this.level().players()) {
+            if (!this.isValidCombatTarget(player)) continue;
+            double candidateDistance = this.distanceToSqr(player);
+            if (candidateDistance < distanceSqr) {
+                closest = player;
+                distanceSqr = candidateDistance;
+            }
+        }
+        return closest;
+    }
+
+    /** Stuck recovery uses collision-checked positions; never teleports into a wall. */
+    private boolean tryUnstickFlight(LivingEntity focus) {
+        for (int attempt = 0; attempt < 16; attempt++) {
+            double angle = this.getRandom().nextDouble() * Math.PI * 2.0D;
+            double radius = 5.0D + this.getRandom().nextDouble() * 3.0D;
+            double x = focus.getX() + Math.cos(angle) * radius;
+            double z = focus.getZ() + Math.sin(angle) * radius;
+            double y = Mth.clamp(focus.getY() + 2.5D + this.getRandom().nextDouble() * 2.0D,
+                    this.level().getMinBuildHeight() + 2.0D,
+                    this.level().getMaxBuildHeight() - 4.0D);
+            Vec3 offset = new Vec3(x - this.getX(), y - this.getY(), z - this.getZ());
+            if (this.level().noCollision(this, this.getBoundingBox().move(offset))) {
+                this.teleportTo(x, y, z);
+                this.getNavigation().stop();
+                this.setDeltaMovement(Vec3.ZERO);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean isAlliedTo(Entity other) {
+        if (other instanceof ShenronBossEntity shenron) {
+            UUID thisRoot = this.isShadowClone() ? this.shadowOwner : this.getUUID();
+            UUID otherRoot = shenron.isShadowClone()
+                    ? shenron.shadowOwner : shenron.getUUID();
+            if (thisRoot != null && thisRoot.equals(otherRoot)) return true;
+        }
+        return super.isAlliedTo(other);
+    }
+
+    /** Khoa MAX_HEALTH dung theo phase: modifier ngoai y muon deu bi xoa. */
+    private void enforceMaximumHealth() {
+        AttributeInstance maxHealth = this.getAttribute(Attributes.MAX_HEALTH);
+        if (maxHealth == null) {
+            return;
+        }
+        if (!maxHealth.getModifiers().isEmpty()) {
+            maxHealth.removeModifiers();
+        }
+        double expected = getConfiguredMaximumHealth();
+        if (!Double.isFinite(maxHealth.getBaseValue())
+                || Math.abs(maxHealth.getBaseValue() - expected) > 0.0001D) {
+            maxHealth.setBaseValue(expected);
+        }
+    }
+
+    /**
+     * Lop tu sua cuoi cung sau tick/event cua mod khac. Ngoai viec khoa
+     * MAX_HEALTH, no khoi phuc HP neu mot mod sua thang entity data thay vi
+     * di qua hurt()/setHealth().
+     */
+    public void enforceCombatIntegrity() {
+        if (this.level().isClientSide) return;
+        enforceMaximumHealth();
+        if (!this.healthIntegrityArmed) return;
+
+        float configuredMaximum = getConfiguredMaximumHealth();
+        float current = this.getHealth();
+        if (!Float.isFinite(current)) {
+            setHealthFromBossLogic(Math.max(1.0F,
+                    Math.min(configuredMaximum, this.lastAuthorizedHealth)));
+            return;
+        }
+        if (current > configuredMaximum) {
+            setHealthFromBossLogic(configuredMaximum);
+            return;
+        }
+        if (Float.isFinite(this.lastAuthorizedHealth)
+                && current + 0.0001F < this.lastAuthorizedHealth
+                && this.healthMutationAuthorizationDepth <= 0) {
+            setHealthFromBossLogic(Math.min(
+                    configuredMaximum, Math.max(1.0F, this.lastAuthorizedHealth)));
+        } else if (!Float.isFinite(this.lastAuthorizedHealth)
+                || current > this.lastAuthorizedHealth) {
+            // Hoi mau la thay doi co loi, duoc phep tro thanh moc moi.
+            this.lastAuthorizedHealth = current;
+        }
+    }
+
+    private void setHealthFromBossLogic(float health) {
+        this.healthMutationAuthorizationDepth++;
+        try {
+            this.setHealth(health);
+        } finally {
+            this.healthMutationAuthorizationDepth--;
+        }
+    }
+
+    @Override
+    public void setHealth(float requestedHealth) {
+        if (!Float.isFinite(requestedHealth)) return;
+
+        // Trong constructor/load vanilla chua arm integrity, de MAX_HEALTH goc
+        // xu ly. Moi thay doi gameplay sau do bi clamp theo phase that cua Boss.
+        float maximum = this.healthIntegrityArmed
+                || this.healthMutationAuthorizationDepth > 0
+                ? getConfiguredMaximumHealth()
+                : super.getMaxHealth();
+        float clamped = Mth.clamp(requestedHealth, 0.0F, Math.max(1.0F, maximum));
+        float before = this.getHealth();
+
+        if (!this.level().isClientSide
+                && this.healthMutationAuthorizationDepth > 0
+                && Float.isFinite(this.damagePipelineHealthFloor)) {
+            clamped = Math.max(clamped, this.damagePipelineHealthFloor);
+        }
+
+        // Damage hop le luon nam ben trong hurt() hoac setHealthFromBossLogic().
+        // Goi setHealth truc tiep tu mod khac khong the ha HP cua Shenron.
+        if (!this.level().isClientSide && this.healthIntegrityArmed
+                && this.healthMutationAuthorizationDepth <= 0
+                && clamped + 0.0001F < before) {
+            return;
+        }
+
+        super.setHealth(clamped);
+        if (!this.level().isClientSide
+                && (this.healthMutationAuthorizationDepth > 0
+                || !this.healthIntegrityArmed || clamped >= before)) {
+            this.lastAuthorizedHealth = this.getHealth();
+        }
+    }
+
+    private float getConfiguredMaximumHealth() {
+        int phase = this.entityData.get(DATA_PHASE);
+        float configured = switch (phase) {
+            case PHASE_THREE -> PHASE_THREE_MAX_HEALTH;
+            case AWAKENING, PHASE_TWO -> PHASE_TWO_MAX_HEALTH;
+            default -> PHASE_ONE_MAX_HEALTH;
+        };
+        if (this.isPhase3Clone()) return configured * PHASE3_SHADOW_HEALTH_FACTOR;
+        return this.isShadowClone() ? configured * SHADOW_STATS_FACTOR : configured;
+    }
+
+    /** Gia tri bat bien ma Mixin tra ve cho LivingEntity#getMaxHealth(). */
+    public float getLockedMaximumHealth() {
+        return getConfiguredMaximumHealth();
+    }
+
+    /** Constructor/NBT vanilla duoc doc xong truoc khi bat khoa tuyet doi. */
+    public boolean isMaximumHealthLockActive() {
+        return this.healthIntegrityArmed || this.healthMutationAuthorizationDepth > 0;
+    }
+
+    // =====================================
+// SHENRON V3 - VOID ARMOR
+// =====================================
+
+    // Gia tri giap duoc dong bo tu server sang client
+    private static final EntityDataAccessor<Float> DATA_SHIELD =
+            SynchedEntityData.defineId(
+                    ShenronBossEntity.class,
+                    EntityDataSerializers.FLOAT
+            );
+
+    // GeckoLib chay tren client: phai dong bo trang thai cast de dung Idle/Walk.
+    private static final EntityDataAccessor<Boolean> DATA_ULTIMATE_CASTING =
+            SynchedEntityData.defineId(
+                    ShenronBossEntity.class,
+                    EntityDataSerializers.BOOLEAN
+            );
+
+    // Phase power and flight state are independent. The client uses this flag
+    // to select real ground locomotion after landing.
+    private static final EntityDataAccessor<Boolean> DATA_AIRBORNE =
+            SynchedEntityData.defineId(
+                    ShenronBossEntity.class,
+                    EntityDataSerializers.BOOLEAN
+            );
+
+    // Bo dem hoi giap
+    private int shieldRegenTicks = 0;
+
+    // Gioi han FX khi trung nhieu don lien tiep (khong anh huong Shield damage).
+    private int shieldHitFxCooldownTicks = 0;
+
+    // 20 tick khoa HP sau khi HP that su giam. Shield khong nhan noi tai nay.
+    private int hpDamageLockTicks = 0;
+    // HP bat tu rat ngan sau skill P2; Shield van co the bi tru.
+    private int specialHpProtectionTicks = 0;
+    // Chi hurt() va logic noi bo cua Boss moi duoc phep ha HP.
+    private int healthMutationAuthorizationDepth;
+    private boolean healthIntegrityArmed;
+    private float lastAuthorizedHealth = Float.NaN;
+    private float damagePipelineHealthFloor = Float.NEGATIVE_INFINITY;
+
+    // Tang 0.001% sat thuong moi 20 tick (1 giay game), khong gioi han moc tang.
+    // Luu vao NBT de khong reset khi unload chunk / vao lai the gioi.
+    private static final int ATTACK_GROWTH_TICKS_PER_SECOND = 20;
+    private static final double ATTACK_GROWTH_PER_SECOND = 0.00001D;
+    private long aliveGrowthTicks = 0L;
+
+    // Nho ke vua danh Shenron, ke ca don bi Void Armor hap thu.
+    private LivingEntity lastAttackerTarget;
+    private UUID lastAttackerTargetUuid;
+
+    /** He so sat thuong: 1 giay = +0.001% so voi sat thuong goc. */
+    public double getAttackGrowthMultiplier() {
+        long secondsAlive = this.aliveGrowthTicks / ATTACK_GROWTH_TICKS_PER_SECOND;
+        double growth = 1.0D + secondsAlive * ATTACK_GROWTH_PER_SECOND;
+        // Phase 3: 10% more outgoing damage, including drain and collisions.
+        return growth * (this.isPhase3() ? 1.10D : 1.0D);
+    }
+
+    // ==============================
+    // ANIMATION
+    // ==============================
+
+    private static final RawAnimation IDLE_ANIMATION =
+            RawAnimation.begin()
+                    .thenLoop("animation.shenron.idle");
+
+    private static final RawAnimation WALK_ANIMATION =
+            RawAnimation.begin()
+                    .thenLoop("animation.shenron.walk");
+    private static final RawAnimation HOVER_ANIMATION =
+            RawAnimation.begin()
+                    .thenLoop("animation.shenron.hover");
+    private static final RawAnimation FLY_ANIMATION =
+            RawAnimation.begin()
+                    .thenLoop("animation.shenron.fly");
+    // Animation danh thuong
+    private static final RawAnimation ATTACK_ANIMATION =
+            RawAnimation.begin().thenPlay("animation.shenron.attack");
+    private static final RawAnimation VOID_TELEPORT_ANIMATION =
+            RawAnimation.begin()
+                    .thenPlay("animation.shenron.phase2_teleport");
+
+    private static final RawAnimation ABYSS_NOVA_ANIMATION =
+            RawAnimation.begin()
+                    .thenPlay("animation.shenron.abyss_nova");
+
+    private static final RawAnimation VOID_GRASP_ANIMATION =
+            RawAnimation.begin()
+                    .thenPlay("animation.shenron.void_grasp");
+
+    private static final RawAnimation DARK_METEOR_ANIMATION =
+            RawAnimation.begin()
+                    .thenPlay("animation.shenron.dark_meteor");
+
+    private static final RawAnimation VOID_RAGE_ANIMATION =
+            RawAnimation.begin()
+                    .thenPlay("animation.shenron.void_rage");
+
+    private static final RawAnimation COUNTER_BURST_ANIMATION =
+            RawAnimation.begin()
+                    .thenPlay("animation.shenron.counter_burst");
+
+    // Day 24: animation phai duoc trigger tu server tren attack_controller.
+    private static final RawAnimation VOID_ANNIHILATION_ANIMATION =
+            RawAnimation.begin()
+                    .thenPlay("animation.shenron.void_annihilation");
+    private static final RawAnimation SKY_LASERS_ANIMATION =
+            RawAnimation.begin()
+                    .thenPlay("animation.shenron.sky_lasers");
+    private static final RawAnimation SHADOW_CLONES_ANIMATION =
+            RawAnimation.begin()
+                    .thenPlay("animation.shenron.shadow_clones");
+    private static final RawAnimation GIANT_SWORD_ANIMATION =
+            RawAnimation.begin()
+                    .thenPlay("animation.shenron.giant_sword");
+    private static final RawAnimation AREA_CURSE_ANIMATION =
+            RawAnimation.begin()
+                    .thenPlay("animation.shenron.area_curse");
+    private static final RawAnimation THROAT_GRAB_ANIMATION =
+            RawAnimation.begin()
+                    .thenPlay("animation.shenron.throat_grab");
+
+    private static final int ULTIMATE_COOLDOWN_TICKS = 900;
+    private static final int RAGE_ULTIMATE_COOLDOWN_TICKS = 600;
+    private static final int PHASE2_SKILL_COUNT = 21;
+    private static final int MAX_SAVED_SKILL_COOLDOWN = 12_000;
+    private int ultimateCooldownTicks = 0;
+    private int ultimateCastTicks = 0;
+    private final int[] phase2SkillCooldownTicks = new int[PHASE2_SKILL_COUNT];
+    private int phase2GlobalSkillCooldownTicks;
+    private int phase2AntiCheeseCooldownTicks;
+    // Goal P2 thong bao khi dang dung skill de Ultimate khong ngat giua don.
+    private boolean phase2SkillCasting = false;
+    private boolean phase2FlightMovementLocked = false;
+
+    // Bo nho animation cua tung Boss
+    private final AnimatableInstanceCache animationCache =
+            GeckoLibUtil.createInstanceCache(this);
+    // Cac loai ky nang Phase 1
+    private enum AttackType {
+        VOID_SLASH,
+        ABYSS_STRIKE,
+        VOID_PULSE,
+        PHASE1_HEAL
+    }
+
+    // Thoi luong tung ky nang
+    private static final int SLASH_DURATION = 16;
+    private static final int STRIKE_DURATION = 22;
+    private static final int PULSE_DURATION = 24;
+    private static final int HEAL_DURATION = 24;
+
+    // Thoi diem gay sat thuong
+    private static final int SLASH_HIT_TICK = 10;
+    private static final int STRIKE_HIT_TICK = 8;
+    private static final int PULSE_HIT_TICK = 10;
+    private static final int HEAL_HIT_TICK = 10;
+
+    private static final int PHASE1_SLASH_WEIGHT = 1000;
+    private static final int PHASE1_HEAL_WEIGHT = 10;
+    private static final float INHERITED_HEAL_RATIO = 0.10F;
+    private static final int PHASE1_HEAL_COOLDOWN = 140;
+    private static final int PHASE1_SPECIAL_COOLDOWN = 0;
+    private static final float PHASE1_SPECIAL_USE_CHANCE = 0.55F;
+    private int phase1SpecialCooldownTicks = 0;
+    private int phase1HealCooldownTicks = 0;
+    private final ShenronPhase1ProjectileSystem phase1Projectiles =
+            new ShenronPhase1ProjectileSystem();
+
+    // Trang thai tan cong hien tai
+    private AttackType currentAttack = AttackType.VOID_SLASH;
+
+    // Ngay 23: hang doi cho phep noi 2-4 don ma khong gay damage chong.
+    private final Deque<AttackType> comboQueue = new ArrayDeque<>();
+    private boolean comboFinisherArmed = false;
+    private boolean currentAttackIsFinisher = false;
+    private boolean currentAttackImpactResolved = false;
+    private int comboBreakWindowTicks = 0;
+    private int comboRecoveryTicks = 0;
+    private int specialComboBreakWindowTicks = 0;
+    private boolean specialComboInterrupted = false;
+
+    // So tick con lai
+    private int attackTicksRemaining = 0;
+
+    // Ngay 22: ghi nhan cac don danh lien tuc de kich hoat phan cong.
+    private static final int COUNTER_HIT_WINDOW = 50;
+    private static final int COUNTER_HITS_REQUIRED = 3;
+    private int recentIncomingHits = 0;
+    private int lastIncomingHitTick = -COUNTER_HIT_WINDOW;
+    private int nextCounterReadyTick = 0;
+    private boolean counterattackRequested = false;
+
+    private static final RawAnimation ABYSS_STRIKE_ANIMATION =
+            RawAnimation.begin()
+                    .thenPlay("animation.shenron.abyss_strike");
+
+    private static final RawAnimation VOID_PULSE_ANIMATION =
+            RawAnimation.begin()
+                    .thenPlay("animation.shenron.void_pulse");
+    // =====================================
+// SHENRON BOSS BAR
+// =====================================
+
+    private final ServerBossEvent bossEvent =
+            new ServerBossEvent(
+                    Component.translatable("boss.shenronvoid.name"),
+                    BossEvent.BossBarColor.PURPLE,
+                    BossEvent.BossBarOverlay.PROGRESS
+            );
+
+    // Thanh giap rieng. Gui Shield BossEvent truoc HP de no hien o ben tren.
+    private final ServerBossEvent shieldBossEvent =
+            new ServerBossEvent(
+                    Component.empty(),
+                    BossEvent.BossBarColor.WHITE,
+                    BossEvent.BossBarOverlay.NOTCHED_10
+            );
+
+
+
+    public boolean beginComboAttack() {
+
+        if (this.level().isClientSide) {
+            return false;
+        }
+
+        // Khong cho tan cong trong luc dang bien hinh
+        if (this.isAwakening() || this.isUltimateCasting()
+                || this.phase2SkillCasting) {
+            return false;
+        }
+
+        // Khong cho tan cong chong cheo
+        if (this.attackTicksRemaining > 0 || this.comboRecoveryTicks > 0) {
+            return false;
+        }
+
+        LivingEntity target = this.getTarget();
+
+        if (target == null || !target.isAlive()) {
+            return false;
+        }
+
+        double distance = this.distanceTo(target);
+        double heightDifference = target.getY() - this.getY();
+        boolean targetBlocking = target instanceof Player player
+                && player.isBlocking();
+        boolean targetMovingFast = target.getDeltaMovement()
+                .horizontalDistanceSqr() > 0.045D;
+
+        this.comboQueue.clear();
+        this.comboFinisherArmed = this.isPhase2() && !this.isShadowClone();
+
+        AttackType firstAttack;
+
+        if (this.isShadowClone()) {
+            // Shadows have only the two basic attacks; skill 1/2 are selected by the skill AI.
+            firstAttack = distance > 3.6D ? AttackType.VOID_PULSE : AttackType.VOID_SLASH;
+        } else if (this.isPhase1()) {
+            // The base scores remain 1000:10. Health urgency softens that
+            // extreme ratio so the heal is seen in actual Phase 1 fights.
+            if (this.phase1SpecialCooldownTicks <= 0
+                    && this.getRandom().nextFloat() < PHASE1_SPECIAL_USE_CHANCE) {
+                this.phase1SpecialCooldownTicks = PHASE1_SPECIAL_COOLDOWN;
+                boolean healEligible = this.phase1HealCooldownTicks <= 0
+                        && this.canRestoreExactInheritedHeal();
+                double missingHealth = 1.0D - this.getHealth()
+                        / Math.max(1.0F, this.getMaxHealth());
+                double baseHealChance = Math.sqrt(PHASE1_HEAL_WEIGHT)
+                        / (Math.sqrt(PHASE1_SLASH_WEIGHT)
+                        + Math.sqrt(PHASE1_HEAL_WEIGHT));
+                double urgency = missingHealth >= 0.60D ? 4.8D
+                        : (missingHealth >= 0.35D ? 3.2D : 2.2D);
+                firstAttack = healEligible
+                        && this.getRandom().nextDouble()
+                        < Math.min(0.48D, baseHealChance * urgency)
+                        ? AttackType.PHASE1_HEAL : AttackType.ABYSS_STRIKE;
+            } else if (distance > 3.6D || heightDifference > 1.8D) {
+                firstAttack = AttackType.VOID_PULSE;
+            } else {
+                firstAttack = AttackType.VOID_SLASH;
+                if (targetBlocking || this.getRandom().nextFloat() < 0.45F) {
+                    this.comboQueue.addLast(AttackType.VOID_PULSE);
+                }
+            }
+        } else if (targetBlocking) {
+            // Pha the -> chem -> Void finisher.
+            firstAttack = AttackType.ABYSS_STRIKE;
+            this.comboQueue.addLast(AttackType.VOID_SLASH);
+            this.comboQueue.addLast(AttackType.VOID_PULSE);
+        } else if (distance > 3.8D || heightDifference > 2.0D
+                || (distance > 2.8D && targetMovingFast)) {
+            // Du doan huong chay, chan duong truoc khi ap sat.
+            firstAttack = AttackType.VOID_PULSE;
+            this.comboQueue.addLast(AttackType.VOID_SLASH);
+            this.comboQueue.addLast(AttackType.ABYSS_STRIKE);
+        } else {
+            firstAttack = AttackType.VOID_SLASH;
+            this.comboQueue.addLast(AttackType.ABYSS_STRIKE);
+            this.comboQueue.addLast(AttackType.VOID_PULSE);
+        }
+
+        // Void Rage them mot don va doi thu tu ket thuc de kho hoc thuoc.
+        if (this.isVoidRage()) {
+            this.comboQueue.addFirst(
+                    this.getRandom().nextBoolean()
+                            ? AttackType.VOID_SLASH
+                            : AttackType.ABYSS_STRIKE
+            );
+        }
+
+        startAttack(firstAttack, false);
+
+        return true;
+    }
+
+    private void startAttack(AttackType attack, boolean finisher) {
+        this.currentAttack = attack;
+        this.currentAttackIsFinisher = finisher;
+        this.currentAttackImpactResolved = false;
+        this.attackTicksRemaining = switch (attack) {
+            case VOID_SLASH -> SLASH_DURATION;
+            case ABYSS_STRIKE -> STRIKE_DURATION;
+            case VOID_PULSE -> PULSE_DURATION;
+            case PHASE1_HEAL -> HEAL_DURATION;
+        };
+
+        String animationTrigger = switch (attack) {
+            case VOID_SLASH -> "basic_attack";
+            case ABYSS_STRIKE -> "abyss_strike";
+            case VOID_PULSE -> "void_pulse";
+            case PHASE1_HEAL -> "void_pulse";
+        };
+        this.triggerAnim("attack_controller", animationTrigger);
+    }
+
+    /** Huy don danh thuong khi mot tuyet ky uu tien cao bat dau. */
+    public void cancelComboAttack() {
+        this.attackTicksRemaining = 0;
+        this.comboQueue.clear();
+        this.comboFinisherArmed = false;
+        this.currentAttackIsFinisher = false;
+        this.currentAttackImpactResolved = false;
+        this.comboBreakWindowTicks = 0;
+    }
+
+    /** Chi server duoc cap nhat trang thai skill P2. */
+    public void setPhase2SkillCasting(boolean casting) {
+        if (!this.level().isClientSide) {
+            this.phase2SkillCasting = casting;
+        }
+    }
+
+    /** Lock used by skills that position both Shenron and another entity. */
+    public void setPhase2FlightMovementLocked(boolean locked) {
+        if (!this.level().isClientSide) {
+            this.phase2FlightMovementLocked = locked;
+            if (locked) {
+                this.getNavigation().stop();
+                this.getMoveControl().setWantedPosition(
+                        this.getX(), this.getY(), this.getZ(), 0.0D);
+                this.setDeltaMovement(Vec3.ZERO);
+            }
+        }
+    }
+
+    public boolean isPhase2SkillReady(int skillIndex) {
+        return skillIndex >= 0 && skillIndex < this.phase2SkillCooldownTicks.length
+                && this.phase2SkillCooldownTicks[skillIndex] <= 0;
+    }
+
+    public void setPhase2SkillCooldown(int skillIndex, int ticks) {
+        if (skillIndex >= 0 && skillIndex < this.phase2SkillCooldownTicks.length) {
+            this.phase2SkillCooldownTicks[skillIndex] = Mth.clamp(
+                    ticks, 0, MAX_SAVED_SKILL_COOLDOWN);
+        }
+    }
+
+    public boolean isPhase2GlobalSkillReady() {
+        return this.phase2GlobalSkillCooldownTicks <= 0;
+    }
+
+    public void setPhase2GlobalSkillCooldown(int ticks) {
+        this.phase2GlobalSkillCooldownTicks = Mth.clamp(
+                ticks, 0, MAX_SAVED_SKILL_COOLDOWN);
+    }
+
+    public boolean isPhase2AntiCheeseReady() {
+        return this.phase2AntiCheeseCooldownTicks <= 0;
+    }
+
+    public void setPhase2AntiCheeseCooldown(int ticks) {
+        this.phase2AntiCheeseCooldownTicks = Mth.clamp(
+                ticks, 0, MAX_SAVED_SKILL_COOLDOWN);
+    }
+
+    /** Shared target contract for all boss skills and area attacks. */
+    public boolean isValidCombatTarget(LivingEntity candidate) {
+        return isEligiblePursuitTarget(candidate)
+                && candidate.level() == this.level();
+    }
+
+    /** Target selector/mod ngoai khong the doi con moi sau khi UUID da khoa. */
+    @Override
+    public void setTarget(LivingEntity candidate) {
+        if (!this.level().isClientSide && this.healthIntegrityArmed
+                && this.targetMutationAuthorizationDepth <= 0) {
+            if (this.isAwakening()) return;
+            if (this.relentlessPursuitTargetUuid != null) {
+                if (candidate == null
+                        || !this.relentlessPursuitTargetUuid.equals(candidate.getUUID())) {
+                    return;
+                }
+            } else if (isEligiblePursuitTarget(candidate)) {
+                this.lockRelentlessPursuitTarget(candidate, false);
+            }
+        }
+        super.setTarget(candidate);
+    }
+
+    /** Tam doi Mob.target cho cinematic/teleport nhung khong xoa UUID khoa. */
+    private void setTargetFromBossLogic(LivingEntity candidate) {
+        this.targetMutationAuthorizationDepth++;
+        try {
+            super.setTarget(candidate);
+        } finally {
+            this.targetMutationAuthorizationDepth--;
+        }
+    }
+
+    /** Dieu kien muc tieu khong phu thuoc chieu, dung de truy duoi lien chieu. */
+    private boolean isEligiblePursuitTarget(LivingEntity candidate) {
+        // Khong de AI khoa vao instance cu cua nguoi choi da logout.
+        if (candidate instanceof ServerPlayer player
+                && !this.level().isClientSide
+                && (this.level().getServer() == null
+                || this.level().getServer().getPlayerList().getPlayer(
+                player.getUUID()) != player)) {
+            return false;
+        }
+        return candidate != null
+                && candidate != this
+                && candidate.isAlive()
+                && !candidate.isRemoved()
+                && !this.isAlliedTo(candidate)
+                && !(candidate instanceof Player player
+                && (player.isCreative() || player.isSpectator()));
+    }
+
+    /** Khong chen Ultimate vao giua mot skill P2 dang thuc hien. */
+    public boolean canStartVoidUltimate() {
+        return !this.level().isClientSide
+                && this.isAlive()
+                && !this.isShadowClone()
+                && this.isPhase2()
+                && !this.isAwakening()
+                && !this.isUltimateCasting()
+                && !this.phase2SkillCasting
+                && !this.isComboAttackActive()
+                && this.phase2GlobalSkillCooldownTicks <= 0
+                && this.ultimateCooldownTicks <= 0;
+    }
+
+    /** Duoc goi duy nhat tu ShenronUltimateGoal.start(). */
+    public void startVoidUltimate(int castDurationTicks) {
+        if (!this.canStartVoidUltimate() || castDurationTicks <= 0) {
+            return;
+        }
+
+        this.cancelComboAttack();
+        this.counterattackRequested = false;
+        this.entityData.set(DATA_ULTIMATE_CASTING, true);
+        this.ultimateCastTicks = castDurationTicks;
+        this.ultimateCooldownTicks = this.isVoidRage()
+                ? RAGE_ULTIMATE_COOLDOWN_TICKS
+                : ULTIMATE_COOLDOWN_TICKS;
+        this.getNavigation().stop();
+    }
+
+    public boolean isUltimateCasting() {
+        return this.entityData.get(DATA_ULTIMATE_CASTING);
+    }
+
+    public boolean isSpecialSkillCasting() {
+        return this.phase2SkillCasting;
+    }
+
+    public boolean isComboAttackActive() {
+        return this.attackTicksRemaining > 0 || !this.comboQueue.isEmpty();
+    }
+
+    /** Ket thuc ca khi animation bi dung som, khong tao damage lan hai. */
+    public void finishVoidUltimate() {
+        if (this.level().isClientSide) {
+            return;
+        }
+        this.entityData.set(DATA_ULTIMATE_CASTING, false);
+        this.ultimateCastTicks = 0;
+    }
+
+    /**
+     * Goi mot lan cho moi damage event hop le, ke ca khi Void Armor hap thu don.
+     * Ba don trong 2.5 giay se tao mot yeu cau phan cong co cooldown rieng.
+     */
+    public void rememberLastAttacker(DamageSource source) {
+        if (this.level().isClientSide || !this.isAlive() || this.isAwakening()) {
+            return;
+        }
+        if (source.getEntity() instanceof LivingEntity attacker
+                && this.isValidLastAttacker(attacker)) {
+            this.lastAttackerTarget = attacker;
+            this.lastAttackerTargetUuid = attacker.getUUID();
+            // Ke vua tan cong Shenron luon tro thanh muc tieu truy duoi uu tien.
+            this.lockRelentlessPursuitTarget(attacker, true);
+            this.addCombatThreat(attacker, 28.0D);
+            this.nextTacticalTargetTick = 0;
+            this.tickSmartTargetAim();
+        }
+    }
+
+    public void recordIncomingAttack(DamageSource source, float resistedDamage) {
+        if (this.level().isClientSide || !this.isAlive()
+                || this.isAwakening()
+                || !Float.isFinite(resistedDamage) || resistedDamage <= 0.0F) {
+            return;
+        }
+
+        if (!(source.getEntity() instanceof LivingEntity attacker)
+                || !this.isValidLastAttacker(attacker)) {
+            return;
+        }
+
+        // Phase 1 va Phase 2 deu aim vao ke vua danh minh gan nhat.
+        this.rememberLastAttacker(source);
+        this.addCombatThreat(attacker, Math.min(160.0D, resistedDamage * 2.5D));
+
+        // Logic Counter/Combo Break van chi duoc kich hoat o Phase 2.
+        if (!this.isPhase2() || this.isUltimateCasting()) {
+            return;
+        }
+
+        // Combo Break: chi don nang trong cua so mo, khi Shield da vo, moi
+        // ngat duoc combo. Don nhe va spam hit khong the khoa AI vinh vien.
+        if (this.attackTicksRemaining > 0
+                && this.comboBreakWindowTicks > 0
+                && !this.hasShield()
+                && Float.isFinite(resistedDamage)
+                && resistedDamage >= 10.0F) {
+            breakActiveCombo();
+        }
+
+        if (this.specialComboBreakWindowTicks > 0
+                && !this.hasShield()
+                && Float.isFinite(resistedDamage)
+                && resistedDamage >= 10.0F) {
+            this.specialComboInterrupted = true;
+            this.specialComboBreakWindowTicks = 0;
+        }
+
+        if (this.tickCount - this.lastIncomingHitTick > COUNTER_HIT_WINDOW) {
+            this.recentIncomingHits = 0;
+        }
+
+        this.lastIncomingHitTick = this.tickCount;
+        this.recentIncomingHits++;
+
+        if (this.recentIncomingHits >= COUNTER_HITS_REQUIRED
+                && this.tickCount >= this.nextCounterReadyTick) {
+            this.counterattackRequested = true;
+            this.recentIncomingHits = 0;
+            this.nextCounterReadyTick = this.tickCount
+                    + (this.isVoidRage() ? 65 : 100);
+
+            this.setTargetFromBossLogic(attacker);
+        }
+    }
+
+    private boolean isValidLastAttacker(LivingEntity attacker) {
+        return this.isValidCombatTarget(attacker);
+    }
+
+    private void lockRelentlessPursuitTarget(LivingEntity candidate, boolean force) {
+        if (!this.isValidCombatTarget(candidate)) return;
+        if (!force && this.relentlessPursuitTargetUuid != null) return;
+        if (this.relentlessPursuitTargetUuid != null
+                && !this.relentlessPursuitTargetUuid.equals(candidate.getUUID())) {
+            this.releasePursuitChunkTicket();
+        }
+        this.relentlessPursuitTarget = candidate;
+        this.relentlessPursuitTargetUuid = candidate.getUUID();
+        this.relentlessPursuitTargetIsPlayer = candidate instanceof Player;
+        this.pursuitNoLineOfSightTicks = 0;
+        this.maintainPursuitChunkTicket();
+    }
+
+    private void clearRelentlessPursuitTarget() {
+        UUID oldTarget = this.relentlessPursuitTargetUuid;
+        this.relentlessPursuitTarget = null;
+        this.relentlessPursuitTargetUuid = null;
+        this.relentlessPursuitTargetIsPlayer = false;
+        this.pursuitNoLineOfSightTicks = 0;
+        this.releasePursuitChunkTicket();
+        if (oldTarget != null) {
+            this.combatThreat.remove(oldTarget);
+            if (this.getTarget() != null
+                    && oldTarget.equals(this.getTarget().getUUID())) {
+                this.setTargetFromBossLogic(null);
+                this.getNavigation().stop();
+            }
+        }
+        if (oldTarget != null && oldTarget.equals(this.lastAttackerTargetUuid)) {
+            this.lastAttackerTarget = null;
+            this.lastAttackerTargetUuid = null;
+        }
+    }
+
+    /** Giu dung mot chunk cua Boss ticking de duoi duoc player da doi chieu. */
+    private void maintainPursuitChunkTicket() {
+        if (this.level().isClientSide || this.isShadowClone()) return;
+        if (this.relentlessPursuitTargetUuid == null
+                || !this.isEligiblePursuitTarget(this.relentlessPursuitTarget)) {
+            this.releasePursuitChunkTicket();
+            return;
+        }
+        if (!(this.level() instanceof ServerLevel serverLevel)) return;
+
+        long currentChunk = ChunkPos.asLong(this.getBlockX() >> 4, this.getBlockZ() >> 4);
+        String currentDimension = serverLevel.dimension().location().toString();
+        if (this.ownsPursuitForcedChunk
+                && this.pursuitForcedChunk == currentChunk
+                && currentDimension.equals(this.pursuitForcedChunkDimension)) return;
+
+        this.releasePursuitChunkTicket();
+        if (!serverLevel.getForcedChunks().contains(currentChunk)
+                && serverLevel.setChunkForced(
+                ChunkPos.getX(currentChunk), ChunkPos.getZ(currentChunk), true)) {
+            this.ownsPursuitForcedChunk = true;
+            this.pursuitForcedChunk = currentChunk;
+            this.pursuitForcedChunkDimension = currentDimension;
+        }
+    }
+
+    private void releasePursuitChunkTicket() {
+        if (!this.ownsPursuitForcedChunk || this.level().getServer() == null) {
+            this.ownsPursuitForcedChunk = false;
+            this.pursuitForcedChunk = Long.MIN_VALUE;
+            this.pursuitForcedChunkDimension = "";
+            return;
+        }
+
+        ResourceLocation dimensionId = ResourceLocation.tryParse(
+                this.pursuitForcedChunkDimension);
+        if (dimensionId != null) {
+            ResourceKey<Level> dimensionKey = ResourceKey.create(
+                    Registries.DIMENSION, dimensionId);
+            ServerLevel forcedLevel = this.level().getServer().getLevel(dimensionKey);
+            if (forcedLevel != null) {
+                forcedLevel.setChunkForced(
+                        ChunkPos.getX(this.pursuitForcedChunk),
+                        ChunkPos.getZ(this.pursuitForcedChunk), false);
+            }
+        }
+        this.ownsPursuitForcedChunk = false;
+        this.pursuitForcedChunk = Long.MIN_VALUE;
+        this.pursuitForcedChunkDimension = "";
+    }
+
+    /** Player chet: bo khoa; logout/creative: tam ngung va nha forced chunk. */
+    private LivingEntity resolveRelentlessPursuitTarget() {
+        if (this.relentlessPursuitTargetUuid == null
+                || this.level().getServer() == null) {
+            this.releasePursuitChunkTicket();
+            return null;
+        }
+
+        if (this.relentlessPursuitTargetIsPlayer) {
+            ServerPlayer online = this.level().getServer().getPlayerList()
+                    .getPlayer(this.relentlessPursuitTargetUuid);
+            // Respawn co the thay player object truoc khi Boss tick tiep.
+            if (this.relentlessPursuitTarget != null
+                    && !this.relentlessPursuitTarget.isAlive()) {
+                this.clearRelentlessPursuitTarget();
+                return null;
+            }
+            if (online == null) {
+                this.relentlessPursuitTarget = null;
+                this.releasePursuitChunkTicket();
+                return null;
+            }
+            if (!online.isAlive()) {
+                this.clearRelentlessPursuitTarget();
+                return null;
+            }
+            if (!this.isEligiblePursuitTarget(online)) {
+                this.relentlessPursuitTarget = null;
+                this.releasePursuitChunkTicket();
+                return null;
+            }
+            this.relentlessPursuitTarget = online;
+            return online;
+        }
+
+        if (this.relentlessPursuitTarget != null) {
+            if (!this.relentlessPursuitTarget.isAlive()) {
+                this.clearRelentlessPursuitTarget();
+                return null;
+            }
+            if (isEligiblePursuitTarget(this.relentlessPursuitTarget)) {
+                return this.relentlessPursuitTarget;
+            }
+            // Mob unload: giu UUID nhung nha chunk.
+            this.relentlessPursuitTarget = null;
+        }
+
+        // Tuong thich NBT cu chua luu player flag.
+        ServerPlayer onlinePlayer = this.level().getServer().getPlayerList()
+                .getPlayer(this.relentlessPursuitTargetUuid);
+        if (onlinePlayer != null) {
+            this.relentlessPursuitTargetIsPlayer = true;
+            if (!onlinePlayer.isAlive()) {
+                this.clearRelentlessPursuitTarget();
+                return null;
+            }
+            if (isEligiblePursuitTarget(onlinePlayer)) {
+                this.relentlessPursuitTarget = onlinePlayer;
+                return onlinePlayer;
+            }
+            this.releasePursuitChunkTicket();
+            return null;
+        }
+
+        for (ServerLevel level : this.level().getServer().getAllLevels()) {
+            Entity resolved = level.getEntity(this.relentlessPursuitTargetUuid);
+            if (resolved instanceof LivingEntity living) {
+                if (!living.isAlive()) {
+                    clearRelentlessPursuitTarget();
+                    return null;
+                }
+                if (isEligiblePursuitTarget(living)) {
+                    this.relentlessPursuitTarget = living;
+                    return living;
+                }
+            }
+        }
+        this.releasePursuitChunkTicket();
+        return null;
+    }
+
+    private void addCombatThreat(LivingEntity attacker, double amount) {
+        if (!this.isValidCombatTarget(attacker) || !Double.isFinite(amount) || amount <= 0.0D) {
+            return;
+        }
+        this.combatThreat.merge(attacker.getUUID(), amount, Double::sum);
+    }
+
+    private LivingEntity selectBestThreatTarget(LivingEntity currentTarget) {
+        if (!(this.level() instanceof ServerLevel serverLevel)) {
+            return null;
+        }
+
+        LivingEntity best = null;
+        double bestScore = Double.NEGATIVE_INFINITY;
+
+        for (Map.Entry<UUID, Double> entry : this.combatThreat.entrySet()) {
+            Entity entity = serverLevel.getEntity(entry.getKey());
+            if (!(entity instanceof LivingEntity candidate)
+                    || !this.isValidCombatTarget(candidate)
+                    || this.distanceToSqr(candidate) > TACTICAL_TARGET_RANGE_SQR) {
+                continue;
+            }
+            double distance = Math.sqrt(this.distanceToSqr(candidate));
+            double healthRatio = candidate.getHealth() / Math.max(1.0F, candidate.getMaxHealth());
+            double score = entry.getValue()
+                    + Math.max(0.0D, 96.0D - distance) * 0.7D
+                    + (this.hasLineOfSight(candidate) ? 22.0D : 0.0D)
+                    + (healthRatio <= 0.30D ? 24.0D : 0.0D)
+                    + (candidate instanceof Player ? 10.0D : 0.0D)
+                    + (candidate == currentTarget ? 38.0D : 0.0D)
+                    + (candidate == this.lastAttackerTarget ? 85.0D : 0.0D);
+            if (score > bestScore) {
+                best = candidate;
+                bestScore = score;
+            }
+        }
+
+        if (best == null && this.isValidLastAttacker(this.lastAttackerTarget)) {
+            best = this.lastAttackerTarget;
+        }
+        return best;
+    }
+
+    private void decayCombatThreat() {
+        if (!(this.level() instanceof ServerLevel serverLevel)) return;
+        var iterator = this.combatThreat.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, Double> entry = iterator.next();
+            Entity entity = serverLevel.getEntity(entry.getKey());
+            double decayed = entry.getValue() * 0.92D;
+            if (!(entity instanceof LivingEntity candidate)
+                    || !this.isValidCombatTarget(candidate)
+                    || this.distanceToSqr(candidate) > TACTICAL_TARGET_RANGE_SQR
+                    || decayed < 1.0D) {
+                iterator.remove();
+            } else {
+                entry.setValue(decayed);
+            }
+        }
+    }
+
+    /** Threat scoring keeps a stable target while still reacting quickly to dangerous attackers. */
+    private void tickSmartTargetAim() {
+        if (this.isAwakening() || this.isUltimateCasting()
+                || this.phase2SkillCasting) {
+            return;
+        }
+
+        // TargetSelector co the vua tim thay mot player moi. Khoa ngay UUID cua
+        // muc tieu dau tien de khoang cach, mat tam nhin va doi chieu khong xoa no.
+        LivingEntity current = this.getTarget();
+        if (this.relentlessPursuitTargetUuid == null && this.isValidCombatTarget(current)) {
+            this.lockRelentlessPursuitTarget(current, false);
+        }
+
+        LivingEntity pursued = this.resolveRelentlessPursuitTarget();
+        if (pursued != null) {
+            if (pursued.level() == this.level()) {
+                if (this.getTarget() != pursued) this.setTargetFromBossLogic(pursued);
+                this.getLookControl().setLookAt(pursued, 60.0F, 60.0F);
+            } else if (this.getTarget() != null) {
+                // Mob.target khong duoc giu entity thuoc level khac. Pursuit se
+                // dat lai target ngay sau khi teleport thanh cong.
+                this.setTargetFromBossLogic(null);
+            }
+            return;
+        }
+        if (this.relentlessPursuitTargetUuid != null) {
+            // Muc tieu dang logout/unload/creative: khong tu y doi sang nguoi khac.
+            if (this.getTarget() != null) this.setTargetFromBossLogic(null);
+            return;
+        }
+
+        boolean currentValid = this.isValidCombatTarget(current)
+                && this.distanceToSqr(current) <= TACTICAL_TARGET_RANGE_SQR;
+        if (currentValid && this.tickCount < this.nextTacticalTargetTick) {
+            this.getLookControl().setLookAt(current, 60.0F, 60.0F);
+            return;
+        }
+
+        this.nextTacticalTargetTick = this.tickCount + TARGET_REASSESS_INTERVAL;
+        if (this.tickCount % 20 == 0) {
+            this.decayCombatThreat();
+        }
+
+        LivingEntity best = this.selectBestThreatTarget(current);
+        if (best != null) {
+            if (current != best) this.setTargetFromBossLogic(best);
+            this.lockRelentlessPursuitTarget(best, false);
+            this.getLookControl().setLookAt(best, 60.0F, 60.0F);
+        } else if (!currentValid) {
+            this.setTargetFromBossLogic(null);
+        }
+    }
+
+    /** Anti-escape dung chung cho moi phase. */
+    private void tickRelentlessPursuit() {
+        if (this.level().isClientSide || !this.isAlive()) return;
+        if (this.pursuitTeleportCooldownTicks > 0) this.pursuitTeleportCooldownTicks--;
+
+        LivingEntity current = this.getTarget();
+        if (this.relentlessPursuitTargetUuid == null && this.isValidCombatTarget(current)) {
+            this.lockRelentlessPursuitTarget(current, false);
+        }
+        LivingEntity pursued = this.resolveRelentlessPursuitTarget();
+        if (pursued == null) {
+            this.pursuitNoLineOfSightTicks = 0;
+            this.releasePursuitChunkTicket();
+            if (this.relentlessPursuitTargetUuid != null
+                    && this.getTarget() != null) {
+                this.setTargetFromBossLogic(null);
+                this.getNavigation().stop();
+            }
+            return;
+        }
+        this.maintainPursuitChunkTicket();
+        if (this.isAwakening() || this.phase2FlightMovementLocked) return;
+
+        if (pursued.level() != this.level()) {
+            // Clone khong bo chu nhan de duoi qua chieu khac.
+            if (this.isShadowClone()) {
+                clearRelentlessPursuitTarget();
+                return;
+            }
+            if (this.pursuitTeleportCooldownTicks > 0
+                    || !(pursued.level() instanceof ServerLevel targetLevel)) return;
+
+            Vec3 destination = findPursuitTeleportDestination(targetLevel, pursued);
+            if (destination == null) {
+                this.pursuitTeleportCooldownTicks = PURSUIT_RETRY_COOLDOWN_TICKS;
+                return;
+            }
+
+            ServerLevel oldLevel = (ServerLevel) this.level();
+            oldLevel.sendParticles(ParticleTypes.END_ROD,
+                    this.getX(), this.getY() + this.getBbHeight() * 0.5D, this.getZ(),
+                    28, 0.5D, 0.8D, 0.5D, 0.12D);
+            this.getNavigation().stop();
+            this.setTargetFromBossLogic(null);
+            boolean changedDimension = this.teleportTo(
+                    targetLevel, destination.x, destination.y, destination.z,
+                    java.util.Set.of(), this.getYRot(), this.getXRot());
+            if (!changedDimension) {
+                this.pursuitTeleportCooldownTicks = PURSUIT_RETRY_COOLDOWN_TICKS;
+                return;
+            }
+
+            rebuildNavigationAfterDimensionTeleport();
+            this.maintainPursuitChunkTicket();
+            this.setDeltaMovement(Vec3.ZERO);
+            this.setTargetFromBossLogic(pursued);
+            this.getLookControl().setLookAt(pursued, 90.0F, 90.0F);
+            targetLevel.sendParticles(ParticleTypes.FLASH,
+                    this.getX(), this.getY() + this.getBbHeight() * 0.5D, this.getZ(),
+                    1, 0.0D, 0.0D, 0.0D, 0.0D);
+            targetLevel.playSound(null, this.getX(), this.getY(), this.getZ(),
+                    SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 1.15F, 0.75F);
+            this.pursuitNoLineOfSightTicks = 0;
+            this.pursuitTeleportCooldownTicks = PURSUIT_TELEPORT_COOLDOWN_TICKS;
+            return;
+        }
+
+        if (this.getTarget() != pursued) this.setTargetFromBossLogic(pursued);
+        if (this.hasLineOfSight(pursued)) this.pursuitNoLineOfSightTicks = 0;
+        else this.pursuitNoLineOfSightTicks = Math.min(
+                200, this.pursuitNoLineOfSightTicks + 1);
+
+        boolean tooFar = this.distanceToSqr(pursued) > PURSUIT_TELEPORT_TRIGGER_SQR;
+        boolean hiddenTooLong = this.pursuitNoLineOfSightTicks >= 30
+                && this.distanceToSqr(pursued) > 100.0D;
+        if (this.pursuitTeleportCooldownTicks > 0
+                || (!tooFar && !hiddenTooLong)
+                || !(this.level() instanceof ServerLevel serverLevel)) return;
+
+        Vec3 destination = findPursuitTeleportDestination(serverLevel, pursued);
+        if (destination == null) {
+            this.pursuitTeleportCooldownTicks = PURSUIT_RETRY_COOLDOWN_TICKS;
+            return;
+        }
+        serverLevel.sendParticles(ParticleTypes.END_ROD,
+                this.getX(), this.getY() + this.getBbHeight() * 0.5D, this.getZ(),
+                24, 0.45D, 0.75D, 0.45D, 0.10D);
+        this.teleportTo(destination.x, destination.y, destination.z);
+        this.setDeltaMovement(Vec3.ZERO);
+        this.getNavigation().stop();
+        this.setTargetFromBossLogic(pursued);
+        this.getLookControl().setLookAt(pursued, 90.0F, 90.0F);
+        serverLevel.playSound(null, this.getX(), this.getY(), this.getZ(),
+                SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 1.0F, 0.85F);
+        this.pursuitNoLineOfSightTicks = 0;
+        this.pursuitTeleportCooldownTicks = PURSUIT_TELEPORT_COOLDOWN_TICKS;
+    }
+
+    /** Teleport lien chieu phai tao lai navigation bang Level moi. */
+    private void rebuildNavigationAfterDimensionTeleport() {
+        boolean keepFlying = this.isPhase2() && (this.isAirborne() || this.landingRequested);
+        if (keepFlying) {
+            this.navigation = new FlyingPathNavigation(this, this.level());
+            this.navigation.setCanFloat(true);
+            this.moveControl = new FlyingMoveControl(this, 24, true);
+            this.flightNavigationInstalled = true;
+            this.landingRequested = false;
+            this.setNoGravity(true);
+            this.setAirborne(true);
+        } else {
+            this.navigation = new GroundPathNavigation(this, this.level());
+            this.navigation.setCanFloat(true);
+            this.moveControl = new MoveControl(this);
+            this.flightNavigationInstalled = false;
+            this.landingRequested = false;
+            this.setNoGravity(false);
+            this.setAirborne(false);
+        }
+        this.nextFlightDestinationTick = 0;
+        this.nextFlightDecisionTick = this.tickCount + 20;
+        this.previousFlightCheckPosition = this.position();
+        this.flightStuckTicks = 0;
+    }
+
+    private Vec3 findPursuitTeleportDestination(ServerLevel level, LivingEntity pursued) {
+        Vec3 movement = pursued.getDeltaMovement();
+        Vec3 center = pursued.position().add(
+                Mth.clamp(movement.x * 2.0D, -2.0D, 2.0D), 0.0D,
+                Mth.clamp(movement.z * 2.0D, -2.0D, 2.0D));
+        int centerY = Mth.floor(pursued.getY());
+        for (int attempt = 0; attempt < 32; attempt++) {
+            double angle = this.getRandom().nextDouble() * Math.PI * 2.0D;
+            double radius = PURSUIT_TELEPORT_MIN_DISTANCE
+                    + this.getRandom().nextDouble()
+                    * (PURSUIT_TELEPORT_MAX_DISTANCE - PURSUIT_TELEPORT_MIN_DISTANCE);
+            double x = center.x + Math.cos(angle) * radius;
+            double z = center.z + Math.sin(angle) * radius;
+            for (int offset : PURSUIT_HEIGHT_OFFSETS) {
+                int y = centerY + offset;
+                BlockPos feet = BlockPos.containing(x, y, z);
+                BlockPos floor = feet.below();
+                boolean requiresFloor = !this.isPhase2() && pursued.onGround();
+                if (y <= level.getMinBuildHeight()
+                        || y + this.getBbHeight() >= level.getMaxBuildHeight()
+                        || !level.hasChunkAt(feet)
+                        || !level.getWorldBorder().isWithinBounds(feet)
+                        || (requiresFloor && !level.getBlockState(floor)
+                        .isFaceSturdy(level, floor, Direction.UP))
+                        || !level.getFluidState(feet).isEmpty()
+                        || !level.getFluidState(feet.above()).isEmpty()) continue;
+                AABB box = this.getBoundingBox().move(
+                        x - this.getX(), y - this.getY(), z - this.getZ());
+                if (level.noCollision(this, box)
+                        && !box.intersects(pursued.getBoundingBox().inflate(0.75D))) {
+                    return new Vec3(x, y, z);
+                }
+            }
+        }
+        return null;
+    }
+
+    public boolean hasCounterattackRequest() {
+        return this.counterattackRequested;
+    }
+
+    public boolean consumeCounterattackRequest() {
+        if (!this.counterattackRequested) {
+            return false;
+        }
+        this.counterattackRequested = false;
+        return true;
+    }
+
+    private void breakActiveCombo() {
+        if (this.attackTicksRemaining <= 0) {
+            return;
+        }
+
+        this.cancelComboAttack();
+        this.comboRecoveryTicks = this.isVoidRage() ? 12 : (this.isPhase2() ? 24 : 32);
+        this.getNavigation().stop();
+
+        if (this.level() instanceof ServerLevel serverLevel) {
+            serverLevel.sendParticles(
+                    ParticleTypes.POOF,
+                    this.getX(), this.getY() + 1.0D, this.getZ(),
+                    35,
+                    0.8D, 0.9D, 0.8D,
+                    0.12D
+            );
+            serverLevel.playSound(
+                    null,
+                    this.getX(), this.getY(), this.getZ(),
+                    SoundEvents.SHIELD_BREAK,
+                    SoundSource.HOSTILE,
+                    1.0F,
+                    0.7F
+            );
+        }
+    }
+
+    public void openSpecialComboBreakWindow(int ticks) {
+        if (!this.level().isClientSide && ticks > 0) {
+            this.specialComboInterrupted = false;
+            this.specialComboBreakWindowTicks = Math.max(
+                    this.specialComboBreakWindowTicks,
+                    ticks
+            );
+        }
+    }
+
+    public boolean consumeSpecialComboInterrupted() {
+        boolean interrupted = this.specialComboInterrupted;
+        this.specialComboInterrupted = false;
+        this.specialComboBreakWindowTicks = 0;
+        return interrupted;
+    }
+
+    // ==============================
+    // CONSTRUCTOR
+    // ==============================
+    // ===============================
+// SHENRON - PHASE SYSTEM
+// ===============================
+
+    // Cac trang thai cua Shenron
+    private static final int PHASE_ONE = 0;
+    private static final int AWAKENING = 1;
+    private static final int PHASE_TWO = 2;
+    private static final int PHASE_THREE = 3;
+
+    // Dong bo trang thai tu Server sang Client
+    private static final EntityDataAccessor<Integer> DATA_PHASE =
+            SynchedEntityData.defineId(
+                    ShenronBossEntity.class,
+                    EntityDataSerializers.INT
+            );
+    private static final EntityDataAccessor<Boolean> DATA_PHASE3_AWAKENING =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.BOOLEAN);
+
+    // Thoi gian thuc tinh: 200 tick = 10 giay
+    private static final int AWAKENING_DURATION = 200;
+
+    // Bat dau gam va bung nang luong tu giay 8.2
+    private static final int AWAKENING_ROAR_TICK = 164;
+    private static final double AWAKENING_CINEMATIC_RADIUS = 48.0D;
+
+    // Bat dau bay len tu giay 6, cao toi da 1.5 block
+    private static final int AWAKENING_ASCEND_START_TICK = 120;
+    private static final double AWAKENING_ASCEND_HEIGHT = 1.5D;
+    private static final double AWAKENING_ASCEND_SPEED = 0.035D;
+
+    private int awakeningTicks = 0;
+    private double awakeningStartY = 0.0D;
+    private static final int PHASE3_AWAKENING_DURATION = 400;
+    private int phase3AwakeningTicks;
+    private double phase3AwakeningStartY;
+    private static final DustParticleOptions[] PHASE3_RAINBOW_DUST = {
+            new DustParticleOptions(new Vector3f(1.0F, 0.16F, 0.16F), 1.55F),
+            new DustParticleOptions(new Vector3f(1.0F, 0.48F, 0.08F), 1.55F),
+            new DustParticleOptions(new Vector3f(1.0F, 0.92F, 0.12F), 1.55F),
+            new DustParticleOptions(new Vector3f(0.20F, 1.0F, 0.30F), 1.55F),
+            new DustParticleOptions(new Vector3f(0.15F, 0.55F, 1.0F), 1.55F),
+            new DustParticleOptions(new Vector3f(0.42F, 0.22F, 1.0F), 1.55F),
+            new DustParticleOptions(new Vector3f(0.92F, 0.20F, 1.0F), 1.55F)
+    };
+
+    public ShenronBossEntity(
+            EntityType<? extends ShenronBossEntity> type,
+            Level level
+    ) {
+        super(type, level);
+
+        this.xpReward = 50;
+        this.setPersistenceRequired();
+        this.enforceMaximumHealth();
+        this.lastAuthorizedHealth = this.getHealth();
+        this.healthIntegrityArmed = true;
+    }
+
+    // ==============================
+    // THONG SO BOSS
+    // ==============================
+
+    public static AttributeSupplier.Builder createAttributes() {
+        return Monster.createMonsterAttributes()
+                .add(Attributes.MAX_HEALTH, MAX_HEALTH)
+                .add(Attributes.ATTACK_DAMAGE, 8.0D)
+                .add(Attributes.MOVEMENT_SPEED, 0.29D)
+                // FlyingMoveControl queries this attribute when Shenron takes off.
+                // Monster does not register it by default, unlike vanilla flying mobs.
+                .add(Attributes.FLYING_SPEED, 0.32D)
+                .add(Attributes.SCALE, 1.0D)
+                .add(Attributes.FOLLOW_RANGE, 40.0D)
+                .add(Attributes.ARMOR, 8.0D)
+                .add(Attributes.KNOCKBACK_RESISTANCE, 0.8D);
+    }
+    // Shenron dang o Phase 1
+    public boolean isPhase1() {
+        return this.entityData.get(DATA_PHASE) == PHASE_ONE;
+    }
+
+    // Shenron dang thuc tinh
+    public boolean isAwakening() {
+        return this.entityData.get(DATA_PHASE) == AWAKENING
+                || this.entityData.get(DATA_PHASE3_AWAKENING);
+    }
+
+    public boolean isPhase3Awakening() {
+        return this.entityData.get(DATA_PHASE3_AWAKENING);
+    }
+
+    // Phase 3 inherits the movement, survival, animations and basic attacks of Phase 2.
+    public boolean isPhase2() {
+        return this.entityData.get(DATA_PHASE) >= PHASE_TWO;
+    }
+
+    public boolean isPhase3() {
+        return this.entityData.get(DATA_PHASE) == PHASE_THREE;
+    }
+
+    public int getCombatPhase() {
+        return this.isPhase3() ? PHASE_THREE
+                : (this.isPhase2() ? PHASE_TWO : PHASE_ONE);
+    }
+
+    /** A lethal hit against Phase 2 starts Phase 3, not a death/loot event. */
+    public boolean enterPhaseThreeInsteadOfDying(DamageSource source) {
+        if (this.level().isClientSide || this.isRemoved() || this.isShadowClone()
+                || !this.isPhase2() || this.isPhase3()
+                || source.is(DamageTypes.GENERIC_KILL)) {
+            return false;
+        }
+
+        this.entityData.set(DATA_PHASE, PHASE_THREE);
+        this.entityData.set(DATA_PHASE3_AWAKENING, true);
+        this.enforceMaximumHealth();
+        this.setHealthFromBossLogic(this.getMaxHealth());
+        this.restoreFullShield();
+        this.hpDamageLockTicks = 0;
+        this.specialHpProtectionTicks = 0;
+        this.shieldRegenTicks = 0;
+        this.counterattackRequested = false;
+        this.cancelComboAttack();
+        this.phase1Projectiles.clear();
+        this.phase2SkillCasting = false;
+        this.phase2FlightMovementLocked = false;
+        this.ultimateCastTicks = 0;
+        this.ultimateCooldownTicks = 0;
+        this.entityData.set(DATA_ULTIMATE_CASTING, false);
+        this.getNavigation().stop();
+        this.phase3AwakeningTicks = 0;
+        this.phase3AwakeningStartY = this.getY();
+        this.setTargetFromBossLogic(null);
+        this.setNoGravity(true);
+        this.setDeltaMovement(Vec3.ZERO);
+        this.setInvulnerable(true);
+
+        if (this.level() instanceof ServerLevel level) {
+            // Shadows from Phase 2 cannot continue fighting in Phase 3.
+            for (ShenronBossEntity copy : level.getEntitiesOfClass(
+                    ShenronBossEntity.class, this.getBoundingBox().inflate(96.0D),
+                    e -> e.isShadowClone() && this.getUUID().equals(e.getShadowOwnerUUID()))) {
+                copy.discard();
+            }
+            level.sendParticles(ParticleTypes.FLASH,
+                    this.getX(), this.getY() + 1.2D, this.getZ(),
+                    2, 0.0D, 0.0D, 0.0D, 0.0D);
+            level.playSound(null, this.getX(), this.getY(), this.getZ(),
+                    SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 1.7F, 0.58F);
+        }
+        this.triggerAnim("attack_controller", "phase3_awakening");
+        return true;
+    }
+
+    // Chi tick hoat anh thuc tinh. Phase 1 khong con tu chuyen o moc 30% HP.
+    // Phase 1 chi chuyen khi nhan don ket lieu (LivingDamageEvent.Pre).
+    private void tickPhaseSystem() {
+
+        if (this.level().isClientSide) {
+            return;
+        }
+
+        if (this.isPhase3Awakening()) {
+            tickPhase3Awakening();
+        } else if (this.isAwakening()) {
+            tickAwakening();
+        }
+    }
+
+    private void tickPhase3Awakening() {
+        this.phase3AwakeningTicks++;
+        this.getNavigation().stop();
+        this.setTargetFromBossLogic(null);
+        this.cancelComboAttack();
+        this.setInvulnerable(true);
+        this.setNoGravity(true);
+        this.setDeltaMovement(0.0D,
+                this.phase3AwakeningTicks >= 120 && this.phase3AwakeningTicks <= 260
+                        && this.getY() < this.phase3AwakeningStartY + 4.0D ? 0.032D : 0.0D,
+                0.0D);
+        controlAwakeningAudience();
+        spawnPhase3AwakeningEffects();
+        if (this.phase3AwakeningTicks >= PHASE3_AWAKENING_DURATION) {
+            finishPhase3Awakening();
+        }
+    }
+
+    private void spawnPhase3AwakeningEffects() {
+        if (!(this.level() instanceof ServerLevel level)) return;
+        double progress = this.phase3AwakeningTicks / (double) PHASE3_AWAKENING_DURATION;
+        double centerY = this.getY() + this.getBbHeight() * 0.58D;
+        if ((this.phase3AwakeningTicks & 1) == 0) {
+            for (int ring = 0; ring < 3; ring++) {
+                double radius = 1.8D + ring * 1.25D + Math.sin(progress * Math.PI) * 2.2D;
+                int points = 12 + ring * 4;
+                for (int i = 0; i < points; i++) {
+                    double angle = Math.PI * 2.0D * i / points
+                            + this.phase3AwakeningTicks * (0.055D + ring * 0.018D)
+                            * (ring == 1 ? -1.0D : 1.0D);
+                    DustParticleOptions color =
+                            PHASE3_RAINBOW_DUST[(i + ring + this.phase3AwakeningTicks / 8) % 7];
+                    level.sendParticles(color,
+                            this.getX() + Math.cos(angle) * radius,
+                            centerY + (ring - 1) * 1.15D + Math.sin(angle * 3.0D) * 0.45D,
+                            this.getZ() + Math.sin(angle) * radius,
+                            1, 0.0D, 0.0D, 0.0D, 0.0D);
+                }
+            }
+        }
+        if (this.phase3AwakeningTicks % 4 == 0) {
+            int count = 18 + (int) (progress * 42.0D);
+            level.sendParticles(ParticleTypes.END_ROD,
+                    this.getX(), centerY, this.getZ(), count,
+                    1.5D + progress * 3.5D, 1.3D + progress * 2.0D,
+                    1.5D + progress * 3.5D, 0.07D + progress * 0.12D);
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
+                    this.getX(), centerY, this.getZ(), count / 2,
+                    2.0D + progress * 3.0D, 2.2D, 2.0D + progress * 3.0D, 0.15D);
+        }
+        if (this.phase3AwakeningTicks == 80
+                || this.phase3AwakeningTicks == 180
+                || this.phase3AwakeningTicks == 300) {
+            level.sendParticles(ParticleTypes.FLASH,
+                    this.getX(), centerY, this.getZ(), 3,
+                    0.0D, 0.0D, 0.0D, 0.0D);
+            level.playSound(
+                    null,
+                    this.getX(),
+                    this.getY(),
+                    this.getZ(),
+                    SoundEvents.WARDEN_SONIC_BOOM,
+                    SoundSource.HOSTILE,
+                    1.5F,
+                    (float) (0.72D + progress * 0.35D)
+            );
+        }
+        if (this.phase3AwakeningTicks >= 320 && this.phase3AwakeningTicks % 5 == 0) {
+            level.sendParticles(ParticleTypes.CLOUD,
+                    this.getX(), this.getY() + 0.4D, this.getZ(),
+                    36, 3.5D, 0.5D, 3.5D, 0.14D);
+        }
+    }
+
+    private void finishPhase3Awakening() {
+        this.entityData.set(DATA_PHASE3_AWAKENING, false);
+        this.phase3AwakeningTicks = 0;
+        this.setInvulnerable(false);
+        this.setHealthFromBossLogic(this.getMaxHealth());
+        this.restoreFullShield();
+        this.setAirborne(true);
+        this.setNoGravity(true);
+        this.ensurePhase2FlightNavigation();
+        this.nextFlightDecisionTick = this.tickCount + 20;
+        if (this.level() instanceof ServerLevel level) {
+            level.sendParticles(ParticleTypes.EXPLOSION_EMITTER,
+                    this.getX(), this.getY() + 1.5D, this.getZ(),
+                    8, 2.5D, 2.0D, 2.5D, 0.2D);
+            level.sendParticles(ParticleTypes.END_ROD,
+                    this.getX(), this.getY() + 1.5D, this.getZ(),
+                    240, 5.5D, 4.0D, 5.5D, 0.35D);
+            level.playSound(null, this.getX(), this.getY(), this.getZ(),
+                    SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 2.2F, 0.82F);
+        }
+    }
+
+    /** Phase 3: 10% chance to cancel an attack and blink eight blocks away. */
+    public boolean tryPhase3Dodge(DamageSource source) {
+        if (this.level().isClientSide || !this.isPhase3() || this.isAwakening()
+                || this.isShadowClone() || this.getRandom().nextFloat() >= 0.10F
+                || !(source.getEntity() instanceof Entity attacker)) {
+            return false;
+        }
+        Vec3 away = this.position().subtract(attacker.position());
+        away = new Vec3(away.x, 0.0D, away.z);
+        if (away.lengthSqr() < 0.001D) {
+            Vec3 look = this.getLookAngle();
+            away = new Vec3(-look.x, 0.0D, -look.z);
+        }
+        away = away.normalize();
+        for (int attempt = 0; attempt < 16; attempt++) {
+            double angle = (attempt / 2 + 1) * Math.toRadians(8.0D)
+                    * (attempt % 2 == 0 ? 1.0D : -1.0D);
+            double cos = Math.cos(angle);
+            double sin = Math.sin(angle);
+            double dx = away.x * cos - away.z * sin;
+            double dz = away.x * sin + away.z * cos;
+            double x = this.getX() + dx * 8.0D;
+            double z = this.getZ() + dz * 8.0D;
+            double y = this.getY();
+            BlockPos pos = BlockPos.containing(x, y, z);
+            AABB candidate = this.getBoundingBox().move(
+                    x - this.getX(), y - this.getY(), z - this.getZ());
+            if (this.level().hasChunkAt(pos)
+                    && this.level().getWorldBorder().isWithinBounds(pos)
+                    && this.level().noCollision(this, candidate)) {
+                if (this.level() instanceof ServerLevel level) {
+                    level.sendParticles(ParticleTypes.END_ROD,
+                            this.getX(), this.getY() + 1.0D, this.getZ(),
+                            28, 0.6D, 1.0D, 0.6D, 0.08D);
+                }
+                this.teleportTo(x, y, z);
+                this.setDeltaMovement(Vec3.ZERO);
+                this.level().playSound(null, x, y, z,
+                        SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 1.0F, 1.25F);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Phase 1 bi danh bai: khong chet, khong rot loot/XP, thay vao do thuc tinh.
+     * Duoc goi truoc khi tru HP hoac tu die() nhu duong du phong.
+     */
+    public boolean awakenInsteadOfDying(DamageSource source) {
+        if (this.level().isClientSide || this.isRemoved() || !this.isPhase1()
+                || source.is(DamageTypes.GENERIC_KILL)) {
+            return false;
+        }
+
+        // Phase 2 co HP va giap day du, khong mang theo khoa damage cua Phase 1.
+        this.hpDamageLockTicks = 0;
+        this.specialHpProtectionTicks = 0;
+
+        startAwakening();
+        return true;
+    }
+
+    // Bat dau animation bien hinh 10 giay
+    private void startAwakening() {
+
+        this.entityData.set(DATA_PHASE, AWAKENING);
+        this.enforceMaximumHealth();
+        this.setHealthFromBossLogic(this.getMaxHealth());
+        this.restoreFullShield();
+        this.phase1Projectiles.clear();
+        this.awakeningTicks = 0;
+        this.awakeningStartY = this.getY();
+        // Bat tu trong suot qua trinh thuc tinh.
+        this.setInvulnerable(true);
+
+        // Huy don danh dang thuc hien va dung AI di chuyen
+        this.cancelComboAttack();
+        this.counterattackRequested = false;
+        this.getNavigation().stop();
+        this.setTargetFromBossLogic(null);
+        this.setNoGravity(true);
+        this.setDeltaMovement(0.0D, 0.0D, 0.0D);
+
+        this.triggerAnim(
+                "attack_controller",
+                "awakening"
+        );
+    }
+
+    // Chay moi tick trong 10 giay bien hinh
+    private void tickAwakening() {
+
+        this.awakeningTicks++;
+
+        // Giu Shenron tai cho va dieu khien qua trinh bay len
+        this.getNavigation().stop();
+        this.setTargetFromBossLogic(null);
+        this.cancelComboAttack();
+        updateAwakeningFlight();
+        controlAwakeningAudience();
+
+        spawnAwakeningEffects();
+
+        if (this.awakeningTicks >= AWAKENING_DURATION) {
+            finishAwakening();
+        }
+    }
+
+    /** Server authority: freeze nearby players and keep their view aimed at the ritual. */
+    private void controlAwakeningAudience() {
+        if (!(this.level() instanceof ServerLevel serverLevel)) return;
+
+        AABB area = this.getBoundingBox().inflate(
+                AWAKENING_CINEMATIC_RADIUS, 24.0D, AWAKENING_CINEMATIC_RADIUS);
+        for (ServerPlayer player : serverLevel.getEntitiesOfClass(
+                ServerPlayer.class, area,
+                candidate -> candidate.isAlive()
+                        && !candidate.isCreative()
+                        && !candidate.isSpectator())) {
+            if (player.distanceToSqr(this)
+                    > AWAKENING_CINEMATIC_RADIUS * AWAKENING_CINEMATIC_RADIUS) continue;
+            ShenronStunHandler.stun(player, 3, 15);
+            player.lookAt(EntityAnchorArgument.Anchor.EYES,
+                    this.position().add(0.0D, this.getBbHeight() * 0.72D, 0.0D));
+        }
+    }
+
+    // Sau khi roi khoi tu the quy, bay cham len va lo lung khi gam
+    private void updateAwakeningFlight() {
+
+        double verticalSpeed = 0.0D;
+        double targetY = this.awakeningStartY
+                + AWAKENING_ASCEND_HEIGHT;
+
+        if (this.awakeningTicks >= AWAKENING_ASCEND_START_TICK
+                && this.getY() < targetY) {
+
+            // Khong bay vuot qua do cao muc tieu o tick cuoi
+            verticalSpeed = Math.min(
+                    AWAKENING_ASCEND_SPEED,
+                    targetY - this.getY()
+            );
+        }
+
+        this.setDeltaMovement(
+                0.0D,
+                verticalSpeed,
+                0.0D
+        );
+    }
+
+    // ==============================
+    // SHIELD - SERVER AUTHORITATIVE
+    // ==============================
+    public float getShield() {
+        return this.isShadowClone() ? 0.0F : this.entityData.get(DATA_SHIELD);
+    }
+    public float getMaxShield() {
+        return this.isShadowClone() ? 0.0F : ShenronShieldSystem.MAX_SHIELD;
+    }
+    public void setShield(float amount) {
+
+        // Chi server duoc thay doi giap
+        if (this.level().isClientSide || this.isShadowClone()) {
+            return;
+        }
+
+        float oldShield = this.getShield();
+
+        float newShield =
+                ShenronShieldSystem.clampShield(amount);
+
+        this.entityData.set(DATA_SHIELD, newShield);
+
+        // Giap vua bi pha vo
+        if (oldShield > 0.0F && newShield <= 0.0F) {
+
+            this.shieldRegenTicks =
+                    ShenronShieldSystem.REGEN_DELAY_TICKS;
+
+            // Chi phat hieu ung mot lan khi vuot qua moc giap = 0.
+            this.spawnShieldBreakEffects();
+        }
+
+        // Neu giap duoc hoi day, huy bo dem
+        if (newShield >= this.getMaxShield()) {
+
+            this.shieldRegenTicks = 0;
+
+            // Chi phat FX 1 lan khi Shield da vo va vua hoi day.
+            if (oldShield <= 0.0F) {
+                ShenronShieldEffects.onShieldRegenerated(this);
+            }
+        }
+    }
+    public void healShield(float amount) {
+
+        if (this.level().isClientSide || !Float.isFinite(amount) || amount <= 0.0F) {
+            return;
+        }
+
+        this.setShield(
+                this.getShield() + amount
+        );
+    }
+    public void restoreFullShield() {
+        if (this.level().isClientSide || this.isShadowClone()) {
+            return;
+        }
+
+        this.setShield(
+                ShenronShieldSystem.MAX_SHIELD
+        );
+    }
+    public boolean hasShield() {
+
+        return this.getShield() > 0.0F;
+    }
+
+    /** Dung cho damage event: sau khi HP mat, chi khoa HP trong 1 giay. */
+    public boolean isHpDamageLocked() {
+        return this.hpDamageLockTicks > 0;
+    }
+
+    public boolean hasSpecialHpProtection() {
+        return this.specialHpProtectionTicks > 0;
+    }
+
+    public void grantSpecialHpProtection(int ticks) {
+        if (!this.level().isClientSide && this.isPhase2() && ticks > 0) {
+            this.specialHpProtectionTicks = Math.max(
+                    this.specialHpProtectionTicks, Math.min(ticks, 12)
+            );
+        }
+    }
+
+    /** Chi goi khi LivingDamageEvent.Post xac nhan HP thuc su da giam. */
+    public void markHpDamaged() {
+        if (!this.level().isClientSide && this.isAlive()) {
+            this.hpDamageLockTicks = ShenronDamageRules.HP_LOCK_TICKS;
+        }
+    }
+
+    /** Hieu ung co hai khong the duoc them bang luong thong thuong. */
+    private static boolean isNegativeEffect(MobEffectInstance effect) {
+        return effect.getEffect().value().getCategory() == MobEffectCategory.HARMFUL
+                || effect.getEffect().equals(MobEffects.BAD_OMEN)
+                || effect.getEffect().equals(MobEffects.RAID_OMEN)
+                || effect.getEffect().equals(MobEffects.TRIAL_OMEN);
+    }
+
+    @Override
+    public boolean canBeAffected(MobEffectInstance effect) {
+        if (isNegativeEffect(effect)) {
+            return false;
+        }
+        return super.canBeAffected(effect);
+    }
+
+    /**
+     * Nhan sat thuong goc truoc giap/thuoc; tru Shield toi da 120 moi don.
+     * True nghia la don nay da duoc Shield hap thu va HP phai duoc bao ve.
+     * Chi goi tu LivingIncomingDamageEvent tren server (khong goi trong hurt()).
+     */
+    public boolean tryAbsorbIncomingDamage(float incomingDamage) {
+        if (this.level().isClientSide || !this.isAlive()
+                || this.isAwakening() || !this.hasShield()) {
+            return false;
+        }
+
+        float shieldDamage = ShenronShieldSystem.calculateShieldDamage(incomingDamage);
+        if (shieldDamage <= 0.0F) {
+            return false;
+        }
+
+        // VFX phat tu server, toi da 1 lan / 5 tick.
+        // Quan trong: FX khong dieu khien sat thuong.
+        if (this.shieldHitFxCooldownTicks <= 0) {
+            ShenronShieldEffects.onShieldHit(this, shieldDamage);
+            this.shieldHitFxCooldownTicks = 5;
+        }
+
+        this.setShield(this.getShield() - shieldDamage);
+        return true;
+    }
+
+    // Hieu ung pha giap, chay dung mot lan tren server.
+    private void spawnShieldBreakEffects() {
+        ShenronShieldEffects.onShieldBreak(this);
+    }
+    public float getShieldRatio() {
+
+        return ShenronShieldSystem.getShieldRatio(
+                this.getShield()
+        );
+    }
+    private void tickShieldRegeneration() {
+        if (this.level().isClientSide || this.isShadowClone()) {
+            return;
+        }
+
+        // Khong co bo dem thi khong can xu ly
+        if (this.shieldRegenTicks <= 0) {
+            return;
+        }
+
+        // Giam 1 tick
+        this.shieldRegenTicks--;
+
+        // Het 10 giay
+        if (this.shieldRegenTicks <= 0) {
+
+            // Hoi day giap
+            this.restoreFullShield();
+        }
+    }
+    private void spawnAwakeningEffects() {
+
+        if (!(this.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+
+        double progress = this.awakeningTicks / (double) AWAKENING_DURATION;
+        double centerY = this.getY() + this.getBbHeight() * 0.52D;
+
+        // Two counter-rotating silver rings tighten, then detonate outward.
+        if (this.awakeningTicks % 4 == 0) {
+            double radius = 2.8D - progress * 1.45D;
+            int points = 6 + (int) (progress * 4.0D);
+            for (int i = 0; i < points; i++) {
+                double angle = i * Math.PI * 2.0D / points
+                        + this.awakeningTicks * 0.115D;
+                double yWave = Math.sin(angle * 2.0D
+                        + this.awakeningTicks * 0.08D) * 0.55D;
+                serverLevel.sendParticles(ParticleTypes.END_ROD,
+                        this.getX() + Math.cos(angle) * radius,
+                        centerY + yWave,
+                        this.getZ() + Math.sin(angle) * radius,
+                        1, 0.0D, 0.0D, 0.0D, 0.0D);
+                if (this.awakeningTicks >= 108 && (i & 1) == 0) {
+                    serverLevel.sendParticles(ParticleTypes.ELECTRIC_SPARK,
+                            this.getX() + Math.cos(-angle) * (radius + 0.45D),
+                            centerY - yWave * 0.7D,
+                            this.getZ() + Math.sin(-angle) * (radius + 0.45D),
+                            1, 0.0D, 0.0D, 0.0D, 0.0D);
+                }
+            }
+        }
+
+        if (this.awakeningTicks % 5 == 0) {
+            int intensity = 7 + (int) (progress * 13.0D);
+            serverLevel.sendParticles(ParticleTypes.CLOUD,
+                    this.getX(), this.getY() + 0.45D, this.getZ(),
+                    intensity, 0.9D + progress, 0.45D,
+                    0.9D + progress, 0.025D);
+        }
+
+        // Staged white/silver pulses match the authored pose changes.
+        if (this.awakeningTicks == 1 || this.awakeningTicks == 72
+                || this.awakeningTicks == 120 || this.awakeningTicks == 188) {
+            serverLevel.sendParticles(ParticleTypes.FIREWORK,
+                    this.getX(), centerY, this.getZ(),
+                    36, 1.15D, 1.25D, 1.15D, 0.13D);
+            serverLevel.playSound(null, this.getX(), this.getY(), this.getZ(),
+                    this.awakeningTicks < 120 ? SoundEvents.BEACON_POWER_SELECT
+                            : SoundEvents.BEACON_ACTIVATE,
+                    SoundSource.HOSTILE, 1.25F,
+                    this.awakeningTicks < 120 ? 0.72F : 1.12F);
+        }
+
+        if (this.awakeningTicks >= 150 && this.awakeningTicks % 6 == 0) {
+            serverLevel.sendParticles(ParticleTypes.POOF,
+                    this.getX(), centerY, this.getZ(),
+                    14, 1.25D, 1.45D, 1.25D, 0.09D);
+        }
+
+        // 8.2s: roar pose, flash and sonic impact. No Ender Dragon audio.
+        if (this.awakeningTicks == AWAKENING_ROAR_TICK) {
+            serverLevel.sendParticles(ParticleTypes.FLASH,
+                    this.getX(), centerY + 0.35D, this.getZ(),
+                    2, 0.0D, 0.0D, 0.0D, 0.0D);
+            serverLevel.sendParticles(ParticleTypes.END_ROD,
+                    this.getX(), centerY, this.getZ(),
+                    110, 2.4D, 2.0D, 2.4D, 0.28D);
+            serverLevel.playSound(null, this.getX(), this.getY(), this.getZ(),
+                    SoundEvents.WARDEN_SONIC_BOOM, SoundSource.HOSTILE, 2.0F, 0.72F);
+            serverLevel.playSound(null, this.getX(), this.getY(), this.getZ(),
+                    SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 1.45F, 0.88F);
+        }
+    }
+
+    // Ket thuc animation va chuyen sang Phase 2
+    private void finishAwakening() {
+
+        this.entityData.set(DATA_PHASE, PHASE_TWO);
+        this.enforceMaximumHealth();
+        this.setHealthFromBossLogic(this.getMaxHealth());
+        this.restoreFullShield();
+        this.awakeningTicks = 0;
+        // Phase 2 nhan sat thuong binh thuong tro lai.
+        this.setInvulnerable(false);
+        this.getNavigation().stop();
+        // Begin Phase 2 grounded. Tactical AI takes off only when altitude matters.
+        this.landingRequested = false;
+        this.ensureGroundNavigation();
+        this.setNoGravity(false);
+        this.nextFlightDecisionTick = this.tickCount + 35;
+
+        if (this.level() instanceof ServerLevel serverLevel) {
+            for (ServerPlayer player : serverLevel.getEntitiesOfClass(
+                    ServerPlayer.class,
+                    this.getBoundingBox().inflate(AWAKENING_CINEMATIC_RADIUS),
+                    candidate -> candidate.isAlive())) {
+                ShenronStunHandler.release(player);
+            }
+        }
+
+        // Ngay 22: vua thuc tinh xong thi bung mot lan song xung kich.
+        // Chi day player, khong pha block va khong gay damage.
+        performAwakeningShockwave();
+
+        this.setDeltaMovement(Vec3.ZERO);
+    }
+
+    private void performAwakeningShockwave() {
+        if (!(this.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+
+        final double radius = 10.0D;
+
+        serverLevel.sendParticles(
+                ParticleTypes.EXPLOSION_EMITTER,
+                this.getX(),
+                this.getY() + 1.0D,
+                this.getZ(),
+                1,
+                0.0D, 0.0D, 0.0D,
+                0.0D
+        );
+        serverLevel.sendParticles(
+                ParticleTypes.POOF,
+                this.getX(),
+                this.getY() + 1.0D,
+                this.getZ(),
+                80,
+                2.0D, 1.3D, 2.0D,
+                0.18D
+        );
+        serverLevel.sendParticles(
+                ParticleTypes.END_ROD,
+                this.getX(),
+                this.getY() + 1.0D,
+                this.getZ(),
+                120,
+                2.3D, 1.6D, 2.3D,
+                0.25D
+        );
+
+        serverLevel.playSound(
+                null,
+                this.getX(),
+                this.getY(),
+                this.getZ(),
+                SoundEvents.GENERIC_EXPLODE,
+                SoundSource.HOSTILE,
+                2.0F,
+                0.65F
+        );
+
+        AABB blastArea = this.getBoundingBox().inflate(radius, 5.0D, radius);
+
+        for (Player player : serverLevel.getEntitiesOfClass(
+                Player.class,
+                blastArea,
+                candidate -> candidate.isAlive()
+                        && !candidate.isCreative()
+                        && !candidate.isSpectator()
+        )) {
+            double dx = player.getX() - this.getX();
+            double dz = player.getZ() - this.getZ();
+            double horizontalDistance = Math.sqrt(dx * dx + dz * dz);
+
+            if (horizontalDistance > radius) {
+                continue;
+            }
+
+            // Neu player dung ngay duoi Shenron, chon mot huong ngau nhien.
+            if (horizontalDistance < 0.001D) {
+                double angle = this.getRandom().nextDouble() * Math.PI * 2.0D;
+                dx = Math.cos(angle);
+                dz = Math.sin(angle);
+                horizontalDistance = 1.0D;
+            }
+
+            double distanceFactor = 1.0D
+                    - Mth.clamp(horizontalDistance / radius, 0.0D, 1.0D);
+            double horizontalStrength = 2.2D + distanceFactor * 1.8D;
+            double verticalStrength = 0.65D + distanceFactor * 0.30D;
+
+            Vec3 knockbackVelocity = new Vec3(
+                    dx / horizontalDistance * horizontalStrength,
+                    Math.max(player.getDeltaMovement().y, verticalStrength),
+                    dz / horizontalDistance * horizontalStrength
+            );
+
+            player.setDeltaMovement(knockbackVelocity);
+            player.hurtMarked = true;
+        }
+    }
+
+    private static final RawAnimation AWAKENING_ANIMATION =
+            RawAnimation.begin()
+                    .thenPlay("animation.shenron.awaken");
+    private static final RawAnimation PHASE3_AWAKENING_ANIMATION =
+            RawAnimation.begin().thenPlay("animation.shenron.phase3_awaken");
+
+    // ==============================
+    // AI CHIEN DAU
+    // ==============================
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+
+        builder.define(DATA_PHASE, PHASE_ONE);
+        builder.define(DATA_SHADOW_CLONE, false);
+        builder.define(DATA_PHASE3_SHADOW_CLONE, false);
+        builder.define(DATA_PHASE3_AWAKENING, false);
+        builder.define(DATA_ULTIMATE_CASTING, false);
+        builder.define(DATA_AIRBORNE, false);
+        builder.define(
+                DATA_SHIELD,
+                ShenronShieldSystem.MAX_SHIELD
+        );
+        builder.define(DATA_BOSS_MUSIC_ACTIVE, false);
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putBoolean("Shenron3600HealthInitialized", true);
+        tag.putFloat("ShenronConfiguredMaxHealth", this.getMaxHealth());
+        tag.putBoolean("ShenronShadowClone", isShadowClone());
+        tag.putBoolean("ShenronPhase3ShadowClone", isPhase3Clone());
+        if (shadowOwner != null) tag.putUUID("ShenronShadowOwner", shadowOwner);
+        if (isShadowClone()) tag.putInt("ShenronShadowOwnerPhase", shadowOwnerPhase);
+        tag.putLong("ShenronAliveGrowthTicks", this.aliveGrowthTicks);
+        if (this.lastAttackerTargetUuid != null) {
+            tag.putUUID("ShenronLastAttacker", this.lastAttackerTargetUuid);
+        }
+        if (this.relentlessPursuitTargetUuid != null) {
+            tag.putUUID("ShenronRelentlessPursuitTarget",
+                    this.relentlessPursuitTargetUuid);
+            tag.putBoolean("ShenronPursuitTargetIsPlayer",
+                    this.relentlessPursuitTargetIsPlayer);
+        }
+        tag.putInt("ShenronPursuitTeleportCooldown", this.pursuitTeleportCooldownTicks);
+        tag.putBoolean("ShenronOwnsPursuitForcedChunk", this.ownsPursuitForcedChunk);
+        if (this.ownsPursuitForcedChunk) {
+            tag.putLong("ShenronPursuitForcedChunk", this.pursuitForcedChunk);
+            tag.putString("ShenronPursuitForcedChunkDimension",
+                    this.pursuitForcedChunkDimension);
+        }
+        tag.putFloat("ShenronShield", this.getShield());
+
+        tag.putInt(
+                "ShenronShieldRegenTicks",
+                this.shieldRegenTicks
+        );
+
+        tag.putInt("ShenronHpDamageLockTicks", this.hpDamageLockTicks);
+        tag.putInt("ShenronSpecialHpProtectionTicks", this.specialHpProtectionTicks);
+        tag.putInt("ShenronUltimateCooldownTicks", this.ultimateCooldownTicks);
+        tag.putInt("ShenronPhase1SpecialCooldownTicks", this.phase1SpecialCooldownTicks);
+        tag.putInt("ShenronPhase1HealCooldownTicks", this.phase1HealCooldownTicks);
+        tag.putIntArray("ShenronPhase2SkillCooldowns", this.phase2SkillCooldownTicks);
+        tag.putInt("ShenronPhase2GlobalCooldown", this.phase2GlobalSkillCooldownTicks);
+        tag.putInt("ShenronPhase2AntiCheeseCooldown", this.phase2AntiCheeseCooldownTicks);
+
+        // Neu thoat map giua luc bien hinh, lan sau vao thang Phase 2
+        tag.putBoolean("ShenronPhase3Awakening", this.isPhase3Awakening());
+        tag.putInt("ShenronPhase3AwakeningTicks", this.phase3AwakeningTicks);
+        tag.putDouble("ShenronPhase3AwakeningStartY", this.phase3AwakeningStartY);
+        int phaseToSave = this.entityData.get(DATA_PHASE) == AWAKENING
+                ? PHASE_TWO
+                : this.entityData.get(DATA_PHASE);
+
+        tag.putInt("ShenronPhase", phaseToSave);
+        tag.putBoolean("ShenronVoidRage", this.voidRageActive);
+    }
+    @Override
+    public boolean isInvulnerableTo(DamageSource source) {
+        // Chan ngay tai Entity, truoc moi event/reduction cua vanilla va mod.
+        if (ShenronDamageRules.isImmuneDamage(source)) return true;
+        return super.isInvulnerableTo(source);
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        // Lop entity giu mien nhiem ngay ca khi mod goi hurt() truc tiep ma
+        // khong ton trong event pipeline. /kill van duoc phep di qua.
+        if (ShenronDamageRules.isImmuneDamage(source)) {
+            this.rememberLastAttacker(source);
+            return false;
+        }
+        if (this.isAwakening() && !source.is(DamageTypes.GENERIC_KILL)) return false;
+
+        float previousHealthFloor = this.damagePipelineHealthFloor;
+        if (!source.is(DamageTypes.GENERIC_KILL)) {
+            this.damagePipelineHealthFloor = Math.max(0.0F,
+                    this.getHealth() - ShenronDamageRules.capIncomingDamage(amount));
+        }
+        this.healthMutationAuthorizationDepth++;
+        try {
+            return super.hurt(source, amount);
+        } finally {
+            this.healthMutationAuthorizationDepth--;
+            this.damagePipelineHealthFloor = previousHealthFloor;
+            if (!this.level().isClientSide && this.isAlive()) {
+                this.enforceCombatIntegrity();
+            }
+        }
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        // Tam mo khoa de vanilla doc dung HP/attribute cu, dong thoi nap truoc
+        // phase/clone de buoc chuan hoa ngay sau do co du du lieu.
+        this.healthIntegrityArmed = false;
+        this.entityData.set(DATA_SHADOW_CLONE, tag.getBoolean("ShenronShadowClone"));
+        this.entityData.set(DATA_PHASE3_SHADOW_CLONE,
+                tag.getBoolean("ShenronPhase3ShadowClone"));
+        int savedPhase = tag.contains("ShenronPhase")
+                ? Mth.clamp(tag.getInt("ShenronPhase"), PHASE_ONE, PHASE_THREE)
+                : PHASE_ONE;
+        this.entityData.set(DATA_PHASE,
+                savedPhase == AWAKENING ? PHASE_TWO : savedPhase);
+        super.readAdditionalSaveData(tag);
+
+        this.entityData.set(DATA_SHADOW_CLONE, tag.getBoolean("ShenronShadowClone"));
+        this.entityData.set(DATA_PHASE3_SHADOW_CLONE,
+                tag.getBoolean("ShenronPhase3ShadowClone"));
+        this.shadowOwner = tag.hasUUID("ShenronShadowOwner")
+                ? tag.getUUID("ShenronShadowOwner") : null;
+        this.shadowOwnerPhase = Mth.clamp(
+                tag.contains("ShenronShadowOwnerPhase")
+                        ? tag.getInt("ShenronShadowOwnerPhase") : PHASE_TWO,
+                PHASE_TWO, PHASE_THREE);
+        if (this.isPhase3Clone()) {
+            AttributeInstance scale = this.getAttribute(Attributes.SCALE);
+            if (scale != null) scale.setBaseValue(1.5D);
+        }
+
+        this.entityData.set(DATA_PHASE,
+                savedPhase == AWAKENING ? PHASE_TWO : savedPhase);
+        boolean resumePhase3Awakening = savedPhase == PHASE_THREE
+                && !this.isShadowClone() && tag.getBoolean("ShenronPhase3Awakening");
+        this.entityData.set(DATA_PHASE3_AWAKENING, resumePhase3Awakening);
+
+        // Bao toan ty le HP khi nang cap save cu sang HP rieng tung phase.
+        float savedHealth = this.getHealth();
+        float savedMaximumHealth;
+        if (tag.contains("ShenronConfiguredMaxHealth")) {
+            savedMaximumHealth = Math.max(
+                    1.0F, tag.getFloat("ShenronConfiguredMaxHealth"));
+        } else if (tag.getBoolean("Shenron3600HealthInitialized")) {
+            savedMaximumHealth = LEGACY_FOUNDATION_MAX_HEALTH
+                    * (this.isShadowClone() ? SHADOW_STATS_FACTOR : 1.0F);
+        } else {
+            savedMaximumHealth = LEGACY_MAX_HEALTH
+                    * (this.isShadowClone() ? SHADOW_STATS_FACTOR : 1.0F);
+        }
+        this.enforceMaximumHealth();
+        float healthRatio = Mth.clamp(
+                savedHealth / savedMaximumHealth, 0.0F, 1.0F);
+        this.setHealthFromBossLogic(this.getMaxHealth() * healthRatio);
+        // Moi trang thai cu chua co key se bat dau tu 0; NBT am bi loai bo.
+        this.aliveGrowthTicks = Math.max(0L, tag.getLong("ShenronAliveGrowthTicks"));
+        this.lastAttackerTargetUuid = tag.hasUUID("ShenronLastAttacker")
+                ? tag.getUUID("ShenronLastAttacker") : null;
+        this.lastAttackerTarget = null;
+        // Save cu tu dong nang cap bang muc tieu attacker da co.
+        this.relentlessPursuitTargetUuid = tag.hasUUID("ShenronRelentlessPursuitTarget")
+                ? tag.getUUID("ShenronRelentlessPursuitTarget")
+                : this.lastAttackerTargetUuid;
+        this.relentlessPursuitTarget = null;
+        this.relentlessPursuitTargetIsPlayer = tag.getBoolean(
+                "ShenronPursuitTargetIsPlayer");
+        this.pursuitTeleportCooldownTicks = Mth.clamp(
+                tag.getInt("ShenronPursuitTeleportCooldown"),
+                0, PURSUIT_TELEPORT_COOLDOWN_TICKS);
+        this.ownsPursuitForcedChunk = tag.getBoolean(
+                "ShenronOwnsPursuitForcedChunk");
+        this.pursuitForcedChunk = this.ownsPursuitForcedChunk
+                ? tag.getLong("ShenronPursuitForcedChunk") : Long.MIN_VALUE;
+        this.pursuitForcedChunkDimension = this.ownsPursuitForcedChunk
+                ? tag.getString("ShenronPursuitForcedChunkDimension") : "";
+        // Tai luong giap
+        float savedShield = tag.contains("ShenronShield")
+                ? tag.getFloat("ShenronShield")
+                : ShenronShieldSystem.MAX_SHIELD;
+
+        this.entityData.set(
+                DATA_SHIELD,
+                ShenronShieldSystem.clampShield(savedShield)
+        );
+
+// Tai thoi gian hoi giap
+        this.shieldRegenTicks = Mth.clamp(
+                tag.getInt("ShenronShieldRegenTicks"),
+                0,
+                ShenronShieldSystem.REGEN_DELAY_TICKS
+        );
+
+        this.hpDamageLockTicks = Mth.clamp(
+                tag.getInt("ShenronHpDamageLockTicks"),
+                0,
+                ShenronDamageRules.HP_LOCK_TICKS
+        );
+        this.specialHpProtectionTicks = Mth.clamp(
+                tag.getInt("ShenronSpecialHpProtectionTicks"), 0, 12
+        );
+        this.ultimateCooldownTicks = Mth.clamp(
+                tag.getInt("ShenronUltimateCooldownTicks"),
+                0, ULTIMATE_COOLDOWN_TICKS
+        );
+        this.phase1SpecialCooldownTicks = Mth.clamp(
+                tag.getInt("ShenronPhase1SpecialCooldownTicks"),
+                0, PHASE1_SPECIAL_COOLDOWN
+        );
+        this.phase1HealCooldownTicks = Mth.clamp(
+                tag.getInt("ShenronPhase1HealCooldownTicks"),
+                0, PHASE1_HEAL_COOLDOWN);
+        int[] savedSkillCooldowns = tag.getIntArray("ShenronPhase2SkillCooldowns");
+        for (int i = 0; i < this.phase2SkillCooldownTicks.length; i++) {
+            this.phase2SkillCooldownTicks[i] = i < savedSkillCooldowns.length
+                    ? Mth.clamp(savedSkillCooldowns[i], 0, MAX_SAVED_SKILL_COOLDOWN)
+                    : 0;
+        }
+        this.phase2GlobalSkillCooldownTicks = Mth.clamp(
+                tag.getInt("ShenronPhase2GlobalCooldown"),
+                0, MAX_SAVED_SKILL_COOLDOWN
+        );
+        this.phase2AntiCheeseCooldownTicks = Mth.clamp(
+                tag.getInt("ShenronPhase2AntiCheeseCooldown"),
+                0, MAX_SAVED_SKILL_COOLDOWN
+        );
+        // Giua luc cast ma unload world: khong giu trang thai casting mai mai.
+        this.entityData.set(DATA_ULTIMATE_CASTING, false);
+        this.ultimateCastTicks = 0;
+        this.phase2SkillCasting = false;
+        this.phase2FlightMovementLocked = false;
+
+// Neu giap da vo ma khong co timer,
+// bat dau lai chu ky hoi giap
+        if (this.getShield() <= 0.0F
+                && this.shieldRegenTicks == 0) {
+
+            this.shieldRegenTicks =
+                    ShenronShieldSystem.REGEN_DELAY_TICKS;
+        }
+        this.voidRageActive = tag.getBoolean("ShenronVoidRage");
+
+        this.awakeningTicks = 0;
+        this.phase3AwakeningTicks = resumePhase3Awakening
+                ? Mth.clamp(tag.getInt("ShenronPhase3AwakeningTicks"),
+                0, PHASE3_AWAKENING_DURATION - 1) : 0;
+        this.phase3AwakeningStartY = tag.contains("ShenronPhase3AwakeningStartY")
+                ? tag.getDouble("ShenronPhase3AwakeningStartY") : this.getY();
+        this.awakeningStartY = this.getY();
+        this.entityData.set(DATA_AIRBORNE, false);
+        this.flightNavigationInstalled = false;
+        this.landingRequested = false;
+        this.setNoGravity(resumePhase3Awakening);
+        // Khi tai lai, Awakening da duoc chuyen thanh Phase 2 truoc khi luu.
+        // Xoa co bat tu duoc Entity luu trong NBT de tranh bat tu vinh vien.
+        this.setInvulnerable(resumePhase3Awakening);
+        this.enforceMaximumHealth();
+        this.lastAuthorizedHealth = this.getHealth();
+        this.healthIntegrityArmed = true;
+    }
+    @Override
+    public void tick() {
+        if (!this.level().isClientSide) {
+            this.enforceMaximumHealth();
+            if (this.phase2FlightMovementLocked) {
+                this.getNavigation().stop();
+                this.getMoveControl().setWantedPosition(
+                        this.getX(), this.getY(), this.getZ(), 0.0D);
+                this.setDeltaMovement(Vec3.ZERO);
+            }
+        }
+        super.tick();
+
+        if (!this.level().isClientSide) {
+            // Dong cua so can thiep ben trong super.tick() truoc khi AI Boss chay.
+            this.enforceCombatIntegrity();
+        }
+
+        if (!this.level().isClientSide && this.isAlive()) {
+            if (this.isShadowClone()) {
+                if (this.shadowOwner == null
+                        || !(this.level() instanceof ServerLevel currentLevel)
+                        || !(currentLevel.getEntity(this.shadowOwner) instanceof ShenronBossEntity owner)
+                        || !owner.isAlive() || owner.isShadowClone()
+                        || owner.getCombatPhase() != this.shadowOwnerPhase) {
+                    this.discard();
+                    return;
+                }
+            }
+            // AI target goal co the doi ve player gan nhat: khoi phuc uu tien
+            // cho ke tan cong cuoi cung sau moi tick AI tren server.
+            this.tickSmartTargetAim();
+            this.tickRelentlessPursuit();
+            tickPhase2Flight();
+
+            // Dem tick tren server, khong tran so nguyen neu ton tai rat lau.
+            if (this.aliveGrowthTicks < Long.MAX_VALUE) {
+                this.aliveGrowthTicks++;
+            }
+
+            if (this.shieldHitFxCooldownTicks > 0) {
+                this.shieldHitFxCooldownTicks--;
+            }
+
+            // Khoa HP trong 20 tick sau lan mat HP gan nhat; Shield khong bi khoa.
+            if (this.hpDamageLockTicks > 0) {
+                this.hpDamageLockTicks--;
+            }
+
+            // Neu NBT/thuoc/mod khac chen hieu ung xau, xoa ngay tren server.
+            for (MobEffectInstance effect : List.copyOf(this.getActiveEffects())) {
+                if (isNegativeEffect(effect)) {
+                    this.removeEffect(effect.getEffect());
+                }
+            }
+            this.clearFire();
+            this.setAirSupply(this.getMaxAirSupply());
+            this.fallDistance = 0.0F;
+            if (this.specialHpProtectionTicks > 0) {
+                this.specialHpProtectionTicks--;
+            }
+            if (this.ultimateCooldownTicks > 0) {
+                this.ultimateCooldownTicks--;
+            }
+            if (this.phase1SpecialCooldownTicks > 0) {
+                this.phase1SpecialCooldownTicks--;
+            }
+            if (this.phase1HealCooldownTicks > 0) {
+                this.phase1HealCooldownTicks--;
+            }
+            for (int i = 0; i < this.phase2SkillCooldownTicks.length; i++) {
+                if (this.phase2SkillCooldownTicks[i] > 0) {
+                    this.phase2SkillCooldownTicks[i]--;
+                }
+            }
+            if (this.phase2GlobalSkillCooldownTicks > 0) {
+                this.phase2GlobalSkillCooldownTicks--;
+            }
+            if (this.phase2AntiCheeseCooldownTicks > 0) {
+                this.phase2AntiCheeseCooldownTicks--;
+            }
+            this.phase1Projectiles.tick(this);
+            this.silverAfterglow.tick(this);
+            if (this.ultimateCastTicks > 0) {
+                this.ultimateCastTicks--;
+                if (this.ultimateCastTicks <= 0) {
+                    this.entityData.set(DATA_ULTIMATE_CASTING, false);
+                }
+            }
+
+            // Ngay 12: BẮT BUỘC gọi mỗi tick để chuyển Phase 1 -> Awakening.
+            tickPhaseSystem();
+
+            // Cập nhật nhạc chiến đấu
+            updateBossMusicFlag();
+
+            // Ngay 13: Chi hoat dong trong Phase 2.
+            tickVoidRage();
+
+            // Buff chien dau duoc cap theo phase, lam moi nhe moi 2 giay.
+            tickBeneficialCombatEffects();
+
+            // Ngay 14: Sau khi Shield = 0, 200 tick sau se nap lai.
+            tickShieldRegeneration();
+
+            // Ngay 17: FX phan biet Shield dang con va da vo.
+            ShenronShieldEffects.tickAura(this);
+
+            // Ngay 11: Cap nhat mau, HP, va trang thai.
+            if (!this.isShadowClone()) updateBossBar();
+
+            // Thanh Shield: cap nhat tien trinh va so giap moi tick.
+            if (!this.isShadowClone()) updateShieldBossBar();
+        }
+    }
+
+    @Override
+    protected void registerGoals() {
+
+        // Boi khi o duoi nuoc
+        this.goalSelector.addGoal(
+                1, new FloatGoal(this) {
+                    @Override
+                    public boolean canUse() {
+                        return ShenronBossEntity.this.isPhase1() && super.canUse();
+                    }
+                }
+        );
+
+        // Uu tien Ultimate; khong cat ngang skill P2 vi canStart... da khoa.
+        this.goalSelector.addGoal(
+                2, new ShenronUltimateGoal(this)
+        );
+
+        // Truy duoi va tan cong bang AI Shenron moi
+        // Uu tien tuyet ky Phase 2
+        this.goalSelector.addGoal(
+                3,
+                new ShenronPhase2CombatGoal(this)
+        );
+
+        // Combo cu la don danh thuong
+        this.goalSelector.addGoal(
+                4,
+                new ShenronMeleeAttackGoal(this, 1.0D, true)
+        );
+
+        // Di chuyen ngau nhien
+        this.goalSelector.addGoal(
+                5, new WaterAvoidingRandomStrollGoal(this, 0.8D) {
+                    @Override
+                    public boolean canUse() {
+                        return ShenronBossEntity.this.isPhase1() && super.canUse();
+                    }
+
+                    @Override
+                    public boolean canContinueToUse() {
+                        return ShenronBossEntity.this.isPhase1() && super.canContinueToUse();
+                    }
+                }
+        );
+
+        // Nhin nguoi choi
+        this.goalSelector.addGoal(
+                6, new LookAtPlayerGoal(this, Player.class, 32.0F)
+        );
+
+        this.goalSelector.addGoal(
+                7, new RandomLookAroundGoal(this)
+        );
+
+        // Phan cong ke tan cong Boss
+        this.targetSelector.addGoal(
+                1, new HurtByTargetGoal(this)
+        );
+
+        // Tu dong tim nguoi choi
+        this.targetSelector.addGoal(
+                2, new NearestAttackableTargetGoal<>(
+                        this, Player.class, false
+                )
+        );
+    }
+
+    // ==============================
+    // GECKOLIB ANIMATION CONTROLLER
+    // ==============================
+
+    @Override
+    public void registerControllers(
+            AnimatableManager.ControllerRegistrar controllers
+    ) {
+
+        // Idle va Walk
+        controllers.add(new AnimationController<>(
+                this,
+                "movement_controller",
+                3,
+                state -> {
+
+                    // Idle/Walk khong duoc tranh bone voi animation bien hinh
+                    if (this.isAwakening() || this.isUltimateCasting()) {
+                        return PlayState.STOP;
+                    }
+
+                    if (this.isPhase2() && this.isAirborne()) {
+                        return state.setAndContinue(
+                                state.isMoving() ? FLY_ANIMATION : HOVER_ANIMATION);
+                    }
+
+                    return state.setAndContinue(
+                            state.isMoving() ? WALK_ANIMATION : IDLE_ANIMATION);
+                }
+        ));
+
+        // Cac ky nang tan cong
+        controllers.add(new AnimationController<>(
+                        this,
+                        "attack_controller",
+                        2,
+                        state -> PlayState.STOP
+                )
+                        .triggerableAnim(
+                                "basic_attack",
+                                ATTACK_ANIMATION
+                        )
+                        .triggerableAnim(
+                                "abyss_strike",
+                                ABYSS_STRIKE_ANIMATION
+                        )
+                        .triggerableAnim(
+                                "void_pulse",
+                                VOID_PULSE_ANIMATION
+                        )
+                        .triggerableAnim(
+                                "awakening",
+                                AWAKENING_ANIMATION
+                        )
+                        .triggerableAnim(
+                                "phase3_awakening", PHASE3_AWAKENING_ANIMATION)
+                        .triggerableAnim(
+                                "void_teleport", VOID_TELEPORT_ANIMATION)
+                        .triggerableAnim(
+                                "abyss_nova", ABYSS_NOVA_ANIMATION)
+                        .triggerableAnim(
+                                "void_grasp", VOID_GRASP_ANIMATION)
+                        .triggerableAnim(
+                                "dark_meteor", DARK_METEOR_ANIMATION)
+                        .triggerableAnim(
+                                "void_rage", VOID_RAGE_ANIMATION)
+                        .triggerableAnim(
+                                "counter_burst", COUNTER_BURST_ANIMATION)
+                        .triggerableAnim(
+                                "void_annihilation", VOID_ANNIHILATION_ANIMATION)
+                        .triggerableAnim(
+                                "sky_lasers", SKY_LASERS_ANIMATION)
+                        .triggerableAnim(
+                                "shadow_clones", SHADOW_CLONES_ANIMATION)
+                        .triggerableAnim(
+                                "giant_sword", GIANT_SWORD_ANIMATION)
+                        .triggerableAnim(
+                                "area_curse", AREA_CURSE_ANIMATION)
+                        .triggerableAnim(
+                                "throat_grab", THROAT_GRAB_ANIMATION)
+        );
+    }
+    private boolean voidRageActive = false;
+    public boolean isVoidRage() {
+        return this.voidRageActive;
+    }
+    private void tickVoidRage() {
+
+        if (this.level().isClientSide || !this.isPhase2() || this.isShadowClone()) {
+            return;
+        }
+
+        float healthRatio = this.getHealth() / this.getMaxHealth();
+
+        if (!voidRageActive && healthRatio <= 0.15F) {
+
+            voidRageActive = true;
+
+            this.triggerAnim(
+                    "attack_controller",
+                    "void_rage"
+            );
+
+            this.level().playSound(
+                    null,
+                    this.getX(),
+                    this.getY(),
+                    this.getZ(),
+                    SoundEvents.WITHER_SPAWN,
+                    SoundSource.HOSTILE,
+                    1.5F,
+                    0.6F
+            );
+        }
+
+    }
+
+    // Hieu ung co loi theo cap chien dau. Khong hien particle/icon de giu hinh
+    // anh Void Armor sach va tranh che model; cac cap duoc gioi han de vua suc.
+    private void tickBeneficialCombatEffects() {
+        if (this.isAwakening() || this.tickCount % 40 != 0) {
+            return;
+        }
+
+        // Khang moi truong phu hop voi mot Void boss.
+        addHiddenCombatEffect(MobEffects.FIRE_RESISTANCE, 0);
+        addHiddenCombatEffect(MobEffects.WATER_BREATHING, 0);
+
+        if (this.isVoidRage()) {
+            // Void Rage: Speed III, Strength III, Resistance II, Regeneration II.
+            addHiddenCombatEffect(MobEffects.MOVEMENT_SPEED, 2);
+            addHiddenCombatEffect(MobEffects.DAMAGE_BOOST, 2);
+            addHiddenCombatEffect(MobEffects.DAMAGE_RESISTANCE, 1);
+            addHiddenCombatEffect(MobEffects.REGENERATION, 1);
+            return;
+        }
+
+        if (this.isPhase2()) {
+            // Phase 2: Speed II, Strength II, Resistance I, Regeneration I.
+            addHiddenCombatEffect(MobEffects.MOVEMENT_SPEED, 1);
+            addHiddenCombatEffect(MobEffects.DAMAGE_BOOST, 1);
+            addHiddenCombatEffect(MobEffects.DAMAGE_RESISTANCE, 0);
+            addHiddenCombatEffect(MobEffects.REGENERATION, 0);
+            return;
+        }
+
+        // Phase 1: tang nhe de van de doc va ne don.
+        addHiddenCombatEffect(MobEffects.MOVEMENT_SPEED, 0);
+        addHiddenCombatEffect(MobEffects.DAMAGE_BOOST, 0);
+    }
+
+    private void addHiddenCombatEffect(
+            net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect,
+            int amplifier
+    ) {
+        this.addEffect(new MobEffectInstance(
+                effect,
+                120,
+                amplifier,
+                false,
+                false,
+                false
+        ));
+    }
+    private void performVoidSlash() {
+
+        LivingEntity target = this.getTarget();
+
+        if (target == null || !target.isAlive()) {
+            return;
+        }
+
+        if (!this.isWithinMeleeAttackRange(target)) {
+            return;
+        }
+
+        if (!this.getSensing().hasLineOfSight(target)) {
+            return;
+        }
+
+        boolean hitSuccess = (this.isPhase1() || this.isPhase2())
+                ? ShenronCombatDamage.hitPhase1Mixed(
+                this, target, 5.0D, 0.02D, 5.0D, 0.02D)
+                : ShenronCombatDamage.hit(
+                this, target, ShenronCombatDamage.Kind.PHYSICAL, 1.0F);
+
+        if (hitSuccess) {
+
+            triggerWhiteImpact(target, 1.0D);
+            markSilverAfterglow(target, 36, 0.6F);
+        }
+    }
+    private void performAbyssStrike() {
+
+        LivingEntity target = this.getTarget();
+
+        if (target == null || !target.isAlive()) {
+            return;
+        }
+
+        // Phase 1 skill 1: random 1-6 piercing slashes.
+        if (this.isPhase1() || this.isPhase2()) {
+            this.phase1Projectiles.launchSlashVolley(
+                    this, target, 1 + this.getRandom().nextInt(6));
+            return;
+        }
+
+        if (!this.isWithinMeleeAttackRange(target)) {
+            return;
+        }
+
+        if (!this.getSensing().hasLineOfSight(target)) {
+            return;
+        }
+
+        boolean hitSuccess = ShenronCombatDamage.hit(
+                this, target, ShenronCombatDamage.Kind.PHYSICAL, 1.5F
+        );
+
+        if (hitSuccess) {
+
+            // Abyss Strike co luc day manh hon
+            triggerWhiteImpact(target, 1.85D);
+            markSilverAfterglow(target, 48, 0.9F);
+        }
+    }
+
+    /** Phase 1 skill 2: restore exactly 10% maximum health. */
+    private void performPhase1Heal() {
+        if ((!this.isPhase1() && !this.isPhase2()) || this.level().isClientSide || !this.isAlive()) {
+            return;
+        }
+        if (!this.canRestoreExactInheritedHeal()) return;
+        float maximum = this.getMaxHealth();
+        this.setHealthFromBossLogic(this.getHealth() + maximum * INHERITED_HEAL_RATIO);
+        if (this.isPhase1()) this.phase1HealCooldownTicks = PHASE1_HEAL_COOLDOWN;
+        if (this.level() instanceof ServerLevel serverLevel) {
+            serverLevel.sendParticles(ShenronSilverAfterglow.WHITE,
+                    this.getX(), this.getY() + this.getBbHeight() * 0.8D, this.getZ(),
+                    20, 0.75D, 0.6D, 0.75D, 0.05D);
+            serverLevel.playSound(null, this.getX(), this.getY(), this.getZ(),
+                    SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 0.9F, 1.35F);
+        }
+    }
+
+    /** Inherited phase-one abilities, also available to shadow clones. */
+    public void castInheritedPhase2Slash() {
+        if (this.isPhase2() && this.getTarget() != null) {
+            this.phase1Projectiles.launchSlashVolley(
+                    this, this.getTarget(), 1 + this.getRandom().nextInt(6));
+        }
+    }
+
+    public void castInheritedPhase2Heal() {
+        if (this.canCastInheritedPhase2Heal()) performPhase1Heal();
+    }
+
+    /** AI chi chon heal khi con thieu du 10% de khong lam tron/thua mau. */
+    public boolean canCastInheritedPhase2Heal() {
+        return this.isPhase2() && this.canRestoreExactInheritedHeal();
+    }
+
+    private boolean canRestoreExactInheritedHeal() {
+        float maximum = this.getMaxHealth();
+        return this.isAlive() && Float.isFinite(maximum) && maximum > 0.0F
+                && maximum - this.getHealth()
+                >= maximum * INHERITED_HEAL_RATIO - 0.0001F;
+    }
+
+    // Hieu ung va cham trang dung chung cho tat ca ky nang
+    private void triggerWhiteImpact(
+            LivingEntity target,
+            double knockbackStrength
+    ) {
+
+        if (this.level() instanceof ServerLevel serverLevel) {
+
+            double effectY = target.getY()
+                    + target.getBbHeight() * 0.5D;
+
+            serverLevel.sendParticles(
+                    ParticleTypes.CLOUD,
+                    target.getX(),
+                    effectY,
+                    target.getZ(),
+                    24,
+                    0.55D,
+                    0.65D,
+                    0.55D,
+                    0.08D
+            );
+
+            serverLevel.sendParticles(
+                    ParticleTypes.POOF,
+                    target.getX(),
+                    effectY,
+                    target.getZ(),
+                    12,
+                    0.35D,
+                    0.45D,
+                    0.35D,
+                    0.05D
+            );
+        }
+
+        // Day muc tieu ra xa Shenron nhu hieu ung cu
+        double knockbackX = this.getX() - target.getX();
+        double knockbackZ = this.getZ() - target.getZ();
+
+        if (knockbackX * knockbackX
+                + knockbackZ * knockbackZ > 0.0001D) {
+
+            target.knockback(
+                    knockbackStrength,
+                    knockbackX,
+                    knockbackZ
+            );
+        }
+    }
+
+    private void updateBossBar() {
+        float maxHealth = this.getMaxHealth();
+        if (maxHealth <= 0.0F) {
+            return;
+        }
+
+        // Tinh phan tram mau
+        float healthRatio = this.getHealth() / maxHealth;
+
+        // Gioi han gia tri trong khoang 0 den 1
+        healthRatio = Mth.clamp(
+                healthRatio,
+                0.0F,
+                1.0F
+        );
+
+        // Cap nhat do dai thanh mau
+        this.bossEvent.setProgress(healthRatio);
+
+        // Thanh HP chi hien thi duy nhat ten Boss.
+        Component newTitle = Component.translatable("boss.shenronvoid.name")
+                .append(" [" + Mth.ceil(this.getHealth()) + "/"
+                        + Mth.ceil(maxHealth) + " HP]");
+
+        if (!this.bossEvent.getName().equals(newTitle)) {
+            this.bossEvent.setName(newTitle);
+        }
+
+        // Doi mau theo trang thai cua Shenron
+        if (this.isPhase3()) {
+            BossEvent.BossBarColor[] rainbow = {
+                    BossEvent.BossBarColor.RED,
+                    BossEvent.BossBarColor.YELLOW,
+                    BossEvent.BossBarColor.GREEN,
+                    BossEvent.BossBarColor.BLUE,
+                    BossEvent.BossBarColor.PURPLE,
+                    BossEvent.BossBarColor.PINK,
+                    BossEvent.BossBarColor.WHITE
+            };
+            this.bossEvent.setColor(rainbow[(this.tickCount / 5) % rainbow.length]);
+        } else if (this.isAwakening() || this.isVoidRage()) {
+
+            this.bossEvent.setColor(
+                    BossEvent.BossBarColor.RED
+            );
+
+        } else if (this.isPhase2()) {
+
+            this.bossEvent.setColor(
+                    BossEvent.BossBarColor.PINK
+            );
+
+        } else {
+
+            this.bossEvent.setColor(
+                    BossEvent.BossBarColor.PURPLE
+            );
+        }
+    }
+
+    private void updateShieldBossBar() {
+        // Shield da dong bo qua DATA_SHIELD; Boss Bar chi hien thi.
+        float shieldRatio = Mth.clamp(this.getShieldRatio(), 0.0F, 1.0F);
+        this.shieldBossEvent.setProgress(shieldRatio);
+
+        // Dong bo tong trang cua Void Armor o ca trang thai con/vo giap.
+        this.shieldBossEvent.setColor(BossEvent.BossBarColor.WHITE);
+    }
+    private void performVoidPulse() {
+
+        if (!(this.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+
+        LivingEntity target = this.getTarget();
+
+        if (target == null || !target.isAlive()) {
+            return;
+        }
+
+        // Phase 1 - danh thuong tam xa: dan phep 2% MAX HP.
+        if (this.isPhase1() || this.isPhase2()) {
+            this.phase1Projectiles.launch(this, target, false);
+            return;
+        }
+
+        // Ngay 23: ngam vao vi tri du doan 6 tick toi, co gioi han toc do de
+        // knockback/elytra khong lam phep du doan bay qua xa.
+        Vec3 predictedPosition = predictTargetPosition(target, 6.0D);
+        double dx = predictedPosition.x - this.getX();
+        double dz = predictedPosition.z - this.getZ();
+
+        double length = Math.sqrt(dx * dx + dz * dz);
+
+        if (length < 0.001D) {
+            return;
+        }
+
+        double dirX = dx / length;
+        double dirZ = dz / length;
+
+        // ======================================
+        // 1. TAO HAT NANG LUONG PHIA TRUOC
+        // ======================================
+
+        for (int i = 1; i <= 4; i++) {
+
+            double x = this.getX() + dirX * i;
+            double y = this.getY() + 1.2D;
+            double z = this.getZ() + dirZ * i;
+
+            serverLevel.sendParticles(
+                    ParticleTypes.CLOUD,
+                    x, y, z,
+                    12,
+                    0.4D, 0.4D, 0.4D,
+                    0.07D
+            );
+        }
+
+        // ======================================
+        // 2. TIM CAC MUC TIEU TRONG PHAM VI
+        // ======================================
+
+        double radius = 4.5D;
+
+        AABB area = this.getBoundingBox().inflate(
+                radius, 1.0D, radius
+        );
+
+        List<LivingEntity> targets =
+                this.level().getEntitiesOfClass(
+                        LivingEntity.class,
+                        area,
+                        entity -> entity.isAlive()
+                                && entity != this
+                                && (
+                                entity instanceof Player
+                                        || entity == this.getTarget()
+                        )
+                );
+
+        int hitCount = 0;
+
+        for (LivingEntity victim : targets) {
+
+            // Chi danh toi da 4 muc tieu
+            if (hitCount >= 4) {
+                break;
+            }
+
+            double vx = victim.getX() - this.getX();
+            double vz = victim.getZ() - this.getZ();
+
+            double distanceSquared = vx * vx + vz * vz;
+
+            // Ngoai pham vi hoac trung toa do
+            if (distanceSquared > radius * radius
+                    || distanceSquared < 0.01D) {
+                continue;
+            }
+
+            // Kiem tra muc tieu co nam phia truoc khong
+            double distance = Math.sqrt(distanceSquared);
+
+            double dot = (vx * dirX + vz * dirZ) / distance;
+
+            // Goc hinh quat khoang 120 do
+            if (dot < 0.5D) {
+                continue;
+            }
+
+            // Khong danh xuyen tuong
+            if (!this.getSensing().hasLineOfSight(victim)) {
+                continue;
+            }
+
+            boolean hitSuccess = ShenronCombatDamage.hit(
+                    this, victim, ShenronCombatDamage.Kind.VOID_MAGIC, 0.85F
+            );
+
+            if (hitSuccess) {
+
+                triggerWhiteImpact(victim, 0.8D);
+
+                hitCount++;
+            }
+        }
+    }
+
+    private Vec3 predictTargetPosition(LivingEntity target, double ticksAhead) {
+        Vec3 movement = target.getDeltaMovement();
+        double horizontalSpeed = Math.sqrt(
+                movement.x * movement.x + movement.z * movement.z
+        );
+
+        if (horizontalSpeed > 0.65D) {
+            double scale = 0.65D / horizontalSpeed;
+            movement = new Vec3(
+                    movement.x * scale,
+                    movement.y,
+                    movement.z * scale
+            );
+        }
+
+        return target.position().add(
+                movement.x * ticksAhead,
+                0.0D,
+                movement.z * ticksAhead
+        );
+    }
+
+    /**
+     * Finisher thay the impact cua don cuoi, khong cong them sau don thuong.
+     * Nho vay moi animation chi tao dung mot lan hurt() va khong double damage.
+     */
+    private void performComboFinisher() {
+        LivingEntity target = this.getTarget();
+
+        if (target == null || !target.isAlive()
+                || this.distanceTo(target) > 5.5D
+                || !this.getSensing().hasLineOfSight(target)) {
+            return;
+        }
+
+        boolean rageFinisher = this.isVoidRage();
+        boolean hitSuccess = ShenronCombatDamage.hit(
+                this,
+                target,
+                ShenronCombatDamage.Kind.VOID_MAGIC,
+                rageFinisher ? 1.15F : 0.90F
+        );
+
+        if (!hitSuccess) {
+            return;
+        }
+
+        markSilverAfterglow(target, 48, rageFinisher ? 1.05F : 0.8F);
+
+        if (this.level() instanceof ServerLevel serverLevel) {
+            double effectY = target.getY() + target.getBbHeight() * 0.5D;
+            serverLevel.sendParticles(
+                    ParticleTypes.END_ROD,
+                    target.getX(), effectY, target.getZ(),
+                    rageFinisher ? 75 : 50,
+                    0.8D, 0.9D, 0.8D,
+                    0.12D
+            );
+            serverLevel.sendParticles(
+                    ParticleTypes.EXPLOSION,
+                    target.getX(), effectY, target.getZ(),
+                    rageFinisher ? 4 : 2,
+                    0.35D, 0.45D, 0.35D,
+                    0.02D
+            );
+            serverLevel.playSound(
+                    null,
+                    target.getX(), target.getY(), target.getZ(),
+                    SoundEvents.GENERIC_EXPLODE,
+                    SoundSource.HOSTILE,
+                    rageFinisher ? 1.4F : 1.0F,
+                    rageFinisher ? 0.55F : 0.8F
+            );
+        }
+
+        target.addEffect(new MobEffectInstance(
+                MobEffects.MOVEMENT_SLOWDOWN,
+                rageFinisher ? 60 : 40,
+                rageFinisher ? 1 : 0,
+                false,
+                true
+        ));
+
+        if (rageFinisher) {
+            Vec3 velocity = target.getDeltaMovement();
+            target.setDeltaMovement(
+                    velocity.x * 0.25D,
+                    Math.max(1.05D, velocity.y),
+                    velocity.z * 0.25D
+            );
+            if (target instanceof Player player) {
+                player.hurtMarked = true;
+            }
+        } else {
+            triggerWhiteImpact(target, 2.2D);
+        }
+    }
+
+    // ==============================
+    // ANIMATION CACHE
+    // ==============================
+
+    @Override
+    public AnimatableInstanceCache getAnimatableInstanceCache() {
+        return this.animationCache;
+    }
+    @Override
+    public void die(DamageSource source) {
+
+        // Chan mod goi thang die() de ne hurt/event. Chi damage hop le dang
+        // chay trong hurt(), hoac /kill quan tri, moi duoc ket lieu Boss.
+        if (ShenronDamageRules.isImmuneDamage(source)
+                || (!source.is(DamageTypes.GENERIC_KILL)
+                && this.healthMutationAuthorizationDepth <= 0)) {
+            if (!this.level().isClientSide) {
+                this.setHealthFromBossLogic(Math.max(1.0F,
+                        Math.min(getConfiguredMaximumHealth(),
+                                Float.isFinite(this.lastAuthorizedHealth)
+                                        ? this.lastAuthorizedHealth
+                                        : getConfiguredMaximumHealth())));
+                this.enforceCombatIntegrity();
+            }
+            return;
+        }
+
+        // Damage hop le chi duoc chuyen phase, khong tao death/loot som.
+        if (this.awakenInsteadOfDying(source)
+                || this.enterPhaseThreeInsteadOfDying(source)) {
+            return;
+        }
+
+        this.clearRelentlessPursuitTarget();
+        super.die(source);
+
+        if (!this.level().isClientSide) {
+
+            // Tắt trạng thái nhạc boss
+            this.entityData.set(
+                    DATA_BOSS_MUSIC_ACTIVE,
+                    false
+            );
+
+            // Ẩn Boss Bar
+            this.bossEvent.setVisible(false);
+            this.shieldBossEvent.setVisible(false);
+        }
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        if (!this.level().isClientSide && reason.shouldDestroy()) {
+            this.releasePursuitChunkTicket();
+        }
+        super.remove(reason);
+    }
+    @Override
+    public void startSeenByPlayer(ServerPlayer player) {
+
+        super.startSeenByPlayer(player);
+        if (this.isShadowClone()) return;
+
+        // Client giu thu tu nhan packet: HP tren, Void Armor duoi.
+        this.bossEvent.addPlayer(player);
+        this.shieldBossEvent.addPlayer(player);
+    }
+
+    @Override
+    public void stopSeenByPlayer(ServerPlayer player) {
+
+        super.stopSeenByPlayer(player);
+        if (this.isShadowClone()) return;
+
+        // Go theo thu tu nguoc lai voi luc dang ky.
+        this.shieldBossEvent.removePlayer(player);
+        this.bossEvent.removePlayer(player);
+    }
+    @Override
+    public void aiStep() {
+
+        super.aiStep();
+
+        if (this.level().isClientSide) {
+            return;
+        }
+
+        if (this.comboRecoveryTicks > 0) {
+            this.comboRecoveryTicks--;
+        }
+        if (this.comboBreakWindowTicks > 0) {
+            this.comboBreakWindowTicks--;
+        }
+        if (this.specialComboBreakWindowTicks > 0) {
+            this.specialComboBreakWindowTicks--;
+        }
+
+        if (this.attackTicksRemaining <= 0) {
+            return;
+        }
+
+        this.attackTicksRemaining--;
+
+        int impactTick = switch (this.currentAttack) {
+            case VOID_SLASH -> SLASH_HIT_TICK;
+            case ABYSS_STRIKE -> STRIKE_HIT_TICK;
+            case VOID_PULSE -> PULSE_HIT_TICK;
+            case PHASE1_HEAL -> HEAL_HIT_TICK;
+        };
+
+        // Mot animation -> mot impact tick -> toi da mot lan gay damage.
+        if (!this.currentAttackImpactResolved
+                && this.attackTicksRemaining == impactTick) {
+            this.currentAttackImpactResolved = true;
+
+            if (this.currentAttackIsFinisher) {
+                performComboFinisher();
+            } else {
+                switch (this.currentAttack) {
+                    case VOID_SLASH -> performVoidSlash();
+                    case ABYSS_STRIKE -> performAbyssStrike();
+                    case VOID_PULSE -> performVoidPulse();
+                    case PHASE1_HEAL -> performPhase1Heal();
+                }
+            }
+
+            // Day la thoi diem nguoi choi co the danh tra de ngat combo.
+            this.comboBreakWindowTicks = this.isVoidRage()
+                    ? 2
+                    : (this.isPhase2() ? 5 : 8);
+        }
+
+        if (this.attackTicksRemaining > 0) {
+            return;
+        }
+
+        LivingEntity target = this.getTarget();
+        double continueRange = this.isPhase2() ? 6.5D : 4.5D;
+        boolean targetEscaped = target == null
+                || !target.isAlive()
+                || this.distanceTo(target) > continueRange
+                || !this.getSensing().hasLineOfSight(target);
+
+        // Combo Break bang ne: ra khoi tam/duong nhin truoc don tiep theo.
+        if (targetEscaped || this.comboQueue.isEmpty()) {
+            this.comboQueue.clear();
+            this.comboFinisherArmed = false;
+            this.currentAttackIsFinisher = false;
+            this.comboRecoveryTicks = this.isVoidRage() ? 4 : (this.isPhase2() ? 8 : 14);
+            return;
+        }
+
+        AttackType followUp = this.comboQueue.removeFirst();
+        boolean isLastAttack = this.comboQueue.isEmpty();
+        startAttack(followUp, this.comboFinisherArmed && isLastAttack);
+    }
+}
+
+

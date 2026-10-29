@@ -1,0 +1,235 @@
+package com.bich.shenron.combat;
+
+import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.registry.ModDamageTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+
+/** Damage authority. Mixed Phase-1 attacks deliberately use one physical and one magic hit. */
+public final class ShenronCombatDamage {
+    private static final double GIANT_SWORD_FLAT_DAMAGE = 1000.0D;
+    private static final double GIANT_SWORD_TARGET_MAX_HEALTH_RATIO = 1.0D;
+    private static final double GIANT_SWORD_BOSS_MAX_HEALTH_RATIO = 1.0D;
+    private static final double GIANT_SWORD_COMPONENT_RATIO = 1.0D / 3.0D;
+
+    public enum Kind {
+        PHYSICAL,
+        VOID_MAGIC
+    }
+
+    private ShenronCombatDamage() {}
+    /** Compatibility entry point for percentage-only damage. */
+    public static boolean hitPhase1Percentages(ShenronBossEntity boss, LivingEntity victim,
+                                               double physicalRatio, double magicRatio) {
+        return hitPhase1Mixed(boss, victim, 0.0D, physicalRatio, 0.0D, magicRatio);
+    }
+
+    /** Apply physical and magic components as two real damage types. */
+    public static boolean hitPhase1Mixed(
+            ShenronBossEntity boss, LivingEntity victim,
+            double physicalFlat, double physicalRatio,
+            double magicFlat, double magicRatio
+    ) {
+        if (!canUsePhaseOneDamage(boss, victim)
+                || physicalFlat < 0.0D || physicalRatio < 0.0D
+                || magicFlat < 0.0D || magicRatio < 0.0D) return false;
+
+        double maxHp = Math.max(0.0D, victim.getMaxHealth());
+        double growth = boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
+        double physical = (physicalFlat + maxHp * physicalRatio) * growth;
+        double magic = (magicFlat + maxHp * magicRatio) * growth;
+        boolean hit = false;
+
+        if (Double.isFinite(physical) && physical > 0.0D) {
+            victim.invulnerableTime = 0;
+            hit = victim.hurt(boss.damageSources().mobAttack(boss),
+                    (float) Math.min(physical, Float.MAX_VALUE));
+        }
+        if (victim.isAlive() && Double.isFinite(magic) && magic > 0.0D) {
+            victim.invulnerableTime = 0;
+            hit = victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss),
+                    (float) Math.min(magic, Float.MAX_VALUE)) || hit;
+        }
+        return hit;
+    }
+
+    /** Phase-1 magic formula: flat + target max-health percentage. */
+    public static boolean hitPhase1Magic(
+            ShenronBossEntity boss, LivingEntity victim,
+            double flatDamage, double maxHealthRatio
+    ) {
+        if (!canUsePhaseOneDamage(boss, victim)
+                || flatDamage < 0.0D || maxHealthRatio < 0.0D) return false;
+        double raw = (flatDamage + Math.max(0.0D, victim.getMaxHealth()) * maxHealthRatio)
+                * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
+        if (!Double.isFinite(raw) || raw <= 0.0D) return false;
+        victim.invulnerableTime = 0;
+        return victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss),
+                (float) Math.min(raw, Float.MAX_VALUE));
+    }
+
+    private static boolean canUsePhaseOneDamage(
+            ShenronBossEntity boss, LivingEntity victim
+    ) {
+        if (!(boss.level() instanceof ServerLevel) || !boss.isAlive()
+                || (!boss.isPhase1() && !boss.isPhase2())
+                || victim == null || !victim.isAlive() || victim == boss
+                || boss.isAlliedTo(victim)) {
+            return false;
+        }
+        if (victim instanceof Player player && (player.isCreative() || player.isSpectator())) {
+            return false;
+        }
+        return true;
+    }
+
+    public static boolean hit(ShenronBossEntity boss, LivingEntity victim,
+                              Kind kind, float skillMultiplier) {
+        if (!(boss.level() instanceof ServerLevel)
+                || !boss.isAlive() || boss.isAwakening()
+                || victim == null || !victim.isAlive() || victim == boss
+                || !Float.isFinite(skillMultiplier) || skillMultiplier <= 0.0F) {
+            return false;
+        }
+        if (victim instanceof Player player
+                && (player.isCreative() || player.isSpectator())) {
+            return false;
+        }
+
+        boolean phase2 = boss.isPhase2();
+        boolean magic = kind == Kind.VOID_MAGIC;
+
+        // Stronger skills, but still bounded for ordinary (non-ultimate) hits.
+        double percent = phase2
+                ? (magic ? 0.075D : 0.045D)
+                : (magic ? 0.050D : 0.030D);
+        double bonusCap = phase2
+                ? (magic ? 18.0D : 12.0D)
+                : (magic ? 9.0D : 6.0D);
+        double totalCap = phase2 ? 54.0D : 36.0D;
+
+        double attack = Math.max(0.0D, boss.getAttributeValue(Attributes.ATTACK_DAMAGE));
+        double base = attack * (phase2 ? 1.55D : 1.15D)
+                * (magic ? 1.05D : 1.0D) * skillMultiplier;
+        // The clone's ATTACK_DAMAGE is already scaled; scale only the
+        // percent-based bonus and cap to avoid applying the factor twice.
+        double shadowScale = boss.getAttackOutputScale();
+        double hpBonus = Math.min(Math.max(0.0D, victim.getMaxHealth()) * percent, bonusCap)
+                * shadowScale;
+        // Ap dung tang truong SAU cap sat thuong ky nang: cap cu van can bang
+        // damage ban dau, nhung khong khoa kha nang lon manh theo thoi gian.
+        double total = Math.min(base + hpBonus, totalCap * shadowScale)
+                * boss.getAttackGrowthMultiplier();
+        if (!Double.isFinite(total) || total <= 0.0D) {
+            return false;
+        }
+
+        if (boss.isAlliedTo(victim)) return false;
+        // Vanilla MAGIC type, van co Entity gay ra damage de quy trach nhiem.
+        DamageSource source = magic
+                ? boss.damageSources().source(DamageTypes.MAGIC, boss)
+                : boss.damageSources().mobAttack(boss);
+        return victim.hurt(source, (float) Math.min(total, Float.MAX_VALUE));
+    }
+
+    /** Phase-2 sky laser: 10 + 8% target maximum health, as magic damage. */
+    public static boolean hitLaser(ShenronBossEntity boss, LivingEntity victim) {
+        if (!canHit(boss, victim)) return false;
+        double raw = (10.0D + victim.getMaxHealth() * 0.08D)
+                * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
+        if (!Double.isFinite(raw) || raw <= 0.0D) return false;
+        victim.invulnerableTime = 0;
+        return victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss),
+                (float) Math.min(Float.MAX_VALUE, raw));
+    }
+
+    /**
+     * Kiem khong lo (10 giay):
+     * Total = [1000 + 100% max HP muc tieu + 100% max HP Shenron]
+     *         x tang truong x he so ban sao.
+     * Total duoc tach DUNG ba phan bang nhau: vat ly, phep, Void.
+     */
+    public static boolean hitUncappedSword(ShenronBossEntity boss, LivingEntity victim) {
+        if (!canHit(boss, victim)) return false;
+        // Clones only have 10% of the owner's Max HP. Their inherited sword
+        // still uses Shenron's actual Max HP in the formula, then applies the
+        // clone's attack-output multiplier exactly once.
+        double shenronMaxHp = boss.getMaxHealth();
+        if (boss.isPhase3Clone() && boss.getShadowOwnerUUID() != null
+                && boss.level() instanceof ServerLevel serverLevel
+                && serverLevel.getEntity(boss.getShadowOwnerUUID())
+                instanceof ShenronBossEntity original && original.isAlive()) {
+            shenronMaxHp = original.getMaxHealth();
+        }
+        double total = (GIANT_SWORD_FLAT_DAMAGE
+                + victim.getMaxHealth() * GIANT_SWORD_TARGET_MAX_HEALTH_RATIO
+                + shenronMaxHp * GIANT_SWORD_BOSS_MAX_HEALTH_RATIO)
+                * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
+        if (!Double.isFinite(total) || total <= 0.0D) return false;
+
+        double oneThird = total * GIANT_SWORD_COMPONENT_RATIO;
+        float physicalDamage = finiteDamageComponent(oneThird);
+        float magicDamage = finiteDamageComponent(oneThird);
+        // The remainder prevents round-off error from creating extra damage.
+        float voidDamage = finiteDamageComponent(total - oneThird - oneThird);
+        boolean hit = false;
+        victim.invulnerableTime = 0;
+        hit = victim.hurt(boss.damageSources().mobAttack(boss), physicalDamage);
+        if (victim.isAlive()) {
+            victim.invulnerableTime = 0;
+            hit = victim.hurt(
+                boss.damageSources().source(DamageTypes.MAGIC, boss),
+                    magicDamage) || hit;
+        }
+        if (victim.isAlive()) {
+            victim.invulnerableTime = 0;
+            hit = victim.hurt(
+                    boss.damageSources().source(ModDamageTypes.SHENRON_VOID, boss),
+                    voidDamage) || hit;
+        }
+        if (victim instanceof Player player && hit) {
+            player.getFoodData().setFoodLevel(0);
+            player.getFoodData().setSaturation(0.0F);
+        }
+        return hit;
+    }
+
+    private static float finiteDamageComponent(double damage) {
+        return (float) Math.min(Math.max(0.0D, damage), Float.MAX_VALUE);
+    }
+
+    /** Phase 3 grab: magic damage every 0.5s; only actual lost HP is stolen. */
+    public static float hitPhase3Drain(ShenronBossEntity boss, LivingEntity victim) {
+        if (!boss.isPhase3() || !canHit(boss, victim)) return 0.0F;
+        double raw = (10.0D + victim.getMaxHealth() * 0.01D)
+                * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
+        if (!Double.isFinite(raw) || raw <= 0.0D) return 0.0F;
+        float healthBefore = victim.getHealth();
+        victim.invulnerableTime = 0;
+        victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss),
+                (float) Math.min(Float.MAX_VALUE, raw));
+        return Math.max(0.0F, healthBefore - victim.getHealth());
+    }
+
+    /** Phase 3 throw: damage is applied once, on a real world obstacle collision. */
+    public static boolean hitPhase3ThrowCollision(ShenronBossEntity boss, LivingEntity victim) {
+        if (!boss.isPhase3() || !canHit(boss, victim)) return false;
+        double raw = (20.0D + victim.getHealth() * 0.10D)
+                * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
+        if (!Double.isFinite(raw) || raw <= 0.0D) return false;
+        victim.invulnerableTime = 0;
+        return victim.hurt(boss.damageSources().mobAttack(boss),
+                (float) Math.min(Float.MAX_VALUE, raw));
+    }
+
+    private static boolean canHit(ShenronBossEntity boss, LivingEntity victim) {
+        return boss.level() instanceof ServerLevel && boss.isAlive() && boss.isPhase2()
+                && victim != null && victim.isAlive() && victim != boss
+                && !boss.isAlliedTo(victim)
+                && !(victim instanceof Player player && (player.isCreative() || player.isSpectator()));
+    }
+}

@@ -1,0 +1,105 @@
+package com.bich.shenron.combat;
+
+import com.bich.shenron.entity.ShenronBossEntity;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
+
+/** Server-side tracking for Phase 3's 18-24 block throw and one-time impact. */
+@EventBusSubscriber(modid = "shenronvoid")
+public final class ShenronThrowCollisionHandler {
+    private static final String OWNER = "ShenronThrownBy";
+    private static final String EXPIRES = "ShenronThrowExpires";
+    private static final String FROM_X = "ShenronThrowFromX";
+    private static final String FROM_Z = "ShenronThrowFromZ";
+    private static final String VECTOR_X = "ShenronThrowVectorX";
+    private static final String VECTOR_Z = "ShenronThrowVectorZ";
+    private static final String DISTANCE = "ShenronThrowDistance";
+
+    private ShenronThrowCollisionHandler() {}
+
+    public static void launch(ShenronBossEntity boss, LivingEntity victim,
+                              Vec3 horizontalDirection, double distance) {
+        if (!(boss.level() instanceof ServerLevel) || !boss.isPhase3()
+                || !victim.isAlive() || victim == boss) return;
+        Vec3 direction = new Vec3(horizontalDirection.x, 0.0D, horizontalDirection.z);
+        if (direction.lengthSqr() < 0.001D) return;
+        direction = direction.normalize();
+        distance = Math.max(18.0D, Math.min(24.0D, distance));
+        CompoundTag data = victim.getPersistentData();
+        data.putUUID(OWNER, boss.getUUID());
+        data.putInt(EXPIRES, victim.tickCount + 50);
+        data.putDouble(FROM_X, victim.getX());
+        data.putDouble(FROM_Z, victim.getZ());
+        data.putDouble(VECTOR_X, direction.x);
+        data.putDouble(VECTOR_Z, direction.z);
+        data.putDouble(DISTANCE, distance);
+        victim.setDeltaMovement(direction.x * 1.35D, 0.15D, direction.z * 1.35D);
+        victim.hasImpulse = true;
+        victim.hurtMarked = true;
+        victim.fallDistance = 0.0F;
+    }
+
+    @SubscribeEvent
+    public static void afterEntityTick(EntityTickEvent.Post event) {
+        if (!(event.getEntity() instanceof LivingEntity victim)
+                || !(victim.level() instanceof ServerLevel level)) return;
+        CompoundTag data = victim.getPersistentData();
+        if (!data.hasUUID(OWNER)) return;
+
+        Entity owner = level.getEntity(data.getUUID(OWNER));
+        if (!(owner instanceof ShenronBossEntity boss) || !boss.isAlive()
+                || !boss.isPhase3() || !victim.isAlive()
+                || victim.tickCount >= data.getInt(EXPIRES)) {
+            clear(data);
+            return;
+        }
+
+        double dx = victim.getX() - data.getDouble(FROM_X);
+        double dz = victim.getZ() - data.getDouble(FROM_Z);
+        double travelled = Math.sqrt(dx * dx + dz * dz);
+        double maximumDistance = data.getDouble(DISTANCE);
+
+        // Walls, ceilings, floors and other solid entities are obstructions.
+        boolean hitOtherEntity = !level.getEntities(victim,
+                victim.getBoundingBox().inflate(0.10D), other ->
+                        other.isAlive() && other != boss
+                        && !(other instanceof ShenronBossEntity)).isEmpty();
+        if (victim.horizontalCollision || victim.verticalCollision || hitOtherEntity) {
+            ShenronCombatDamage.hitPhase3ThrowCollision(boss, victim);
+            victim.setDeltaMovement(Vec3.ZERO);
+            victim.hurtMarked = true;
+            clear(data);
+            return;
+        }
+
+        if (travelled >= maximumDistance - 0.05D) {
+            victim.setDeltaMovement(Vec3.ZERO);
+            victim.hurtMarked = true;
+            clear(data);
+            return;
+        }
+
+        double speed = Math.min(1.35D, maximumDistance - travelled);
+        victim.setDeltaMovement(data.getDouble(VECTOR_X) * speed,
+                Math.max(-0.08D, Math.min(0.12D, victim.getDeltaMovement().y)),
+                data.getDouble(VECTOR_Z) * speed);
+        victim.hasImpulse = true;
+        victim.hurtMarked = true;
+    }
+
+    private static void clear(CompoundTag data) {
+        data.remove(OWNER);
+        data.remove(EXPIRES);
+        data.remove(FROM_X);
+        data.remove(FROM_Z);
+        data.remove(VECTOR_X);
+        data.remove(VECTOR_Z);
+        data.remove(DISTANCE);
+    }
+}
