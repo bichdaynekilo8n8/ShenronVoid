@@ -6,6 +6,7 @@ import com.bich.shenron.client.renderer.ShenronBossRenderer;
 import com.bich.shenron.client.renderer.Sandstorm_Renderer;
 import com.bich.shenron.client.particle.SandStormParticle;
 import com.bich.shenron.client.particle.StormParticle;
+import com.bich.shenron.client.particle.VoidSlashSwingParticle;
 import com.bich.shenron.registry.ModEntities;
 import com.bich.shenron.registry.ModParticles;
 
@@ -37,5 +38,6 @@ public class ModClientEvents {
     public static void registerParticles(RegisterParticleProvidersEvent event) {
         event.registerSpriteSet(ModParticles.STORM_TRAIL.get(), StormParticle.Factory::new);
         event.registerSpriteSet(ModParticles.SANDSTORM_MIST.get(), SandStormParticle.Factory::new);
+        event.registerSpriteSet(ModParticles.VOID_SLASH_SWING.get(), VoidSlashSwingParticle.Factory::new);
     }
 }

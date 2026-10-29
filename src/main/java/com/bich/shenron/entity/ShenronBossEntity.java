@@ -11,6 +11,7 @@ import com.bich.shenron.combat.ShenronPhase3SkillSystem;
 import com.bich.shenron.entity.ai.ShenronMeleeAttackGoal;
 import com.bich.shenron.entity.ai.ShenronPhase2CombatGoal;
 import com.bich.shenron.entity.ai.ShenronUltimateGoal;
+import com.bich.shenron.particle.VoidSlashSwingOptions;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -3201,6 +3202,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             return;
         }
 
+        // Seven-frame silver swing replaces this skill's CLOUD/POOF VFX.
+        spawnVoidSlashSwing(target);
+
         if (!this.isWithinMeleeAttackRange(target)) {
             return;
         }
@@ -3217,9 +3221,34 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
         if (hitSuccess) {
 
-            triggerWhiteImpact(target, 1.0D);
+            triggerWhiteImpact(target, 1.0D, false);
             markSilverAfterglow(target, 36, 0.6F);
         }
+    }
+
+    /** Place one animated arc ahead of Shenron and orient it toward the target. */
+    private void spawnVoidSlashSwing(LivingEntity target) {
+        if (!(this.level() instanceof ServerLevel serverLevel)) return;
+
+        double dx = target.getX() - this.getX();
+        double dz = target.getZ() - this.getZ();
+        double horizontalDistance = Math.sqrt(dx * dx + dz * dz);
+        if (horizontalDistance < 0.0001D) {
+            double radians = Math.toRadians(this.getYRot());
+            dx = -Math.sin(radians);
+            dz = Math.cos(radians);
+        } else {
+            dx /= horizontalDistance;
+            dz /= horizontalDistance;
+        }
+
+        double x = this.getX() + dx * 1.2D;
+        double y = this.getY() + this.getBbHeight() * 0.54D;
+        double z = this.getZ() + dz * 1.2D;
+        float yaw = (float) Math.toDegrees(Math.atan2(dx, dz));
+        float scale = this.isPhase1() ? 0.55F : this.isPhase2() ? 0.63F : 0.72F;
+        serverLevel.sendParticles(new VoidSlashSwingOptions(scale, yaw, 0.0F),
+                x, y, z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
     }
     private void performAbyssStrike() {
 
@@ -3303,8 +3332,16 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             LivingEntity target,
             double knockbackStrength
     ) {
+        triggerWhiteImpact(target, knockbackStrength, true);
+    }
 
-        if (this.level() instanceof ServerLevel serverLevel) {
+    private void triggerWhiteImpact(
+            LivingEntity target,
+            double knockbackStrength,
+            boolean spawnOldImpactParticles
+    ) {
+
+        if (spawnOldImpactParticles && this.level() instanceof ServerLevel serverLevel) {
 
             double effectY = target.getY()
                     + target.getBbHeight() * 0.5D;
