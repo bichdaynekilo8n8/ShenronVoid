@@ -794,6 +794,27 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             RawAnimation.begin()
                     .thenPlay("animation.shenron.throat_grab");
 
+    private static final RawAnimation INHERITED_HEAL_ANIMATION =
+            RawAnimation.begin().thenPlay("animation.shenron.inherited_heal");
+    private static final RawAnimation PHASE3_CLONES_ANIMATION =
+            RawAnimation.begin().thenPlay("animation.shenron.phase3_clones");
+    private static final RawAnimation TORNADO_FIELD_ANIMATION =
+            RawAnimation.begin().thenPlay("animation.shenron.tornado_field");
+    private static final RawAnimation BLACK_HOLE_ANIMATION =
+            RawAnimation.begin().thenPlay("animation.shenron.black_hole");
+    private static final RawAnimation AIR_SLASH_BARRAGE_ANIMATION =
+            RawAnimation.begin().thenPlay("animation.shenron.air_slash_barrage");
+    private static final RawAnimation GIANT_ARROW_ANIMATION =
+            RawAnimation.begin().thenPlay("animation.shenron.giant_arrow");
+    private static final RawAnimation RADIAL_SLASH_ANIMATION =
+            RawAnimation.begin().thenPlay("animation.shenron.radial_slash");
+    private static final RawAnimation REFLECT_SHIELD_ANIMATION =
+            RawAnimation.begin().thenPlay("animation.shenron.reflect_shield");
+    private static final RawAnimation PHASE3_BEAM_ANIMATION =
+            RawAnimation.begin().thenPlay("animation.shenron.phase3_beam");
+    private static final RawAnimation ABSORPTION_PUNISH_ANIMATION =
+            RawAnimation.begin().thenPlay("animation.shenron.absorption_punish");
+
     private static final int ULTIMATE_COOLDOWN_TICKS = 900;
     private static final int RAGE_ULTIMATE_COOLDOWN_TICKS = 600;
     private static final int PHASE2_SKILL_COUNT = 21;
@@ -3068,6 +3089,26 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                                 "area_curse", AREA_CURSE_ANIMATION)
                         .triggerableAnim(
                                 "throat_grab", THROAT_GRAB_ANIMATION)
+                        .triggerableAnim(
+                                "inherited_heal", INHERITED_HEAL_ANIMATION)
+                        .triggerableAnim(
+                                "phase3_clones", PHASE3_CLONES_ANIMATION)
+                        .triggerableAnim(
+                                "tornado_field", TORNADO_FIELD_ANIMATION)
+                        .triggerableAnim(
+                                "black_hole", BLACK_HOLE_ANIMATION)
+                        .triggerableAnim(
+                                "air_slash_barrage", AIR_SLASH_BARRAGE_ANIMATION)
+                        .triggerableAnim(
+                                "giant_arrow", GIANT_ARROW_ANIMATION)
+                        .triggerableAnim(
+                                "radial_slash", RADIAL_SLASH_ANIMATION)
+                        .triggerableAnim(
+                                "reflect_shield", REFLECT_SHIELD_ANIMATION)
+                        .triggerableAnim(
+                                "phase3_beam", PHASE3_BEAM_ANIMATION)
+                        .triggerableAnim(
+                                "absorption_punish", ABSORPTION_PUNISH_ANIMATION)
         );
     }
     private boolean voidRageActive = false;

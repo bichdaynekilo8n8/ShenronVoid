@@ -137,9 +137,9 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
     private void stabilizeHumanoidRig() {
         clampBone("root", -3, 3, -5, 5, -3, 3);
         clampBone("pelvis", -12, 12, -18, 18, -10, 10);
-        clampBone("waist", -8, 8, -15, 15, -8, 8);
-        clampBone("body", -25, 25, -35, 35, -20, 20);
-        clampBone("chest", -12, 12, -20, 20, -12, 12);
+        clampBone("waist", -12, 12, -45, 45, -12, 12);
+        clampBone("body", -30, 30, -52, 52, -20, 20);
+        clampBone("chest", -32, 24, -20, 20, -12, 12);
         clampBone("neck", -25, 25, -35, 35, -18, 18);
         clampBone("head", -45, 45, -60, 60, -25, 25);
         clampBone("jaw", 0, 40, -8, 8, -8, 8);
@@ -148,8 +148,8 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         clampBone("left_shoulder", -25, 25, -35, 35, -40, 40);
         clampBone("right_arm", -140, 75, -70, 70, -85, 85);
         clampBone("left_arm", -140, 75, -70, 70, -85, 85);
-        clampBone("right_elbow", 0, 100, -10, 10, -10, 10);
-        clampBone("left_elbow", 0, 100, -10, 10, -10, 10);
+        clampBone("right_elbow", 0, 138, -10, 10, -10, 10);
+        clampBone("left_elbow", 0, 138, -10, 10, -10, 10);
         clampBone("right_wrist", -45, 35, -25, 25, -25, 25);
         clampBone("left_wrist", -45, 35, -25, 25, -25, 25);
 

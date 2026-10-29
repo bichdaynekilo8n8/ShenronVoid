@@ -79,21 +79,21 @@ public class ShenronPhase2CombatGoal extends Goal {
         DARK_METEOR(48, 170, "dark_meteor"),
         COUNTER_BURST(24, 90, "counter_burst"),
         INHERITED_SLASH(22, 42, "abyss_strike"),
-        INHERITED_HEAL(24, 95, "void_pulse"),
+        INHERITED_HEAL(24, 95, "inherited_heal"),
         SKY_LASERS(68, 125, "sky_lasers"),
         SHADOW_CLONES(30, 320, "shadow_clones"),
         GIANT_SWORD(GIANT_SWORD_CAST_TICKS, 450, "giant_sword"),
         AREA_CURSE(32, 170, "area_curse"),
         THROAT_GRAB(110, 225, "throat_grab"),
-        PHASE3_CLONES(40, 400, "shadow_clones"),
-        TORNADO_FIELD(40, 360, "area_curse"),
-        BLACK_HOLE(30, 500, "void_annihilation"),
-        AIR_SLASH_BARRAGE(52, 190, "abyss_strike"),
-        GIANT_ARROW(170, 420, "giant_sword"),
-        RADIAL_SLASH(42, 260, "abyss_strike"),
-        REFLECT_SHIELD(60, 320, "area_curse"),
-        PHASE3_BEAM(30, 120, "void_annihilation"),
-        ABSORPTION_PUNISH(24, 120, "void_pulse");
+        PHASE3_CLONES(40, 400, "phase3_clones"),
+        TORNADO_FIELD(40, 360, "tornado_field"),
+        BLACK_HOLE(30, 500, "black_hole"),
+        AIR_SLASH_BARRAGE(52, 190, "air_slash_barrage"),
+        GIANT_ARROW(170, 420, "giant_arrow"),
+        RADIAL_SLASH(42, 260, "radial_slash"),
+        REFLECT_SHIELD(60, 320, "reflect_shield"),
+        PHASE3_BEAM(30, 120, "phase3_beam"),
+        ABSORPTION_PUNISH(24, 120, "absorption_punish");
 
         final int duration;
         final int cooldown;
