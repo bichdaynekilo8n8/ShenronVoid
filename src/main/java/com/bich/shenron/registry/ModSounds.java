@@ -28,6 +28,17 @@ public final class ModSounds {
             )
     );
 
+    public static final DeferredHolder<SoundEvent, SoundEvent>
+            SHENRON_ENDING_MUSIC = SOUND_EVENTS.register(
+            "shenron_ending_music",
+            () -> SoundEvent.createVariableRangeEvent(
+                    ResourceLocation.fromNamespaceAndPath(
+                            ShenronMod.MODID,
+                            "shenron_ending_music"
+                    )
+            )
+    );
+
     private ModSounds() {
     }
 }

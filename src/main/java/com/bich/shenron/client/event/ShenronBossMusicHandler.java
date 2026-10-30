@@ -24,10 +24,9 @@ public final class ShenronBossMusicHandler {
 
     // Phạm vi phát nhạc: 48 block
     private static final double MUSIC_RANGE = 48.0D;
-    // Death starts after landing. The final XP wave is emitted at tick 432.
-    // Keep boss music fading throughout the cinematic; the ending text starts
-    // at tick 433 and will have its own soundtrack in a future update.
-    private static final int DEATH_MUSIC_FADE_END_TICK = 432;
+    // Death starts after landing. The last XP wave is emitted at tick 454.
+    // The battle track fades away by that moment; the ending has its own music.
+    private static final int DEATH_MUSIC_FADE_END_TICK = 454;
 
     // Bản nhạc đang phát
     private static BossTrack currentTrack;

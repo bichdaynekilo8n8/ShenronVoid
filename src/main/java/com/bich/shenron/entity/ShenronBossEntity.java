@@ -58,6 +58,7 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import software.bernie.geckolib.animatable.GeoEntity;
@@ -2594,10 +2595,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     private static final RawAnimation DEATH_CINEMATIC_ANIMATION =
             RawAnimation.begin().thenPlay("animation.shenron.death_cinematic");
     private static final int DEATH_CINEMATIC_DURATION = 400;
-    private static final int DEATH_REWARD_EXPERIENCE = 1_000_000;
-    private static final int DEATH_REWARD_WAVES = 5;
-    private static final int DEATH_REWARD_ORBS_PER_WAVE = 8;
-    private static final int DEATH_REWARD_INTERVAL_TICKS = 8;
+    // End-game boss reward: exactly ten million genuine experience points.
+    private static final int DEATH_REWARD_EXPERIENCE = 10_000_000;
+    private static final int DEATH_REWARD_WAVES = 10;
+    private static final int DEATH_REWARD_ORBS_PER_WAVE = 20;
+    private static final int DEATH_REWARD_INTERVAL_TICKS = 6;
     private static final int DEATH_REWARD_END_TICK = DEATH_CINEMATIC_DURATION
             + DEATH_REWARD_WAVES * DEATH_REWARD_INTERVAL_TICKS + 2;
     private static final int DEATH_ASCEND_START_TICK = 160;
@@ -3900,6 +3902,24 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         } else {
             Vec3 velocity = this.getDeltaMovement();
             this.setDeltaMovement(0.0D, Math.max(-1.5D, Math.min(-0.12D, velocity.y)), 0.0D);
+            // A no-AI flying boss can fail to report onGround() in some modded
+            // collision setups. Do not leave an invulnerable 1-HP corpse in
+            // permanent landing mode. Prefer a solid terrain surface.
+            if (this.deathLandingTicks >= 120) {
+                int x = Mth.floor(this.getX());
+                int z = Mth.floor(this.getZ());
+                int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+                if (surfaceY > level.getMinBuildHeight() + 1
+                        && !level.getBlockState(new BlockPos(x, surfaceY - 1, z)).isAir()) {
+                    this.setPos(this.getX(), surfaceY + 0.05D, this.getZ());
+                    this.setDeltaMovement(Vec3.ZERO);
+                    startDeathCinematic();
+                } else if (this.deathLandingTicks >= 200) {
+                    // A void-only dimension may have no ground whatsoever.
+                    // Completing the death is safer than a permanently stuck boss.
+                    startDeathCinematic();
+                }
+            }
         }
     }
 
@@ -4012,7 +4032,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                 player.getEyePosition().add(x * 16.0D, y * 16.0D, z * 16.0D));
     }
 
-    /** Server-only payout: five waves of eight 25,000-XP orbs, exactly 1M total. */
+    /** 200 visible XP orbs in 10 server-owned waves, 10,000,000 XP total. */
     private void tickDeathExperienceWaves(ServerLevel level) {
         if (this.deathRewardWavesEmitted >= DEATH_REWARD_WAVES) return;
         int dueTick = DEATH_CINEMATIC_DURATION
@@ -4020,22 +4040,26 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         if (this.deathCinematicTicks < dueTick) return;
 
         int wave = this.deathRewardWavesEmitted++;
-        int amountPerOrb = DEATH_REWARD_EXPERIENCE
-                / (DEATH_REWARD_WAVES * DEATH_REWARD_ORBS_PER_WAVE);
+        int totalOrbs = DEATH_REWARD_WAVES * DEATH_REWARD_ORBS_PER_WAVE;
         double angle = wave * Math.PI * 2.0D / DEATH_REWARD_WAVES;
-        // Use explicit large-valued orbs instead of ExperienceOrb.award(),
-        // which would split this reward into hundreds of small entities.
-        // Spawn near the ground so gravity settles them below the boss.
+        // The integer quotient/remainder formulation conserves XP exactly,
+        // without losing points due to rounding across many small orbs.
+        // Spread the orbs outward in rings so they remain visually distinct.
         for (int i = 0; i < DEATH_REWARD_ORBS_PER_WAVE; i++) {
+            int orbIndex = wave * DEATH_REWARD_ORBS_PER_WAVE + i;
+            int amountPerOrb = (int) (((long) (orbIndex + 1)
+                    * DEATH_REWARD_EXPERIENCE / totalOrbs)
+                    - ((long) orbIndex * DEATH_REWARD_EXPERIENCE / totalOrbs));
             double orbAngle = angle + i * Math.PI * 2.0D / DEATH_REWARD_ORBS_PER_WAVE;
-            double radius = 0.75D + (i % 3) * 0.4D;
+            double radius = 1.15D + (i % 5) * 0.75D;
             ExperienceOrb orb = new ExperienceOrb(level,
                     this.deathCinematicStartX + Math.cos(orbAngle) * radius,
-                    this.deathCinematicStartY + 1.4D + (i % 2) * 0.45D,
+                    this.deathCinematicStartY + 0.9D + (i % 4) * 0.37D,
                     this.deathCinematicStartZ + Math.sin(orbAngle) * radius,
                     amountPerOrb);
-            orb.setDeltaMovement(Math.cos(orbAngle) * 0.07D,
-                    0.05D + i * 0.012D, Math.sin(orbAngle) * 0.07D);
+            orb.setDeltaMovement(Math.cos(orbAngle) * 0.11D,
+                    0.10D + (i % 6) * 0.035D,
+                    Math.sin(orbAngle) * 0.11D);
             level.addFreshEntity(orb);
         }
         ShenronDeathCinematic.spawnRewardRing(level,

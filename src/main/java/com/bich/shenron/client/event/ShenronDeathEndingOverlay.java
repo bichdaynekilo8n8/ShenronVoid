@@ -1,0 +1,140 @@
+package com.bich.shenron.client.event;
+
+import com.bich.shenron.ShenronMod;
+import com.bich.shenron.client.screen.ShenronEndingScreen;
+import com.bich.shenron.entity.ShenronBossEntity;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.level.Level;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.Comparator;
+import java.util.UUID;
+
+/**
+ * Runs the ending as a non-blocking HUD overlay. Opening a Screen captures
+ * all mouse and keyboard input even with isPauseScreen() == false, so the
+ * previous implementation left players unable to move or attack.
+ */
+@EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
+public final class ShenronDeathEndingOverlay {
+    // All 10 XP waves finish before the screen begins (400, 406, ..., 454).
+    private static final int OVERLAY_TRIGGER_TICK = 455;
+    private static final double WATCH_RANGE = 96.0D;
+
+    private static Level trackedLevel;
+    private static UUID lastShownBoss;
+    private static ShenronEndingScreen currentEnding;
+
+    private ShenronDeathEndingOverlay() {
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(ClientTickEvent.Post event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.level == null || minecraft.player == null
+                || !minecraft.player.isAlive()) {
+            stopEnding();
+            trackedLevel = null;
+            lastShownBoss = null;
+            return;
+        }
+
+        if (minecraft.level != trackedLevel) {
+            stopEnding();
+            trackedLevel = minecraft.level;
+            lastShownBoss = null;
+        }
+        if (currentEnding != null) {
+            if (!currentEnding.tick()) currentEnding = null;
+            return;
+        }
+
+        ShenronBossEntity dyingBoss = minecraft.level.getEntitiesOfClass(
+                        ShenronBossEntity.class,
+                        minecraft.player.getBoundingBox().inflate(WATCH_RANGE),
+                        boss -> !boss.isShadowClone()
+                                && boss.isDeathCinematic()
+                                && boss.getDeathCinematicTicks() >= OVERLAY_TRIGGER_TICK)
+                .stream()
+                .min(Comparator.comparingDouble(boss -> boss.distanceToSqr(minecraft.player)))
+                .orElse(null);
+
+        if (dyingBoss != null && !dyingBoss.getUUID().equals(lastShownBoss)) {
+            lastShownBoss = dyingBoss.getUUID();
+            minecraft.getMusicManager().stopPlaying();
+            currentEnding = new ShenronEndingScreen(minecraft.level);
+        }
+    }
+
+    /**
+     * The player can have thousands of health points, which makes vanilla
+     * render dozens of heart rows. Those rows visually cover the ending.
+     * Suppress HUD layers only during the fullscreen credits; we never alter
+     * the real health, input bindings, GUI scale, or the player's hide-GUI
+     * preference. RenderGuiEvent.Post still renders our independent overlay.
+     */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onGuiLayer(RenderGuiLayerEvent.Pre event) {
+        if (currentEnding != null && Minecraft.getInstance().screen == null) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onRenderGui(RenderGuiEvent.Post event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen != null) return;
+        // A HUD overlay leaves game controls untouched; chat/inventory work.
+        if (currentEnding != null) {
+            currentEnding.render(event.getGuiGraphics(),
+                    event.getPartialTick().getGameTimeDeltaPartialTick(false));
+        } else if (minecraft.level != null && minecraft.player != null) {
+            // The core bursts at death tick 400. Add one soft fullscreen white
+            // flash for nearby players, without using an input-capturing Screen.
+            ShenronBossEntity boss = minecraft.level.getEntitiesOfClass(
+                    ShenronBossEntity.class,
+                    minecraft.player.getBoundingBox().inflate(WATCH_RANGE),
+                    entity -> !entity.isShadowClone()
+                            && entity.isDeathCinematic()
+                            && entity.getDeathCinematicTicks() >= 400
+                            && entity.getDeathCinematicTicks() < 414
+            ).stream().findFirst().orElse(null);
+            if (boss != null) {
+                int ticks = boss.getDeathCinematicTicks() - 400;
+                float intensity = ticks < 3 ? (ticks + 1) / 3.0F
+                        : (14 - ticks) / 11.0F;
+                int alpha = Math.max(0, Math.min(190,
+                        Math.round(190.0F * intensity)));
+                GuiGraphics graphics = event.getGuiGraphics();
+                graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(),
+                        (alpha << 24) | 0xF8FCFF);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onKey(InputEvent.Key event) {
+        // K skips while the mouse stays captured for normal gameplay.
+        if (currentEnding != null && Minecraft.getInstance().screen == null
+                && event.getAction() == GLFW.GLFW_PRESS
+                && event.getKey() == GLFW.GLFW_KEY_K) {
+            stopEnding();
+        }
+    }
+
+    private static void stopEnding() {
+        if (currentEnding != null) {
+            currentEnding.stop();
+            currentEnding = null;
+        }
+    }
+}
