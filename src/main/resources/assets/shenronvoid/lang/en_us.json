@@ -3,6 +3,7 @@
   "entity.shenronvoid.shenron_boss": "Shenron - Void Watcher",
   "item.shenronvoid.shenron_spawn_egg": "Shenron Spawn Egg",
   "boss.shenronvoid.name": "Shenron",
+  "boss.shenronvoid.armor_marker": "",
   "boss.shenronvoid.status.idle": "Idle",
   "boss.shenronvoid.status.combat": "In Combat",
   "boss.shenronvoid.status.slash": "Void Slash",
@@ -15,5 +16,12 @@
   "boss.shenronvoid.status.phase2_combat": "Void God - In Combat",
   "boss.shenronvoid.status.rage": "VOID RAGE",
   "death.attack.shenron_void": "%1$s was consumed by Shenron's Void",
-  "death.attack.shenron_void.player": "%1$s was erased by %2$s's Void"
+  "death.attack.shenron_void.player": "%1$s was erased by %2$s's Void",
+  "cinematic.shenron.ending.title": "SHENRON — THE VOID FALLS SILENT",
+  "cinematic.shenron.ending.line1": "The guardian of the void has fallen.",
+  "cinematic.shenron.ending.line2": "His last power scatters into silver light.",
+  "cinematic.shenron.ending.line3": "No more roars. No more battles.",
+  "cinematic.shenron.ending.line4": "Yet his traces remain in this world.",
+  "cinematic.shenron.ending.line5": "And at last, dawn rises again.",
+  "cinematic.shenron.ending.end": "THE END"
 }

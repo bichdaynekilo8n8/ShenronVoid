@@ -13,6 +13,7 @@
   "entity.shenronvoid.shenron_boss": "Shenron - Kẻ Canh Giữ Hư Không",
   "item.shenronvoid.shenron_spawn_egg": "Trứng Triệu Hồi Shenron",
   "boss.shenronvoid.name": "Shenron",
+  "boss.shenronvoid.armor_marker": "",
   "boss.shenronvoid.status.idle": "Bình thường",
   "boss.shenronvoid.status.combat": "Đang chiến đấu",
   "boss.shenronvoid.status.slash": "Void Slash",
@@ -25,5 +26,12 @@
   "boss.shenronvoid.status.phase2_combat": "Hư Không Chi Thần - Chiến đấu",
   "boss.shenronvoid.status.rage": "VOID RAGE - CUỒNG NỘ HƯ KHÔNG",
   "death.attack.shenron_void": "%1$s đã bị Hư Không của Shenron nuốt chửng",
-  "death.attack.shenron_void.player": "%1$s đã bị Hư Không của %2$s xóa sổ"
+  "death.attack.shenron_void.player": "%1$s đã bị Hư Không của %2$s xóa sổ",
+  "cinematic.shenron.ending.title": "SHENRON — HƯ KHÔNG LỤI TÀN",
+  "cinematic.shenron.ending.line1": "Kẻ canh giữ hư không đã gục ngã.",
+  "cinematic.shenron.ending.line2": "Sức mạnh cuối cùng tan thành những hạt sáng.",
+  "cinematic.shenron.ending.line3": "Không còn tiếng gầm. Không còn chiến trận.",
+  "cinematic.shenron.ending.line4": "Nhưng dấu vết của hắn vẫn còn trong thế giới này.",
+  "cinematic.shenron.ending.line5": "Và rồi, bình minh lại xuất hiện.",
+  "cinematic.shenron.ending.end": "HẾT"
 }

@@ -39,6 +39,7 @@ import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -71,8 +72,10 @@ import org.joml.Vector3f;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public class ShenronBossEntity extends Monster implements GeoEntity {
@@ -101,11 +104,35 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                     ShenronBossEntity.class,
                     EntityDataSerializers.BOOLEAN
             );
+    private static final EntityDataAccessor<Boolean> DATA_DEATH_CINEMATIC =
+            SynchedEntityData.defineId(
+                    ShenronBossEntity.class,
+                    EntityDataSerializers.BOOLEAN
+            );
+    private static final EntityDataAccessor<Boolean> DATA_DEATH_LANDING =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_DEATH_CINEMATIC_TICKS =
+            SynchedEntityData.defineId(
+                    ShenronBossEntity.class,
+                    EntityDataSerializers.INT
+            );
     // Client dùng để kiểm tra nhạc có được phép phát không
     public boolean isBossMusicActive() {
 
         return !this.isShadowClone()
                 && this.entityData.get(DATA_BOSS_MUSIC_ACTIVE);
+    }
+
+    public boolean isDeathCinematic() {
+        return this.entityData.get(DATA_DEATH_CINEMATIC);
+    }
+
+    public boolean isDeathLanding() {
+        return this.entityData.get(DATA_DEATH_LANDING);
+    }
+
+    public int getDeathCinematicTicks() {
+        return this.entityData.get(DATA_DEATH_CINEMATIC_TICKS);
     }
 
 
@@ -183,6 +210,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     public void initializeShadowClone(ShenronBossEntity original) {
         if (this.level().isClientSide || original.isShadowClone()) return;
         this.entityData.set(DATA_SHADOW_CLONE, true);
+        this.xpReward = 0;
         this.entityData.set(DATA_PHASE3_SHADOW_CLONE, false);
         this.entityData.set(DATA_PHASE, original.isPhase3() ? PHASE_THREE : PHASE_TWO);
         this.shadowOwner = original.getUUID();
@@ -206,6 +234,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     public void initializePhase3Clone(ShenronBossEntity original) {
         if (this.level().isClientSide || original.isShadowClone() || !original.isPhase3()) return;
         this.entityData.set(DATA_SHADOW_CLONE, true);
+        this.xpReward = 0;
         this.entityData.set(DATA_PHASE3_SHADOW_CLONE, true);
         this.entityData.set(DATA_PHASE, PHASE_THREE);
         this.shadowOwner = original.getUUID();
@@ -908,7 +937,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     // Thanh giap rieng. Gui Shield BossEvent truoc HP de no hien o ben tren.
     private final ServerBossEvent shieldBossEvent =
             new ServerBossEvent(
-                    Component.empty(),
+                    // Stable translation key lets the client replace only this bar.
+                    Component.translatable("boss.shenronvoid.armor_marker"),
                     BossEvent.BossBarColor.WHITE,
                     BossEvent.BossBarOverlay.NOTCHED_10
             );
@@ -1831,7 +1861,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     ) {
         super(type, level);
 
-        this.xpReward = 50;
+        this.xpReward = 1000;
         this.setPersistenceRequired();
         this.enforceMaximumHealth();
         this.lastAuthorizedHealth = this.getHealth();
@@ -2561,6 +2591,31 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                     .thenPlay("animation.shenron.awaken");
     private static final RawAnimation PHASE3_AWAKENING_ANIMATION =
             RawAnimation.begin().thenPlay("animation.shenron.phase3_awaken");
+    private static final RawAnimation DEATH_CINEMATIC_ANIMATION =
+            RawAnimation.begin().thenPlay("animation.shenron.death_cinematic");
+    private static final int DEATH_CINEMATIC_DURATION = 400;
+    private static final int DEATH_REWARD_EXPERIENCE = 1_000_000;
+    private static final int DEATH_REWARD_WAVES = 5;
+    private static final int DEATH_REWARD_ORBS_PER_WAVE = 8;
+    private static final int DEATH_REWARD_INTERVAL_TICKS = 8;
+    private static final int DEATH_REWARD_END_TICK = DEATH_CINEMATIC_DURATION
+            + DEATH_REWARD_WAVES * DEATH_REWARD_INTERVAL_TICKS + 2;
+    private static final int DEATH_ASCEND_START_TICK = 160;
+    private static final int DEATH_ASCEND_END_TICK = 220;
+    private static final double DEATH_ASCEND_HEIGHT = 10.0D;
+    private static final int DEATH_CAMERA_BEGIN_TICK = 200;
+    private static final int DEATH_CAMERA_END_TICK = 260;
+    private static final double DEATH_CAMERA_RANGE_SQR = 96.0D * 96.0D;
+    private int deathCinematicTicks;
+    private int deathRewardWavesEmitted;
+    private final Set<UUID> deathCameraParticipants = new HashSet<>();
+    private final Set<UUID> deathCameraOptedOut = new HashSet<>();
+    private final Map<UUID, float[]> deathCameraOriginalAngles = new HashMap<>();
+    private int deathLandingTicks;
+    private double deathCinematicStartX;
+    private double deathCinematicStartY;
+    private double deathCinematicStartZ;
+    private DamageSource pendingDeathSource;
 
     // ==============================
     // AI CHIEN DAU
@@ -2575,6 +2630,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         builder.define(DATA_PHASE3_AWAKENING, false);
         builder.define(DATA_ULTIMATE_CASTING, false);
         builder.define(DATA_AIRBORNE, false);
+        builder.define(DATA_DEATH_CINEMATIC, false);
+        builder.define(DATA_DEATH_LANDING, false);
+        builder.define(DATA_DEATH_CINEMATIC_TICKS, 0);
         builder.define(
                 DATA_SHIELD,
                 ShenronShieldSystem.MAX_SHIELD
@@ -2634,6 +2692,13 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
         tag.putInt("ShenronPhase", phaseToSave);
         tag.putBoolean("ShenronVoidRage", this.voidRageActive);
+        tag.putBoolean("ShenronDeathCinematic", this.isDeathCinematic());
+        tag.putBoolean("ShenronDeathLanding", this.isDeathLanding());
+        tag.putInt("ShenronDeathRewardWavesEmitted", this.deathRewardWavesEmitted);
+        tag.putInt("ShenronDeathLandingTicks", this.deathLandingTicks);
+        tag.putDouble("ShenronDeathStartX", this.deathCinematicStartX);
+        tag.putDouble("ShenronDeathStartY", this.deathCinematicStartY);
+        tag.putDouble("ShenronDeathStartZ", this.deathCinematicStartZ);
     }
     @Override
     public boolean isInvulnerableTo(DamageSource source) {
@@ -2644,6 +2709,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
+        if (this.isDeathCinematic() || this.isDeathLanding()) return false;
+
         // Lop entity giu mien nhiem ngay ca khi mod goi hurt() truc tiep ma
         // khong ton trong event pipeline. /kill van duoc phep di qua.
         if (ShenronDamageRules.isImmuneDamage(source)) {
@@ -2677,6 +2744,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         this.entityData.set(DATA_SHADOW_CLONE, tag.getBoolean("ShenronShadowClone"));
         this.entityData.set(DATA_PHASE3_SHADOW_CLONE,
                 tag.getBoolean("ShenronPhase3ShadowClone"));
+        this.xpReward = this.isShadowClone() ? 0 : 1000;
         int savedPhase = tag.contains("ShenronPhase")
                 ? Mth.clamp(tag.getInt("ShenronPhase"), PHASE_ONE, PHASE_THREE)
                 : PHASE_ONE;
@@ -2818,10 +2886,44 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         this.entityData.set(DATA_AIRBORNE, false);
         this.flightNavigationInstalled = false;
         this.landingRequested = false;
-        this.setNoGravity(resumePhase3Awakening);
+        boolean resumeDeathCinematic = !this.isShadowClone()
+                && tag.getBoolean("ShenronDeathCinematic");
+        boolean resumeDeathLanding = !this.isShadowClone()
+                && tag.getBoolean("ShenronDeathLanding") && !resumeDeathCinematic;
+        this.entityData.set(DATA_DEATH_CINEMATIC, resumeDeathCinematic);
+        this.entityData.set(DATA_DEATH_LANDING, resumeDeathLanding);
+        // Restart all keyframes from second zero after a chunk reload;
+        // GeckoLib's local playback clock also resets when entities reload.
+        this.deathCinematicTicks = 0;
+        // Saved with the boss, so chunk unload/reload cannot re-award prior waves.
+        this.deathRewardWavesEmitted = resumeDeathCinematic
+                ? Mth.clamp(tag.getInt("ShenronDeathRewardWavesEmitted"),
+                0, DEATH_REWARD_WAVES) : 0;
+        this.entityData.set(DATA_DEATH_CINEMATIC_TICKS, this.deathCinematicTicks);
+        this.deathLandingTicks = resumeDeathLanding
+                ? Math.max(0, tag.getInt("ShenronDeathLandingTicks")) : 0;
+        this.deathCinematicStartX = tag.contains("ShenronDeathStartX")
+                ? tag.getDouble("ShenronDeathStartX") : this.getX();
+        this.deathCinematicStartY = tag.contains("ShenronDeathStartY")
+                ? tag.getDouble("ShenronDeathStartY") : this.getY();
+        this.deathCinematicStartZ = tag.contains("ShenronDeathStartZ")
+                ? tag.getDouble("ShenronDeathStartZ") : this.getZ();
+        this.pendingDeathSource = null;
+        if (resumeDeathCinematic || resumeDeathLanding) {
+            this.setHealthFromBossLogic(1.0F);
+            this.setNoAi(true);
+            this.noPhysics = resumeDeathCinematic;
+            this.phase2FlightMovementLocked = false;
+            this.getNavigation().stop();
+            if (resumeDeathCinematic) {
+                this.setPos(this.deathCinematicStartX,
+                        this.deathCinematicStartY, this.deathCinematicStartZ);
+            }
+        }
+        this.setNoGravity(resumePhase3Awakening || resumeDeathCinematic);
         // Khi tai lai, Awakening da duoc chuyen thanh Phase 2 truoc khi luu.
         // Xoa co bat tu duoc Entity luu trong NBT de tranh bat tu vinh vien.
-        this.setInvulnerable(resumePhase3Awakening);
+        this.setInvulnerable(resumePhase3Awakening || resumeDeathCinematic || resumeDeathLanding);
         this.enforceMaximumHealth();
         this.lastAuthorizedHealth = this.getHealth();
         this.healthIntegrityArmed = true;
@@ -2830,6 +2932,15 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     public void tick() {
         if (!this.level().isClientSide) {
             this.enforceMaximumHealth();
+            if (this.isDeathCinematic()) {
+                this.setNoAi(true);
+                this.setNoGravity(true);
+                this.noPhysics = true;
+            } else if (this.isDeathLanding()) {
+                this.setNoAi(true);
+                this.setNoGravity(false);
+                this.noPhysics = false;
+            }
             if (this.phase2FlightMovementLocked) {
                 this.getNavigation().stop();
                 this.getMoveControl().setWantedPosition(
@@ -2842,6 +2953,14 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         if (!this.level().isClientSide) {
             // Dong cua so can thiep ben trong super.tick() truoc khi AI Boss chay.
             this.enforceCombatIntegrity();
+            if (this.isDeathLanding()) {
+                this.tickDeathLanding();
+                return;
+            }
+            if (this.isDeathCinematic()) {
+                this.tickDeathCinematic();
+                return;
+            }
         }
 
         if (!this.level().isClientSide && this.isAlive()) {
@@ -3027,8 +3146,13 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                 state -> {
 
                     // Idle/Walk khong duoc tranh bone voi animation bien hinh
-                    if (this.isAwakening() || this.isUltimateCasting()) {
+                    if (this.isDeathCinematic()
+                            || this.isAwakening() || this.isUltimateCasting()) {
                         return PlayState.STOP;
+                    }
+
+                    if (this.isDeathLanding()) {
+                        return state.setAndContinue(HOVER_ANIMATION);
                     }
 
                     if (this.isPhase2() && this.isAirborne()) {
@@ -3039,6 +3163,15 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                     return state.setAndContinue(
                             state.isMoving() ? WALK_ANIMATION : IDLE_ANIMATION);
                 }
+        ));
+
+        controllers.add(new AnimationController<>(
+                this,
+                "death_controller",
+                0,
+                state -> this.isDeathCinematic()
+                        ? state.setAndContinue(DEATH_CINEMATIC_ANIMATION)
+                        : PlayState.STOP
         ));
 
         // Cac ky nang tan cong
@@ -3682,8 +3815,258 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     public AnimatableInstanceCache getAnimatableInstanceCache() {
         return this.animationCache;
     }
+
+    /** Stop every attack at the lethal hit, before deciding whether a fall is required. */
+    private void prepareDeathSequence(DamageSource source) {
+        // Snapshot participants before pursuit/target cleanup changes combatThreat.
+        deathCameraParticipants.clear();
+        deathCameraOptedOut.clear();
+        deathCameraParticipants.addAll(this.combatThreat.keySet());
+        if (this.getTarget() instanceof ServerPlayer player) {
+            deathCameraParticipants.add(player.getUUID());
+        }
+        if (source.getEntity() instanceof ServerPlayer player) {
+            deathCameraParticipants.add(player.getUUID());
+        }
+        if (this.lastAttackerTarget instanceof ServerPlayer player) {
+            deathCameraParticipants.add(player.getUUID());
+        }
+        this.pendingDeathSource = source;
+        this.entityData.set(DATA_BOSS_MUSIC_ACTIVE, false);
+        this.entityData.set(DATA_SHIELD, 0.0F);
+        this.setHealthFromBossLogic(1.0F);
+        this.setInvulnerable(true);
+        this.setNoAi(true);
+        this.getNavigation().stop();
+        // GeckoLib-triggered skills outlive AI goals unless explicitly stopped.
+        // The death_controller is the sole owner of the cinematic bone poses.
+        this.stopTriggeredAnim("attack_controller", null);
+        this.setTargetFromBossLogic(null);
+        this.clearRelentlessPursuitTarget();
+        this.cancelComboAttack();
+        this.phase1Projectiles.clear();
+        this.phase2SkillCasting = false;
+        this.phase2FlightMovementLocked = false;
+        this.ultimateCastTicks = 0;
+        this.entityData.set(DATA_ULTIMATE_CASTING, false);
+        ShenronPhase3SkillSystem.clearForBoss(this);
+        if (this.level() instanceof ServerLevel level) {
+            for (ShenronBossEntity copy : level.getEntitiesOfClass(
+                    ShenronBossEntity.class, this.getBoundingBox().inflate(128.0D),
+                    entity -> entity.isShadowClone()
+                            && this.getUUID().equals(entity.getShadowOwnerUUID()))) {
+                copy.discard();
+            }
+        }
+        this.bossEvent.setProgress(0.0F);
+        this.shieldBossEvent.setProgress(0.0F);
+    }
+
+    /** A fatal hit in mid-air must reach solid ground before the 400-tick sequence begins. */
+    private void beginDeathSequence(DamageSource source) {
+        if (this.level().isClientSide || this.isDeathCinematic() || this.isDeathLanding()) return;
+        boolean needsLanding = this.isAirborne() || !this.onGround();
+        prepareDeathSequence(source);
+        if (!needsLanding) {
+            startDeathCinematic();
+            return;
+        }
+
+        this.entityData.set(DATA_DEATH_LANDING, true);
+        this.deathLandingTicks = 0;
+        // Switch from FlyingPathNavigation/flight controls to ordinary collision physics.
+        this.ensureGroundNavigation();
+        this.setNoGravity(false);
+        this.noPhysics = false;
+        this.setDeltaMovement(0.0D, Math.min(-0.12D, this.getDeltaMovement().y), 0.0D);
+        this.fallDistance = 0.0F;
+    }
+
+    private void tickDeathLanding() {
+        if (!(this.level() instanceof ServerLevel level)) return;
+        this.deathLandingTicks++;
+        this.getNavigation().stop();
+        this.setTargetFromBossLogic(null);
+        this.setNoGravity(false);
+        this.noPhysics = false;
+        this.fallDistance = 0.0F;
+        if (this.onGround()) {
+            this.setDeltaMovement(Vec3.ZERO);
+            level.sendParticles(ParticleTypes.CLOUD, this.getX(), this.getY() + 0.16D,
+                    this.getZ(), 42, 1.2D, 0.08D, 1.2D, 0.085D);
+            level.playSound(null, this.getX(), this.getY(), this.getZ(),
+                    SoundEvents.ANVIL_LAND, SoundSource.HOSTILE, 1.35F, 0.65F);
+            startDeathCinematic();
+        } else {
+            Vec3 velocity = this.getDeltaMovement();
+            this.setDeltaMovement(0.0D, Math.max(-1.5D, Math.min(-0.12D, velocity.y)), 0.0D);
+        }
+    }
+
+    private void startDeathCinematic() {
+        if (this.level().isClientSide || this.isDeathCinematic()) return;
+        this.deathCinematicTicks = 0;
+        this.deathRewardWavesEmitted = 0;
+        this.deathCinematicStartX = this.getX();
+        this.deathCinematicStartY = this.getY();
+        this.deathCinematicStartZ = this.getZ();
+        this.entityData.set(DATA_DEATH_LANDING, false);
+        this.entityData.set(DATA_DEATH_CINEMATIC, true);
+        this.entityData.set(DATA_DEATH_CINEMATIC_TICKS, 0);
+        this.setInvulnerable(true);
+        this.setNoAi(true);
+        this.setNoGravity(true);
+        this.noPhysics = true;
+        this.setDeltaMovement(Vec3.ZERO);
+
+        if (this.level() instanceof ServerLevel level) {
+            ShenronDeathCinematic.onStart(level, this);
+        }
+
+        this.bossEvent.setProgress(0.0F);
+        this.shieldBossEvent.setProgress(0.0F);
+        this.bossEvent.setVisible(true);
+        this.shieldBossEvent.setVisible(true);
+    }
+
+    private void tickDeathCinematic() {
+        if (!(this.level() instanceof ServerLevel level)) return;
+        this.deathCinematicTicks = Math.min(
+                DEATH_REWARD_END_TICK, this.deathCinematicTicks + 1);
+        this.entityData.set(DATA_DEATH_CINEMATIC_TICKS, this.deathCinematicTicks);
+        this.getNavigation().stop();
+        this.setTargetFromBossLogic(null);
+        this.setDeltaMovement(Vec3.ZERO);
+
+        double y = this.deathCinematicStartY;
+        if (this.deathCinematicTicks > DEATH_ASCEND_START_TICK) {
+            double linear = Mth.clamp(
+                    (this.deathCinematicTicks - DEATH_ASCEND_START_TICK)
+                            / (double) (DEATH_ASCEND_END_TICK - DEATH_ASCEND_START_TICK),
+                    0.0D, 1.0D);
+            double smooth = linear * linear * (3.0D - 2.0D * linear);
+            y += DEATH_ASCEND_HEIGHT * smooth;
+        }
+        this.setPos(this.deathCinematicStartX, y, this.deathCinematicStartZ);
+        tickDeathAudienceCamera(level);
+        if (this.deathCinematicTicks <= DEATH_CINEMATIC_DURATION) {
+            ShenronDeathCinematic.tick(level, this, this.deathCinematicTicks);
+        }
+        if (this.deathCinematicTicks >= DEATH_CINEMATIC_DURATION) {
+            this.bossEvent.setVisible(false);
+            this.shieldBossEvent.setVisible(false);
+            this.tickDeathExperienceWaves(level);
+        }
+        if (this.deathCinematicTicks >= DEATH_REWARD_END_TICK
+                && this.deathRewardWavesEmitted == DEATH_REWARD_WAVES) {
+            finishDeathCinematic();
+        }
+    }
+
+    /** Briefly frame the boss for real combat participants; sneak cancels it. */
+    private void tickDeathAudienceCamera(ServerLevel level) {
+        if (this.deathCinematicTicks >= DEATH_CAMERA_END_TICK) {
+            restoreDeathAudienceCamera(level);
+            return;
+        }
+        if (this.deathCinematicTicks < DEATH_CAMERA_BEGIN_TICK) return;
+        for (UUID id : this.deathCameraParticipants) {
+            if (this.deathCameraOptedOut.contains(id)) continue;
+            ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
+            if (player == null || player.level() != level
+                    || !player.isAlive() || player.isSpectator() || player.isCreative()
+                    || player.distanceToSqr(this) > DEATH_CAMERA_RANGE_SQR) {
+                restoreDeathAudienceCameraPlayer(level, id);
+                this.deathCameraOptedOut.add(id);
+                continue;
+            }
+            if (player.isShiftKeyDown()) {
+                restoreDeathAudienceCameraPlayer(level, id);
+                this.deathCameraOptedOut.add(id);
+                continue;
+            }
+            this.deathCameraOriginalAngles.computeIfAbsent(id,
+                    key -> new float[]{player.getYRot(), player.getXRot()});
+            player.lookAt(EntityAnchorArgument.Anchor.EYES,
+                    this.position().add(0.0D, this.getBbHeight() * 0.73D, 0.0D));
+        }
+    }
+
+    private void restoreDeathAudienceCamera(ServerLevel level) {
+        for (UUID id : List.copyOf(this.deathCameraOriginalAngles.keySet())) {
+            restoreDeathAudienceCameraPlayer(level, id);
+        }
+    }
+
+    private void restoreDeathAudienceCameraPlayer(ServerLevel level, UUID id) {
+        float[] original = this.deathCameraOriginalAngles.remove(id);
+        if (original == null) return;
+        ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
+        if (player == null || player.level() != level) return;
+        double yaw = Math.toRadians(original[0]);
+        double pitch = Math.toRadians(original[1]);
+        double x = -Math.sin(yaw) * Math.cos(pitch);
+        double y = -Math.sin(pitch);
+        double z = Math.cos(yaw) * Math.cos(pitch);
+        player.lookAt(EntityAnchorArgument.Anchor.EYES,
+                player.getEyePosition().add(x * 16.0D, y * 16.0D, z * 16.0D));
+    }
+
+    /** Server-only payout: five waves of eight 25,000-XP orbs, exactly 1M total. */
+    private void tickDeathExperienceWaves(ServerLevel level) {
+        if (this.deathRewardWavesEmitted >= DEATH_REWARD_WAVES) return;
+        int dueTick = DEATH_CINEMATIC_DURATION
+                + this.deathRewardWavesEmitted * DEATH_REWARD_INTERVAL_TICKS;
+        if (this.deathCinematicTicks < dueTick) return;
+
+        int wave = this.deathRewardWavesEmitted++;
+        int amountPerOrb = DEATH_REWARD_EXPERIENCE
+                / (DEATH_REWARD_WAVES * DEATH_REWARD_ORBS_PER_WAVE);
+        double angle = wave * Math.PI * 2.0D / DEATH_REWARD_WAVES;
+        // Use explicit large-valued orbs instead of ExperienceOrb.award(),
+        // which would split this reward into hundreds of small entities.
+        // Spawn near the ground so gravity settles them below the boss.
+        for (int i = 0; i < DEATH_REWARD_ORBS_PER_WAVE; i++) {
+            double orbAngle = angle + i * Math.PI * 2.0D / DEATH_REWARD_ORBS_PER_WAVE;
+            double radius = 0.75D + (i % 3) * 0.4D;
+            ExperienceOrb orb = new ExperienceOrb(level,
+                    this.deathCinematicStartX + Math.cos(orbAngle) * radius,
+                    this.deathCinematicStartY + 1.4D + (i % 2) * 0.45D,
+                    this.deathCinematicStartZ + Math.sin(orbAngle) * radius,
+                    amountPerOrb);
+            orb.setDeltaMovement(Math.cos(orbAngle) * 0.07D,
+                    0.05D + i * 0.012D, Math.sin(orbAngle) * 0.07D);
+            level.addFreshEntity(orb);
+        }
+        ShenronDeathCinematic.spawnRewardRing(level,
+                this.deathCinematicStartX, this.deathCinematicStartY,
+                this.deathCinematicStartZ, wave);
+    }
+
+    private void finishDeathCinematic() {
+        if (!(this.level() instanceof ServerLevel level)) return;
+        restoreDeathAudienceCamera(level);
+        this.entityData.set(DATA_BOSS_MUSIC_ACTIVE, false);
+        this.bossEvent.setVisible(false);
+        this.shieldBossEvent.setVisible(false);
+        this.setPos(this.deathCinematicStartX,
+                this.deathCinematicStartY, this.deathCinematicStartZ);
+        DamageSource source = this.pendingDeathSource != null
+                ? this.pendingDeathSource
+                : this.damageSources().genericKill();
+        this.pendingDeathSource = null;
+        // Experience was paid above in five server-owned waves.
+        // Vanilla reward is zero to prevent a second payout.
+        this.xpReward = 0;
+        super.setHealth(0.0F);
+        super.die(source);
+        this.remove(RemovalReason.KILLED);
+    }
+
     @Override
     public void die(DamageSource source) {
+
+        if (this.isDeathCinematic() || this.isDeathLanding()) return;
 
         // Chan mod goi thang die() de ne hurt/event. Chi damage hop le dang
         // chay trong hurt(), hoac /kill quan tri, moi duoc ket lieu Boss.
@@ -3707,25 +4090,22 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             return;
         }
 
-        this.clearRelentlessPursuitTarget();
-        super.die(source);
-
-        if (!this.level().isClientSide) {
-
-            // Tắt trạng thái nhạc boss
-            this.entityData.set(
-                    DATA_BOSS_MUSIC_ACTIVE,
-                    false
-            );
-
-            // Ẩn Boss Bar
-            this.bossEvent.setVisible(false);
-            this.shieldBossEvent.setVisible(false);
+        if (this.isShadowClone()) {
+            this.clearRelentlessPursuitTarget();
+            super.die(source);
+            return;
         }
+        beginDeathSequence(source);
     }
 
     @Override
     public void remove(RemovalReason reason) {
+        // Unexpected removal while the scripted camera is active must
+        // never leave players looking in a forced direction.
+        if (!this.level().isClientSide && this.level() instanceof ServerLevel level
+                && !this.deathCameraOriginalAngles.isEmpty()) {
+            this.restoreDeathAudienceCamera(level);
+        }
         if (!this.level().isClientSide && reason.shouldDestroy()) {
             this.releasePursuitChunkTicket();
         }

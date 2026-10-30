@@ -284,7 +284,7 @@ public final class ShenronPhase3SkillSystem {
     public static void afterBossTick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof ShenronBossEntity boss)
                 || !(boss.level() instanceof ServerLevel level)) return;
-        if (!boss.isAlive() || !boss.isPhase3()) {
+        if (!boss.isAlive() || !boss.isPhase3() || boss.isDeathCinematic()) {
             clearBoss(boss);
             return;
         }
@@ -585,5 +585,9 @@ public final class ShenronPhase3SkillSystem {
         BLACK_HOLES.remove(boss);
         PROJECTILES.remove(boss);
         REFLECTION_END_TICK.remove(boss);
+    }
+
+    public static void clearForBoss(ShenronBossEntity boss) {
+        if (boss != null) clearBoss(boss);
     }
 }

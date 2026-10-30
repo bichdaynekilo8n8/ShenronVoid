@@ -20,12 +20,24 @@ public class ShenronBossRenderer
     @Override
     public RenderType getRenderType(ShenronBossEntity entity, ResourceLocation texture,
                                     MultiBufferSource bufferSource, float partialTick) {
-        if (entity.isShadowClone()) return RenderType.entityTranslucent(texture);
+        if (entity.isShadowClone() || entity.isDeathCinematic()) {
+            return RenderType.entityTranslucent(texture);
+        }
         return super.getRenderType(entity, texture, bufferSource, partialTick);
     }
 
     @Override
     public Color getRenderColor(ShenronBossEntity entity, float partialTick, int packedLight) {
+        if (entity.isDeathCinematic()) {
+            if (entity.getDeathCinematicTicks() >= 340
+                    && entity.getDeathCinematicTicks() <= 380) {
+                return Color.ofRGBA(245, 251, 255, 255);
+            }
+            float dissolve = Math.max(0.0F, Math.min(
+                    1.0F, (entity.getDeathCinematicTicks() - 260.0F) / 80.0F));
+            return Color.ofRGBA(236, 244, 255,
+                    Math.max(0, Math.round(255.0F * (1.0F - dissolve))));
+        }
         // GeckoLib 4.8.x requires Color, not a packed ARGB int.
         // Ghost clones have a silver-blue tint with about 38% alpha.
         return entity.isPhase3Clone()
@@ -48,7 +60,11 @@ public class ShenronBossRenderer
             @Override
             protected RenderType getRenderType(
                     ShenronBossEntity boss, MultiBufferSource bufferSource) {
-                if (!boss.hasShield()) {
+                boolean glowingSoulOrb = boss.isDeathCinematic()
+                        && boss.getDeathCinematicTicks() >= 340
+                        && boss.getDeathCinematicTicks() <= 380;
+                if ((!boss.hasShield() && !glowingSoulOrb)
+                        || (boss.isDeathCinematic() && !glowingSoulOrb)) {
                     return null;
                 }
                 return super.getRenderType(boss, bufferSource);

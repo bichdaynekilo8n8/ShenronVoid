@@ -24,6 +24,10 @@ public final class ShenronBossMusicHandler {
 
     // Phạm vi phát nhạc: 48 block
     private static final double MUSIC_RANGE = 48.0D;
+    // Death starts after landing. The final XP wave is emitted at tick 432.
+    // Keep boss music fading throughout the cinematic; the ending text starts
+    // at tick 433 and will have its own soundtrack in a future update.
+    private static final int DEATH_MUSIC_FADE_END_TICK = 432;
 
     // Bản nhạc đang phát
     private static BossTrack currentTrack;
@@ -66,7 +70,20 @@ public final class ShenronBossMusicHandler {
 
         // Không tìm thấy boss đang chiến đấu
         if (boss == null) {
-
+            // Do not cut off the music at the lethal blow. Keep the same track
+            // active until the very last experience wave, then release it.
+            if (currentTrack != null
+                    && !currentTrack.boss.isRemoved()
+                    && (currentTrack.boss.isDeathLanding()
+                    || (currentTrack.boss.isDeathCinematic()
+                    && currentTrack.boss.getDeathCinematicTicks()
+                            < DEATH_MUSIC_FADE_END_TICK))) {
+                // Keep vanilla background music from overlapping the outro.
+                if (mc.level.getGameTime() % 100L == 0L) {
+                    mc.getMusicManager().stopPlaying();
+                }
+                return;
+            }
             stopTrack();
             return;
         }
@@ -136,6 +153,24 @@ public final class ShenronBossMusicHandler {
         public void tick() {
 
             Minecraft mc = Minecraft.getInstance();
+
+            if (boss.isDeathLanding()) {
+                // The 20-second clock only starts after touching the ground.
+                this.volume = 0.85F;
+                return;
+            }
+
+            if (boss.isDeathCinematic()) {
+                int deathTick = boss.getDeathCinematicTicks();
+                double progress = Math.min(1.0D,
+                        Math.max(0.0D,
+                                deathTick / (double) DEATH_MUSIC_FADE_END_TICK));
+                // Cosine fade: no abrupt dip at the beginning or end.
+                this.volume = 0.85F * (float) (0.5D
+                        + 0.5D * Math.cos(Math.PI * progress));
+                if (deathTick >= DEATH_MUSIC_FADE_END_TICK) this.stop();
+                return;
+            }
 
             // Dừng nhạc khi boss chết,
             // hết chiến đấu hoặc người chơi đi quá xa

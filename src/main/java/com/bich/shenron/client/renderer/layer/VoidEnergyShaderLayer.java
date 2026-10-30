@@ -65,15 +65,24 @@ public final class VoidEnergyShaderLayer
         // Khong ve shader khi boss chet, vo giap hoac tang hinh.
         if (baseBuffer == null
                 || !boss.isAlive()
-                || !boss.hasShield()
+                || (!boss.hasShield() && !boss.isDeathCinematic()
+                && !boss.isDeathLanding())
+                || (boss.isDeathCinematic() && boss.getDeathCinematicTicks() >= 340)
                 || boss.isInvisible()) {
             return;
         }
 
         float time = boss.tickCount + partialTick;
 
-        boolean cracked =
-                boss.getShieldRatio() <= CRACK_THRESHOLD;
+        boolean cracked = boss.isDeathCinematic()
+                ? boss.getDeathCinematicTicks() >= 41
+                : !boss.isDeathLanding() && boss.getShieldRatio() <= CRACK_THRESHOLD;
+
+        float deathFade = 1.0F;
+        if (boss.isDeathCinematic()) {
+            deathFade = 1.0F - Math.max(0.0F, Math.min(
+                    1.0F, (boss.getDeathCinematicTicks() - 260.0F) / 80.0F));
+        }
 
         int frame = Math.floorMod(
                 (int) time,
@@ -94,9 +103,8 @@ public final class VoidEnergyShaderLayer
                 RenderType.energySwirl(texture, u, v);
 
         // Tat ca nang luong giap dung cung mot he mau trang-bac.
-        int flowColor = cracked
-                ? 0xA8E8ECF2
-                : 0x72FFFFFF;
+        int flowAlpha = Math.round((cracked ? 0xA8 : 0x72) * deathFade);
+        int flowColor = (flowAlpha << 24) | (cracked ? 0xE8ECF2 : 0xFFFFFF);
 
         getRenderer().reRender(
                 bakedModel,
@@ -117,9 +125,9 @@ public final class VoidEnergyShaderLayer
                         time * (cracked ? 0.23F : 0.09F)
                 );
 
-        int alpha = (int) (
+        int alpha = Math.round((float) (
                 22 + pulse * (cracked ? 66 : 40)
-        );
+        ) * deathFade);
 
         int rgb = cracked
                 ? 0xE8ECF2
