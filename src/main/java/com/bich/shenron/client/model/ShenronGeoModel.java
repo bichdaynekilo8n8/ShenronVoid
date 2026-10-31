@@ -30,6 +30,17 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
     private static final ResourceLocation MODEL_PHASE2 = ResourceLocation.fromNamespaceAndPath(
             MODID, "geo/entity/shenron_day19_phase2.geo.json");
 
+    // Dedicated skin-only geometry. It is mechanically derived from the two
+    // existing Blockbench rigs, retains ALL humanoid joints, and has none of
+    // the void armor / floating armor bones. It also uses the true 64x64
+    // player UV mapping, independent of the 128x128 shield animation atlas.
+    private static final ResourceLocation DEATH_BODY_PHASE1 = ResourceLocation.fromNamespaceAndPath(
+            MODID, "geo/entity/shenron_death_body_phase1.geo.json");
+    private static final ResourceLocation DEATH_BODY_PHASE2 = ResourceLocation.fromNamespaceAndPath(
+            MODID, "geo/entity/shenron_death_body_phase2.geo.json");
+    private static final ResourceLocation ORIGINAL_SKIN = ResourceLocation.fromNamespaceAndPath(
+            MODID, "textures/entity/shenron_phase1.png");
+
     private static final ResourceLocation ANIMATIONS = ResourceLocation.fromNamespaceAndPath(
             MODID, "animations/entity/shenron_phase1.animation.json");
 
@@ -37,8 +48,6 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
     // skin also needs a 128x128 canvas (original 64x64 skin is intact at 0,0).
     private static final ResourceLocation BROKEN = ResourceLocation.fromNamespaceAndPath(
             MODID, "textures/entity/shenron_void_broken.png");
-    private static final ResourceLocation DEATH_ORB = ResourceLocation.fromNamespaceAndPath(
-            MODID, "textures/entity/shenron_death_orb.png");
 
     private static final ResourceLocation[] SHIELD_FRAMES = createFrames("shield");
     private static final ResourceLocation[] CRACK_FRAMES = createFrames("cracked");
@@ -49,6 +58,18 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
             "void_armor_right_gauntlet", "void_armor_left_gauntlet",
             "void_armor_right_greave", "void_armor_left_greave",
             "void_armor_crown", "void_armor_crest"
+    };
+
+    // These are the actual humanoid body parts, shared by the Phase 1 and
+    // Phase 2 geometry. The death pose must never hide them with the armor.
+    private static final String[] BODY_BONES = {
+            "root", "pelvis", "waist", "body", "chest", "neck", "head",
+            "headwear", "jaw", "right_shoulder", "right_arm", "right_elbow",
+            "right_forearm", "right_wrist", "right_hand", "left_shoulder",
+            "left_arm", "left_elbow", "left_forearm", "left_wrist", "left_hand",
+            "right_hip", "right_leg", "right_knee", "right_lower_leg",
+            "right_ankle", "right_foot", "right_toe", "left_hip", "left_leg",
+            "left_knee", "left_lower_leg", "left_ankle", "left_foot", "left_toe"
     };
 
     private static ResourceLocation[] createFrames(String variant) {
@@ -64,27 +85,17 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
 
     @Override
     public ResourceLocation getModelResource(ShenronBossEntity entity) {
+        if (entity.isDeathCinematic() || entity.isDeathLanding()) {
+            return entity.isPhase2() ? DEATH_BODY_PHASE2 : DEATH_BODY_PHASE1;
+        }
         return entity.isPhase2() ? MODEL_PHASE2 : MODEL_PHASE1;
     }
 
     @Override
     public ResourceLocation getTextureResource(ShenronBossEntity entity) {
-        // The shell stays intact while a mortally wounded flying boss falls
-        // to the ground; the first fracture occurs two seconds after landing.
-        if (entity.isDeathLanding()) {
-            return SHIELD_FRAMES[Math.floorMod(entity.tickCount, FLOW_FRAMES)];
-        }
-        if (entity.isDeathCinematic()) {
-            int deathTick = entity.getDeathCinematicTicks();
-            if (deathTick >= 340) return DEATH_ORB;
-            // Keep the intact shell on the body until the first chest crack.
-            if (deathTick < 41) {
-                return SHIELD_FRAMES[Math.floorMod(entity.tickCount, FLOW_FRAMES)];
-            }
-            // Visible cracks spread from chest to shoulders and arms before
-            // the full-body cracked material appears at second ~4.3.
-            if (deathTick < 85) return BROKEN;
-            return CRACK_FRAMES[Math.floorMod(entity.tickCount, FLOW_FRAMES)];
+        if (entity.isDeathLanding() || entity.isDeathCinematic()) {
+            // Original Shenron player skin, not any armor/flowing-shield atlas.
+            return ORIGINAL_SKIN;
         }
         if (!entity.hasShield()) {
             return BROKEN;
@@ -106,23 +117,29 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
                                     AnimationState<ShenronBossEntity> animationState) {
         super.setCustomAnimations(entity, instanceId, animationState);
 
-        // The armor stays for the fracture sequence even after shield HP
-        // reaches zero, then breaks off bone by bone in the same order as
-        // the server-side impact particles: chest -> shoulders -> arms -> rest.
-        int deathTick = entity.isDeathCinematic() ? entity.getDeathCinematicTicks() : -1;
-        boolean armorBreaking = deathTick >= 0 && deathTick < 101;
-        boolean visible = deathTick >= 0 ? armorBreaking
-                : (entity.isDeathLanding() || entity.hasShield());
+        // Death must show SHENRON'S BODY, not the void armor shell. All
+        // armor meshes and orbiting blades are separate bones in both geo
+        // models; hide them for the entire prone/levitation/dissolve scene.
+        boolean visible = !entity.isDeathCinematic()
+                && (entity.isDeathLanding() || entity.hasShield());
+        if (entity.isDeathCinematic()) {
+            for (String name : BODY_BONES) {
+                var bodyBone = getAnimationProcessor().getBone(name);
+                if (bodyBone != null) {
+                    bodyBone.setHidden(false);
+                    // Older death animations keyframed the body/head scales
+                    // almost to zero. Explicitly restore every body bone,
+                    // otherwise cached GeckoLib poses can stay invisible.
+                    bodyBone.setScaleX(1.0F);
+                    bodyBone.setScaleY(1.0F);
+                    bodyBone.setScaleZ(1.0F);
+                }
+            }
+        }
         for (String name : ARMOR_BONES) {
             var bone = getAnimationProcessor().getBone(name);
             if (bone != null) {
-                boolean fracturedAway = armorBreaking && (
-                        (name.equals("void_armor_chest") && deathTick >= 56)
-                        || ((name.equals("void_armor_right_pauldron")
-                        || name.equals("void_armor_left_pauldron")) && deathTick >= 71)
-                        || ((name.equals("void_armor_right_gauntlet")
-                        || name.equals("void_armor_left_gauntlet")) && deathTick >= 86));
-                bone.setHidden(!visible || fracturedAway);
+                bone.setHidden(!visible);
             }
         }
 
@@ -139,7 +156,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
                 continue;
             }
 
-            bone.setHidden(!visible || (armorBreaking && deathTick >= 95));
+            bone.setHidden(!visible);
             float angle = tick * speed + (float) (i * Math.PI * 2.0D / 8.0D);
 
             bone.setPosX((float) Math.cos(angle) * radius);
@@ -155,34 +172,42 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
             crest.setPosY(visible ? (float) Math.sin(tick * 0.11F) * 0.24F : 0.0F);
         }
 
-        // Separate top-level bone: unlike the dying body, this remains visible
-        // after the root scales away at second 17. No dragon-like geometry.
         var orb = getAnimationProcessor().getBone("death_soul_orb");
         if (orb != null) {
-            // Reuse deathTick declared earlier in this method. Redeclaring it
-            // here caused the Java compile error reported at line 162.
-            boolean orbActive = entity.isDeathCinematic()
-                    && deathTick >= 340 && deathTick <= 380;
-            orb.setHidden(!orbActive);
-            if (orbActive) {
-                float contraction = Math.min(1.0F, (deathTick - 340) / 40.0F);
-                float scale = Math.max(0.12F, 1.0F - 0.88F * contraction);
-                orb.setScaleX(scale);
-                orb.setScaleY(scale);
-                orb.setScaleZ(scale);
-                orb.setRotY(deathTick * 0.14F);
-                orb.setRotX(deathTick * 0.07F);
-                orb.setPosY((float) Math.sin(tick * 0.22F) * 0.33F);
-            }
+            orb.setHidden(true);
         }
 
         // Layered controllers may momentarily combine two poses. A soft
-        // anatomical limit keeps the model upright without the visible snap
-        // caused by a hard clamp at the end of an animation frame.
+        // anatomical limit keeps the usual movement upright.
         // Awakening is a hand-authored full-body cinematic pose. Its values are
         // already anatomically bounded; clamping it here flattened the kneel,
         // shoulder spread and roar into a stiff robot-like motion.
-        if (!entity.isAwakening() && !entity.isDeathCinematic()) stabilizeHumanoidRig();
+        if (!entity.isAwakening()) stabilizeHumanoidRig();
+        if (entity.isDeathCinematic()) applyLyingDeathPose(entity, partial);
+    }
+
+    /**
+     * A continuous 70-tick fall to a prone pose. The root of each model
+     * pivots at the feet while the character's torso is about 19 model
+     * pixels above that pivot. Offset the rotated body to keep the torso
+     * over the entity's EXACT X/Z throughout the aerial finale. Server
+     * particles, rays and XP all use that same center.
+     */
+    private void applyLyingDeathPose(ShenronBossEntity entity, float partialTick) {
+        var root = getAnimationProcessor().getBone("root");
+        if (root == null) return;
+        float t = Math.max(0.0F, Math.min(1.0F,
+                (entity.getDeathCinematicTicks() + partialTick) / 70.0F));
+        float eased = t * t * (3.0F - 2.0F * t);
+        root.setRotX(-(float) (Math.PI / 2.0D) * eased);
+        root.setRotY(0.0F);
+        root.setRotZ(0.0F);
+        root.setPosX(0.0F);
+        root.setPosY(0.0F);
+        root.setPosZ(19.0F * eased);
+        root.setScaleX(1.0F);
+        root.setScaleY(1.0F);
+        root.setScaleZ(1.0F);
     }
 
     private void stabilizeHumanoidRig() {

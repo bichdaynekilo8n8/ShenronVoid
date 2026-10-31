@@ -3,8 +3,12 @@ package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.client.model.ShenronGeoModel;
 import com.bich.shenron.client.renderer.layer.VoidEnergyShaderLayer;
+import com.bich.shenron.client.renderer.layer.ShenronDragonDeathLayer;
 import com.bich.shenron.entity.ShenronBossEntity;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
@@ -18,9 +22,41 @@ public class ShenronBossRenderer
         extends GeoEntityRenderer<ShenronBossEntity> {
 
     @Override
+    public boolean shouldRender(ShenronBossEntity entity, Frustum frustum,
+                                double cameraX, double cameraY, double cameraZ) {
+        // The lying model spans horizontally and then floats 10 blocks above
+        // the original hitbox. Vanilla frustum culling can otherwise remove
+        // the whole actor while its body is still on screen.
+        return entity.isDeathCinematic()
+                || super.shouldRender(entity, frustum, cameraX, cameraY, cameraZ);
+    }
+
+    @Override
+    protected void applyRotations(ShenronBossEntity entity, PoseStack poseStack,
+                                  float ageInTicks, float rotationYaw,
+                                  float partialTick, float nativeScale) {
+        if (entity.isDeathCinematic()) {
+            // The GeckoLib base renderer can also apply vanilla deathTime's
+            // 90-degree roll. Our root bone already owns the entire gradual
+            // lying-down pose, so a second rotation hides it below terrain.
+            poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - rotationYaw));
+            return;
+        }
+        super.applyRotations(entity, poseStack, ageInTicks, rotationYaw,
+                partialTick, nativeScale);
+    }
+
+    @Override
     public RenderType getRenderType(ShenronBossEntity entity, ResourceLocation texture,
                                     MultiBufferSource bufferSource, float partialTick) {
-        if (entity.isShadowClone() || entity.isDeathCinematic()) {
+        if (entity.isDeathCinematic()) {
+            // The body must remain solid and visible throughout the prone
+            // fall and ascent. Transparency begins only during the finale.
+            return entity.getDeathCinematicTicks() < 360
+                    ? RenderType.entityCutoutNoCull(texture)
+                    : RenderType.entityTranslucent(texture);
+        }
+        if (entity.isShadowClone()) {
             return RenderType.entityTranslucent(texture);
         }
         return super.getRenderType(entity, texture, bufferSource, partialTick);
@@ -29,14 +65,15 @@ public class ShenronBossRenderer
     @Override
     public Color getRenderColor(ShenronBossEntity entity, float partialTick, int packedLight) {
         if (entity.isDeathCinematic()) {
-            if (entity.getDeathCinematicTicks() >= 340
-                    && entity.getDeathCinematicTicks() <= 380) {
-                return Color.ofRGBA(245, 251, 255, 255);
+            float deathTick = entity.getDeathCinematicTicks() + partialTick;
+            if (deathTick < 360.0F) {
+                return Color.ofRGBA(255, 255, 255, 255);
             }
-            float dissolve = Math.max(0.0F, Math.min(
-                    1.0F, (entity.getDeathCinematicTicks() - 260.0F) / 80.0F));
-            return Color.ofRGBA(236, 244, 255,
-                    Math.max(0, Math.round(255.0F * (1.0F - dissolve))));
+            float fade = Math.max(0.0F, Math.min(1.0F,
+                    (deathTick - 360.0F) / 40.0F));
+            int alpha = deathTick >= 400.0F
+                    ? 0 : Math.max(45, Math.round(255.0F * (1.0F - fade)));
+            return Color.ofRGBA(245, 250, 255, alpha);
         }
         // GeckoLib 4.8.x requires Color, not a packed ARGB int.
         // Ghost clones have a silver-blue tint with about 38% alpha.
@@ -47,6 +84,20 @@ public class ShenronBossRenderer
                 : super.getRenderColor(entity, partialTick, packedLight);
     }
 
+    @Override
+    public void render(ShenronBossEntity entity, float entityYaw, float partialTick,
+                       PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
+        // A boss defeated in the dark End can otherwise look completely black
+        // after we turn off the bright armor. Full-bright affects lighting,
+        // not the actual skin colors or transparent portions of the texture.
+        int bodyLight = entity.isDeathCinematic() ? 0xF000F0 : packedLight;
+        super.render(entity, entityYaw, partialTick, poseStack, buffers, bodyLight);
+        if (entity.isDeathCinematic()) {
+            ShenronDragonDeathRays.render(poseStack, buffers,
+                    entity.getDeathCinematicTicks() + partialTick);
+        }
+    }
+
     public ShenronBossRenderer(
             EntityRendererProvider.Context context) {
 
@@ -54,17 +105,13 @@ public class ShenronBossRenderer
 
         this.withScale(1.2F, 1.2F);
 
-        // GeckoLib 4.8.4 rejects fully transparent glowmask images.
-        // Disable the glow pass when Void Armor is broken.
+        // The vanilla explosion layer owns the death effect; normal armor
+        // glow never overlays the dragon explosion shader.
         this.addRenderLayer(new AutoGlowingGeoLayer<ShenronBossEntity>(this) {
             @Override
             protected RenderType getRenderType(
                     ShenronBossEntity boss, MultiBufferSource bufferSource) {
-                boolean glowingSoulOrb = boss.isDeathCinematic()
-                        && boss.getDeathCinematicTicks() >= 340
-                        && boss.getDeathCinematicTicks() <= 380;
-                if ((!boss.hasShield() && !glowingSoulOrb)
-                        || (boss.isDeathCinematic() && !glowingSoulOrb)) {
+                if (!boss.hasShield() || boss.isDeathCinematic()) {
                     return null;
                 }
                 return super.getRenderType(boss, bufferSource);
@@ -75,5 +122,6 @@ public class ShenronBossRenderer
         this.addRenderLayer(
                 new VoidEnergyShaderLayer(this)
         );
+        this.addRenderLayer(new ShenronDragonDeathLayer(this));
     }
 }

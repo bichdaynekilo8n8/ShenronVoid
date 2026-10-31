@@ -24,9 +24,9 @@ public final class ShenronBossMusicHandler {
 
     // Phạm vi phát nhạc: 48 block
     private static final double MUSIC_RANGE = 48.0D;
-    // Death starts after landing. The last XP wave is emitted at tick 454.
-    // The battle track fades away by that moment; the ending has its own music.
-    private static final int DEATH_MUSIC_FADE_END_TICK = 454;
+    // The slow collapse/ascent/light sequence lasts 400 ticks; the final XP
+    // wave appears at 454. Fade out before the ending credits start.
+    private static final int DEATH_MUSIC_FADE_END_TICK = 500;
 
     // Bản nhạc đang phát
     private static BossTrack currentTrack;
@@ -154,7 +154,7 @@ public final class ShenronBossMusicHandler {
             Minecraft mc = Minecraft.getInstance();
 
             if (boss.isDeathLanding()) {
-                // The 20-second clock only starts after touching the ground.
+                // Backward compatibility for older saves in landing state.
                 this.volume = 0.85F;
                 return;
             }

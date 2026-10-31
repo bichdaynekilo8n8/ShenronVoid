@@ -73,10 +73,8 @@ import org.joml.Vector3f;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 public class ShenronBossEntity extends Monster implements GeoEntity {
@@ -2592,31 +2590,37 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                     .thenPlay("animation.shenron.awaken");
     private static final RawAnimation PHASE3_AWAKENING_ANIMATION =
             RawAnimation.begin().thenPlay("animation.shenron.phase3_awaken");
-    private static final RawAnimation DEATH_CINEMATIC_ANIMATION =
-            RawAnimation.begin().thenPlay("animation.shenron.death_cinematic");
+    // A neutral base pose; ShenronGeoModel supplies the 20-second fall/float
+    // choreography, and the vanilla-style dragon rays supply the finale.
+    private static final RawAnimation DEATH_CINEMATIC_ANIMATION = IDLE_ANIMATION;
     private static final int DEATH_CINEMATIC_DURATION = 400;
+    private static final int DEATH_COLLAPSE_END_TICK = 70;
+    private static final int DEATH_FLOAT_END_TICK = 240;
+    private static final double DEATH_FLOAT_HEIGHT = 10.0D;
     // End-game boss reward: exactly ten million genuine experience points.
     private static final int DEATH_REWARD_EXPERIENCE = 10_000_000;
-    private static final int DEATH_REWARD_WAVES = 10;
-    private static final int DEATH_REWARD_ORBS_PER_WAVE = 20;
-    private static final int DEATH_REWARD_INTERVAL_TICKS = 6;
-    private static final int DEATH_REWARD_END_TICK = DEATH_CINEMATIC_DURATION
-            + DEATH_REWARD_WAVES * DEATH_REWARD_INTERVAL_TICKS + 2;
-    private static final int DEATH_ASCEND_START_TICK = 160;
-    private static final int DEATH_ASCEND_END_TICK = 220;
-    private static final double DEATH_ASCEND_HEIGHT = 10.0D;
-    private static final int DEATH_CAMERA_BEGIN_TICK = 200;
-    private static final int DEATH_CAMERA_END_TICK = 260;
-    private static final double DEATH_CAMERA_RANGE_SQR = 96.0D * 96.0D;
+    // 800 unique-valued physical XP orbs over five seconds. Vanilla cannot
+    // merge equal-valued orbs (none are equal), and ~75% fewer live entities
+    // than the previous 3,200-orb version keeps frame times much smoother.
+    // Client-friendly silver / green particles reinforce the spectacle.
+    private static final int DEATH_REWARD_WAVES = 50;
+    private static final int DEATH_REWARD_ORBS_PER_WAVE = 16;
+    private static final int DEATH_REWARD_START_TICK = DEATH_CINEMATIC_DURATION;
+    private static final int DEATH_REWARD_INTERVAL_TICKS = 2;
+    // Keep the boss for a few extra ticks to synchronize the final visual and
+    // reward. The falling XP orbs remain after the boss is removed.
+    private static final int DEATH_REWARD_END_TICK =
+            DEATH_REWARD_START_TICK + DEATH_REWARD_WAVES * DEATH_REWARD_INTERVAL_TICKS + 2;
+    private static final int DEATH_REWARD_FAILSAFE_TICK = DEATH_REWARD_END_TICK + 200;
     private int deathCinematicTicks;
     private int deathRewardWavesEmitted;
-    private final Set<UUID> deathCameraParticipants = new HashSet<>();
-    private final Set<UUID> deathCameraOptedOut = new HashSet<>();
-    private final Map<UUID, float[]> deathCameraOriginalAngles = new HashMap<>();
+    private int deathRewardOrbsEmitted;
+    private int deathRewardExperienceGranted;
     private int deathLandingTicks;
     private double deathCinematicStartX;
     private double deathCinematicStartY;
     private double deathCinematicStartZ;
+    private double deathCinematicGroundY;
     private DamageSource pendingDeathSource;
 
     // ==============================
@@ -2695,12 +2699,17 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         tag.putInt("ShenronPhase", phaseToSave);
         tag.putBoolean("ShenronVoidRage", this.voidRageActive);
         tag.putBoolean("ShenronDeathCinematic", this.isDeathCinematic());
+        tag.putInt("ShenronDeathCinematicTicks", this.deathCinematicTicks);
         tag.putBoolean("ShenronDeathLanding", this.isDeathLanding());
         tag.putInt("ShenronDeathRewardWavesEmitted", this.deathRewardWavesEmitted);
+        tag.putInt("ShenronDeathRewardOrbsEmitted", this.deathRewardOrbsEmitted);
+        tag.putInt("ShenronDeathRewardExperiencePaid", this.deathRewardExperienceGranted);
+        tag.putInt("ShenronDeathRewardFormat", 4);
         tag.putInt("ShenronDeathLandingTicks", this.deathLandingTicks);
         tag.putDouble("ShenronDeathStartX", this.deathCinematicStartX);
         tag.putDouble("ShenronDeathStartY", this.deathCinematicStartY);
         tag.putDouble("ShenronDeathStartZ", this.deathCinematicStartZ);
+        tag.putDouble("ShenronDeathGroundY", this.deathCinematicGroundY);
     }
     @Override
     public boolean isInvulnerableTo(DamageSource source) {
@@ -2894,13 +2903,52 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                 && tag.getBoolean("ShenronDeathLanding") && !resumeDeathCinematic;
         this.entityData.set(DATA_DEATH_CINEMATIC, resumeDeathCinematic);
         this.entityData.set(DATA_DEATH_LANDING, resumeDeathLanding);
-        // Restart all keyframes from second zero after a chunk reload;
-        // GeckoLib's local playback clock also resets when entities reload.
-        this.deathCinematicTicks = 0;
-        // Saved with the boss, so chunk unload/reload cannot re-award prior waves.
-        this.deathRewardWavesEmitted = resumeDeathCinematic
-                ? Mth.clamp(tag.getInt("ShenronDeathRewardWavesEmitted"),
-                0, DEATH_REWARD_WAVES) : 0;
+        // Resume the actual server timeline: resetting to zero after reload
+        // previously replayed the entire death and could desync XP/credits.
+        this.deathCinematicTicks = resumeDeathCinematic
+                ? Mth.clamp(tag.getInt("ShenronDeathCinematicTicks"), 0,
+                DEATH_REWARD_FAILSAFE_TICK) : 0;
+        // Save the actual XP total, not just an orb count: older versions
+        // used different numbers and values of orbs for the same 10M prize.
+        int rewardFormat = tag.getInt("ShenronDeathRewardFormat");
+        int oldWaves = Mth.clamp(tag.getInt("ShenronDeathRewardWavesEmitted"),
+                0, DEATH_REWARD_WAVES);
+        int savedOrbs = tag.contains("ShenronDeathRewardOrbsEmitted")
+                ? tag.getInt("ShenronDeathRewardOrbsEmitted")
+                : oldWaves * (rewardFormat >= 4 ? DEATH_REWARD_ORBS_PER_WAVE
+                        : rewardFormat == 3 ? 64 : rewardFormat == 2 ? 200 : 12);
+        int totalNewOrbs = DEATH_REWARD_WAVES * DEATH_REWARD_ORBS_PER_WAVE;
+        int restoredOrbs;
+        int alreadyPaid;
+        if (rewardFormat >= 4) {
+            restoredOrbs = Mth.clamp(savedOrbs, 0, totalNewOrbs);
+            alreadyPaid = tag.contains("ShenronDeathRewardExperiencePaid")
+                    ? Mth.clamp(tag.getInt("ShenronDeathRewardExperiencePaid"),
+                            0, DEATH_REWARD_EXPERIENCE)
+                    : getDeathExperienceGranted(restoredOrbs);
+        } else {
+            // Keep real XP already paid by old reward formats when migrating:
+            // 3 = 3,200 distinct orbs, 2 = 10,000 orbs, 1 = 120 orbs.
+            int oldCount = Mth.clamp(savedOrbs, 0,
+                    rewardFormat == 3 ? 3_200 : rewardFormat == 2 ? 10_000 : 120);
+            alreadyPaid = rewardFormat == 3
+                    ? (tag.contains("ShenronDeathRewardExperiencePaid")
+                        ? Mth.clamp(tag.getInt("ShenronDeathRewardExperiencePaid"),
+                                0, DEATH_REWARD_EXPERIENCE)
+                        : oldCount / 2 * 6_250
+                            + ((oldCount & 1) != 0 ? 1_525 + oldCount / 2 : 0))
+                    : rewardFormat == 2
+                        ? oldCount / 2 * 2_000
+                            + ((oldCount & 1) != 0
+                                ? 900 + ((oldCount / 2) % 101) : 0)
+                        : (int) ((long) oldCount * DEATH_REWARD_EXPERIENCE / 120L);
+            restoredOrbs = (int) ((long) alreadyPaid * totalNewOrbs
+                    / DEATH_REWARD_EXPERIENCE);
+        }
+        this.deathRewardExperienceGranted = resumeDeathCinematic ? alreadyPaid : 0;
+        this.deathRewardOrbsEmitted = resumeDeathCinematic ? restoredOrbs : 0;
+        this.deathRewardWavesEmitted =
+                this.deathRewardOrbsEmitted / DEATH_REWARD_ORBS_PER_WAVE;
         this.entityData.set(DATA_DEATH_CINEMATIC_TICKS, this.deathCinematicTicks);
         this.deathLandingTicks = resumeDeathLanding
                 ? Math.max(0, tag.getInt("ShenronDeathLandingTicks")) : 0;
@@ -2910,6 +2958,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                 ? tag.getDouble("ShenronDeathStartY") : this.getY();
         this.deathCinematicStartZ = tag.contains("ShenronDeathStartZ")
                 ? tag.getDouble("ShenronDeathStartZ") : this.getZ();
+        this.deathCinematicGroundY = tag.contains("ShenronDeathGroundY")
+                ? tag.getDouble("ShenronDeathGroundY") : this.deathCinematicStartY;
         this.pendingDeathSource = null;
         if (resumeDeathCinematic || resumeDeathLanding) {
             this.setHealthFromBossLogic(1.0F);
@@ -2919,7 +2969,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             this.getNavigation().stop();
             if (resumeDeathCinematic) {
                 this.setPos(this.deathCinematicStartX,
-                        this.deathCinematicStartY, this.deathCinematicStartZ);
+                        this.getDeathSceneY(this.deathCinematicTicks),
+                        this.deathCinematicStartZ);
             }
         }
         this.setNoGravity(resumePhase3Awakening || resumeDeathCinematic);
@@ -2932,6 +2983,15 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     }
     @Override
     public void tick() {
+        // A lethal hit may have already primed vanilla's client death timer
+        // before the synchronized 20-second cinematic flag arrives. Vanilla
+        // normally removes a living entity after 20 death ticks (one second).
+        // Keep the real Shenron entity alive and renderable until OUR final
+        // cinematic cleanup, rather than leaving a server-only light show.
+        if ((this.isDeathCinematic() || this.isDeathLanding())
+                && this.deathTime != 0) {
+            this.deathTime = 0;
+        }
         if (!this.level().isClientSide) {
             this.enforceMaximumHealth();
             if (this.isDeathCinematic()) {
@@ -3061,6 +3121,15 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             // Thanh Shield: cap nhat tien trinh va so giap moi tick.
             if (!this.isShadowClone()) updateShieldBossBar();
         }
+    }
+
+    @Override
+    protected void tickDeath() {
+        if (this.isDeathCinematic() || this.isDeathLanding()) {
+            this.deathTime = 0;
+            return;
+        }
+        super.tickDeath();
     }
 
     @Override
@@ -3815,30 +3884,18 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         return this.animationCache;
     }
 
-    /** Stop every attack at the lethal hit, before deciding whether a fall is required. */
+    /** Stop every attack once; the vanilla-style death never locks the camera. */
     private void prepareDeathSequence(DamageSource source) {
-        // Snapshot participants before pursuit/target cleanup changes combatThreat.
-        deathCameraParticipants.clear();
-        deathCameraOptedOut.clear();
-        deathCameraParticipants.addAll(this.combatThreat.keySet());
-        if (this.getTarget() instanceof ServerPlayer player) {
-            deathCameraParticipants.add(player.getUUID());
-        }
-        if (source.getEntity() instanceof ServerPlayer player) {
-            deathCameraParticipants.add(player.getUUID());
-        }
-        if (this.lastAttackerTarget instanceof ServerPlayer player) {
-            deathCameraParticipants.add(player.getUUID());
-        }
         this.pendingDeathSource = source;
         this.entityData.set(DATA_BOSS_MUSIC_ACTIVE, false);
         this.entityData.set(DATA_SHIELD, 0.0F);
         this.setHealthFromBossLogic(1.0F);
         this.setInvulnerable(true);
+        this.setInvisible(false);
         this.setNoAi(true);
         this.getNavigation().stop();
         // GeckoLib-triggered skills outlive AI goals unless explicitly stopped.
-        // The death_controller is the sole owner of the cinematic bone poses.
+        // The death_controller is now a neutral idle pose below the dragon rays.
         this.stopTriggeredAnim("attack_controller", null);
         this.setTargetFromBossLogic(null);
         this.clearRelentlessPursuitTarget();
@@ -3861,24 +3918,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         this.shieldBossEvent.setProgress(0.0F);
     }
 
-    /** A fatal hit in mid-air must reach solid ground before the 400-tick sequence begins. */
+    /** Ender Dragon-style death starts at the hit position, including mid-air. */
     private void beginDeathSequence(DamageSource source) {
         if (this.level().isClientSide || this.isDeathCinematic() || this.isDeathLanding()) return;
-        boolean needsLanding = this.isAirborne() || !this.onGround();
         prepareDeathSequence(source);
-        if (!needsLanding) {
-            startDeathCinematic();
-            return;
-        }
-
-        this.entityData.set(DATA_DEATH_LANDING, true);
-        this.deathLandingTicks = 0;
-        // Switch from FlyingPathNavigation/flight controls to ordinary collision physics.
-        this.ensureGroundNavigation();
-        this.setNoGravity(false);
-        this.noPhysics = false;
-        this.setDeltaMovement(0.0D, Math.min(-0.12D, this.getDeltaMovement().y), 0.0D);
-        this.fallDistance = 0.0F;
+        startDeathCinematic();
     }
 
     private void tickDeathLanding() {
@@ -3924,9 +3968,18 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         if (this.level().isClientSide || this.isDeathCinematic()) return;
         this.deathCinematicTicks = 0;
         this.deathRewardWavesEmitted = 0;
+        this.deathRewardOrbsEmitted = 0;
+        this.deathRewardExperienceGranted = 0;
         this.deathCinematicStartX = this.getX();
         this.deathCinematicStartY = this.getY();
         this.deathCinematicStartZ = this.getZ();
+        // The old 64-block ground search could drop a flying boss dozens of
+        // blocks out of camera view as soon as the cinematic began. Keep the
+        // corpse near the actual killing blow; settle onto the floor only
+        // when that floor is already directly beneath its feet.
+        this.deathCinematicGroundY = Math.max(
+                this.deathCinematicStartY - 1.5D,
+                Math.min(this.deathCinematicStartY, this.findDeathGroundY()));
         this.entityData.set(DATA_DEATH_LANDING, false);
         this.entityData.set(DATA_DEATH_CINEMATIC, true);
         this.entityData.set(DATA_DEATH_CINEMATIC_TICKS, 0);
@@ -3949,134 +4002,188 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     private void tickDeathCinematic() {
         if (!(this.level() instanceof ServerLevel level)) return;
         this.deathCinematicTicks = Math.min(
-                DEATH_REWARD_END_TICK, this.deathCinematicTicks + 1);
+                DEATH_REWARD_FAILSAFE_TICK, this.deathCinematicTicks + 1);
         this.entityData.set(DATA_DEATH_CINEMATIC_TICKS, this.deathCinematicTicks);
         this.getNavigation().stop();
         this.setTargetFromBossLogic(null);
         this.setDeltaMovement(Vec3.ZERO);
 
-        double y = this.deathCinematicStartY;
-        if (this.deathCinematicTicks > DEATH_ASCEND_START_TICK) {
-            double linear = Mth.clamp(
-                    (this.deathCinematicTicks - DEATH_ASCEND_START_TICK)
-                            / (double) (DEATH_ASCEND_END_TICK - DEATH_ASCEND_START_TICK),
-                    0.0D, 1.0D);
-            double smooth = linear * linear * (3.0D - 2.0D * linear);
-            y += DEATH_ASCEND_HEIGHT * smooth;
-        }
-        this.setPos(this.deathCinematicStartX, y, this.deathCinematicStartZ);
-        tickDeathAudienceCamera(level);
+        this.setPos(this.deathCinematicStartX,
+                this.getDeathSceneY(this.deathCinematicTicks),
+                this.deathCinematicStartZ);
         if (this.deathCinematicTicks <= DEATH_CINEMATIC_DURATION) {
             ShenronDeathCinematic.tick(level, this, this.deathCinematicTicks);
+        }
+        if (this.deathCinematicTicks >= DEATH_REWARD_START_TICK) {
+            this.tickDeathExperienceWaves(level);
         }
         if (this.deathCinematicTicks >= DEATH_CINEMATIC_DURATION) {
             this.bossEvent.setVisible(false);
             this.shieldBossEvent.setVisible(false);
-            this.tickDeathExperienceWaves(level);
         }
         if (this.deathCinematicTicks >= DEATH_REWARD_END_TICK
                 && this.deathRewardWavesEmitted == DEATH_REWARD_WAVES) {
             finishDeathCinematic();
+        } else if (this.deathCinematicTicks >= DEATH_REWARD_FAILSAFE_TICK) {
+            // A third-party mod can cancel orb creation. Never leave Shenron
+            // immortal at 1 HP forever if that happens.
+            completeBlockedDeathReward(level);
+            finishDeathCinematic();
         }
     }
 
-    /** Briefly frame the boss for real combat participants; sneak cancels it. */
-    private void tickDeathAudienceCamera(ServerLevel level) {
-        if (this.deathCinematicTicks >= DEATH_CAMERA_END_TICK) {
-            restoreDeathAudienceCamera(level);
-            return;
-        }
-        if (this.deathCinematicTicks < DEATH_CAMERA_BEGIN_TICK) return;
-        for (UUID id : this.deathCameraParticipants) {
-            if (this.deathCameraOptedOut.contains(id)) continue;
-            ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
-            if (player == null || player.level() != level
-                    || !player.isAlive() || player.isSpectator() || player.isCreative()
-                    || player.distanceToSqr(this) > DEATH_CAMERA_RANGE_SQR) {
-                restoreDeathAudienceCameraPlayer(level, id);
-                this.deathCameraOptedOut.add(id);
-                continue;
+    /**
+     * The body collapses, settles at floor level, and rises ten blocks while
+     * still lying down. The final eight seconds are reserved for the rays.
+     */
+    private double getDeathSceneY(int tick) {
+        double settle = smoothDeathMotion(
+                tick / (double) DEATH_COLLAPSE_END_TICK);
+        double lieY = Mth.lerp(settle, this.deathCinematicStartY,
+                this.deathCinematicGroundY + 0.25D);
+        double ascent = smoothDeathMotion(
+                (tick - DEATH_COLLAPSE_END_TICK)
+                        / (double) (DEATH_FLOAT_END_TICK - DEATH_COLLAPSE_END_TICK));
+        return lieY + DEATH_FLOAT_HEIGHT * ascent;
+    }
+
+    private static double smoothDeathMotion(double value) {
+        double t = Mth.clamp(value, 0.0D, 1.0D);
+        return t * t * (3.0D - 2.0D * t);
+    }
+
+    private double findDeathGroundY() {
+        if (!(this.level() instanceof ServerLevel level)) return this.getY();
+        BlockPos.MutableBlockPos test = new BlockPos.MutableBlockPos();
+        int x = Mth.floor(this.getX());
+        int z = Mth.floor(this.getZ());
+        int fromY = Mth.floor(this.getY()) - 1;
+        for (int delta = 0; delta < 64; delta++) {
+            int y = fromY - delta;
+            if (y < level.getMinBuildHeight()) break;
+            test.set(x, y, z);
+            var shape = level.getBlockState(test).getCollisionShape(level, test);
+            if (!shape.isEmpty()) {
+                // Use the actual surface, including slabs and other
+                // non-full blocks, for the vertical XP landing column.
+                return y + shape.max(Direction.Axis.Y);
             }
-            if (player.isShiftKeyDown()) {
-                restoreDeathAudienceCameraPlayer(level, id);
-                this.deathCameraOptedOut.add(id);
-                continue;
-            }
-            this.deathCameraOriginalAngles.computeIfAbsent(id,
-                    key -> new float[]{player.getYRot(), player.getXRot()});
-            player.lookAt(EntityAnchorArgument.Anchor.EYES,
-                    this.position().add(0.0D, this.getBbHeight() * 0.73D, 0.0D));
         }
+        return this.getY();
     }
 
-    private void restoreDeathAudienceCamera(ServerLevel level) {
-        for (UUID id : List.copyOf(this.deathCameraOriginalAngles.keySet())) {
-            restoreDeathAudienceCameraPlayer(level, id);
+    private void completeBlockedDeathReward(ServerLevel level) {
+        int expectedOrbs = DEATH_REWARD_WAVES * DEATH_REWARD_ORBS_PER_WAVE;
+        int remaining = DEATH_REWARD_EXPERIENCE - this.deathRewardExperienceGranted;
+        if (remaining <= 0) return;
+
+        // Only an exceptional spawn-cancellation path pays directly. The
+        // normal path drops 800 unique-valued physical XP orbs.
+        ServerPlayer recipient = this.pendingDeathSource != null
+                && this.pendingDeathSource.getEntity() instanceof ServerPlayer player
+                && player.isAlive() && player.level() == level
+                ? player : level.getEntitiesOfClass(ServerPlayer.class,
+                        this.getBoundingBox().inflate(96.0D),
+                        ServerPlayer::isAlive).stream().findFirst().orElse(null);
+        if (recipient != null) {
+            recipient.giveExperiencePoints(remaining);
+        } else {
+            // A single XP orb with a 10M value would overflow vanilla's
+            // short-valued save format. Let Minecraft split the exceptional
+            // remainder into legal values instead.
+            ExperienceOrb.award(level, new Vec3(
+                    this.deathCinematicStartX,
+                    this.getDeathSceneY(DEATH_CINEMATIC_DURATION),
+                    this.deathCinematicStartZ), remaining);
         }
+        this.deathRewardOrbsEmitted = expectedOrbs;
+        this.deathRewardWavesEmitted = DEATH_REWARD_WAVES;
+        this.deathRewardExperienceGranted = DEATH_REWARD_EXPERIENCE;
     }
 
-    private void restoreDeathAudienceCameraPlayer(ServerLevel level, UUID id) {
-        float[] original = this.deathCameraOriginalAngles.remove(id);
-        if (original == null) return;
-        ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
-        if (player == null || player.level() != level) return;
-        double yaw = Math.toRadians(original[0]);
-        double pitch = Math.toRadians(original[1]);
-        double x = -Math.sin(yaw) * Math.cos(pitch);
-        double y = -Math.sin(pitch);
-        double z = Math.cos(yaw) * Math.cos(pitch);
-        player.lookAt(EntityAnchorArgument.Anchor.EYES,
-                player.getEyePosition().add(x * 16.0D, y * 16.0D, z * 16.0D));
+    /**
+     * 400 pairs of distinct experience values, 25,000 XP per pair. These
+     * 800 values are all unique (11,800..12,199 and 12,801..13,200), so
+     * Minecraft will not merge the rain into an opaque pile of equal-value
+     * orbs. All values are under the signed-short NBT limit (32,767).
+     */
+    private static int getDeathOrbExperience(int orbIndex) {
+        int pair = orbIndex / 2;
+        return (orbIndex & 1) == 0 ? 11_800 + pair : 13_200 - pair;
     }
 
-    /** 200 visible XP orbs in 10 server-owned waves, 10,000,000 XP total. */
+    private static int getDeathExperienceGranted(int emittedOrbs) {
+        int pairs = emittedOrbs / 2;
+        return pairs * 25_000
+                + ((emittedOrbs & 1) != 0 ? 11_800 + pairs : 0);
+    }
+
+    /** 800 non-merging real XP orbs scatter randomly in 50 soft waves. */
     private void tickDeathExperienceWaves(ServerLevel level) {
         if (this.deathRewardWavesEmitted >= DEATH_REWARD_WAVES) return;
-        int dueTick = DEATH_CINEMATIC_DURATION
+        int dueTick = DEATH_REWARD_START_TICK
                 + this.deathRewardWavesEmitted * DEATH_REWARD_INTERVAL_TICKS;
         if (this.deathCinematicTicks < dueTick) return;
 
-        int wave = this.deathRewardWavesEmitted++;
-        int totalOrbs = DEATH_REWARD_WAVES * DEATH_REWARD_ORBS_PER_WAVE;
-        double angle = wave * Math.PI * 2.0D / DEATH_REWARD_WAVES;
-        // The integer quotient/remainder formulation conserves XP exactly,
-        // without losing points due to rounding across many small orbs.
-        // Spread the orbs outward in rings so they remain visually distinct.
-        for (int i = 0; i < DEATH_REWARD_ORBS_PER_WAVE; i++) {
+        int wave = this.deathRewardWavesEmitted;
+        // The explosion originates at Shenron's disappearing body, then
+        // launches thousands of orbs in every direction.
+        double vanishY = this.getDeathSceneY(DEATH_CINEMATIC_DURATION);
+        // Track each successful orb, not only each full wave. If another mod
+        // vetoes an entity spawn, resume from the missing orb next tick.
+        for (int i = this.deathRewardOrbsEmitted % DEATH_REWARD_ORBS_PER_WAVE;
+             i < DEATH_REWARD_ORBS_PER_WAVE; i++) {
             int orbIndex = wave * DEATH_REWARD_ORBS_PER_WAVE + i;
-            int amountPerOrb = (int) (((long) (orbIndex + 1)
-                    * DEATH_REWARD_EXPERIENCE / totalOrbs)
-                    - ((long) orbIndex * DEATH_REWARD_EXPERIENCE / totalOrbs));
-            double orbAngle = angle + i * Math.PI * 2.0D / DEATH_REWARD_ORBS_PER_WAVE;
-            double radius = 1.15D + (i % 5) * 0.75D;
+            int amountPerOrb = getDeathOrbExperience(orbIndex);
+            int remaining = DEATH_REWARD_EXPERIENCE
+                    - this.deathRewardExperienceGranted;
+            // An older in-progress save can have a different XP distribution.
+            // Correct only its final outstanding orb; never pay 10M twice.
+            if (orbIndex == DEATH_REWARD_WAVES * DEATH_REWARD_ORBS_PER_WAVE - 1) {
+                amountPerOrb = remaining;
+            } else {
+                amountPerOrb = Math.min(amountPerOrb, remaining);
+            }
+            if (amountPerOrb <= 0) {
+                this.deathRewardOrbsEmitted++;
+                continue;
+            }
+            // No golden-angle spiral, no identical ring positions and no
+            // modulo velocity pattern: each orb starts at the disappearance
+            // point and receives independent random scatter in all 3 axes.
+            double angle = level.random.nextDouble() * (Math.PI * 2.0D);
+            double startRadius = Math.sqrt(level.random.nextDouble()) * 0.7D;
+            double outwardSpeed = 0.06D + level.random.nextDouble() * 0.58D;
+            double verticalSpeed = -0.04D + level.random.nextDouble() * 0.43D;
             ExperienceOrb orb = new ExperienceOrb(level,
-                    this.deathCinematicStartX + Math.cos(orbAngle) * radius,
-                    this.deathCinematicStartY + 0.9D + (i % 4) * 0.37D,
-                    this.deathCinematicStartZ + Math.sin(orbAngle) * radius,
+                    this.deathCinematicStartX + Math.cos(angle) * startRadius,
+                    vanishY + (level.random.nextDouble() - 0.5D) * 1.3D,
+                    this.deathCinematicStartZ + Math.sin(angle) * startRadius,
                     amountPerOrb);
-            orb.setDeltaMovement(Math.cos(orbAngle) * 0.11D,
-                    0.10D + (i % 6) * 0.035D,
-                    Math.sin(orbAngle) * 0.11D);
-            level.addFreshEntity(orb);
+            orb.setDeltaMovement(Math.cos(angle) * outwardSpeed,
+                    verticalSpeed, Math.sin(angle) * outwardSpeed);
+            if (!level.addFreshEntity(orb)) return;
+            this.deathRewardOrbsEmitted++;
+            this.deathRewardExperienceGranted += amountPerOrb;
         }
-        ShenronDeathCinematic.spawnRewardRing(level,
-                this.deathCinematicStartX, this.deathCinematicStartY,
+        this.deathRewardWavesEmitted++;
+        ShenronDeathCinematic.spawnRewardBurst(level,
+                this.deathCinematicStartX, vanishY,
                 this.deathCinematicStartZ, wave);
     }
 
     private void finishDeathCinematic() {
         if (!(this.level() instanceof ServerLevel level)) return;
-        restoreDeathAudienceCamera(level);
         this.entityData.set(DATA_BOSS_MUSIC_ACTIVE, false);
         this.bossEvent.setVisible(false);
         this.shieldBossEvent.setVisible(false);
         this.setPos(this.deathCinematicStartX,
-                this.deathCinematicStartY, this.deathCinematicStartZ);
+                this.deathCinematicGroundY, this.deathCinematicStartZ);
         DamageSource source = this.pendingDeathSource != null
                 ? this.pendingDeathSource
                 : this.damageSources().genericKill();
         this.pendingDeathSource = null;
-        // Experience was paid above in five server-owned waves.
+        // Experience was paid in fifty bursts; never pay vanilla XP again.
         // Vanilla reward is zero to prevent a second payout.
         this.xpReward = 0;
         super.setHealth(0.0F);
@@ -4121,12 +4228,6 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     @Override
     public void remove(RemovalReason reason) {
-        // Unexpected removal while the scripted camera is active must
-        // never leave players looking in a forced direction.
-        if (!this.level().isClientSide && this.level() instanceof ServerLevel level
-                && !this.deathCameraOriginalAngles.isEmpty()) {
-            this.restoreDeathAudienceCamera(level);
-        }
         if (!this.level().isClientSide && reason.shouldDestroy()) {
             this.releasePursuitChunkTicket();
         }

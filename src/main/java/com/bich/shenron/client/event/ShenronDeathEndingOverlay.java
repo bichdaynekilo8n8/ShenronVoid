@@ -26,12 +26,18 @@ import java.util.UUID;
  */
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 public final class ShenronDeathEndingOverlay {
-    // All 10 XP waves finish before the screen begins (400, 406, ..., 454).
-    private static final int OVERLAY_TRIGGER_TICK = 455;
+    // Arm while Shenron still exists. The last of 50 XP showers launches at
+    // tick 498, and the boss is removed at tick 502.
+    private static final int OVERLAY_ARM_TICK = 480;
+    // Start the END scene near tick 580 so every XP burst has time to scatter
+    // and fall before the credits replace the world view.
+    private static final int OVERLAY_DELAY_TICKS = 100;
     private static final double WATCH_RANGE = 96.0D;
 
     private static Level trackedLevel;
     private static UUID lastShownBoss;
+    private static UUID pendingBoss;
+    private static int pendingTicks;
     private static ShenronEndingScreen currentEnding;
 
     private ShenronDeathEndingOverlay() {
@@ -45,6 +51,7 @@ public final class ShenronDeathEndingOverlay {
             stopEnding();
             trackedLevel = null;
             lastShownBoss = null;
+            pendingBoss = null;
             return;
         }
 
@@ -52,9 +59,19 @@ public final class ShenronDeathEndingOverlay {
             stopEnding();
             trackedLevel = minecraft.level;
             lastShownBoss = null;
+            pendingBoss = null;
         }
         if (currentEnding != null) {
             if (!currentEnding.tick()) currentEnding = null;
+            return;
+        }
+        if (pendingBoss != null) {
+            if (++pendingTicks >= OVERLAY_DELAY_TICKS) {
+                lastShownBoss = pendingBoss;
+                pendingBoss = null;
+                minecraft.getMusicManager().stopPlaying();
+                currentEnding = new ShenronEndingScreen(minecraft.level);
+            }
             return;
         }
 
@@ -63,15 +80,14 @@ public final class ShenronDeathEndingOverlay {
                         minecraft.player.getBoundingBox().inflate(WATCH_RANGE),
                         boss -> !boss.isShadowClone()
                                 && boss.isDeathCinematic()
-                                && boss.getDeathCinematicTicks() >= OVERLAY_TRIGGER_TICK)
+                                && boss.getDeathCinematicTicks() >= OVERLAY_ARM_TICK)
                 .stream()
                 .min(Comparator.comparingDouble(boss -> boss.distanceToSqr(minecraft.player)))
                 .orElse(null);
 
         if (dyingBoss != null && !dyingBoss.getUUID().equals(lastShownBoss)) {
-            lastShownBoss = dyingBoss.getUUID();
-            minecraft.getMusicManager().stopPlaying();
-            currentEnding = new ShenronEndingScreen(minecraft.level);
+            pendingBoss = dyingBoss.getUUID();
+            pendingTicks = 0;
         }
     }
 
@@ -98,20 +114,20 @@ public final class ShenronDeathEndingOverlay {
             currentEnding.render(event.getGuiGraphics(),
                     event.getPartialTick().getGameTimeDeltaPartialTick(false));
         } else if (minecraft.level != null && minecraft.player != null) {
-            // The core bursts at death tick 400. Add one soft fullscreen white
+            // The dragon rays finish at death tick 400. Add a quick white
             // flash for nearby players, without using an input-capturing Screen.
             ShenronBossEntity boss = minecraft.level.getEntitiesOfClass(
                     ShenronBossEntity.class,
                     minecraft.player.getBoundingBox().inflate(WATCH_RANGE),
                     entity -> !entity.isShadowClone()
                             && entity.isDeathCinematic()
-                            && entity.getDeathCinematicTicks() >= 400
-                            && entity.getDeathCinematicTicks() < 414
+                            && entity.getDeathCinematicTicks() >= 396
+                            && entity.getDeathCinematicTicks() < 404
             ).stream().findFirst().orElse(null);
             if (boss != null) {
-                int ticks = boss.getDeathCinematicTicks() - 400;
-                float intensity = ticks < 3 ? (ticks + 1) / 3.0F
-                        : (14 - ticks) / 11.0F;
+                int ticks = boss.getDeathCinematicTicks() - 396;
+                float intensity = ticks < 2 ? (ticks + 1) / 2.0F
+                        : (8 - ticks) / 6.0F;
                 int alpha = Math.max(0, Math.min(190,
                         Math.round(190.0F * intensity)));
                 GuiGraphics graphics = event.getGuiGraphics();
