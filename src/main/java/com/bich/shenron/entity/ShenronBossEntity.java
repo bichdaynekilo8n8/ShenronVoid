@@ -2590,9 +2590,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                     .thenPlay("animation.shenron.awaken");
     private static final RawAnimation PHASE3_AWAKENING_ANIMATION =
             RawAnimation.begin().thenPlay("animation.shenron.phase3_awaken");
-    // Twenty seconds of dedicated, individually keyed humanoid motion.
-    // Root-body collapse is authored by ShenronGeoModel against the SERVER
-    // timeline, while this GeckoLib clip articulates all the smaller joints.
+    // A neutral base pose; ShenronGeoModel supplies the 20-second fall/float
+    // choreography, and the vanilla-style dragon rays supply the finale.
     private static final RawAnimation DEATH_CINEMATIC_ANIMATION =
             RawAnimation.begin().thenPlay("animation.shenron.death_cinematic");
     private static final int DEATH_CINEMATIC_DURATION = 400;
@@ -3238,6 +3237,15 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                 }
         ));
 
+        controllers.add(new AnimationController<>(
+                this,
+                "death_controller",
+                0,
+                state -> this.isDeathCinematic()
+                        ? state.setAndContinue(DEATH_CINEMATIC_ANIMATION)
+                        : PlayState.STOP
+        ));
+
         // Cac ky nang tan cong
         controllers.add(new AnimationController<>(
                         this,
@@ -3308,18 +3316,6 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                         .triggerableAnim(
                                 "absorption_punish", ABSORPTION_PUNISH_ANIMATION)
         );
-
-        // GeckoLib 4 layers controllers in registration order: later ones
-        // have final authority over the same bones. Death MUST be last, or
-        // an unfinished attack trigger can overwrite the falling body pose.
-        controllers.add(new AnimationController<>(
-                this,
-                "death_controller",
-                2,
-                state -> this.isDeathCinematic()
-                        ? state.setAndContinue(DEATH_CINEMATIC_ANIMATION)
-                        : PlayState.STOP
-        ));
     }
     private boolean voidRageActive = false;
     public boolean isVoidRage() {
@@ -3900,8 +3896,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         this.setNoAi(true);
         this.getNavigation().stop();
         // GeckoLib-triggered skills outlive AI goals unless explicitly stopped.
-        // The dedicated 20-second death clip now owns the articulated body,
-        // and is the final controller so no lingering attack can override it.
+        // The death_controller is now a neutral idle pose below the dragon rays.
         this.stopTriggeredAnim("attack_controller", null);
         this.setTargetFromBossLogic(null);
         this.clearRelentlessPursuitTarget();
