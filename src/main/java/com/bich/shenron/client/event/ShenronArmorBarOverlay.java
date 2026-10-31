@@ -41,12 +41,13 @@ public final class ShenronArmorBarOverlay {
     private static final int TEXTURE_WIDTH = 1932;
     private static final int TEXTURE_HEIGHT = 299;
 
-    // Exclusive bounds measured directly from the supplied PNG pixels.
+    // The reference screenshot's cyan track occupies source x=[299,1788).
+    // The old source ended in a square; the repaired PNG gives it a true cap.
     private static final int SOURCE_FILL_LEFT = 299;
     private static final int SOURCE_TRACK_RIGHT = 1788;
-    private static final int SOURCE_END_CAP_LEFT = 1740;
-    private static final int SOURCE_FILL_TOP = 102;
-    private static final int SOURCE_FILL_BOTTOM = 195;
+    private static final int SOURCE_END_CAP_LEFT = 1742;
+    private static final int SOURCE_FILL_TOP = 99;
+    private static final int SOURCE_FILL_BOTTOM = 198;
     private static final int SOURCE_ICON_SIZE = 299;
 
     private static final int HUD_WIDTH = 162;
@@ -135,6 +136,15 @@ public final class ShenronArmorBarOverlay {
             blitWhole(graphics, EMPTY_TEXTURE, x, y, width, height);
 
             if (fillPixels > 0 && fillBottom > fillTop) {
+                // A faint cyan silhouette remains behind the depleted part
+                // of a non-empty Shield. It preserves the bar's visual shape
+                // without presenting the missing Shield as bright/full.
+                if (fillPixels < fillRightLimit - fillLeft) {
+                    RenderSystem.setShaderColor(0.06F, 0.46F, 0.45F, 0.26F);
+                    blitWhole(graphics, ENERGY_MASK_TEXTURE, x, y, width, height);
+                    RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+                }
+
                 int naturalCapWidth = Math.max(
                         1, scaleX(SOURCE_TRACK_RIGHT - SOURCE_END_CAP_LEFT, width)
                 );
@@ -157,11 +167,12 @@ public final class ShenronArmorBarOverlay {
                     );
                 }
 
-                // The original rounded right cap follows the actual Shield endpoint.
-                // At 100% it returns to its native position without scaling the frame.
+                // Clip the moving cap directly from the SAME source pixels as
+                // the body. Reusing the original image's last 46px here made
+                // a conspicuous pale vertical seam whenever Shield was low.
                 renderEnergyEndCap(
-                        graphics, fillRight - capWidth, fillTop,
-                        capWidth, fillBottom - fillTop
+                        graphics, x, y, width, height, bodyRight,
+                        fillTop, fillBottom, capWidth
                 );
             }
 
@@ -231,24 +242,34 @@ public final class ShenronArmorBarOverlay {
             int x,
             int y,
             int width,
-            int height
+            int height,
+            int bodyRight,
+            int fillTop,
+            int fillBottom,
+            int capWidth
     ) {
-        if (width <= 0 || height <= 0) {
+        if (capWidth <= 0 || fillBottom <= fillTop) {
             return;
         }
-        graphics.blit(
-                ENERGY_TEXTURE,
-                x,
-                y,
-                width,
-                height,
-                (float) SOURCE_END_CAP_LEFT,
-                (float) SOURCE_FILL_TOP,
-                SOURCE_TRACK_RIGHT - SOURCE_END_CAP_LEFT,
-                SOURCE_FILL_BOTTOM - SOURCE_FILL_TOP,
-                TEXTURE_WIDTH,
-                TEXTURE_HEIGHT
-        );
+
+        double middleY = (fillTop + fillBottom) / 2.0D;
+        double halfHeight = (fillBottom - fillTop) / 2.0D;
+        for (int rowY = fillTop; rowY < fillBottom; rowY++) {
+            double relativeY = (rowY + 0.5D - middleY) / halfHeight;
+            double ellipse = Math.sqrt(Math.max(0.0D, 1.0D - relativeY * relativeY));
+            int endX = bodyRight + Mth.clamp(
+                    (int) Math.ceil(capWidth * ellipse), 0, capWidth
+            );
+            if (endX <= bodyRight) {
+                continue;
+            }
+            graphics.enableScissor(bodyRight, rowY, endX, rowY + 1);
+            try {
+                blitWhole(graphics, ENERGY_TEXTURE, x, y, width, height);
+            } finally {
+                graphics.disableScissor();
+            }
+        }
     }
 
     /** Pulses only the cyan star layer and keeps sparkle pixels inside it. */
