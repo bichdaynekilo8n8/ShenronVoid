@@ -2,40 +2,44 @@
 
 §3Ngươi có nghe thấy không?
 
-§2Một tiếng nứt... vọng đến từ nơi chẳng có đất trời.
+§2Một tiếng nứt... vọng đến từ nơi ánh sáng chưa từng chạm tới.
 
-§3Con rồng cuối cùng vừa ngã xuống.
+§3Con rồng cuối cùng đã ngã xuống.
 
-§2Và theo hơi thở cuối của nó, phong ấn ở tận cùng thế giới đã tan vỡ.
+§2Vậy là... mọi chuyện đã kết thúc?
 
-§3Con rồng... chính là thứ giữ phong ấn ấy tồn tại?
+§3Không. Có thứ gì đó vừa thức tỉnh.
 
-§2Nó chưa từng biết. Cũng như người chơi không biết mình vừa giải phóng điều gì.
+§2Ngươi đang nói đến điều gì?
 
-§3Không thể nào. Cái tên đó đã bị xóa khỏi ký ức của mọi thế giới.
+§3Con rồng không chỉ canh giữ Cõi Kết Thúc. Sự tồn tại của nó chính là mắt xích cuối cùng của một phong ấn cổ xưa.
 
-§2Ký ức có thể phai mờ. Hư Không thì không.
+§2Và người chơi... đã vô tình phá vỡ nó.
 
-§3Ta cảm nhận được... có thứ gì đó đang nhìn về phía chúng ta.
+§3Không thể nào... Thứ đó đáng lẽ phải bị lãng quên mãi mãi.
 
-§2Shenron. Kẻ Thống Trị Hư Không.
+§2Thời gian có thể xóa nhòa ký ức. Nhưng có những thứ ngay cả thời gian cũng không thể chôn vùi.
 
-§3Người chơi vừa đánh bại một con rồng. Làm sao có thể đối mặt với thực thể ấy?
+§3Ta cảm nhận được... một ánh nhìn từ phía bên kia Hư Không.
 
-§2Không ai biết. Nhưng chính chiến thắng đó đã mở cánh cửa.
+§2Nó đã nhận ra chúng ta sao?
 
-§3Vậy ai sẽ khép nó lại?
+§3Không. Nó đang tìm kiếm kẻ đã phá vỡ phong ấn.
 
-§2Một mảnh phong ấn đã hóa thành Ấn Tín Hư Vô. Nó sẽ chỉ đường đến nơi Shenron đang chờ.
+§2Vậy người chơi phải làm gì?
 
-§3Ngươi định trao chìa khóa ấy cho người chơi sao?
+§3Một mảnh phong ấn đã hóa thành Ấn Tín Hư Vô. Nó sẽ mở ra con đường dẫn đến sự thật.
 
-§2Ta chỉ trao một lựa chọn. Bước qua cánh cửa hay quay về bình yên... là quyền của PLAYERNAME.
+§2Nhưng liệu người chơi có thể trở về?
 
-§3Vậy đây chưa phải hồi kết?
+§3Điều đó... ngay cả chúng ta cũng không biết.
 
-§2Không. Đây là khoảnh khắc Hư Không bắt đầu gọi tên ngươi.
+§2Vậy đây thực sự chưa phải hồi kết?
 
-§f§lSHENRON ĐÃ THỨC TỈNH
+§f§lKhông. Đây mới chỉ là khởi đầu.
 
-§7Hành trình của ngươi vẫn chưa kết thúc.
+§f§lHƯ KHÔNG ĐÃ THỨC TỈNH
+
+§7§oPLAYERNAME, có những cánh cửa... một khi đã mở ra, sẽ không bao giờ có thể đóng lại như trước.
+
+§f§lHành trình của ngươi vẫn chưa kết thúc.

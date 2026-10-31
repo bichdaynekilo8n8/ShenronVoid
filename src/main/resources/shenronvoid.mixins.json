@@ -5,6 +5,9 @@
   "mixins": [
     "LivingEntityMaxHealthMixin"
   ],
+  "client": [
+    "client.WinScreenAccessor"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

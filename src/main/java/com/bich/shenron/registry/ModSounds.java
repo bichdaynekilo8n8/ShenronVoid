@@ -39,6 +39,19 @@ public final class ModSounds {
             )
     );
 
+    // Separate soundtrack for the vanilla End Poem replacement (45 seconds).
+    // The .ogg is optional until the player adds it to the resource folder.
+    public static final DeferredHolder<SoundEvent, SoundEvent>
+            SHENRON_END_POEM_MUSIC = SOUND_EVENTS.register(
+            "shenron_end_poem_music",
+            () -> SoundEvent.createVariableRangeEvent(
+                    ResourceLocation.fromNamespaceAndPath(
+                            ShenronMod.MODID,
+                            "shenron_end_poem_music"
+                    )
+            )
+    );
+
     private ModSounds() {
     }
 }

@@ -15,5 +15,13 @@
         "volume": 0.75
       }
     ]
+  },
+  "shenron_end_poem_music": {
+    "sounds": [
+      {
+        "name": "shenronvoid:music/shenron_end_poem",
+        "stream": true
+      }
+    ]
   }
 }
