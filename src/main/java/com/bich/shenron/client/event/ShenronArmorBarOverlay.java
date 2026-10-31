@@ -17,8 +17,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * High-resolution client renderer for Shenron's Void Armor boss bar.
- * Combat and shield regeneration remain completely server-owned.
+ * Pixel-precise client renderer for Shenron's Void Armor boss bar.
+ * Combat, regeneration, and the authoritative Shield value remain server-owned.
  */
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 public final class ShenronArmorBarOverlay {
@@ -26,23 +26,27 @@ public final class ShenronArmorBarOverlay {
     private static final String ARMOR_MARKER_KEY = "boss.shenronvoid.armor_marker";
 
     private static final ResourceLocation EMPTY_TEXTURE = ResourceLocation.fromNamespaceAndPath(
-            ShenronMod.MODID, "textures/gui/shenron_armor_bar_empty.png"
+            ShenronMod.MODID, "textures/gui/shenron_armor_bar_empty_fixed.png"
     );
-    private static final ResourceLocation FULL_TEXTURE = ResourceLocation.fromNamespaceAndPath(
-            ShenronMod.MODID, "textures/gui/shenron_armor_bar_full.png"
+    private static final ResourceLocation ENERGY_TEXTURE = ResourceLocation.fromNamespaceAndPath(
+            ShenronMod.MODID, "textures/gui/shenron_armor_bar_energy.png"
+    );
+    private static final ResourceLocation ENERGY_MASK_TEXTURE = ResourceLocation.fromNamespaceAndPath(
+            ShenronMod.MODID, "textures/gui/shenron_armor_bar_energy_mask.png"
+    );
+    private static final ResourceLocation STAR_GLOW_TEXTURE = ResourceLocation.fromNamespaceAndPath(
+            ShenronMod.MODID, "textures/gui/shenron_armor_bar_star_glow.png"
     );
 
-    // Native high-resolution reference texture. Do not pre-scale this asset.
     private static final int TEXTURE_WIDTH = 1932;
     private static final int TEXTURE_HEIGHT = 299;
+
+    // Exclusive bounds measured directly from the supplied PNG pixels.
     private static final int SOURCE_FILL_LEFT = 299;
-    // The original "full" PNG stops glowing at x=1658, leaving a black
-    // section of the track even at 100% shield. Its bright rounded segment
-    // is stretched to the real end of the interior (x=1788) when rendered.
-    private static final int SOURCE_ART_FILL_RIGHT = 1658;
     private static final int SOURCE_TRACK_RIGHT = 1788;
+    private static final int SOURCE_END_CAP_LEFT = 1740;
     private static final int SOURCE_FILL_TOP = 102;
-    private static final int SOURCE_FILL_BOTTOM = 194;
+    private static final int SOURCE_FILL_BOTTOM = 195;
     private static final int SOURCE_ICON_SIZE = 299;
 
     private static final int HUD_WIDTH = 162;
@@ -64,11 +68,11 @@ public final class ShenronArmorBarOverlay {
             return;
         }
 
-        // Replace only the vanilla shield bar. The HP bar remains untouched.
+        // Replace only the Shield BossEvent. The HP bar remains untouched.
         event.setCanceled(true);
 
         long now = System.nanoTime();
-        float progress = Mth.clamp(bossEvent.getProgress(), 0.0F, 1.0F);
+        float progress = sanitizeProgress(bossEvent.getProgress());
         ArmorBarState state = STATES.computeIfAbsent(
                 bossEvent.getId(), ignored -> new ArmorBarState(progress)
         );
@@ -119,85 +123,135 @@ public final class ShenronArmorBarOverlay {
         int fillRightLimit = x + scaleX(SOURCE_TRACK_RIGHT, width);
         int fillTop = y + scaleY(SOURCE_FILL_TOP, height);
         int fillBottom = y + scaleY(SOURCE_FILL_BOTTOM, height);
-        int fillRight = fillLeft + Math.round((fillRightLimit - fillLeft) * progress);
+        int fillPixels = calculateFillPixels(fillRightLimit - fillLeft, progress);
+        int fillRight = fillLeft + fillPixels;
 
+        graphics.pose().pushPose();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        try {
+            // BACKGROUND + FRAME + original star; visible even at zero Shield.
+            blitWhole(graphics, EMPTY_TEXTURE, x, y, width, height);
 
-        blitWhole(graphics, EMPTY_TEXTURE, x, y, width, height);
+            if (fillPixels > 0 && fillBottom > fillTop) {
+                int naturalCapWidth = Math.max(
+                        1, scaleX(SOURCE_TRACK_RIGHT - SOURCE_END_CAP_LEFT, width)
+                );
+                int capWidth = Math.min(fillPixels, naturalCapWidth);
+                int bodyRight = fillRight - capWidth;
 
-        if (fillRight > fillLeft && fillBottom > fillTop) {
-            // Render only the luminous center, not the fixed "full" sprite's
-            // unfilled right tail. At 100%, the turquoise end reaches the
-            // inside of the right cap without painting over the outer frame.
-            graphics.enableScissor(fillLeft, fillTop, fillRight, fillBottom);
-            graphics.blit(FULL_TEXTURE,
-                    fillLeft, fillTop,
-                    Math.max(1, fillRightLimit - fillLeft), fillBottom - fillTop,
-                    (float) SOURCE_FILL_LEFT, (float) SOURCE_FILL_TOP,
-                    SOURCE_ART_FILL_RIGHT - SOURCE_FILL_LEFT,
-                    SOURCE_FILL_BOTTOM - SOURCE_FILL_TOP,
-                    TEXTURE_WIDTH, TEXTURE_HEIGHT);
-            graphics.disableScissor();
+                if (bodyRight > fillLeft) {
+                    graphics.enableScissor(fillLeft, fillTop, bodyRight, fillBottom);
+                    try {
+                        blitWhole(graphics, ENERGY_TEXTURE, x, y, width, height);
+                    } finally {
+                        graphics.disableScissor();
+                    }
 
-            renderMovingEnergy(graphics, now, fillLeft, fillRight, fillTop, fillBottom);
+                    // The sweep stops before the moving cap. This prevents a bright
+                    // rectangular band from becoming the visible end of the Shield.
+                    renderMovingEnergy(
+                            graphics, now, x, y, width, height,
+                            fillLeft, bodyRight, fillTop, fillBottom
+                    );
+                }
+
+                // The original rounded right cap follows the actual Shield endpoint.
+                // At 100% it returns to its native position without scaling the frame.
+                renderEnergyEndCap(
+                        graphics, fillRight - capWidth, fillTop,
+                        capWidth, fillBottom - fillTop
+                );
+            }
+
+            renderStarSparkle(graphics, now, x, y, height);
+
+            float breakAge = state.getBreakAge(now);
+            if (breakAge >= 0.0F) {
+                renderShieldBreak(graphics, breakAge, x, y, height);
+            }
+        } finally {
+            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+            RenderSystem.disableBlend();
+            graphics.pose().popPose();
         }
-
-        renderStarSparkle(graphics, now, x, y, height);
-
-        float breakAge = state.getBreakAge(now);
-        if (breakAge >= 0.0F) {
-            renderShieldBreak(graphics, now, breakAge, x, y, width, height);
-        }
-
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.disableBlend();
     }
 
-    /** Cyan/white light sweeps continuously inside the remaining shield. */
+    /** Cyan/white light sweeps through the alpha-masked Shield energy only. */
     private static void renderMovingEnergy(
             GuiGraphics graphics,
             long now,
+            int x,
+            int y,
+            int width,
+            int height,
             int fillLeft,
             int fillRight,
             int fillTop,
             int fillBottom
     ) {
-        int available = Math.max(1, fillRight - fillLeft);
-        graphics.enableScissor(fillLeft, fillTop, fillRight, fillBottom);
+        int available = fillRight - fillLeft;
+        if (available <= 0) {
+            return;
+        }
 
-        int sweep = fillLeft - 8 + (int) ((now / 11_000_000L) % (available + 16));
+        int sweep = fillLeft - 3 + (int) ((now / 11_000_000L) % (available + 6));
         int sweepStart = Math.max(fillLeft, sweep);
-        int sweepEnd = Math.min(fillRight, sweep + 7);
+        int sweepEnd = Math.min(fillRight, sweep + 3);
         if (sweepEnd > sweepStart) {
-            graphics.fillGradient(
-                    sweepStart,
-                    fillTop,
-                    sweepEnd,
-                    fillBottom,
-                    0x18FFFFFF,
-                    0xA8EFFFFF
-            );
+            graphics.enableScissor(sweepStart, fillTop, sweepEnd, fillBottom);
+            try {
+                RenderSystem.setShaderColor(0.92F, 1.0F, 1.0F, 0.34F);
+                blitWhole(graphics, ENERGY_MASK_TEXTURE, x, y, width, height);
+            } finally {
+                graphics.disableScissor();
+                RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+            }
         }
 
-        int secondSweep = fillLeft - 5
-                + (int) ((now / 19_000_000L + available / 2L) % (available + 10));
-        int secondEnd = Math.min(fillRight, secondSweep + 3);
+        int secondSweep = fillLeft - 1
+                + (int) ((now / 19_000_000L + available / 2L) % (available + 2));
+        int secondEnd = Math.min(fillRight, secondSweep + 1);
         if (secondSweep < fillRight && secondEnd > fillLeft) {
-            graphics.fill(
-                    Math.max(fillLeft, secondSweep),
-                    fillTop,
-                    secondEnd,
-                    fillBottom,
-                    0x285CFFF1
-            );
+            int secondStart = Math.max(fillLeft, secondSweep);
+            graphics.enableScissor(secondStart, fillTop, secondEnd, fillBottom);
+            try {
+                RenderSystem.setShaderColor(0.36F, 1.0F, 0.94F, 0.12F);
+                blitWhole(graphics, ENERGY_MASK_TEXTURE, x, y, width, height);
+            } finally {
+                graphics.disableScissor();
+                RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+            }
         }
-
-        graphics.disableScissor();
     }
 
-    /** Pulses the original star and adds small orbiting sparkle points. */
+    private static void renderEnergyEndCap(
+            GuiGraphics graphics,
+            int x,
+            int y,
+            int width,
+            int height
+    ) {
+        if (width <= 0 || height <= 0) {
+            return;
+        }
+        graphics.blit(
+                ENERGY_TEXTURE,
+                x,
+                y,
+                width,
+                height,
+                (float) SOURCE_END_CAP_LEFT,
+                (float) SOURCE_FILL_TOP,
+                SOURCE_TRACK_RIGHT - SOURCE_END_CAP_LEFT,
+                SOURCE_FILL_BOTTOM - SOURCE_FILL_TOP,
+                TEXTURE_WIDTH,
+                TEXTURE_HEIGHT
+        );
+    }
+
+    /** Pulses only the cyan star layer and keeps sparkle pixels inside it. */
     private static void renderStarSparkle(
             GuiGraphics graphics,
             long now,
@@ -209,38 +263,43 @@ public final class ShenronArmorBarOverlay {
         float pulse = (float) (0.5D + 0.5D * Math.sin(seconds * 6.5D));
 
         RenderSystem.setShaderColor(0.72F, 1.0F, 1.0F, 0.10F + pulse * 0.24F);
-        blitIcon(graphics, x, y, height);
+        blitStarGlow(graphics, x, y, height);
         RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 
         int centerX = x + height / 2;
         int centerY = y + height / 2;
-        int radius = Math.max(5, height / 2 - 2);
+        int radius = Math.max(3, height / 2 - 5);
         int active = (int) ((now / 170_000_000L) & 3L);
 
-        for (int i = 0; i < 4; i++) {
-            double angle = i * Math.PI / 2.0D + seconds * 1.8D;
-            int sparkleX = centerX + (int) Math.round(Math.cos(angle) * radius);
-            int sparkleY = centerY + (int) Math.round(Math.sin(angle) * radius);
-            int alpha = i == active ? 235 : 95;
-            int color = (alpha << 24) | 0xC8FFFF;
-            int size = i == active ? 2 : 1;
-            graphics.fill(sparkleX, sparkleY, sparkleX + size, sparkleY + size, color);
+        // The old top/right rays crossed the icon boundary and caused the reported lines.
+        int sparkleInset = Math.max(2, height / 8);
+        graphics.enableScissor(
+                x + sparkleInset,
+                y + sparkleInset,
+                x + height - sparkleInset,
+                y + height - sparkleInset
+        );
+        try {
+            for (int i = 0; i < 4; i++) {
+                double angle = i * Math.PI / 2.0D + seconds * 1.8D;
+                int sparkleX = centerX + (int) Math.round(Math.cos(angle) * radius);
+                int sparkleY = centerY + (int) Math.round(Math.sin(angle) * radius);
+                int alpha = i == active ? 235 : 95;
+                int color = (alpha << 24) | 0xC8FFFF;
+                int size = i == active ? 2 : 1;
+                graphics.fill(sparkleX, sparkleY, sparkleX + size, sparkleY + size, color);
+            }
+        } finally {
+            graphics.disableScissor();
         }
-
-        int rayAlpha = 110 + Math.round(120.0F * pulse);
-        int rayColor = (rayAlpha << 24) | 0xE9FFFF;
-        graphics.fill(centerX, y - 1, centerX + 1, y + 2, rayColor);
-        graphics.fill(x + height - 2, centerY, x + height + 1, centerY + 1, rayColor);
     }
 
-    /** One-shot flash and cyan/white shards when the shield reaches zero. */
+    /** One-shot star flash and twelve cyan/white shards at exactly zero Shield. */
     private static void renderShieldBreak(
             GuiGraphics graphics,
-            long now,
             float age,
             int x,
             int y,
-            int width,
             int height
     ) {
         int centerX = x + height / 2;
@@ -250,7 +309,7 @@ public final class ShenronArmorBarOverlay {
         if (age < 0.24F) {
             float flash = (0.24F - age) / 0.24F;
             RenderSystem.setShaderColor(0.78F, 1.0F, 1.0F, 0.25F + flash * 0.60F);
-            blitIcon(graphics, x, y, height);
+            blitStarGlow(graphics, x, y, height);
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
         }
 
@@ -274,12 +333,7 @@ public final class ShenronArmorBarOverlay {
             );
         }
 
-        if (age < 0.35F) {
-            int flashAlpha = Mth.clamp(Math.round(120.0F * (1.0F - age / 0.35F)), 0, 120);
-            int flashColor = (flashAlpha << 24) | 0xBFFFFF;
-            int right = x + Math.min(width, Math.max(height, Math.round(width * (0.25F + age))));
-            graphics.fill(x + height / 2, centerY - 1, right, centerY + 1, flashColor);
-        }
+        // The former horizontal break flash was indistinguishable from a stray line.
     }
 
     private static void blitWhole(
@@ -305,9 +359,9 @@ public final class ShenronArmorBarOverlay {
         );
     }
 
-    private static void blitIcon(GuiGraphics graphics, int x, int y, int height) {
+    private static void blitStarGlow(GuiGraphics graphics, int x, int y, int height) {
         graphics.blit(
-                FULL_TEXTURE,
+                STAR_GLOW_TEXTURE,
                 x,
                 y,
                 height,
@@ -316,9 +370,27 @@ public final class ShenronArmorBarOverlay {
                 0.0F,
                 SOURCE_ICON_SIZE,
                 SOURCE_ICON_SIZE,
-                TEXTURE_WIDTH,
-                TEXTURE_HEIGHT
+                SOURCE_ICON_SIZE,
+                SOURCE_ICON_SIZE
         );
+    }
+
+    private static float sanitizeProgress(float progress) {
+        return Float.isFinite(progress) ? Mth.clamp(progress, 0.0F, 1.0F) : 0.0F;
+    }
+
+    /**
+     * Floors partial values so the HUD never claims more Shield than the server owns.
+     * Exactly 1.0 is the only value allowed to occupy every track pixel.
+     */
+    static int calculateFillPixels(int trackPixels, float progress) {
+        if (trackPixels <= 0 || !Float.isFinite(progress) || progress <= 0.0F) {
+            return 0;
+        }
+        if (progress >= 1.0F) {
+            return trackPixels;
+        }
+        return Mth.clamp(Mth.floor(trackPixels * progress), 0, trackPixels - 1);
     }
 
     private static int scaleX(int sourceX, int targetWidth) {
@@ -340,7 +412,7 @@ public final class ShenronArmorBarOverlay {
         }
 
         private void observe(float progress, long now) {
-            if (this.lastProgress > 0.005F && progress <= 0.005F) {
+            if (this.lastProgress > 0.0F && progress <= 0.0F) {
                 this.breakStartedAt = now;
                 this.breakUntil = now + BREAK_DURATION_NANOS;
             }

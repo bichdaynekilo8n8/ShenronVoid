@@ -290,6 +290,13 @@ public final class ShenronEndingScreen {
         }
 
         @Override
+        public boolean canStartSilent() {
+            // Allow the SoundEngine to start this music at zero volume.
+            // The first 40 ticks then fade it in smoothly.
+            return true;
+        }
+
+        @Override
         public void tick() {
             ++this.playingTicks;
             float fadeIn = Mth.clamp(this.playingTicks / 40.0F, 0.0F, 1.0F);
