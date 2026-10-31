@@ -1,6 +1,7 @@
 package com.bich.shenron.registry;
 
 import com.bich.shenron.ShenronMod;
+import com.bich.shenron.particle.AbyssSlashOptions;
 import com.bich.shenron.particle.VoidSlashSwingOptions;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.particles.ParticleType;
@@ -22,6 +23,27 @@ public final class ModParticles {
 
     public static final Supplier<SimpleParticleType> SANDSTORM_MIST =
             PARTICLES.register("sandstorm_mist", () -> new SimpleParticleType(false));
+
+    /** Server-synchronized mesh snapshots for the virtual Abyss Strike slashes. */
+    public static final Supplier<ParticleType<AbyssSlashOptions>> ABYSS_SLASH =
+            PARTICLES.register("abyss_slash", () -> new ParticleType<AbyssSlashOptions>(false) {
+                @Override
+                public MapCodec<AbyssSlashOptions> codec() {
+                    return AbyssSlashOptions.MAP_CODEC;
+                }
+
+                @Override
+                public StreamCodec<? super RegistryFriendlyByteBuf, AbyssSlashOptions> streamCodec() {
+                    return AbyssSlashOptions.STREAM_CODEC;
+                }
+            });
+
+    public static final Supplier<SimpleParticleType> ABYSS_SPARK =
+            PARTICLES.register("abyss_spark", () -> new SimpleParticleType(false));
+    public static final Supplier<SimpleParticleType> ABYSS_MIST =
+            PARTICLES.register("abyss_mist", () -> new SimpleParticleType(false));
+    public static final Supplier<SimpleParticleType> ABYSS_SHARD =
+            PARTICLES.register("abyss_shard", () -> new SimpleParticleType(false));
 
     /** Seven-frame silver-white swing used by Void Slash only. */
     public static final Supplier<ParticleType<VoidSlashSwingOptions>> VOID_SLASH_SWING =

@@ -1,6 +1,8 @@
 package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.particle.AbyssSlashOptions;
+import com.bich.shenron.registry.ModParticles;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -168,10 +170,18 @@ public final class ShenronPhase1ProjectileSystem {
                 if (shot.slash) shot.hitEntities.add(victim.getUUID());
                 if (landed) boss.markSilverAfterglow(victim,
                         shot.slash ? 48 : 36, shot.slash ? 0.8F : 0.6F);
-                level.sendParticles(shot.slash ? ParticleTypes.SWEEP_ATTACK : ParticleTypes.END_ROD,
-                        victim.getX(), victim.getY() + victim.getBbHeight() * 0.5D,
-                        victim.getZ(), shot.slash ? 14 : 6,
-                        0.4D, 0.4D, 0.4D, 0.08D);
+                if (shot.slash) {
+                    level.sendParticles(ModParticles.ABYSS_SHARD.get(),
+                            victim.getX(), victim.getY() + victim.getBbHeight() * 0.5D,
+                            victim.getZ(), 8, 0.32D, 0.38D, 0.32D, 0.09D);
+                    level.sendParticles(ModParticles.ABYSS_SPARK.get(),
+                            victim.getX(), victim.getY() + victim.getBbHeight() * 0.5D,
+                            victim.getZ(), 4, 0.24D, 0.24D, 0.24D, 0.07D);
+                } else {
+                    level.sendParticles(ParticleTypes.END_ROD,
+                            victim.getX(), victim.getY() + victim.getBbHeight() * 0.5D,
+                            victim.getZ(), 6, 0.4D, 0.4D, 0.4D, 0.08D);
+                }
                 if (!shot.slash) { removeShot = true; break; }
             }
             if (removeShot) {
@@ -179,14 +189,49 @@ public final class ShenronPhase1ProjectileSystem {
                 continue;
             }
 
-            level.sendParticles(shot.slash ? ParticleTypes.SWEEP_ATTACK : ParticleTypes.END_ROD,
-                    end.x, end.y, end.z, shot.slash ? 3 : 2,
-                    shot.slash ? 0.25D : 0.10D,
-                    shot.slash ? 0.25D : 0.10D,
-                    shot.slash ? 0.25D : 0.10D, 0.0D);
+            if (shot.slash) {
+                emitAbyssSlashVisual(level, shot, end, blocked);
+            } else {
+                level.sendParticles(ParticleTypes.END_ROD,
+                        end.x, end.y, end.z, 2,
+                        0.10D, 0.10D, 0.10D, 0.0D);
+            }
 
             if (blocked) iterator.remove();
             else shot.position = next;
+        }
+    }
+
+    /**
+     * All rendering is client-side, carried by short-lived particle snapshots.
+     * The ribbon is 2.21 blocks wide (2 * 1.35 * 0.82), matching the slash's
+     * 1.10-block collision inflation without changing its hit detection.
+     */
+    private static void emitAbyssSlashVisual(ServerLevel level, Shot shot,
+                                              Vec3 position, boolean blocked) {
+        Vec3 direction = shot.velocity;
+        double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
+        float yaw = (float) Math.toDegrees(Math.atan2(direction.x, direction.z));
+        float pitch = (float) -Math.toDegrees(Math.atan2(direction.y, horizontal));
+        float scale = 0.82F;
+        level.sendParticles(new AbyssSlashOptions(scale, yaw, pitch, 0),
+                position.x, position.y, position.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+        // Keep the visual budget bounded even with the existing 32-shot cap.
+        if ((shot.ticksLeft & 1) == 0) {
+            level.sendParticles(new AbyssSlashOptions(scale, yaw, pitch, 1),
+                    position.x, position.y, position.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+            level.sendParticles(new AbyssSlashOptions(scale, yaw, pitch, 2),
+                    position.x, position.y, position.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+        }
+        if (shot.ticksLeft % 3 == 0) {
+            level.sendParticles(ModParticles.ABYSS_SPARK.get(),
+                    position.x, position.y, position.z, 1, .09D, .09D, .09D, .015D);
+            level.sendParticles(ModParticles.ABYSS_MIST.get(),
+                    position.x, position.y, position.z, 1, .06D, .06D, .06D, .008D);
+        }
+        if (blocked) {
+            level.sendParticles(ModParticles.ABYSS_SHARD.get(),
+                    position.x, position.y, position.z, 7, .22D, .22D, .22D, .07D);
         }
     }
 
