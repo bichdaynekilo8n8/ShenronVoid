@@ -182,7 +182,10 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         // Awakening is a hand-authored full-body cinematic pose. Its values are
         // already anatomically bounded; clamping it here flattened the kneel,
         // shoulder spread and roar into a stiff robot-like motion.
-        if (!entity.isAwakening()) stabilizeHumanoidRig();
+        // The death clip has deliberate deep knee/elbow bends and a falling
+        // shoulder twist. The generic combat limiter would clip those keys
+        // and make the collapse look like a rigid block falling over.
+        if (!entity.isAwakening() && !entity.isDeathCinematic()) stabilizeHumanoidRig();
         if (entity.isDeathCinematic()) applyLyingDeathPose(entity, partial);
     }
 

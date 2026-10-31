@@ -34,6 +34,20 @@ public final class ShenronDeathCinematic {
         double y = boss.getY();
         double z = boss.getZ();
 
+        // 0-3.5 seconds: tiny silver shocks travel through the SKIN model,
+        // while the knees buckle and the arms reach out to break the fall.
+        if (deathTick == 5 || deathTick == 20 || deathTick == 45) {
+            level.sendParticles(ParticleTypes.END_ROD,
+                    x, y + (deathTick < 45 ? 1.05D : 0.48D), z,
+                    deathTick == 5 ? 18 : 8,
+                    0.45D, 0.42D, 0.45D, 0.025D);
+        }
+        if (deathTick == 36) {
+            level.playSound(null, x, y, z,
+                    SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE,
+                    0.75F, 0.46F);
+        }
+
         // The fatal blow causes a slow fall; its landing is soft and grounded.
         if (deathTick == 70) {
             level.sendParticles(ParticleTypes.CLOUD,
@@ -42,6 +56,20 @@ public final class ShenronDeathCinematic {
             level.playSound(null, x, boss.getY(), z,
                     SoundEvents.ANVIL_LAND, SoundSource.HOSTILE,
                     0.9F, 0.6F);
+        }
+
+        // 3.5-12 seconds: the actual entity rises while prone. These sparse
+        // particles follow entity.getY() every frame; they never remain at
+        // the old ground coordinates or create a second fake armor body.
+        if (deathTick > 70 && deathTick < 240 && deathTick % 15 == 0) {
+            level.sendParticles(ParticleTypes.END_ROD,
+                    x, y + 0.22D, z,
+                    7, 0.62D, 0.32D, 0.62D, 0.014D);
+        }
+        if (deathTick == 155) {
+            level.playSound(null, x, y, z,
+                    SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE,
+                    0.95F, 0.82F);
         }
         // At tick 240 the floating body reaches its highest point.
         // Only then do the Ender Dragon-style explosions and rays appear.
