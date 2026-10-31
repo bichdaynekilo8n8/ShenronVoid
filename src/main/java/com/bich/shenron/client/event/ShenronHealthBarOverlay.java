@@ -11,6 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.BossEvent;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -49,6 +50,8 @@ public final class ShenronHealthBarOverlay {
     private static float pendingHealth = 1.0F;
     private static float previousHealth = 1.0F;
     private static boolean healthEventPending;
+    private static boolean pendingPhaseThree;
+    private static boolean previousPhaseThree;
 
     private static final Map<UUID, ShieldAnimationState> SHIELD_STATES = new HashMap<>();
     private static int cleanupCounter;
@@ -69,6 +72,10 @@ public final class ShenronHealthBarOverlay {
         event.setCanceled(true);
         pendingHealth = sanitize(boss.getProgress());
         previousHealth = pendingHealth;
+        // The server uses this otherwise-hidden vanilla style as a reliable
+        // phase marker; color alone is ambiguous during Phase 2 rage.
+        pendingPhaseThree = boss.getOverlay() == BossEvent.BossBarOverlay.NOTCHED_20;
+        previousPhaseThree = pendingPhaseThree;
         healthEventPending = true;
         event.setIncrement(0);
     }
@@ -77,6 +84,7 @@ public final class ShenronHealthBarOverlay {
     static void renderCombined(CustomizeGuiOverlayEvent.BossEventProgress event,
                                float shieldProgress) {
         float progress = healthEventPending ? pendingHealth : previousHealth;
+        boolean phaseThree = healthEventPending ? pendingPhaseThree : previousPhaseThree;
         healthEventPending = false;
         float shield = sanitize(shieldProgress);
         long now = System.nanoTime();
@@ -128,6 +136,14 @@ public final class ShenronHealthBarOverlay {
             // Both HUD values animate independently without a second big frame.
             renderShieldTrack(graphics, x, y, width, height, shield,
                     shieldState, now, seconds);
+
+            if (phaseThree) {
+                int shieldLeft = x + Math.round(SHIELD_SOURCE_LEFT * width / (float) TEXTURE_WIDTH);
+                int shieldRight = x + Math.round(SHIELD_SOURCE_RIGHT * width / (float) TEXTURE_WIDTH);
+                int shieldY = y + Math.round(SHIELD_SOURCE_Y * height / (float) TEXTURE_HEIGHT);
+                ShenronPhase3HudEffects.render(graphics, left, top, right, bottom,
+                        shieldLeft, shieldRight, shieldY, seconds);
+            }
         } finally {
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             RenderSystem.disableBlend();

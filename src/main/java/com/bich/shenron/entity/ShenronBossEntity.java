@@ -3549,18 +3549,15 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             this.bossEvent.setName(newTitle);
         }
 
-        // Doi mau theo trang thai cua Shenron
+        // The custom client HUD reads this hidden boss-bar style to identify
+        // Phase 3 without a new packet or guessing from the HP percentage.
+        this.bossEvent.setOverlay(this.isPhase3()
+                ? BossEvent.BossBarOverlay.NOTCHED_20
+                : BossEvent.BossBarOverlay.PROGRESS);
+
+        // Phase 3 is a stable rage color; the animated HUD supplies the pulse.
         if (this.isPhase3()) {
-            BossEvent.BossBarColor[] rainbow = {
-                    BossEvent.BossBarColor.RED,
-                    BossEvent.BossBarColor.YELLOW,
-                    BossEvent.BossBarColor.GREEN,
-                    BossEvent.BossBarColor.BLUE,
-                    BossEvent.BossBarColor.PURPLE,
-                    BossEvent.BossBarColor.PINK,
-                    BossEvent.BossBarColor.WHITE
-            };
-            this.bossEvent.setColor(rainbow[(this.tickCount / 5) % rainbow.length]);
+            this.bossEvent.setColor(BossEvent.BossBarColor.RED);
         } else if (this.isAwakening() || this.isVoidRage()) {
 
             this.bossEvent.setColor(
