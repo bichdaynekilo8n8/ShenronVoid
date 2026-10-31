@@ -4141,7 +4141,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         super.startSeenByPlayer(player);
         if (this.isShadowClone()) return;
 
-        // Client giu thu tu nhan packet: HP tren, Void Armor duoi.
+        // HP is registered first so it renders above the compact Shield HUD.
         this.bossEvent.addPlayer(player);
         this.shieldBossEvent.addPlayer(player);
     }
@@ -4152,7 +4152,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         super.stopSeenByPlayer(player);
         if (this.isShadowClone()) return;
 
-        // Go theo thu tu nguoc lai voi luc dang ky.
+        // Remove in reverse registration order.
         this.shieldBossEvent.removePlayer(player);
         this.bossEvent.removePlayer(player);
     }
