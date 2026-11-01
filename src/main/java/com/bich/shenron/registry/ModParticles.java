@@ -2,6 +2,7 @@ package com.bich.shenron.registry;
 
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.particle.AbyssSlashOptions;
+import com.bich.shenron.particle.ShenronHealOptions;
 import com.bich.shenron.particle.VoidPulseOptions;
 import com.bich.shenron.particle.VoidSlashSwingOptions;
 import com.mojang.serialization.MapCodec;
@@ -24,6 +25,20 @@ public final class ModParticles {
 
     public static final Supplier<SimpleParticleType> SANDSTORM_MIST =
             PARTICLES.register("sandstorm_mist", () -> new SimpleParticleType(false));
+
+    /** Green entity-following Soul Heal aura, cosmetic only. */
+    public static final Supplier<ParticleType<ShenronHealOptions>> PHASE1_HEAL =
+            PARTICLES.register("phase1_heal", () -> new ParticleType<ShenronHealOptions>(false) {
+                @Override
+                public MapCodec<ShenronHealOptions> codec() {
+                    return ShenronHealOptions.MAP_CODEC;
+                }
+
+                @Override
+                public StreamCodec<? super RegistryFriendlyByteBuf, ShenronHealOptions> streamCodec() {
+                    return ShenronHealOptions.STREAM_CODEC;
+                }
+            });
 
     /** Directional silver 3D pulse; only a visual snapshot, never a second projectile. */
     public static final Supplier<ParticleType<VoidPulseOptions>> VOID_PULSE =

@@ -12,6 +12,7 @@ import com.bich.shenron.entity.ai.ShenronMeleeAttackGoal;
 import com.bich.shenron.entity.ai.ShenronPhase2CombatGoal;
 import com.bich.shenron.entity.ai.ShenronUltimateGoal;
 import com.bich.shenron.particle.VoidSlashSwingOptions;
+import com.bich.shenron.particle.ShenronHealOptions;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -884,6 +885,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     private static final int PHASE1_HEAL_WEIGHT = 10;
     private static final float INHERITED_HEAL_RATIO = 0.10F;
     private static final int PHASE1_HEAL_COOLDOWN = 140;
+    private static final DustParticleOptions PHASE1_HEAL_GREEN_DUST =
+            new DustParticleOptions(new Vector3f(0.21F, 0.89F, 0.43F), 1.15F);
     private static final int PHASE1_SPECIAL_COOLDOWN = 0;
     private static final float PHASE1_SPECIAL_USE_CHANCE = 0.55F;
     private int phase1SpecialCooldownTicks = 0;
@@ -1055,9 +1058,22 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             case VOID_SLASH -> "basic_attack";
             case ABYSS_STRIKE -> "abyss_strike";
             case VOID_PULSE -> "void_pulse";
-            case PHASE1_HEAL -> "void_pulse";
+            case PHASE1_HEAL -> "inherited_heal";
         };
         this.triggerAnim("attack_controller", animationTrigger);
+        if (attack == AttackType.PHASE1_HEAL && !finisher) {
+            this.emitPhase1HealCharge();
+        }
+    }
+
+    /** Three delayed, owner-following green rings fill the existing 24-tick cast. */
+    private void emitPhase1HealCharge() {
+        if (!(this.level() instanceof ServerLevel level) || !this.canRestoreExactInheritedHeal()) return;
+        for (int delay = 0; delay <= 8; delay += 4) {
+            level.sendParticles(new ShenronHealOptions(this.getId(), 0, delay),
+                    this.getX(), this.getY(), this.getZ(), 1,
+                    0.0D, 0.0D, 0.0D, 0.0D);
+        }
     }
 
     /** Huy don danh thuong khi mot tuyet ky uu tien cao bat dau. */
@@ -3500,9 +3516,16 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         this.setHealthFromBossLogic(this.getHealth() + maximum * INHERITED_HEAL_RATIO);
         if (this.isPhase1()) this.phase1HealCooldownTicks = PHASE1_HEAL_COOLDOWN;
         if (this.level() instanceof ServerLevel serverLevel) {
-            serverLevel.sendParticles(ShenronSilverAfterglow.WHITE,
-                    this.getX(), this.getY() + this.getBbHeight() * 0.8D, this.getZ(),
-                    20, 0.75D, 0.6D, 0.75D, 0.05D);
+            serverLevel.sendParticles(new ShenronHealOptions(this.getId(), 1, 0),
+                    this.getX(), this.getY(), this.getZ(), 1,
+                    0.0D, 0.0D, 0.0D, 0.0D);
+            serverLevel.sendParticles(
+                    PHASE1_HEAL_GREEN_DUST,
+                    this.getX(), this.getY() + this.getBbHeight() * 0.55D, this.getZ(),
+                    18, 0.55D, 0.65D, 0.55D, 0.045D);
+            serverLevel.sendParticles(ParticleTypes.END_ROD,
+                    this.getX(), this.getY() + this.getBbHeight() * 0.55D, this.getZ(),
+                    7, 0.42D, 0.48D, 0.42D, 0.025D);
             serverLevel.playSound(null, this.getX(), this.getY(), this.getZ(),
                     SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 0.9F, 1.35F);
         }
@@ -4279,6 +4302,18 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         }
 
         this.attackTicksRemaining--;
+
+        // Small green motes gather around the caster only during the charge.
+        if (this.currentAttack == AttackType.PHASE1_HEAL
+                && !this.currentAttackIsFinisher
+                && !this.currentAttackImpactResolved
+                && this.attackTicksRemaining > HEAL_HIT_TICK
+                && (this.attackTicksRemaining & 1) == 0
+                && this.level() instanceof ServerLevel healLevel) {
+            healLevel.sendParticles(PHASE1_HEAL_GREEN_DUST,
+                    this.getX(), this.getY() + this.getBbHeight() * 0.52D, this.getZ(),
+                    3, 0.46D, 0.45D, 0.46D, 0.015D);
+        }
 
         int impactTick = switch (this.currentAttack) {
             case VOID_SLASH -> SLASH_HIT_TICK;
