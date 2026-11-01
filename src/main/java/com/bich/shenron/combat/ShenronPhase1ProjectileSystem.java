@@ -2,6 +2,7 @@ package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.particle.AbyssSlashOptions;
+import com.bich.shenron.particle.VoidPulseOptions;
 import com.bich.shenron.registry.ModParticles;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -192,13 +193,32 @@ public final class ShenronPhase1ProjectileSystem {
             if (shot.slash) {
                 emitAbyssSlashVisual(level, shot, end, blocked);
             } else {
-                level.sendParticles(ParticleTypes.END_ROD,
-                        end.x, end.y, end.z, 2,
-                        0.10D, 0.10D, 0.10D, 0.0D);
+                emitVoidPulseVisual(level, shot, end, blocked);
             }
 
             if (blocked) iterator.remove();
             else shot.position = next;
+        }
+    }
+
+    /** A lightweight client mesh follows the exact server-tested bolt path. */
+    private static void emitVoidPulseVisual(ServerLevel level, Shot shot,
+                                            Vec3 position, boolean blocked) {
+        Vec3 direction = shot.velocity;
+        double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
+        float yaw = (float) Math.toDegrees(Math.atan2(direction.x, direction.z));
+        float pitch = (float) -Math.toDegrees(Math.atan2(direction.y, horizontal));
+        level.sendParticles(new VoidPulseOptions(yaw, pitch),
+                position.x, position.y, position.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+
+        // Required vanilla trail, unchanged in density from the original pulse.
+        level.sendParticles(ParticleTypes.END_ROD,
+                position.x, position.y, position.z, 2,
+                0.10D, 0.10D, 0.10D, 0.0D);
+        if (blocked) {
+            level.sendParticles(ModParticles.ABYSS_SPARK.get(),
+                    position.x, position.y, position.z, 5,
+                    0.12D, 0.12D, 0.12D, 0.045D);
         }
     }
 

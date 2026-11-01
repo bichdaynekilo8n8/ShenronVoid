@@ -2,6 +2,7 @@ package com.bich.shenron.registry;
 
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.particle.AbyssSlashOptions;
+import com.bich.shenron.particle.VoidPulseOptions;
 import com.bich.shenron.particle.VoidSlashSwingOptions;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.particles.ParticleType;
@@ -23,6 +24,20 @@ public final class ModParticles {
 
     public static final Supplier<SimpleParticleType> SANDSTORM_MIST =
             PARTICLES.register("sandstorm_mist", () -> new SimpleParticleType(false));
+
+    /** Directional silver 3D pulse; only a visual snapshot, never a second projectile. */
+    public static final Supplier<ParticleType<VoidPulseOptions>> VOID_PULSE =
+            PARTICLES.register("void_pulse", () -> new ParticleType<VoidPulseOptions>(false) {
+                @Override
+                public MapCodec<VoidPulseOptions> codec() {
+                    return VoidPulseOptions.MAP_CODEC;
+                }
+
+                @Override
+                public StreamCodec<? super RegistryFriendlyByteBuf, VoidPulseOptions> streamCodec() {
+                    return VoidPulseOptions.STREAM_CODEC;
+                }
+            });
 
     /** Server-synchronized mesh snapshots for the virtual Abyss Strike slashes. */
     public static final Supplier<ParticleType<AbyssSlashOptions>> ABYSS_SLASH =
