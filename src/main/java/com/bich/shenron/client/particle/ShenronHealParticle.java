@@ -16,7 +16,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * Original emerald Soul Heal-inspired three-ring aura and finishing shockwave.
+ * Emerald three-ring healing aura and finishing shockwave.
  * All motion and rendering are client-only; server HP changes remain authoritative.
  */
 public final class ShenronHealParticle extends TextureSheetParticle {
@@ -163,7 +163,7 @@ public final class ShenronHealParticle extends TextureSheetParticle {
         buffer.addVertex(position.x(), position.y(), position.z())
                 .setUv(Mth.lerp(u, this.getU0(), this.getU1()),
                         Mth.lerp(v, this.getV0(), this.getV1()))
-                .setColor(1.0F, 1.0F, 1.0F, opacity)
+                .setColor(0.24F, 0.96F, 0.52F, opacity)
                 .setLight(0xF000F0);
     }
 

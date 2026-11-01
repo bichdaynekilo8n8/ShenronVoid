@@ -885,8 +885,10 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     private static final int PHASE1_HEAL_WEIGHT = 10;
     private static final float INHERITED_HEAL_RATIO = 0.10F;
     private static final int PHASE1_HEAL_COOLDOWN = 140;
-    private static final DustParticleOptions PHASE1_HEAL_GREEN_DUST =
-            new DustParticleOptions(new Vector3f(0.21F, 0.89F, 0.43F), 1.15F);
+    private static final DustParticleOptions PHASE1_HEAL_EMERALD_DUST =
+            new DustParticleOptions(new Vector3f(0.24F, 0.92F, 0.47F), 1.15F);
+    private static final DustParticleOptions VOID_SLASH_CRIMSON_DUST =
+            new DustParticleOptions(new Vector3f(0.96F, 0.16F, 0.25F), 1.1F);
     private static final int PHASE1_SPECIAL_COOLDOWN = 0;
     private static final float PHASE1_SPECIAL_USE_CHANCE = 0.55F;
     private int phase1SpecialCooldownTicks = 0;
@@ -1066,7 +1068,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         }
     }
 
-    /** Three delayed, owner-following green rings fill the existing 24-tick cast. */
+    /** Three delayed, owner-following emerald rings fill the existing 24-tick cast. */
     private void emitPhase1HealCharge() {
         if (!(this.level() instanceof ServerLevel level) || !this.canRestoreExactInheritedHeal()) return;
         for (int delay = 0; delay <= 8; delay += 4) {
@@ -3444,6 +3446,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
             triggerWhiteImpact(target, 1.0D, false);
             markSilverAfterglow(target, 36, 0.6F);
+            if (this.level() instanceof ServerLevel impactLevel) {
+                impactLevel.sendParticles(VOID_SLASH_CRIMSON_DUST,
+                        target.getX(), target.getY() + target.getBbHeight() * 0.5D,
+                        target.getZ(), 10, 0.28D, 0.32D, 0.28D, 0.05D);
+            }
         }
     }
 
@@ -3520,7 +3527,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                     this.getX(), this.getY(), this.getZ(), 1,
                     0.0D, 0.0D, 0.0D, 0.0D);
             serverLevel.sendParticles(
-                    PHASE1_HEAL_GREEN_DUST,
+                    PHASE1_HEAL_EMERALD_DUST,
                     this.getX(), this.getY() + this.getBbHeight() * 0.55D, this.getZ(),
                     18, 0.55D, 0.65D, 0.55D, 0.045D);
             serverLevel.sendParticles(ParticleTypes.END_ROD,
@@ -4303,14 +4310,14 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
         this.attackTicksRemaining--;
 
-        // Small green motes gather around the caster only during the charge.
+        // Small emerald motes gather around the caster during the charge.
         if (this.currentAttack == AttackType.PHASE1_HEAL
                 && !this.currentAttackIsFinisher
                 && !this.currentAttackImpactResolved
                 && this.attackTicksRemaining > HEAL_HIT_TICK
                 && (this.attackTicksRemaining & 1) == 0
                 && this.level() instanceof ServerLevel healLevel) {
-            healLevel.sendParticles(PHASE1_HEAL_GREEN_DUST,
+            healLevel.sendParticles(PHASE1_HEAL_EMERALD_DUST,
                     this.getX(), this.getY() + this.getBbHeight() * 0.52D, this.getZ(),
                     3, 0.46D, 0.45D, 0.46D, 0.015D);
         }

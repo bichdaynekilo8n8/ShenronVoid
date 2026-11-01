@@ -4,6 +4,7 @@ import com.bich.shenron.ShenronMod;
 import com.bich.shenron.particle.AbyssSlashOptions;
 import com.bich.shenron.particle.ShenronHealOptions;
 import com.bich.shenron.particle.VoidPulseOptions;
+import com.bich.shenron.particle.VoidTeleportOptions;
 import com.bich.shenron.particle.VoidSlashSwingOptions;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.particles.ParticleType;
@@ -37,6 +38,20 @@ public final class ModParticles {
                 @Override
                 public StreamCodec<? super RegistryFriendlyByteBuf, ShenronHealOptions> streamCodec() {
                     return ShenronHealOptions.STREAM_CODEC;
+                }
+            });
+
+    /** Server-synced silver teleport swirl, arrival ring, afterimage and flash. */
+    public static final Supplier<ParticleType<VoidTeleportOptions>> VOID_TELEPORT =
+            PARTICLES.register("void_teleport", () -> new ParticleType<VoidTeleportOptions>(false) {
+                @Override
+                public MapCodec<VoidTeleportOptions> codec() {
+                    return VoidTeleportOptions.MAP_CODEC;
+                }
+
+                @Override
+                public StreamCodec<? super RegistryFriendlyByteBuf, VoidTeleportOptions> streamCodec() {
+                    return VoidTeleportOptions.STREAM_CODEC;
                 }
             });
 

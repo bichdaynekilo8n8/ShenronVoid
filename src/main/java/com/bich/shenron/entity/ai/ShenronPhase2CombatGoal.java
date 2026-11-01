@@ -6,7 +6,9 @@ import com.bich.shenron.combat.ShenronThrowCollisionHandler;
 import com.bich.shenron.combat.ShenronStunHandler;
 import com.bich.shenron.combat.ShenronSilverAfterglow;
 import com.bich.shenron.combat.ShenronPhase3SkillSystem;
+import com.bich.shenron.particle.VoidTeleportOptions;
 import com.bich.shenron.registry.ModEntities;
+import com.bich.shenron.registry.ModParticles;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -41,11 +43,10 @@ import java.util.WeakHashMap;
 public class ShenronPhase2CombatGoal extends Goal {
 
     // Impact tick tinh theo remainingTicks, khop voi duration/animation.
-    // Ba lan blink lien tiep trong mot animation, Void Rage them lan thu tu.
+    // Exactly three blinks per cast, even during Void Rage.
     private static final int TELEPORT_HOP_1 = 16;
     private static final int TELEPORT_HOP_2 = 10;
     private static final int TELEPORT_HOP_3 = 4;
-    private static final int TELEPORT_RAGE_HOP = 2;
     private static final double TELEPORT_MIN_DISTANCE = 3.5D;
     private static final double TELEPORT_MAX_DISTANCE = 6.0D;
     private static final int[] TELEPORT_HEIGHT_OFFSETS = {0, 1, -1, 2, -2, 3, -3};
@@ -115,6 +116,8 @@ public class ShenronPhase2CombatGoal extends Goal {
                     new Vector3f(0.78F, 0.84F, 0.92F),
                     1.5F
             );
+    private static final DustParticleOptions VOID_TELEPORT_VIOLET_DUST =
+            new DustParticleOptions(new Vector3f(0.65F, 0.37F, 0.97F), 1.15F);
     private static final DustParticleOptions LASER_WARNING_DUST =
             new DustParticleOptions(new Vector3f(0.94F, 0.98F, 1.0F), 1.25F);
     private static final int LASER_WARNING_TICKS = 10;
@@ -908,12 +911,9 @@ public class ShenronPhase2CombatGoal extends Goal {
             case VOID_TELEPORT -> {
                 if (remainingTicks == TELEPORT_HOP_1
                         || remainingTicks == TELEPORT_HOP_2
-                        || remainingTicks == TELEPORT_HOP_3
-                        || (boss.isVoidRage()
-                        && remainingTicks == TELEPORT_RAGE_HOP)) {
-                    boolean finalHop = remainingTicks == (boss.isVoidRage()
-                            ? TELEPORT_RAGE_HOP : TELEPORT_HOP_3);
-                    performVoidTeleport(serverLevel, finalHop);
+                        || remainingTicks == TELEPORT_HOP_3) {
+                    performVoidTeleport(serverLevel,
+                            remainingTicks == TELEPORT_HOP_3);
                 }
             }
 
@@ -1062,25 +1062,53 @@ public class ShenronPhase2CombatGoal extends Goal {
 
         Vec3 destination = findSafeTeleportDestination(level, target);
         if (destination == null) {
-            // Khong co nen dung/du khoang trong: bo qua lan nay, khong teleport mu.
+            // A missed hop is not allowed to clip into solid blocks. The
+            // final scheduled hop still concludes the cast's protection rule.
+            if (finalHop) boss.grantSpecialHpProtection(8);
             return;
         }
 
-        particles(level, boss.position().add(0.0D, 1.0D, 0.0D), 22);
+        Vec3 departure = boss.position();
+        float visualRadius = Mth.clamp(boss.getBbWidth() * 1.45F, 0.9F, 1.8F);
+        float visualHeight = Mth.clamp(boss.getBbHeight(), 1.8F, 4.5F);
+        spawnVoidTeleportVfx(level, departure, VoidTeleportOptions.DEPARTURE,
+                visualRadius, visualHeight);
+        spawnVoidTeleportVfx(level, departure, VoidTeleportOptions.AFTERIMAGE,
+                visualRadius, visualHeight);
+        level.sendParticles(VOID_TELEPORT_VIOLET_DUST,
+                departure.x, departure.y + visualHeight * 0.48D, departure.z,
+                7, visualRadius * 0.35D, visualHeight * 0.31D,
+                visualRadius * 0.35D, 0.016D);
+        level.sendParticles(ParticleTypes.END_ROD,
+                departure.x, departure.y + visualHeight * 0.48D, departure.z,
+                2, visualRadius * 0.20D, visualHeight * 0.20D,
+                visualRadius * 0.20D, 0.01D);
+
         boss.teleportTo(destination.x, destination.y, destination.z);
         boss.setDeltaMovement(Vec3.ZERO);
         boss.getNavigation().stop();
         boss.getLookControl().setLookAt(target, 60.0F, 60.0F);
-        particles(level, boss.position().add(0.0D, 1.0D, 0.0D), 28);
+        Vec3 arrival = boss.position();
+        spawnVoidTeleportVfx(level, arrival, VoidTeleportOptions.ARRIVAL_RING,
+                visualRadius, visualHeight);
+        spawnVoidTeleportVfx(level, arrival, VoidTeleportOptions.RIBBON,
+                visualRadius, visualHeight);
+        level.sendParticles(VOID_TELEPORT_VIOLET_DUST,
+                arrival.x, arrival.y + visualHeight * 0.49D, arrival.z,
+                12, visualRadius * 0.55D, visualHeight * 0.33D,
+                visualRadius * 0.55D, 0.025D);
 
         playSound(SoundEvents.ENDERMAN_TELEPORT);
 
-        // Chi lan blink CUOI moi co the gay damage, tranh nhan 3-4 lan don.
+        // Only the third blink may damage the target; never multi-hit the cast.
         if (finalHop) {
             if (boss.distanceToSqr(target) <= 25.0D
                     && ShenronCombatDamage.hit(
                     boss, target, ShenronCombatDamage.Kind.PHYSICAL, 1.75F
             )) {
+                spawnVoidTeleportVfx(level, target.position(),
+                        VoidTeleportOptions.FINISH_FLASH,
+                        visualRadius * 0.9F, visualHeight);
                 target.knockback(
                         1.2D,
                         boss.getX() - target.getX(),
@@ -1090,6 +1118,12 @@ public class ShenronPhase2CombatGoal extends Goal {
             }
             boss.grantSpecialHpProtection(8);
         }
+    }
+
+    private static void spawnVoidTeleportVfx(ServerLevel level, Vec3 origin,
+                                             int style, float radius, float height) {
+        level.sendParticles(new VoidTeleportOptions(style, radius, height),
+                origin.x, origin.y, origin.z, 1, 0, 0, 0, 0);
     }
 
     private Vec3 findSafeTeleportDestination(ServerLevel level, LivingEntity victim) {
@@ -1115,7 +1149,9 @@ public class ShenronPhase2CombatGoal extends Goal {
 
             double dx = x - victim.getX();
             double dz = z - victim.getZ();
-            if (dx * dx + dz * dz < TELEPORT_MIN_DISTANCE * TELEPORT_MIN_DISTANCE) {
+            double horizontalDistanceSq = dx * dx + dz * dz;
+            if (horizontalDistanceSq < TELEPORT_MIN_DISTANCE * TELEPORT_MIN_DISTANCE
+                    || horizontalDistanceSq > TELEPORT_MAX_DISTANCE * TELEPORT_MAX_DISTANCE) {
                 continue;
             }
 

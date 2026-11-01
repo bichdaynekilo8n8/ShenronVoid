@@ -5,6 +5,7 @@ import com.bich.shenron.particle.AbyssSlashOptions;
 import com.bich.shenron.particle.VoidPulseOptions;
 import com.bich.shenron.registry.ModParticles;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -17,6 +18,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -32,6 +34,8 @@ public final class ShenronPhase1ProjectileSystem {
     private static final int MAX_FLIGHT_TICKS = 38;
     private static final double SLASH_SPEED = 3.0D;
     private static final float STONE_HARDNESS = 1.5F;
+    private static final DustParticleOptions PULSE_CYAN_DUST =
+            new DustParticleOptions(new Vector3f(0.17F, 0.84F, 1.0F), 0.95F);
     private final List<Shot> shots = new ArrayList<>();
 
     private static final class Shot {
@@ -39,14 +43,17 @@ public final class ShenronPhase1ProjectileSystem {
         private Vec3 velocity;
         private final LivingEntity trackedTarget;
         private final boolean slash;
+        private final float roll;
         private final Set<UUID> hitEntities = new HashSet<>();
         private int ticksLeft = MAX_FLIGHT_TICKS;
 
-        private Shot(Vec3 position, Vec3 velocity, LivingEntity trackedTarget, boolean slash) {
+        private Shot(Vec3 position, Vec3 velocity, LivingEntity trackedTarget,
+                     boolean slash, float roll) {
             this.position = position;
             this.velocity = velocity;
             this.trackedTarget = trackedTarget;
             this.slash = slash;
+            this.roll = roll;
         }
     }
 
@@ -55,24 +62,29 @@ public final class ShenronPhase1ProjectileSystem {
     }
 
     public boolean launch(ShenronBossEntity boss, LivingEntity target, boolean slash) {
-        return launchInternal(boss, target, slash, Vec3.ZERO, true);
+        return launchInternal(boss, target, slash, Vec3.ZERO, true, 0.0D, 0.0F);
     }
 
     public int launchSlashVolley(ShenronBossEntity boss, LivingEntity target, int requestedCount) {
         int count = Math.max(1, Math.min(6, requestedCount));
         int launched = 0;
         for (int i = 0; i < count; i++) {
+            double slot = i - (count - 1) * 0.5D;
             Vec3 spread = new Vec3(
                     (boss.getRandom().nextDouble() - 0.5D) * 1.25D,
                     (boss.getRandom().nextDouble() - 0.5D) * 0.80D,
                     (boss.getRandom().nextDouble() - 0.5D) * 1.25D);
-            if (launchInternal(boss, target, true, spread, i == 0)) launched++;
+            float roll = (float) (slot * 9.0D
+                    + (boss.getRandom().nextDouble() - 0.5D) * 14.0D);
+            if (launchInternal(boss, target, true, spread, i == 0,
+                    slot * 0.36D, roll)) launched++;
         }
         return launched;
     }
 
     private boolean launchInternal(ShenronBossEntity boss, LivingEntity target,
-                                   boolean slash, Vec3 aimOffset, boolean playSound) {
+                                   boolean slash, Vec3 aimOffset, boolean playSound,
+                                   double lateralOffset, float roll) {
         if (!(boss.level() instanceof ServerLevel level)
                 || (!boss.isPhase1() && !boss.isPhase2()) || boss.isAwakening()
                 || target == null || !target.isAlive() || boss.isAlliedTo(target)
@@ -81,15 +93,31 @@ public final class ShenronPhase1ProjectileSystem {
             return false;
         }
 
-        Vec3 origin = boss.getEyePosition().add(0.0D, -0.25D, 0.0D);
+        Vec3 origin = boss.getEyePosition().add(0.0D, -0.30D, 0.0D);
         Vec3 targetVelocity = target.getDeltaMovement();
         double speed = slash ? SLASH_SPEED : 1.65D;
         double leadTicks = Math.min(5.0D, boss.distanceTo(target) / speed * 0.35D);
         Vec3 predicted = target.getEyePosition().add(targetVelocity.scale(leadTicks)).add(aimOffset);
+        // Release the blade just ahead of the torso, with a small sideways fan.
+        // All 1-6 blades remain independently aimed instead of visually stacking.
+        Vec3 initialAim = predicted.subtract(origin);
+        if (initialAim.lengthSqr() < 0.0001D) return false;
+        if (slash) {
+            Vec3 forward = initialAim.normalize();
+            Vec3 right = new Vec3(forward.z, 0.0D, -forward.x);
+            right = right.lengthSqr() > 0.0001D ? right.normalize() : new Vec3(1.0D, 0.0D, 0.0D);
+            origin = origin.add(forward.scale(0.75D)).add(right.scale(lateralOffset));
+        }
         Vec3 direction = predicted.subtract(origin);
         if (direction.lengthSqr() < 0.0001D) return false;
 
-        shots.add(new Shot(origin, direction.normalize().scale(speed), target, slash));
+        Shot shot = new Shot(origin, direction.normalize().scale(speed), target, slash, roll);
+        shots.add(shot);
+        if (slash) {
+            // Draw the release frame too; otherwise the first visible mesh is
+            // already three blocks away from the caster's hands.
+            emitAbyssSlashVisual(level, shot, origin, false);
+        }
         if (playSound) {
             level.playSound(null, boss.getX(), boss.getY(), boss.getZ(),
                     SoundEvents.BLAZE_SHOOT, SoundSource.HOSTILE,
@@ -179,9 +207,12 @@ public final class ShenronPhase1ProjectileSystem {
                             victim.getX(), victim.getY() + victim.getBbHeight() * 0.5D,
                             victim.getZ(), 4, 0.24D, 0.24D, 0.24D, 0.07D);
                 } else {
+                    level.sendParticles(PULSE_CYAN_DUST,
+                            victim.getX(), victim.getY() + victim.getBbHeight() * 0.5D,
+                            victim.getZ(), 5, 0.4D, 0.4D, 0.4D, 0.08D);
                     level.sendParticles(ParticleTypes.END_ROD,
                             victim.getX(), victim.getY() + victim.getBbHeight() * 0.5D,
-                            victim.getZ(), 6, 0.4D, 0.4D, 0.4D, 0.08D);
+                            victim.getZ(), 1, 0.25D, 0.25D, 0.25D, 0.02D);
                 }
                 if (!shot.slash) { removeShot = true; break; }
             }
@@ -211,43 +242,53 @@ public final class ShenronPhase1ProjectileSystem {
         level.sendParticles(new VoidPulseOptions(yaw, pitch),
                 position.x, position.y, position.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
 
-        // Required vanilla trail, unchanged in density from the original pulse.
-        level.sendParticles(ParticleTypes.END_ROD,
+        // Cyan trail with one vanilla END_ROD glint for the original sparkle.
+        level.sendParticles(PULSE_CYAN_DUST,
                 position.x, position.y, position.z, 2,
                 0.10D, 0.10D, 0.10D, 0.0D);
+        level.sendParticles(ParticleTypes.END_ROD,
+                position.x, position.y, position.z, 1,
+                0.06D, 0.06D, 0.06D, 0.0D);
         if (blocked) {
-            level.sendParticles(ModParticles.ABYSS_SPARK.get(),
+            // Do not reuse gold ABYSS_SPARK on a cyan VOID_PULSE impact.
+            level.sendParticles(PULSE_CYAN_DUST,
                     position.x, position.y, position.z, 5,
                     0.12D, 0.12D, 0.12D, 0.045D);
         }
     }
 
-    /**
-     * All rendering is client-side, carried by short-lived particle snapshots.
-     * The ribbon is 2.21 blocks wide (2 * 1.35 * 0.82), matching the slash's
-     * 1.10-block collision inflation without changing its hit detection.
-     */
+    /** Render-only layers follow the same direction as the server collision ray. */
     private static void emitAbyssSlashVisual(ServerLevel level, Shot shot,
                                               Vec3 position, boolean blocked) {
         Vec3 direction = shot.velocity;
         double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
         float yaw = (float) Math.toDegrees(Math.atan2(direction.x, direction.z));
         float pitch = (float) -Math.toDegrees(Math.atan2(direction.y, horizontal));
-        float scale = 0.82F;
-        level.sendParticles(new AbyssSlashOptions(scale, yaw, pitch, 0),
+        float scale = 0.86F;
+        level.sendParticles(new AbyssSlashOptions(scale, yaw, pitch, shot.roll, 0),
                 position.x, position.y, position.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-        // Keep the visual budget bounded even with the existing 32-shot cap.
-        if ((shot.ticksLeft & 1) == 0) {
-            level.sendParticles(new AbyssSlashOptions(scale, yaw, pitch, 1),
-                    position.x, position.y, position.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-            level.sendParticles(new AbyssSlashOptions(scale, yaw, pitch, 2),
-                    position.x, position.y, position.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-        }
+        // The halo and wake must be emitted every tick: alternating layers
+        // made 3-block-per-tick projectiles look like flickering billboards.
+        level.sendParticles(new AbyssSlashOptions(scale, yaw, pitch, shot.roll, 1),
+                position.x, position.y, position.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+        level.sendParticles(new AbyssSlashOptions(scale, yaw, pitch, shot.roll, 2),
+                position.x, position.y, position.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
         if (shot.ticksLeft % 3 == 0) {
+            double yawRad = Math.toRadians(yaw);
+            double rollRad = Math.toRadians(shot.roll);
+            Vec3 right = new Vec3(Math.cos(yawRad), 0.0D, -Math.sin(yawRad));
+            Vec3 up = direction.normalize().cross(right);
+            Vec3 tip = right.scale(Math.cos(rollRad)).add(up.scale(Math.sin(rollRad)))
+                    .scale(1.10D);
+            Vec3 leftTip = position.subtract(tip);
+            Vec3 rightTip = position.add(tip);
             level.sendParticles(ModParticles.ABYSS_SPARK.get(),
-                    position.x, position.y, position.z, 1, .09D, .09D, .09D, .015D);
+                    leftTip.x, leftTip.y, leftTip.z, 1, .035D, .035D, .035D, .012D);
+            level.sendParticles(ModParticles.ABYSS_SPARK.get(),
+                    rightTip.x, rightTip.y, rightTip.z, 1, .035D, .035D, .035D, .012D);
+            Vec3 wake = position.subtract(direction.normalize().scale(0.65D));
             level.sendParticles(ModParticles.ABYSS_MIST.get(),
-                    position.x, position.y, position.z, 1, .06D, .06D, .06D, .008D);
+                    wake.x, wake.y, wake.z, 1, .08D, .08D, .08D, .008D);
         }
         if (blocked) {
             level.sendParticles(ModParticles.ABYSS_SHARD.get(),

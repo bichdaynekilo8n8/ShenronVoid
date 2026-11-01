@@ -11,6 +11,7 @@ import com.bich.shenron.client.particle.AbyssSlashParticle;
 import com.bich.shenron.client.particle.AbyssSilverAccentParticle;
 import com.bich.shenron.client.particle.VoidPulseParticle;
 import com.bich.shenron.client.particle.ShenronHealParticle;
+import com.bich.shenron.client.particle.VoidTeleportParticle;
 import com.bich.shenron.registry.ModEntities;
 import com.bich.shenron.registry.ModParticles;
 
@@ -49,5 +50,6 @@ public class ModClientEvents {
         event.registerSpriteSet(ModParticles.ABYSS_SHARD.get(), AbyssSilverAccentParticle.ShardFactory::new);
         event.registerSpriteSet(ModParticles.VOID_PULSE.get(), VoidPulseParticle.Factory::new);
         event.registerSpriteSet(ModParticles.PHASE1_HEAL.get(), ShenronHealParticle.Factory::new);
+        event.registerSpriteSet(ModParticles.VOID_TELEPORT.get(), VoidTeleportParticle.Factory::new);
     }
 }

@@ -15,14 +15,18 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * Crescent mesh render for server-side virtual Abyss Strike projectiles.
- * Uses particle-atlas textures and never spawns a second damage-bearing entity.
- * Each payload is a 2-tick visual snapshot; gameplay remains server-authoritative.
+ * Three independently textured pieces of a golden crescent: a hard blade,
+ * a soft outer halo and an X-shaped, tapered speed wake. No client-side damage.
+ * The 3D mesh is built perpendicular to the travel axis, not camera-facing.
  */
 public final class AbyssSlashParticle extends TextureSheetParticle {
-    private static final int SEGMENTS = 14;
+    private static final int BLADE_SEGMENTS = 24;
+    private static final int WAKE_SEGMENTS = 6;
+    private static final double FLIGHT_SPEED = 3.0D;
+
     private final float yaw;
     private final float pitch;
+    private final float roll;
     private final float visualScale;
     private final int layer;
 
@@ -31,27 +35,30 @@ public final class AbyssSlashParticle extends TextureSheetParticle {
         super(level, x, y, z);
         this.yaw = options.yaw();
         this.pitch = options.pitch();
-        this.visualScale = Mth.clamp(options.scale(), .45F, 1.10F);
+        this.roll = options.roll();
+        this.visualScale = Mth.clamp(options.scale(), 0.45F, 1.10F);
         this.layer = Mth.clamp(options.layer(), 0, 2);
-        this.lifetime = 2;
+        this.lifetime = 1;
         this.hasPhysics = false;
         this.gravity = 0.0F;
         this.friction = 1.0F;
-        this.rCol = this.gCol = this.bCol = 1.0F;
+        // ABYSS_STRIKE: antique gold blade with an amber outer halo.
+        this.rCol = this.layer == 1 ? 0.94F : 1.0F;
+        this.gCol = this.layer == 1 ? 0.53F : 0.75F;
+        this.bCol = this.layer == 1 ? 0.14F : 0.29F;
         this.alpha = baseAlpha();
-        // One particle definition with three textures, fixed per visual layer.
         this.setSprite(sprites.get(this.layer, 2));
-        // Advance gently between server updates; a new snapshot replaces this next tick.
-        float yRad = (float) Math.toRadians(this.yaw);
-        float pRad = (float) Math.toRadians(this.pitch);
-        float lateral = Mth.cos(pRad) * 1.15F;
-        this.xd = Mth.sin(yRad) * lateral;
-        this.yd = -Mth.sin(pRad) * 1.15F;
-        this.zd = Mth.cos(yRad) * lateral;
+
+        // Match the real 3-block-per-tick ray instead of lagging behind it.
+        float yawRadians = (float) Math.toRadians(this.yaw);
+        float pitchRadians = (float) Math.toRadians(this.pitch);
+        this.xd = Mth.sin(yawRadians) * Mth.cos(pitchRadians) * FLIGHT_SPEED;
+        this.yd = -Mth.sin(pitchRadians) * FLIGHT_SPEED;
+        this.zd = Mth.cos(yawRadians) * Mth.cos(pitchRadians) * FLIGHT_SPEED;
     }
 
     private float baseAlpha() {
-        return this.layer == 0 ? 1.0F : this.layer == 1 ? .58F : .52F;
+        return this.layer == 0 ? 0.98F : this.layer == 1 ? 0.43F : 0.68F;
     }
 
     @Override
@@ -66,94 +73,130 @@ public final class AbyssSlashParticle extends TextureSheetParticle {
         this.x += this.xd;
         this.y += this.yd;
         this.z += this.zd;
-        this.alpha = baseAlpha() * (1.0F - .45F * this.age / this.lifetime);
+        this.alpha = baseAlpha() * 0.38F;
     }
 
     @Override
     public void render(VertexConsumer buffer, Camera camera, float partialTick) {
-        Vec3 c = camera.getPosition();
-        float px = (float) (Mth.lerp(partialTick, this.xo, this.x) - c.x());
-        float py = (float) (Mth.lerp(partialTick, this.yo, this.y) - c.y());
-        float pz = (float) (Mth.lerp(partialTick, this.zo, this.z) - c.z());
+        Vec3 cameraPosition = camera.getPosition();
+        float px = (float) (Mth.lerp(partialTick, this.xo, this.x) - cameraPosition.x());
+        float py = (float) (Mth.lerp(partialTick, this.yo, this.y) - cameraPosition.y());
+        float pz = (float) (Mth.lerp(partialTick, this.zo, this.z) - cameraPosition.z());
         Quaternionf rotation = new Quaternionf()
                 .rotationY((float) Math.toRadians(this.yaw))
-                .rotateX((float) Math.toRadians(this.pitch));
-        float size = this.visualScale * (this.layer == 1 ? 1.10F : 1.0F);
+                .rotateX((float) Math.toRadians(this.pitch))
+                .rotateZ((float) Math.toRadians(this.roll));
+
         if (this.layer == 2) {
-            renderTrail(buffer, rotation, px, py, pz, size);
-            return;
-        }
-
-        for (int i = 0; i < SEGMENTS; i++) {
-            float t0 = -1.0F + i * 2.0F / SEGMENTS;
-            float t1 = -1.0F + (i + 1) * 2.0F / SEGMENTS;
-            float x0 = 1.35F * t0;
-            float x1 = 1.35F * t1;
-            float y0 = -.22F + .55F * t0*t0;
-            float y1 = -.22F + .55F * t1*t1;
-            float w0 = .22F * (float) Math.pow(Math.max(0.0F, 1.0F-t0*t0), .67D);
-            float w1 = .22F * (float) Math.pow(Math.max(0.0F, 1.0F-t1*t1), .67D);
-            float z0 = -.07F * (1.0F-t0*t0);
-            float z1 = -.07F * (1.0F-t1*t1);
-            float u0 = (float) i / SEGMENTS;
-            float u1 = (float) (i+1) / SEGMENTS;
-            Vector3f a = point(rotation,px,py,pz,x0,y0+w0,z0,size);
-            Vector3f b = point(rotation,px,py,pz,x0,y0-w0,z0,size);
-            Vector3f d = point(rotation,px,py,pz,x1,y1-w1,z1,size);
-            Vector3f e = point(rotation,px,py,pz,x1,y1+w1,z1,size);
-            quad(buffer,a,b,d,e,u0,0,u1,1);
+            renderWake(buffer, rotation, px, py, pz);
+        } else {
+            renderCrescent(buffer, rotation, px, py, pz, this.layer == 1);
         }
     }
 
-    private void renderTrail(VertexConsumer buffer, Quaternionf rotation,
-                             float px,float py,float pz,float size) {
-        // ~2.9 blocks after scaling: nearly one full 3-block flight step.
-        float start = -3.55F;
-        float end = -.12F;
-        Vector3f a = point(rotation,px,py,pz,-.025F,0,start,size);
-        Vector3f b = point(rotation,px,py,pz,.025F,0,start,size);
-        Vector3f c = point(rotation,px,py,pz,.16F,0,end,size);
-        Vector3f d = point(rotation,px,py,pz,-.16F,0,end,size);
-        quad(buffer,a,b,c,d,0,0,1,1);
-        Vector3f e = point(rotation,px,py,pz,0,-.025F,start,size);
-        Vector3f f = point(rotation,px,py,pz,0,.025F,start,size);
-        Vector3f g = point(rotation,px,py,pz,0,.16F,end,size);
-        Vector3f h = point(rotation,px,py,pz,0,-.16F,end,size);
-        quad(buffer,e,f,g,h,0,0,1,1);
+    private void renderCrescent(VertexConsumer buffer, Quaternionf rotation,
+                                float px, float py, float pz, boolean halo) {
+        // At scale .86 the endpoints are about 2.24 blocks apart, close to
+        // the unchanged 1.10-block collision radius.
+        float radius = 1.30F;
+        float thickness = halo ? 0.29F : 0.17F;
+        float offsetZ = halo ? -0.045F : 0.025F;
+        float size = this.visualScale * (halo ? 1.065F : 1.0F);
+        for (int i = 0; i < BLADE_SEGMENTS; i++) {
+            float t0 = -1.0F + 2.0F * i / BLADE_SEGMENTS;
+            float t1 = -1.0F + 2.0F * (i + 1) / BLADE_SEGMENTS;
+            float w0 = ribbonWidth(t0, thickness);
+            float w1 = ribbonWidth(t1, thickness);
+            float x0 = radius * t0;
+            float x1 = radius * t1;
+            float y0 = crescentHeight(t0);
+            float y1 = crescentHeight(t1);
+            float z0 = offsetZ + 0.12F * (1.0F - t0 * t0);
+            float z1 = offsetZ + 0.12F * (1.0F - t1 * t1);
+
+            Vector3f a = point(rotation, px, py, pz, x0, y0 + w0, z0, size);
+            Vector3f b = point(rotation, px, py, pz, x0, y0 - w0, z0, size);
+            Vector3f c = point(rotation, px, py, pz, x1, y1 - w1, z1, size);
+            Vector3f d = point(rotation, px, py, pz, x1, y1 + w1, z1, size);
+            float u0 = (float) i / BLADE_SEGMENTS;
+            float u1 = (float) (i + 1) / BLADE_SEGMENTS;
+            quad(buffer, a, b, c, d, u0, 0.0F, u1, 1.0F);
+        }
     }
 
-    private static Vector3f point(Quaternionf r,float px,float py,float pz,
-                                   float x,float y,float z,float size) {
-        Vector3f p = new Vector3f(x*size,y*size,z*size);
-        r.transform(p);
-        return p.add(px,py,pz);
+    private static float crescentHeight(float t) {
+        return -0.13F + 0.48F * t * t;
     }
 
-    private void quad(VertexConsumer buffer,Vector3f a,Vector3f b,
-                      Vector3f c,Vector3f d,float u0,float v0,float u1,float v1) {
-        // ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT consumes QUADS, not triangles.
-        add(buffer,a,u0,v0);
-        add(buffer,b,u0,v1);
-        add(buffer,c,u1,v1);
-        add(buffer,d,u1,v0);
-        // Double-sided: readable from behind and beside the projectile.
-        add(buffer,d,u1,v0);
-        add(buffer,c,u1,v1);
-        add(buffer,b,u0,v1);
-        add(buffer,a,u0,v0);
+    private static float ribbonWidth(float t, float thickness) {
+        return 0.003F + thickness * (float) Math.pow(
+                Math.max(0.0F, 1.0F - t * t), 0.72D);
     }
 
-    private void add(VertexConsumer buffer,Vector3f p,float u,float v) {
-        float atlasU = Mth.lerp(u,this.getU0(),this.getU1());
-        float atlasV = Mth.lerp(v,this.getV0(),this.getV1());
-        buffer.addVertex(p.x(),p.y(),p.z())
-                .setUv(atlasU,atlasV)
-                .setColor(this.rCol,this.gCol,this.bCol,this.alpha)
+    private void renderWake(VertexConsumer buffer, Quaternionf rotation,
+                            float px, float py, float pz) {
+        // UV U runs along travel distance; the faint tail tapers to a sharp head.
+        float size = this.visualScale;
+        for (int i = 0; i < WAKE_SEGMENTS; i++) {
+            float t0 = (float) i / WAKE_SEGMENTS;
+            float t1 = (float) (i + 1) / WAKE_SEGMENTS;
+            float z0 = -3.42F + 3.25F * t0;
+            float z1 = -3.42F + 3.25F * t1;
+            float w0 = 0.013F + 0.225F * t0 * t0;
+            float w1 = 0.013F + 0.225F * t1 * t1;
+            float swing0 = 0.06F * Mth.sin(t0 * (float) Math.PI);
+            float swing1 = 0.06F * Mth.sin(t1 * (float) Math.PI);
+
+            // Crossed planes retain volume when viewed from the side.
+            quad(buffer,
+                    point(rotation, px, py, pz, swing0 - w0, 0.0F, z0, size),
+                    point(rotation, px, py, pz, swing0 + w0, 0.0F, z0, size),
+                    point(rotation, px, py, pz, swing1 + w1, 0.0F, z1, size),
+                    point(rotation, px, py, pz, swing1 - w1, 0.0F, z1, size),
+                    t0, 0.0F, t1, 1.0F);
+            quad(buffer,
+                    point(rotation, px, py, pz, 0.0F, swing0 - w0 * 0.75F, z0, size),
+                    point(rotation, px, py, pz, 0.0F, swing0 + w0 * 0.75F, z0, size),
+                    point(rotation, px, py, pz, 0.0F, swing1 + w1 * 0.75F, z1, size),
+                    point(rotation, px, py, pz, 0.0F, swing1 - w1 * 0.75F, z1, size),
+                    t0, 0.0F, t1, 1.0F);
+        }
+    }
+
+    private static Vector3f point(Quaternionf rotation,
+                                   float px, float py, float pz,
+                                   float x, float y, float z, float size) {
+        Vector3f point = new Vector3f(x * size, y * size, z * size);
+        rotation.transform(point);
+        return point.add(px, py, pz);
+    }
+
+    private void quad(VertexConsumer buffer, Vector3f a, Vector3f b,
+                      Vector3f c, Vector3f d,
+                      float u0, float v0, float u1, float v1) {
+        add(buffer, a, u0, v0);
+        add(buffer, b, u0, v1);
+        add(buffer, c, u1, v1);
+        add(buffer, d, u1, v0);
+        // Keep both winding orders for homing turns and players behind a slash.
+        add(buffer, d, u1, v0);
+        add(buffer, c, u1, v1);
+        add(buffer, b, u0, v1);
+        add(buffer, a, u0, v0);
+    }
+
+    private void add(VertexConsumer buffer, Vector3f point, float u, float v) {
+        buffer.addVertex(point.x(), point.y(), point.z())
+                .setUv(Mth.lerp(u, this.getU0(), this.getU1()),
+                        Mth.lerp(v, this.getV0(), this.getV1()))
+                .setColor(this.rCol, this.gCol, this.bCol, this.alpha)
                 .setLight(0xF000F0);
     }
 
     @Override
-    protected int getLightColor(float partialTick) { return 0xF000F0; }
+    protected int getLightColor(float partialTick) {
+        return 0xF000F0;
+    }
 
     @Override
     public ParticleRenderType getRenderType() {
@@ -162,12 +205,16 @@ public final class AbyssSlashParticle extends TextureSheetParticle {
 
     public static final class Factory implements ParticleProvider<AbyssSlashOptions> {
         private final SpriteSet sprites;
-        public Factory(SpriteSet sprites) { this.sprites = sprites; }
+
+        public Factory(SpriteSet sprites) {
+            this.sprites = sprites;
+        }
+
         @Override
-        public Particle createParticle(AbyssSlashOptions options,ClientLevel level,
-                                       double x,double y,double z,
-                                       double sx,double sy,double sz) {
-            return new AbyssSlashParticle(level,x,y,z,sprites,options);
+        public Particle createParticle(AbyssSlashOptions options, ClientLevel level,
+                                       double x, double y, double z,
+                                       double sx, double sy, double sz) {
+            return new AbyssSlashParticle(level, x, y, z, sprites, options);
         }
     }
 }

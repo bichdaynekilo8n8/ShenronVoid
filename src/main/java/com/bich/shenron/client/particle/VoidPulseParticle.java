@@ -15,7 +15,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * Original silver/graphite 3D missile and crossed luminous wake for Shenron's VOID_PULSE.
+ * Electric-cyan 3D missile and crossed luminous wake for Shenron's VOID_PULSE.
  * The authoritative projectile stays in ShenronPhase1ProjectileSystem: this is visual only.
  */
 public final class VoidPulseParticle extends TextureSheetParticle {
@@ -72,7 +72,7 @@ public final class VoidPulseParticle extends TextureSheetParticle {
                 .rotateX((float) Math.toRadians(this.pitch))
                 .rotateZ((this.level.getGameTime() + partialTick) * 0.12F);
 
-        // Atlas frame 0: a rotating eight-facet graphite shell with a silver core.
+        // Atlas frame 0: a rotating eight-facet cyan shell with a bright core.
         this.setSprite(this.sprites.get(0, 1));
         renderFacets(buffer, rotation, px, py, pz);
         renderCoreGlow(buffer, rotation, px, py, pz);
@@ -95,9 +95,11 @@ public final class VoidPulseParticle extends TextureSheetParticle {
                     Mth.cos(angle1) * 0.245F, Mth.sin(angle1) * 0.245F, 0.02F);
             float shade = (i & 1) == 0 ? 0.98F : 0.78F;
             // Degenerate quads are deliberate: the particle sheet uses QUADS.
-            quad(buffer, nose, a, b, b, shade, shade, shade, 0.96F * this.alpha);
+            quad(buffer, nose, a, b, b,
+                    shade * 0.17F, shade * 0.80F, shade,
+                    0.96F * this.alpha);
             quad(buffer, a, tail, b, b,
-                    shade * 0.68F, shade * 0.72F, shade * 0.78F, 0.85F * this.alpha);
+                    shade * 0.10F, shade * 0.50F, shade * 0.80F, 0.85F * this.alpha);
         }
     }
 
@@ -108,12 +110,12 @@ public final class VoidPulseParticle extends TextureSheetParticle {
         Vector3f b = point(rotation, px, py, pz, 0.19F, 0, -0.34F);
         Vector3f c = point(rotation, px, py, pz, 0.19F, 0, 0.38F);
         Vector3f d = point(rotation, px, py, pz, -0.19F, 0, 0.38F);
-        quad(buffer, a, b, c, d, 0.90F, 0.96F, 1.0F, 0.62F * this.alpha);
+        quad(buffer, a, b, c, d, 0.18F, 0.91F, 1.0F, 0.62F * this.alpha);
         Vector3f e = point(rotation, px, py, pz, 0, -0.19F, -0.34F);
         Vector3f f = point(rotation, px, py, pz, 0, 0.19F, -0.34F);
         Vector3f g = point(rotation, px, py, pz, 0, 0.19F, 0.38F);
         Vector3f h = point(rotation, px, py, pz, 0, -0.19F, 0.38F);
-        quad(buffer, e, f, g, h, 0.90F, 0.96F, 1.0F, 0.62F * this.alpha);
+        quad(buffer, e, f, g, h, 0.18F, 0.91F, 1.0F, 0.62F * this.alpha);
     }
 
     private void renderTrail(VertexConsumer buffer, Quaternionf rotation,
@@ -122,12 +124,12 @@ public final class VoidPulseParticle extends TextureSheetParticle {
         Vector3f b = point(rotation, px, py, pz, 0.012F, 0, -1.45F);
         Vector3f c = point(rotation, px, py, pz, 0.16F, 0, -0.24F);
         Vector3f d = point(rotation, px, py, pz, -0.16F, 0, -0.24F);
-        quad(buffer, a, b, c, d, 0.83F, 0.88F, 0.96F, 0.72F * this.alpha);
+        quad(buffer, a, b, c, d, 0.13F, 0.73F, 1.0F, 0.72F * this.alpha);
         Vector3f e = point(rotation, px, py, pz, 0, -0.012F, -1.45F);
         Vector3f f = point(rotation, px, py, pz, 0, 0.012F, -1.45F);
         Vector3f g = point(rotation, px, py, pz, 0, 0.16F, -0.24F);
         Vector3f h = point(rotation, px, py, pz, 0, -0.16F, -0.24F);
-        quad(buffer, e, f, g, h, 0.76F, 0.82F, 0.92F, 0.64F * this.alpha);
+        quad(buffer, e, f, g, h, 0.10F, 0.59F, 0.93F, 0.64F * this.alpha);
     }
 
     private static Vector3f point(Quaternionf rotation, float px, float py, float pz,

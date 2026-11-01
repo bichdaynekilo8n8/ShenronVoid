@@ -8,7 +8,7 @@ import net.minecraft.client.particle.SpriteSet;
 import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.core.particles.SimpleParticleType;
 
-/** Small lightweight fade particles for Abyss Strike. No entity or damage logic. */
+/** Gold-tinted fade particles for Abyss Strike. No entity or damage logic. */
 public final class AbyssSilverAccentParticle extends TextureSheetParticle {
     private final SpriteSet sprites;
     private final Kind kind;
@@ -29,9 +29,10 @@ public final class AbyssSilverAccentParticle extends TextureSheetParticle {
         this.initialSize = (kind == Kind.MIST ? .16F : .08F)
                 + this.random.nextFloat() * (kind == Kind.MIST ? .10F : .09F);
         this.quadSize = initialSize;
-        this.rCol = kind == Kind.MIST ? .91F : .97F;
-        this.gCol = kind == Kind.MIST ? .94F : .98F;
-        this.bCol = 1.0F;
+        // Shared only by ABYSS_STRIKE: warm gold sparks, shards and haze.
+        this.rCol = kind == Kind.MIST ? .91F : 1.0F;
+        this.gCol = kind == Kind.MIST ? .61F : .81F;
+        this.bCol = kind == Kind.MIST ? .21F : .31F;
         this.alpha = kind == Kind.MIST ? .58F : 1.0F;
         this.setSpriteFromAge(sprites);
     }

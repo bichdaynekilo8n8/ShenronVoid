@@ -30,7 +30,8 @@ public final class VoidSlashSwingParticle extends TextureSheetParticle {
         this.lifetime = 7;
         this.gravity = 0.0F;
         this.friction = 1.0F;
-        this.setColor(1.0F, 1.0F, 1.0F);
+        // VOID_SLASH: deep crimson, preserving the seven-frame alpha masks.
+        this.setColor(0.96F, 0.16F, 0.25F);
         this.setAlpha(1.0F);
         this.setSpriteFromAge(sprites);
     }
