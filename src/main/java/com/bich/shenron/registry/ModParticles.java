@@ -3,6 +3,7 @@ package com.bich.shenron.registry;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.particle.AbyssSlashOptions;
 import com.bich.shenron.particle.AbyssNovaOptions;
+import com.bich.shenron.particle.DarkMeteorOptions;
 import com.bich.shenron.particle.AreaCurseOptions;
 import com.bich.shenron.particle.ShenronHealOptions;
 import com.bich.shenron.particle.VoidPulseOptions;
@@ -118,6 +119,20 @@ public final class ModParticles {
                 @Override
                 public StreamCodec<? super RegistryFriendlyByteBuf, VoidGraspOptions> streamCodec() {
                     return VoidGraspOptions.STREAM_CODEC;
+                }
+            });
+
+    /** Three locked amber/obsidian meteor warnings, descending cores and impacts. */
+    public static final Supplier<ParticleType<DarkMeteorOptions>> DARK_METEOR =
+            PARTICLES.register("dark_meteor", () -> new ParticleType<DarkMeteorOptions>(false) {
+                @Override
+                public MapCodec<DarkMeteorOptions> codec() {
+                    return DarkMeteorOptions.MAP_CODEC;
+                }
+
+                @Override
+                public StreamCodec<? super RegistryFriendlyByteBuf, DarkMeteorOptions> streamCodec() {
+                    return DarkMeteorOptions.STREAM_CODEC;
                 }
             });
 

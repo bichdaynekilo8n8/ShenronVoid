@@ -1,0 +1,281 @@
+package com.bich.shenron.client.particle;
+
+import com.bich.shenron.particle.DarkMeteorOptions;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Camera;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.particle.Particle;
+import net.minecraft.client.particle.ParticleProvider;
+import net.minecraft.client.particle.ParticleRenderType;
+import net.minecraft.client.particle.SpriteSet;
+import net.minecraft.client.particle.TextureSheetParticle;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Original three-part DARK_METEOR visual: locked 2.8-block warning, descending
+ * obsidian/amber energy core with trail, and a single radial impact bloom.
+ * Each stage is one networked particle, with all mesh geometry client-side.
+ * No collision, block destruction, or damage is performed by this renderer.
+ */
+public final class ShenronDarkMeteorParticle extends TextureSheetParticle {
+    private static final int LAST_SPRITE = 4;
+    private static final float TWO_PI = (float) (Math.PI * 2.0D);
+    private final SpriteSet sprites;
+    private final int stage;
+    private final int slot;
+    private final float radius;
+    private final float twist;
+
+    private ShenronDarkMeteorParticle(ClientLevel level, double x, double y, double z,
+                                      SpriteSet sprites, DarkMeteorOptions options) {
+        super(level, x, y, z);
+        this.sprites = sprites;
+        this.stage = Mth.clamp(options.stage(), DarkMeteorOptions.WARNING,
+                DarkMeteorOptions.IMPACT);
+        this.slot = Mth.clamp(options.slot(), 0, 2);
+        this.radius = Mth.clamp(options.radius(), 0.5F, 5.0F);
+        this.twist = random.nextFloat() * TWO_PI;
+        this.lifetime = switch (stage) {
+            case DarkMeteorOptions.WARNING -> 28 + 7 * slot;
+            case DarkMeteorOptions.FALLING -> 8;
+            default -> 15;
+        };
+        this.gravity = 0.0F;
+        this.friction = 1.0F;
+        this.hasPhysics = false;
+        this.xd = this.yd = this.zd = 0.0D;
+        setSprite(sprites.get(0, LAST_SPRITE));
+    }
+
+    @Override
+    public void tick() {
+        xo = x;
+        yo = y;
+        zo = z;
+        if (age++ >= lifetime) remove();
+    }
+
+    @Override
+    public void render(VertexConsumer buffer, Camera camera, float partialTick) {
+        float time = age + partialTick;
+        float t = Mth.clamp(time / lifetime, 0.0F, 1.0F);
+        if (t >= 1.0F) return;
+
+        Vec3 view = camera.getPosition();
+        float cx = (float) (Mth.lerp(partialTick, xo, x) - view.x());
+        float cy = (float) (Mth.lerp(partialTick, yo, y) - view.y());
+        float cz = (float) (Mth.lerp(partialTick, zo, z) - view.z());
+        float angle = twist + time * 0.065F;
+
+        if (stage == DarkMeteorOptions.WARNING) {
+            warning(buffer, cx, cy, cz, angle, time, t);
+        } else if (stage == DarkMeteorOptions.FALLING) {
+            falling(buffer, cx, cy, cz, angle, t);
+        } else {
+            impact(buffer, cx, cy, cz, angle, t);
+        }
+    }
+
+    private void warning(VertexConsumer buffer, float x, float y, float z,
+                         float angle, float time, float t) {
+        float entry = Mth.clamp(time / 4.0F, 0.0F, 1.0F);
+        float finalWarning = Mth.clamp((time - (lifetime - 9.0F)) / 9.0F,
+                0.0F, 1.0F);
+        float pulse = 0.91F + 0.09F * Mth.sin(time * (0.27F + slot * 0.04F));
+        float alpha = entry * (0.75F + 0.25F * pulse);
+
+        // Both circles end at the exact locked hit point; no beam-sized marker.
+        ring(buffer, x, y + 0.12F, z, radius, angle,
+                0.92F, 0.43F, 0.16F, alpha * (0.36F + 0.27F * finalWarning));
+        ring(buffer, x, y + 0.16F, z, radius * 0.92F,
+                -angle * 0.8F, 0.49F, 0.22F, 0.56F,
+                alpha * (0.23F + 0.21F * finalWarning));
+
+        // A small inner pulse accelerates as this particular meteor approaches.
+        float inner = radius * (0.21F + 0.05F * Mth.sin(time * 0.31F));
+        ring(buffer, x, y + 0.20F, z, inner, -angle * 1.6F,
+                1.0F, 0.73F, 0.32F, alpha * (0.28F + 0.38F * finalWarning));
+        if (finalWarning > 0.0F) {
+            bloom(buffer, x, y + 0.46F, z, 0.34F + 0.25F * finalWarning,
+                    0.95F, 0.54F, 0.22F, finalWarning * 0.31F);
+        }
+    }
+
+    private void falling(VertexConsumer buffer, float x, float y, float z,
+                         float angle, float t) {
+        // Eased descent: slow initial appearance, rapidly accelerating at hit.
+        float height = 0.35F + 12.0F * (1.0F - t * t);
+        float headY = y + height;
+        float fade = Math.min(1.0F, 0.58F + t * 2.0F);
+        float tailLength = 3.2F + 2.3F * t;
+
+        // Two crossed, translucent amber strips are much cheaper than 80+
+        // particles per tick and always converge on the locked coordinates.
+        trail(buffer, x, headY + 0.24F, z, tailLength,
+                0.38F, angle, 0.91F, 0.40F, 0.13F, fade * 0.66F);
+        trail(buffer, x, headY + 0.24F, z, tailLength * 0.84F,
+                0.21F, angle + (float) Math.PI * 0.5F,
+                1.0F, 0.72F, 0.30F, fade * 0.75F);
+
+        // Rotating intersecting glow planes make the head look round in 3D.
+        float glowScale = 0.77F + 0.08F * Mth.sin(t * TWO_PI * 2.0F);
+        bloom(buffer, x, headY, z, glowScale,
+                0.66F, 0.29F, 0.12F, fade * 0.58F);
+        ring(buffer, x, headY, z, 0.50F, angle * 3.1F,
+                0.23F, 0.12F, 0.27F, fade * 0.85F);
+        star(buffer, x, headY, z, 0.54F, angle * 2.1F,
+                1.0F, 0.68F, 0.23F, fade * 0.95F);
+        star(buffer, x, headY, z, 0.37F, -angle * 1.7F,
+                0.95F, 0.39F, 0.18F, fade * 0.78F);
+    }
+
+    private void impact(VertexConsumer buffer, float x, float y, float z,
+                        float angle, float t) {
+        float wave = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
+        float fade = (1.0F - t) * (1.0F - 0.35F * t);
+        // The entire 2.8-block area flashes at the exact server damage tick.
+        ring(buffer, x, y + 0.12F, z, radius, angle * 0.2F,
+                0.94F, 0.40F, 0.18F, fade * 0.49F);
+        ring(buffer, x, y + 0.17F, z,
+                radius * (0.06F + 0.94F * wave), -angle * 0.4F,
+                1.0F, 0.76F, 0.33F, fade * 0.84F);
+        ring(buffer, x, y + 0.23F, z,
+                radius * (0.11F + 0.89F * wave), angle * 0.6F,
+                0.47F, 0.24F, 0.59F, fade * 0.46F);
+        bloom(buffer, x, y + 0.67F, z, 0.80F + 1.10F * wave,
+                0.94F, 0.61F, 0.25F, fade * 0.47F);
+
+        // Eight small fragments arc outward and disappear; no block edits.
+        setSprite(sprites.get(4, LAST_SPRITE));
+        for (int i = 0; i < 8; i++) {
+            float theta = angle * 0.15F + TWO_PI * i / 8.0F;
+            float distance = radius * 0.86F * wave;
+            float px = x + Mth.cos(theta) * distance;
+            float pz = z + Mth.sin(theta) * distance;
+            float py = y + 0.28F + 1.25F * Mth.sin(t * (float) Math.PI)
+                    + (i % 3) * 0.11F;
+            float scale = 0.16F + (i % 3) * 0.055F;
+            billboard(buffer, px, py, pz, scale,
+                    0.91F, 0.52F, 0.24F, fade * 0.77F);
+        }
+    }
+
+    private void ring(VertexConsumer buffer, float x, float y, float z,
+                      float scale, float angle, float r, float g, float b,
+                      float alpha) {
+        setSprite(sprites.get(0, LAST_SPRITE));
+        float c = Mth.cos(angle), s = Mth.sin(angle);
+        plane(buffer, x, y, z, scale,
+                c, 0.0F, s, -s, 0.0F, c, r, g, b, alpha);
+    }
+
+    private void bloom(VertexConsumer buffer, float x, float y, float z,
+                       float scale, float r, float g, float b, float alpha) {
+        setSprite(sprites.get(1, LAST_SPRITE));
+        billboard(buffer, x, y, z, scale, r, g, b, alpha);
+    }
+
+    private void star(VertexConsumer buffer, float x, float y, float z,
+                      float scale, float angle, float r, float g, float b,
+                      float alpha) {
+        setSprite(sprites.get(2, LAST_SPRITE));
+        float c = Mth.cos(angle), s = Mth.sin(angle);
+        plane(buffer, x, y, z, scale,
+                c, 0.0F, s, 0.0F, 1.0F, 0.0F, r, g, b, alpha);
+    }
+
+    private void trail(VertexConsumer buffer, float x, float y, float z,
+                       float length, float width, float angle,
+                       float r, float g, float b, float alpha) {
+        setSprite(sprites.get(3, LAST_SPRITE));
+        float dx = Mth.cos(angle) * width;
+        float dz = Mth.sin(angle) * width;
+        texturedQuad(buffer,
+                new Vec3(x - dx, y, z - dz),
+                new Vec3(x - dx * 0.12F, y + length, z - dz * 0.12F),
+                new Vec3(x + dx * 0.12F, y + length, z + dz * 0.12F),
+                new Vec3(x + dx, y, z + dz),
+                r, g, b, alpha);
+    }
+
+    private void billboard(VertexConsumer buffer, float x, float y, float z,
+                           float scale, float r, float g, float b, float alpha) {
+        // Camera is already the origin in these relative coordinates.
+        float facing = (float) Math.atan2(-z, -x);
+        plane(buffer, x, y, z, scale,
+                -Mth.sin(facing), 0.0F, Mth.cos(facing),
+                0.0F, 1.0F, 0.0F, r, g, b, alpha);
+    }
+
+    private void plane(VertexConsumer buffer, float x, float y, float z,
+                       float scale, float ux, float uy, float uz,
+                       float vx, float vy, float vz,
+                       float r, float g, float b, float alpha) {
+        Vec3 u = new Vec3(ux * scale, uy * scale, uz * scale);
+        Vec3 v = new Vec3(vx * scale, vy * scale, vz * scale);
+        Vec3 center = new Vec3(x, y, z);
+        texturedQuad(buffer,
+                center.subtract(u).subtract(v), center.subtract(u).add(v),
+                center.add(u).add(v), center.add(u).subtract(v),
+                r, g, b, alpha);
+    }
+
+    private void texturedQuad(VertexConsumer buffer,
+                              Vec3 a, Vec3 b, Vec3 c, Vec3 d,
+                              float r, float g, float blue, float alpha) {
+        vertex(buffer, a, 0.0F, 0.0F, r, g, blue, alpha);
+        vertex(buffer, b, 1.0F, 0.0F, r, g, blue, alpha);
+        vertex(buffer, c, 1.0F, 1.0F, r, g, blue, alpha);
+        vertex(buffer, d, 0.0F, 1.0F, r, g, blue, alpha);
+        vertex(buffer, d, 0.0F, 1.0F, r, g, blue, alpha * 0.74F);
+        vertex(buffer, c, 1.0F, 1.0F, r, g, blue, alpha * 0.74F);
+        vertex(buffer, b, 1.0F, 0.0F, r, g, blue, alpha * 0.74F);
+        vertex(buffer, a, 0.0F, 0.0F, r, g, blue, alpha * 0.74F);
+    }
+
+    private void vertex(VertexConsumer buffer, Vec3 pos, float u, float v,
+                        float r, float g, float b, float alpha) {
+        buffer.addVertex((float) pos.x, (float) pos.y, (float) pos.z)
+                .setUv(Mth.lerp(u, getU0(), getU1()), Mth.lerp(v, getV0(), getV1()))
+                .setColor(r, g, b, Mth.clamp(alpha, 0.0F, 1.0F))
+                .setLight(0xF000F0);
+    }
+
+    @Override
+    protected int getLightColor(float partialTick) {
+        return 0xF000F0;
+    }
+
+    @Override
+    public AABB getRenderBoundingBox(float partialTick) {
+        double cx = Mth.lerp(partialTick, xo, x);
+        double cy = Mth.lerp(partialTick, yo, y);
+        double cz = Mth.lerp(partialTick, zo, z);
+        double range = radius + 1.1D;
+        double top = stage == DarkMeteorOptions.FALLING ? 18.0D : 4.0D;
+        return new AABB(cx - range, cy - 0.8D, cz - range,
+                cx + range, cy + top, cz + range);
+    }
+
+    @Override
+    public ParticleRenderType getRenderType() {
+        return ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT;
+    }
+
+    public static final class Factory implements ParticleProvider<DarkMeteorOptions> {
+        private final SpriteSet sprites;
+
+        public Factory(SpriteSet sprites) {
+            this.sprites = sprites;
+        }
+
+        @Override
+        public Particle createParticle(DarkMeteorOptions options, ClientLevel level,
+                                       double x, double y, double z,
+                                       double vx, double vy, double vz) {
+            return new ShenronDarkMeteorParticle(level, x, y, z, sprites, options);
+        }
+    }
+}

@@ -9,6 +9,7 @@ import com.bich.shenron.combat.ShenronSilverAfterglow;
 import com.bich.shenron.combat.ShenronPhase3SkillSystem;
 import com.bich.shenron.particle.VoidTeleportOptions;
 import com.bich.shenron.particle.AbyssNovaOptions;
+import com.bich.shenron.particle.DarkMeteorOptions;
 import com.bich.shenron.particle.VoidGraspOptions;
 import com.bich.shenron.particle.AreaCurseOptions;
 import com.bich.shenron.registry.ModEntities;
@@ -1055,9 +1056,15 @@ public class ShenronPhase2CombatGoal extends Goal {
 
             case DARK_METEOR -> {
 
-                if (remainingTicks % 12 == 0) {
+                if (remainingTicks == Skill.DARK_METEOR.duration) {
                     showMeteorWarnings(serverLevel);
                 }
+
+                // The cores descend for eight ticks and reach the three
+                // already-locked positions exactly on their existing hit ticks.
+                if (remainingTicks == 28) startMeteorFall(serverLevel, 0);
+                if (remainingTicks == 21) startMeteorFall(serverLevel, 1);
+                if (remainingTicks == 14) startMeteorFall(serverLevel, 2);
 
                 if (remainingTicks == 20) {
                     meteorImpact(serverLevel, 0);
@@ -1449,36 +1456,32 @@ public class ShenronPhase2CombatGoal extends Goal {
 
     private void showMeteorWarnings(ServerLevel level) {
 
-        for (Vec3 position : meteorPositions) {
+        for (int slot = 0; slot < meteorPositions.length; slot++) {
+            Vec3 position = meteorPositions[slot];
 
             if (position == null) {
                 continue;
             }
 
-            spawnSilverRing(level, position, 2.8D, 16);
-
-            // Danh dau vi tri sap bi thien thach danh
-            level.sendParticles(
-                    SILVER_SKILL_DUST,
-                    position.x,
-                    position.y + 0.15D,
-                    position.z,
-                    6,
-                    0.5D, 0.05D, 0.5D,
-                    0.0D
-            );
-
-            // Nang luong xuat hien tren cao
-            level.sendParticles(
-                    ParticleTypes.END_ROD,
-                    position.x,
-                    position.y + 7.0D,
-                    position.z,
-                    5,
-                    0.4D, 1.0D, 0.4D,
-                    0.08D
-            );
+            // One persistent 2.8-block warning per fixed strike position.
+            // The warnings expire at remaining ticks 20, 13 and 6 respectively.
+            level.sendParticles(new DarkMeteorOptions(
+                            DarkMeteorOptions.WARNING, slot, 2.8F),
+                    position.x, position.y, position.z,
+                    1, 0.0D, 0.0D, 0.0D, 0.0D);
         }
+    }
+
+    private void startMeteorFall(ServerLevel level, int index) {
+        Vec3 position = meteorPositions[index];
+        if (position == null) return;
+
+        // A cosmetic falling core only: the server's original radius/damage
+        // checks remain exclusively inside meteorImpact().
+        level.sendParticles(new DarkMeteorOptions(
+                        DarkMeteorOptions.FALLING, index, 2.8F),
+                position.x, position.y, position.z,
+                1, 0.0D, 0.0D, 0.0D, 0.0D);
     }
 
     private void meteorImpact(ServerLevel level, int index) {
@@ -1489,21 +1492,12 @@ public class ShenronPhase2CombatGoal extends Goal {
             return;
         }
 
-        // Cot nang luong tu tren cao
-        for (int i = 0; i < 7; i++) {
-
-            level.sendParticles(
-                    SILVER_SKILL_DUST,
-                    position.x,
-                    position.y + i,
-                    position.z,
-                    9,
-                    0.25D, 0.2D, 0.25D,
-                    0.05D
-            );
-        }
-
-        particles(level, position.add(0, 0.5D, 0), 90);
+        // One batched, original impact visual replaces the old 7 layers of
+        // silver dust plus 90 generic particles. No change to gameplay.
+        level.sendParticles(new DarkMeteorOptions(
+                        DarkMeteorOptions.IMPACT, index, 2.8F),
+                position.x, position.y, position.z,
+                1, 0.0D, 0.0D, 0.0D, 0.0D);
 
         level.playSound(
                 null,
@@ -1516,7 +1510,6 @@ public class ShenronPhase2CombatGoal extends Goal {
                 0.7F
         );
 
-        spawnSilverRing(level, position, 2.8D, 20);
         damagePlayersInRadius(
                 level,
                 position,
