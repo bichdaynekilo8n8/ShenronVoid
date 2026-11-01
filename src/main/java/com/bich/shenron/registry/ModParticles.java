@@ -2,9 +2,11 @@ package com.bich.shenron.registry;
 
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.particle.AbyssSlashOptions;
+import com.bich.shenron.particle.AbyssNovaOptions;
 import com.bich.shenron.particle.AreaCurseOptions;
 import com.bich.shenron.particle.ShenronHealOptions;
 import com.bich.shenron.particle.VoidPulseOptions;
+import com.bich.shenron.particle.VoidGraspOptions;
 import com.bich.shenron.particle.VoidTeleportOptions;
 import com.bich.shenron.particle.VoidSlashSwingOptions;
 import com.mojang.serialization.MapCodec;
@@ -90,6 +92,34 @@ public final class ModParticles {
             PARTICLES.register("abyss_mist", () -> new SimpleParticleType(false));
     public static final Supplier<SimpleParticleType> ABYSS_SHARD =
             PARTICLES.register("abyss_shard", () -> new SimpleParticleType(false));
+
+    /** Violet/cyan charge, radial blast and eight-tick HP aura for ABYSS_NOVA only. */
+    public static final Supplier<ParticleType<AbyssNovaOptions>> ABYSS_NOVA =
+            PARTICLES.register("abyss_nova", () -> new ParticleType<AbyssNovaOptions>(false) {
+                @Override
+                public MapCodec<AbyssNovaOptions> codec() {
+                    return AbyssNovaOptions.MAP_CODEC;
+                }
+
+                @Override
+                public StreamCodec<? super RegistryFriendlyByteBuf, AbyssNovaOptions> streamCodec() {
+                    return AbyssNovaOptions.STREAM_CODEC;
+                }
+            });
+
+    /** Teal/indigo inward vortex, synchronized pull tethers and short-range finisher. */
+    public static final Supplier<ParticleType<VoidGraspOptions>> VOID_GRASP =
+            PARTICLES.register("void_grasp", () -> new ParticleType<VoidGraspOptions>(false) {
+                @Override
+                public MapCodec<VoidGraspOptions> codec() {
+                    return VoidGraspOptions.MAP_CODEC;
+                }
+
+                @Override
+                public StreamCodec<? super RegistryFriendlyByteBuf, VoidGraspOptions> streamCodec() {
+                    return VoidGraspOptions.STREAM_CODEC;
+                }
+            });
 
     /** Seven-frame silver-white swing used by Void Slash only. */
     public static final Supplier<ParticleType<VoidSlashSwingOptions>> VOID_SLASH_SWING =

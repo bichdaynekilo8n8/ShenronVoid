@@ -8,6 +8,8 @@ import com.bich.shenron.combat.ShenronStunHandler;
 import com.bich.shenron.combat.ShenronSilverAfterglow;
 import com.bich.shenron.combat.ShenronPhase3SkillSystem;
 import com.bich.shenron.particle.VoidTeleportOptions;
+import com.bich.shenron.particle.AbyssNovaOptions;
+import com.bich.shenron.particle.VoidGraspOptions;
 import com.bich.shenron.particle.AreaCurseOptions;
 import com.bich.shenron.registry.ModEntities;
 import com.bich.shenron.registry.ModParticles;
@@ -120,6 +122,10 @@ public class ShenronPhase2CombatGoal extends Goal {
             );
     private static final DustParticleOptions VOID_TELEPORT_VIOLET_DUST =
             new DustParticleOptions(new Vector3f(0.65F, 0.37F, 0.97F), 1.15F);
+    private static final DustParticleOptions NOVA_VIOLET_DUST =
+            new DustParticleOptions(new Vector3f(0.48F, 0.16F, 0.85F), 1.25F);
+    private static final DustParticleOptions NOVA_CYAN_DUST =
+            new DustParticleOptions(new Vector3f(0.17F, 0.73F, 0.98F), 0.95F);
     private static final DustParticleOptions LASER_WARNING_DUST =
             new DustParticleOptions(new Vector3f(0.55F, 0.48F, 0.99F), 1.20F);
     private static final int LASER_WARNING_TICKS = 10;
@@ -816,6 +822,7 @@ public class ShenronPhase2CombatGoal extends Goal {
         if (activeSkill != Skill.INHERITED_SLASH
                 && activeSkill != Skill.INHERITED_HEAL
                 && activeSkill != Skill.GIANT_SWORD
+                && activeSkill != Skill.ABYSS_NOVA
                 && remainingTicks % 5 == 0) {
             particles(serverLevel, boss.position().add(0, 1, 0), 12);
         }
@@ -994,6 +1001,22 @@ public class ShenronPhase2CombatGoal extends Goal {
             }
 
             case ABYSS_NOVA -> {
+                if (remainingTicks == Skill.ABYSS_NOVA.duration) {
+                    // One synchronized 5.8-block warning circle throughout
+                    // the existing 40-tick windup; follows flying Shenron.
+                    serverLevel.sendParticles(new AbyssNovaOptions(
+                                    boss.getId(), AbyssNovaOptions.CHARGE, 5.8F),
+                            boss.getX(), boss.getY(), boss.getZ(),
+                            1, 0.0D, 0.0D, 0.0D, 0.0D);
+                }
+                if (remainingTicks > NOVA_IMPACT_TICK && remainingTicks % 5 == 0) {
+                    serverLevel.sendParticles(NOVA_VIOLET_DUST,
+                            boss.getX(), boss.getY() + 1.2D, boss.getZ(),
+                            7, 0.60D, 0.75D, 0.60D, 0.016D);
+                    serverLevel.sendParticles(NOVA_CYAN_DUST,
+                            boss.getX(), boss.getY() + 1.2D, boss.getZ(),
+                            4, 0.45D, 0.60D, 0.45D, 0.009D);
+                }
                 if (remainingTicks == NOVA_IMPACT_TICK) {
                     performAbyssNova(serverLevel);
                 }
@@ -1001,10 +1024,23 @@ public class ShenronPhase2CombatGoal extends Goal {
 
             case VOID_GRASP -> {
 
+                if (remainingTicks == Skill.VOID_GRASP.duration) {
+                    // A single client-side 7-block warning/vortex follows Shenron
+                    // until the actual impact tick. No extra gameplay entity.
+                    serverLevel.sendParticles(new VoidGraspOptions(
+                                    boss.getId(), -1, VoidGraspOptions.CHARGE, 7.0F),
+                            boss.getX(), boss.getY(), boss.getZ(),
+                            1, 0.0D, 0.0D, 0.0D, 0.0D);
+                }
+
                 if (remainingTicks >= 10
                         && remainingTicks <= 25
                         && remainingTicks % 5 == 0) {
-                    pullPlayers();
+                    serverLevel.sendParticles(new VoidGraspOptions(
+                                    boss.getId(), -1, VoidGraspOptions.PULL_PULSE, 7.0F),
+                            boss.getX(), boss.getY(), boss.getZ(),
+                            1, 0.0D, 0.0D, 0.0D, 0.0D);
+                    pullPlayers(serverLevel);
                 }
 
                 if (remainingTicks == GRASP_IMPACT_TICK) {
@@ -1278,11 +1314,19 @@ public class ShenronPhase2CombatGoal extends Goal {
 
         Vec3 center = boss.position();
 
-        particles(
-                level,
-                center.add(0, 1, 0),
-                activeSynergyFinisher ? 180 : 120
-        );
+        int visualStyle = activeSynergyFinisher
+                ? (boss.isVoidRage() ? AbyssNovaOptions.RAGE_COMBO : AbyssNovaOptions.COMBO)
+                : AbyssNovaOptions.NORMAL;
+        // The visual ring is synchronized once; its expansion never adds hits.
+        level.sendParticles(new AbyssNovaOptions(boss.getId(), visualStyle, 5.8F),
+                center.x, center.y, center.z,
+                1, 0.0D, 0.0D, 0.0D, 0.0D);
+        level.sendParticles(NOVA_VIOLET_DUST,
+                center.x, center.y + 1.15D, center.z,
+                activeSynergyFinisher ? 72 : 48, 1.5D, 0.95D, 1.5D, 0.065D);
+        level.sendParticles(NOVA_CYAN_DUST,
+                center.x, center.y + 1.15D, center.z,
+                activeSynergyFinisher ? 52 : 32, 1.5D, 0.95D, 1.5D, 0.052D);
 
         playSound(SoundEvents.GENERIC_EXPLODE);
 
@@ -1293,7 +1337,6 @@ public class ShenronPhase2CombatGoal extends Goal {
                 ? (boss.isVoidRage() ? 2.8D : 2.2D)
                 : 1.5D;
 
-        spawnSilverRing(level, center, 5.8D, 28);
         damagePlayersInRadius(
                 level,
                 center,
@@ -1325,13 +1368,20 @@ public class ShenronPhase2CombatGoal extends Goal {
             }
         }
         boss.grantSpecialHpProtection(8);
+        // This eight-tick aura is visual only; HP protection remains unchanged.
+        level.sendParticles(new AbyssNovaOptions(
+                        boss.getId(), AbyssNovaOptions.HP_PROTECTION, 5.8F),
+                center.x, center.y, center.z,
+                1, 0.0D, 0.0D, 0.0D, 0.0D);
     }
 
     // =====================================
     // 8. VOID GRASP
     // =====================================
 
-    private void pullPlayers() {
+    private void pullPlayers(ServerLevel level) {
+
+        int tetherCount = 0;
 
         for (Player player : boss.level().getEntitiesOfClass(
                 Player.class,
@@ -1362,16 +1412,24 @@ public class ShenronPhase2CombatGoal extends Goal {
 
             // Dong bo van toc len client
             player.hurtMarked = true;
+
+            // One short-lived ribbon per pulled player, capped for crowded
+            // fights. Every eligible player is still pulled regardless of cap.
+            if (tetherCount++ < 8) {
+                level.sendParticles(new VoidGraspOptions(
+                                boss.getId(), player.getId(), VoidGraspOptions.TETHER, 7.0F),
+                        boss.getX(), boss.getY(), boss.getZ(),
+                        1, 0.0D, 0.0D, 0.0D, 0.0D);
+            }
         }
     }
 
     private void performVoidGraspImpact(ServerLevel level) {
 
-        particles(
-                level,
-                boss.position().add(0, 1, 0),
-                75
-        );
+        level.sendParticles(new VoidGraspOptions(
+                        boss.getId(), -1, VoidGraspOptions.IMPACT, 3.0F),
+                boss.getX(), boss.getY(), boss.getZ(),
+                1, 0.0D, 0.0D, 0.0D, 0.0D);
 
         playSound(SoundEvents.BEACON_DEACTIVATE);
 
