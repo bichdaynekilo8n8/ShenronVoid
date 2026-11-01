@@ -75,12 +75,19 @@ public class ShenronBossRenderer
                     ? 0 : Math.max(45, Math.round(255.0F * (1.0F - fade)));
             return Color.ofRGBA(245, 250, 255, alpha);
         }
-        // GeckoLib 4.8.x requires Color, not a packed ARGB int.
-        // Ghost clones have a silver-blue tint with about 38% alpha.
+        // A phase-2 shadow condenses from a faint outline into a visible spectral
+        // duplicate. Use GeckoLib's own translucent model instead of a second
+        // incompatible LivingEntityRenderer (The Obliterator-style fade).
+        if (entity.isShadowClone() && !entity.isPhase3Clone()) {
+            float age = Math.max(0.0F, entity.tickCount + partialTick);
+            float arrival = Math.min(1.0F, age / 16.0F);
+            arrival = arrival * arrival * (3.0F - 2.0F * arrival);
+            float pulse = 0.93F + 0.07F * (float) Math.sin(age * 0.13F);
+            int alpha = Math.round((18.0F + 166.0F * arrival) * pulse);
+            return Color.ofRGBA(175, 209, 232, Math.max(8, Math.min(190, alpha)));
+        }
         return entity.isPhase3Clone()
                 ? Color.ofRGBA(232, 205, 255, 128)
-                : entity.isShadowClone()
-                ? Color.ofRGBA(200, 212, 232, 96)
                 : super.getRenderColor(entity, partialTick, packedLight);
     }
 
@@ -90,7 +97,9 @@ public class ShenronBossRenderer
         // A boss defeated in the dark End can otherwise look completely black
         // after we turn off the bright armor. Full-bright affects lighting,
         // not the actual skin colors or transparent portions of the texture.
-        int bodyLight = entity.isDeathCinematic() ? 0xF000F0 : packedLight;
+        int bodyLight = entity.isDeathCinematic()
+                || (entity.isShadowClone() && !entity.isPhase3Clone())
+                ? 0xF000F0 : packedLight;
         super.render(entity, entityYaw, partialTick, poseStack, buffers, bodyLight);
         if (entity.isDeathCinematic()) {
             ShenronDragonDeathRays.render(poseStack, buffers,

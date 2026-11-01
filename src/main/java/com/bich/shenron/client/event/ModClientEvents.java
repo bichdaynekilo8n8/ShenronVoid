@@ -12,6 +12,8 @@ import com.bich.shenron.client.particle.AbyssSilverAccentParticle;
 import com.bich.shenron.client.particle.VoidPulseParticle;
 import com.bich.shenron.client.particle.ShenronHealParticle;
 import com.bich.shenron.client.particle.VoidTeleportParticle;
+import com.bich.shenron.client.particle.SkyLaserParticle;
+import com.bich.shenron.client.particle.ShenronShadowCloneParticle;
 import com.bich.shenron.registry.ModEntities;
 import com.bich.shenron.registry.ModParticles;
 
@@ -51,5 +53,11 @@ public class ModClientEvents {
         event.registerSpriteSet(ModParticles.VOID_PULSE.get(), VoidPulseParticle.Factory::new);
         event.registerSpriteSet(ModParticles.PHASE1_HEAL.get(), ShenronHealParticle.Factory::new);
         event.registerSpriteSet(ModParticles.VOID_TELEPORT.get(), VoidTeleportParticle.Factory::new);
+        event.registerSpriteSet(ModParticles.SKY_LASER_BEAM.get(), SkyLaserParticle.BeamFactory::new);
+        event.registerSpriteSet(ModParticles.SKY_LASER_SPARK.get(), SkyLaserParticle.SparkFactory::new);
+        event.registerSpriteSet(ModParticles.SKY_LASER_IMPACT.get(), SkyLaserParticle.ImpactFactory::new);
+        event.registerSpriteSet(ModParticles.SHADOW_CLONE_RING.get(), ShenronShadowCloneParticle.RingFactory::new);
+        event.registerSpriteSet(ModParticles.SHADOW_CLONE_VEIL.get(), ShenronShadowCloneParticle.VeilFactory::new);
+        event.registerSpriteSet(ModParticles.SHADOW_CLONE_SHARD.get(), ShenronShadowCloneParticle.ShardFactory::new);
     }
 }

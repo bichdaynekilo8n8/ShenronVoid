@@ -119,7 +119,7 @@ public class ShenronPhase2CombatGoal extends Goal {
     private static final DustParticleOptions VOID_TELEPORT_VIOLET_DUST =
             new DustParticleOptions(new Vector3f(0.65F, 0.37F, 0.97F), 1.15F);
     private static final DustParticleOptions LASER_WARNING_DUST =
-            new DustParticleOptions(new Vector3f(0.94F, 0.98F, 1.0F), 1.25F);
+            new DustParticleOptions(new Vector3f(0.55F, 0.48F, 0.99F), 1.20F);
     private static final int LASER_WARNING_TICKS = 10;
 
     private static final class PendingLaser {
@@ -682,6 +682,10 @@ public class ShenronPhase2CombatGoal extends Goal {
         boss.getNavigation().stop();
         boss.triggerAnim("attack_controller", skill.triggerName);
 
+        if (skill == Skill.INHERITED_HEAL) {
+            boss.beginInheritedPhase2Heal();
+        }
+
         if (skill == Skill.SKY_LASERS) {
             lasersRemaining = 9 + boss.getRandom().nextInt(4);
             lasersFired = 0;
@@ -796,17 +800,23 @@ public class ShenronPhase2CombatGoal extends Goal {
             boss.getLookControl().setLookAt(target, 30.0F, 30.0F);
         }
 
-        // Hieu ung tich tu nang luong
-        if (remainingTicks % 5 == 0) {
+        // Inherited skills keep their Phase 1 colors, with no generic silver overlay.
+        if (activeSkill != Skill.INHERITED_SLASH
+                && activeSkill != Skill.INHERITED_HEAL
+                && remainingTicks % 5 == 0) {
             particles(serverLevel, boss.position().add(0, 1, 0), 12);
         }
 
         switch (activeSkill) {
 
             case INHERITED_SLASH -> {
-                if (remainingTicks == 10) boss.castInheritedPhase2Slash();
+                if (remainingTicks == 10) boss.castInheritedPhase2Slash(target);
             }
             case INHERITED_HEAL -> {
+                if (remainingTicks < Skill.INHERITED_HEAL.duration
+                        && remainingTicks > 10 && (remainingTicks & 1) == 0) {
+                    boss.emitInheritedPhase2HealChargeMotes();
+                }
                 if (remainingTicks == 10) boss.castInheritedPhase2Heal();
             }
             case THROAT_GRAB -> {
@@ -1499,10 +1509,7 @@ public class ShenronPhase2CombatGoal extends Goal {
 
     private int countLivingClones() {
         if (!(boss.level() instanceof ServerLevel level)) return 0;
-        return level.getEntitiesOfClass(ShenronBossEntity.class,
-                boss.getBoundingBox().inflate(64.0D),
-                copy -> copy.isAlive() && copy.isShadowClone()
-                        && boss.getUUID().equals(copy.getShadowOwnerUUID())).size();
+        return boss.getActivePhase2CloneCount(level);
     }
 
     private int countLivingPhase3Clones() {
@@ -1522,7 +1529,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                 copy -> copy.isAlive() && copy.isShadowClone()
                         && !copy.isPhase3Clone()
                         && boss.getUUID().equals(copy.getShadowOwnerUUID()))) {
-            oldCopy.discard();
+            oldCopy.dissipateShadowClone();
         }
         int slots = Math.max(0, 4 - countLivingPhase3Clones());
         for (int i = 0; i < slots; i++) {
@@ -1574,8 +1581,18 @@ public class ShenronPhase2CombatGoal extends Goal {
                 if (!level.noCollision(shadow)) continue;
                 shadow.initializeShadowClone(boss);
                 if (level.addFreshEntity(shadow)) {
-                    level.sendParticles(ParticleTypes.END_ROD, x, shadow.getY() + 1.0D, z,
-                            36, 0.6D, 1.0D, 0.6D, 0.04D);
+                    boss.registerPhase2Clone(shadow.getUUID());
+                    // One ring + veil per successful spawn. No duplicate entities,
+                    // temporary client-side visual models or copied projectiles.
+                    level.sendParticles(ModParticles.SHADOW_CLONE_RING.get(),
+                            x, shadow.getY() + 0.1D, z, 1, 0, 0, 0, 0);
+                    level.sendParticles(ModParticles.SHADOW_CLONE_VEIL.get(),
+                            x, shadow.getY() + 1.15D, z, 1, 0, 0, 0, 0);
+                    level.sendParticles(ModParticles.SHADOW_CLONE_SHARD.get(),
+                            x, shadow.getY() + 1.0D, z,
+                            14, 0.55D, 1.0D, 0.55D, 0.035D);
+                    level.playSound(null, x, y, z, SoundEvents.ILLUSIONER_CAST_SPELL,
+                            SoundSource.HOSTILE, 0.8F, 0.72F + i * 0.12F);
                 }
                 break;
             }
@@ -1611,22 +1628,29 @@ public class ShenronPhase2CombatGoal extends Goal {
     }
 
     private void spawnLaserWarning(ServerLevel level, PendingLaser pending, boolean initial) {
-        double radius = 1.15D;
-        int points = 16;
+        int remaining = Math.max(0, pending.impactTick - boss.tickCount);
+        double radius = 0.90D + remaining * 0.045D;
+        int points = 20;
         for (int i = 0; i < points; i++) {
             double angle = Math.PI * 2.0D * i / points;
             level.sendParticles(LASER_WARNING_DUST,
                     pending.position.x + Math.cos(angle) * radius,
-                    pending.position.y + 0.08D,
+                    pending.position.y + 0.075D,
                     pending.position.z + Math.sin(angle) * radius,
-                    1, 0.0D, 0.01D, 0.0D, 0.0D);
+                    1, 0D, 0D, 0D, 0D);
         }
-        level.sendParticles(ParticleTypes.END_ROD,
-                pending.position.x, pending.position.y + 0.12D, pending.position.z,
-                initial ? 8 : 3, 0.28D, 0.02D, 0.28D, 0.0D);
+        // Two rotating arcs visibly mark the exact center, including on dark terrain.
+        for (int i = 0; i < 4; i++) {
+            double angle = (boss.tickCount * 0.32D) + i * Math.PI / 2D;
+            level.sendParticles(ModParticles.SKY_LASER_SPARK.get(),
+                    pending.position.x + Math.cos(angle) * (radius * 0.68D),
+                    pending.position.y + 0.15D,
+                    pending.position.z + Math.sin(angle) * (radius * 0.68D),
+                    1, 0D, 0.025D, 0D, 0D);
+        }
         if (initial) {
             level.playSound(null, pending.position.x, pending.position.y, pending.position.z,
-                    SoundEvents.BEACON_DEACTIVATE, SoundSource.HOSTILE, 0.75F, 1.8F);
+                    SoundEvents.BEACON_DEACTIVATE, SoundSource.HOSTILE, 0.65F, 1.85F);
         }
     }
 
@@ -1634,13 +1658,19 @@ public class ShenronPhase2CombatGoal extends Goal {
         double x = impactPosition.x;
         double z = impactPosition.z;
         double groundY = impactPosition.y;
-        // Half as many particle packets while retaining a full-height beam.
-        for (int i = 0; i <= 22; i += 2) {
-            level.sendParticles(ParticleTypes.END_ROD, x, groundY + i, z,
-                    7, 0.18D, 0.75D, 0.18D, 0.005D);
-            level.sendParticles(SILVER_SKILL_DUST, x, groundY + i, z,
-                    4, 0.16D, 0.75D, 0.16D, 0.0D);
+        // One controlled sprite burst per level; no huge randomized vanilla particle clouds.
+        for (int i = 0; i <= 22; i++) {
+            level.sendParticles(ModParticles.SKY_LASER_BEAM.get(), x, groundY + i, z,
+                    1, 0D, 0D, 0D, 0D);
+            if (i % 3 == 0) {
+                level.sendParticles(ModParticles.SKY_LASER_SPARK.get(), x, groundY + i, z,
+                        2, 0.55D, 0.22D, 0.55D, 0.025D);
+            }
         }
+        level.sendParticles(ModParticles.SKY_LASER_IMPACT.get(), x, groundY + 0.15D, z,
+                1, 0D, 0D, 0D, 0D);
+        level.sendParticles(ModParticles.SKY_LASER_SPARK.get(), x, groundY + 0.25D, z,
+                18, 0.65D, 0.22D, 0.65D, 0.11D);
         level.playSound(null, x, groundY, z, SoundEvents.LIGHTNING_BOLT_IMPACT,
                 SoundSource.HOSTILE, 0.6F, 1.5F);
         AABB beam = new AABB(x - 0.9D, groundY - 1.5D, z - 0.9D,
@@ -1653,9 +1683,12 @@ public class ShenronPhase2CombatGoal extends Goal {
                 hitSomething = true;
             }
         }
-        // Skill 3 remains offensive for phase-3 clones; no Shield recovery.
+        // Only the real Shenron recovers Shield, once per successful laser.
         if (hitSomething && !boss.isShadowClone()) {
             boss.healShield(10.0F + boss.getMaxShield() * 0.02F);
+            level.sendParticles(ModParticles.SKY_LASER_SPARK.get(),
+                    boss.getX(), boss.getY() + 1.4D, boss.getZ(),
+                    12, 0.5D, 0.7D, 0.5D, 0.04D);
         }
     }
 

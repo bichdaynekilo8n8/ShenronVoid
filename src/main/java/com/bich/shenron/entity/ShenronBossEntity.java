@@ -76,6 +76,8 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.UUID;
 
 public class ShenronBossEntity extends Monster implements GeoEntity {
@@ -188,6 +190,58 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     private int bossMusicGraceTicks = 0;
     private java.util.UUID shadowOwner;
     private int shadowOwnerPhase = 2;
+    // Two persistent slots: unloaded clones still occupy their slot.
+    // A clone releases its slot only when it actually dies / is removed.
+    private final Set<UUID> ownedPhase2Clones = new HashSet<>();
+
+    public int getActivePhase2CloneCount(ServerLevel level) {
+        if (this.isShadowClone()) return 0;
+        // Include legacy clones created before this tracking system was added.
+        for (ShenronBossEntity copy : level.getEntitiesOfClass(ShenronBossEntity.class,
+                this.getBoundingBox().inflate(96.0D),
+                e -> e.isAlive() && e.isShadowClone() && !e.isPhase3Clone()
+                        && this.getUUID().equals(e.getShadowOwnerUUID()))) {
+            ownedPhase2Clones.add(copy.getUUID());
+        }
+        ownedPhase2Clones.removeIf(id -> {
+            Entity found = level.getEntity(id);
+            return found != null && (!(found instanceof ShenronBossEntity c)
+                    || !c.isAlive() || !c.isShadowClone() || c.isPhase3Clone()
+                    || !this.getUUID().equals(c.getShadowOwnerUUID()));
+        });
+        return ownedPhase2Clones.size();
+    }
+
+    public void registerPhase2Clone(UUID id) {
+        if (!this.isShadowClone() && id != null && ownedPhase2Clones.size() < 2) {
+            ownedPhase2Clones.add(id);
+        }
+    }
+
+    private void unregisterFromShadowOwner() {
+        if (!this.isShadowClone() || this.shadowOwner == null
+                || !(this.level() instanceof ServerLevel level)) return;
+        if (level.getEntity(this.shadowOwner) instanceof ShenronBossEntity owner) {
+            owner.ownedPhase2Clones.remove(this.getUUID());
+        }
+    }
+
+    /** Server-owned cosmetic departure event. Does not deal damage or grant XP. */
+    public void dissipateShadowClone() {
+        if (!this.isShadowClone() || this.level().isClientSide) return;
+        this.emitShadowCloneDissolve();
+        this.unregisterFromShadowOwner();
+        this.discard();
+    }
+
+    private void emitShadowCloneDissolve() {
+        if (this.isPhase3Clone() || !(this.level() instanceof ServerLevel level)) return;
+        level.sendParticles(com.bich.shenron.registry.ModParticles.SHADOW_CLONE_RING.get(),
+                this.getX(), this.getY() + 0.13D, this.getZ(), 1, 0, 0, 0, 0);
+        level.sendParticles(com.bich.shenron.registry.ModParticles.SHADOW_CLONE_SHARD.get(),
+                this.getX(), this.getY() + this.getBbHeight() * 0.52D, this.getZ(),
+                18, 0.55D, this.getBbHeight() * 0.45D, 0.55D, 0.065D);
+    }
 
     public boolean isShadowClone() {
         return this.entityData.get(DATA_SHADOW_CLONE);
@@ -1075,6 +1129,26 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             level.sendParticles(new ShenronHealOptions(this.getId(), 0, delay),
                     this.getX(), this.getY(), this.getZ(), 1,
                     0.0D, 0.0D, 0.0D, 0.0D);
+        }
+    }
+
+    /** Reuse the Phase 1 emerald healing rings when the Phase 2 goal starts casting. */
+    public void beginInheritedPhase2Heal() {
+        if (this.isPhase2()) emitPhase1HealCharge();
+    }
+
+    /** Same charge motes for both phases; the goal controls their animation timing. */
+    private void emitPhase1HealChargeMotes() {
+        if (this.level() instanceof ServerLevel level) {
+            level.sendParticles(PHASE1_HEAL_EMERALD_DUST,
+                    this.getX(), this.getY() + this.getBbHeight() * 0.52D, this.getZ(),
+                    3, 0.46D, 0.45D, 0.46D, 0.015D);
+        }
+    }
+
+    public void emitInheritedPhase2HealChargeMotes() {
+        if (this.isPhase2() && this.canRestoreExactInheritedHeal()) {
+            emitPhase1HealChargeMotes();
         }
     }
 
@@ -2674,6 +2748,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         tag.putBoolean("ShenronPhase3ShadowClone", isPhase3Clone());
         if (shadowOwner != null) tag.putUUID("ShenronShadowOwner", shadowOwner);
         if (isShadowClone()) tag.putInt("ShenronShadowOwnerPhase", shadowOwnerPhase);
+        int cloneSlot = 0;
+        for (UUID id : ownedPhase2Clones) {
+            if (cloneSlot >= 2) break;
+            tag.putUUID("ShenronOwnedPhase2Clone" + cloneSlot++, id);
+        }
         tag.putLong("ShenronAliveGrowthTicks", this.aliveGrowthTicks);
         if (this.lastAttackerTargetUuid != null) {
             tag.putUUID("ShenronLastAttacker", this.lastAttackerTargetUuid);
@@ -2787,6 +2866,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                 tag.getBoolean("ShenronPhase3ShadowClone"));
         this.shadowOwner = tag.hasUUID("ShenronShadowOwner")
                 ? tag.getUUID("ShenronShadowOwner") : null;
+        this.ownedPhase2Clones.clear();
+        for (int i = 0; i < 2; i++) {
+            String key = "ShenronOwnedPhase2Clone" + i;
+            if (tag.hasUUID(key)) this.ownedPhase2Clones.add(tag.getUUID(key));
+        }
         this.shadowOwnerPhase = Mth.clamp(
                 tag.contains("ShenronShadowOwnerPhase")
                         ? tag.getInt("ShenronShadowOwnerPhase") : PHASE_TWO,
@@ -3051,7 +3135,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                         || !(currentLevel.getEntity(this.shadowOwner) instanceof ShenronBossEntity owner)
                         || !owner.isAlive() || owner.isShadowClone()
                         || owner.getCombatPhase() != this.shadowOwnerPhase) {
-                    this.discard();
+                    this.dissipateShadowClone();
                     return;
                 }
             }
@@ -3488,8 +3572,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
         // Phase 1 skill 1: random 1-6 piercing slashes.
         if (this.isPhase1() || this.isPhase2()) {
-            this.phase1Projectiles.launchSlashVolley(
-                    this, target, 1 + this.getRandom().nextInt(6));
+            launchAbyssStrikeVolley(target);
             return;
         }
 
@@ -3538,12 +3621,18 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         }
     }
 
-    /** Inherited phase-one abilities, also available to shadow clones. */
-    public void castInheritedPhase2Slash() {
-        if (this.isPhase2() && this.getTarget() != null) {
+    /** One shared launcher keeps Phase 1 and inherited Phase 2 slash visuals/damage identical. */
+    private void launchAbyssStrikeVolley(LivingEntity target) {
+        if ((this.isPhase1() || this.isPhase2()) && target != null && target.isAlive()) {
+            // The same projectile system owns 1-6 slashes, movement, impacts and mixed damage.
             this.phase1Projectiles.launchSlashVolley(
-                    this, this.getTarget(), 1 + this.getRandom().nextInt(6));
+                    this, target, 1 + this.getRandom().nextInt(6));
         }
+    }
+
+    /** Phase 2 uses the target locked by its skill goal, not a newly acquired target. */
+    public void castInheritedPhase2Slash(LivingEntity target) {
+        if (this.isPhase2()) launchAbyssStrikeVolley(target);
     }
 
     public void castInheritedPhase2Heal() {
@@ -3942,7 +4031,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                     ShenronBossEntity.class, this.getBoundingBox().inflate(128.0D),
                     entity -> entity.isShadowClone()
                             && this.getUUID().equals(entity.getShadowOwnerUUID()))) {
-                copy.discard();
+                copy.dissipateShadowClone();
             }
         }
         this.bossEvent.setProgress(0.0F);
@@ -4250,6 +4339,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         }
 
         if (this.isShadowClone()) {
+            this.emitShadowCloneDissolve();
+            this.unregisterFromShadowOwner();
             this.clearRelentlessPursuitTarget();
             super.die(source);
             return;
@@ -4260,6 +4351,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     @Override
     public void remove(RemovalReason reason) {
         if (!this.level().isClientSide && reason.shouldDestroy()) {
+            if (this.isShadowClone()) this.unregisterFromShadowOwner();
             this.releasePursuitChunkTicket();
         }
         super.remove(reason);
@@ -4315,11 +4407,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                 && !this.currentAttackIsFinisher
                 && !this.currentAttackImpactResolved
                 && this.attackTicksRemaining > HEAL_HIT_TICK
-                && (this.attackTicksRemaining & 1) == 0
-                && this.level() instanceof ServerLevel healLevel) {
-            healLevel.sendParticles(PHASE1_HEAL_EMERALD_DUST,
-                    this.getX(), this.getY() + this.getBbHeight() * 0.52D, this.getZ(),
-                    3, 0.46D, 0.45D, 0.46D, 0.015D);
+                && (this.attackTicksRemaining & 1) == 0) {
+            emitPhase1HealChargeMotes();
         }
 
         int impactTick = switch (this.currentAttack) {

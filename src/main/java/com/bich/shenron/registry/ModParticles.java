@@ -104,6 +104,22 @@ public final class ModParticles {
                 }
             });
 
+    /** Sapphire beam, energy sparks and impact bloom for SKY_LASERS only. */
+    public static final Supplier<SimpleParticleType> SKY_LASER_BEAM =
+            PARTICLES.register("sky_laser_beam", () -> new SimpleParticleType(false));
+    public static final Supplier<SimpleParticleType> SKY_LASER_SPARK =
+            PARTICLES.register("sky_laser_spark", () -> new SimpleParticleType(false));
+    public static final Supplier<SimpleParticleType> SKY_LASER_IMPACT =
+            PARTICLES.register("sky_laser_impact", () -> new SimpleParticleType(false));
+
+    /** Ghostly clone summoning circle, translucent forming shell and dispersing shards. */
+    public static final Supplier<SimpleParticleType> SHADOW_CLONE_RING =
+            PARTICLES.register("shadow_clone_ring", () -> new SimpleParticleType(false));
+    public static final Supplier<SimpleParticleType> SHADOW_CLONE_VEIL =
+            PARTICLES.register("shadow_clone_veil", () -> new SimpleParticleType(false));
+    public static final Supplier<SimpleParticleType> SHADOW_CLONE_SHARD =
+            PARTICLES.register("shadow_clone_shard", () -> new SimpleParticleType(false));
+
     private ModParticles() {
     }
 }
