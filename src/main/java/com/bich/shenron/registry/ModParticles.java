@@ -4,6 +4,7 @@ import com.bich.shenron.ShenronMod;
 import com.bich.shenron.particle.AbyssSlashOptions;
 import com.bich.shenron.particle.AbyssNovaOptions;
 import com.bich.shenron.particle.DarkMeteorOptions;
+import com.bich.shenron.particle.CounterBurstOptions;
 import com.bich.shenron.particle.AreaCurseOptions;
 import com.bich.shenron.particle.ShenronHealOptions;
 import com.bich.shenron.particle.VoidPulseOptions;
@@ -133,6 +134,20 @@ public final class ModParticles {
                 @Override
                 public StreamCodec<? super RegistryFriendlyByteBuf, DarkMeteorOptions> streamCodec() {
                     return DarkMeteorOptions.STREAM_CODEC;
+                }
+            });
+
+    /** Magenta counter stacks, full-radius recoil, and the eight-tick HP ward. */
+    public static final Supplier<ParticleType<CounterBurstOptions>> COUNTER_BURST =
+            PARTICLES.register("counter_burst", () -> new ParticleType<CounterBurstOptions>(false) {
+                @Override
+                public MapCodec<CounterBurstOptions> codec() {
+                    return CounterBurstOptions.MAP_CODEC;
+                }
+
+                @Override
+                public StreamCodec<? super RegistryFriendlyByteBuf, CounterBurstOptions> streamCodec() {
+                    return CounterBurstOptions.STREAM_CODEC;
                 }
             });
 

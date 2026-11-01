@@ -13,6 +13,7 @@ import com.bich.shenron.entity.ai.ShenronPhase2CombatGoal;
 import com.bich.shenron.entity.ai.ShenronUltimateGoal;
 import com.bich.shenron.particle.VoidSlashSwingOptions;
 import com.bich.shenron.particle.ShenronHealOptions;
+import com.bich.shenron.particle.CounterBurstOptions;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -1381,6 +1382,17 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
         this.lastIncomingHitTick = this.tickCount;
         this.recentIncomingHits++;
+
+        // Show the three parry charges only while the independent request
+        // cooldown is ready; the hit/window and cooldown rules are unchanged.
+        if (this.tickCount >= this.nextCounterReadyTick
+                && this.level() instanceof ServerLevel serverLevel) {
+            serverLevel.sendParticles(new CounterBurstOptions(
+                            this.getId(), CounterBurstOptions.STORED_HIT,
+                            Math.min(this.recentIncomingHits, COUNTER_HITS_REQUIRED), 1.4F),
+                    this.getX(), this.getY(), this.getZ(),
+                    1, 0.0D, 0.0D, 0.0D, 0.0D);
+        }
 
         if (this.recentIncomingHits >= COUNTER_HITS_REQUIRED
                 && this.tickCount >= this.nextCounterReadyTick) {

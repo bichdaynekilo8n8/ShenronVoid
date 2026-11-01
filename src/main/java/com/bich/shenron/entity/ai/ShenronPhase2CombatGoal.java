@@ -10,6 +10,7 @@ import com.bich.shenron.combat.ShenronPhase3SkillSystem;
 import com.bich.shenron.particle.VoidTeleportOptions;
 import com.bich.shenron.particle.AbyssNovaOptions;
 import com.bich.shenron.particle.DarkMeteorOptions;
+import com.bich.shenron.particle.CounterBurstOptions;
 import com.bich.shenron.particle.VoidGraspOptions;
 import com.bich.shenron.particle.AreaCurseOptions;
 import com.bich.shenron.registry.ModEntities;
@@ -1080,6 +1081,13 @@ public class ShenronPhase2CombatGoal extends Goal {
             }
 
             case COUNTER_BURST -> {
+                if (remainingTicks == Skill.COUNTER_BURST.duration) {
+                    // One full-radius counter warning stays attached to a moving boss.
+                    serverLevel.sendParticles(new CounterBurstOptions(
+                                    boss.getId(), CounterBurstOptions.CHARGE, 3, 6.5F),
+                            boss.getX(), boss.getY(), boss.getZ(),
+                            1, 0.0D, 0.0D, 0.0D, 0.0D);
+                }
                 if (remainingTicks == COUNTER_IMPACT_TICK) {
                     performCounterBurst(serverLevel);
                 }
@@ -1165,11 +1173,19 @@ public class ShenronPhase2CombatGoal extends Goal {
     }
 
     private void performCounterBurst(ServerLevel level) {
-        particles(level, boss.position().add(0, 1, 0), 140);
-        spawnSilverRing(level, boss.position(), 6.5D, 24);
+        // A single client mesh replaces 164 scattered particle requests. The
+        // visual expands; the actual damage is still one server-side AoE hit.
+        level.sendParticles(new CounterBurstOptions(
+                        boss.getId(), CounterBurstOptions.IMPACT, 3, 6.5F),
+                boss.getX(), boss.getY(), boss.getZ(),
+                1, 0.0D, 0.0D, 0.0D, 0.0D);
         playSound(SoundEvents.GENERIC_EXPLODE);
         damagePlayersInRadius(level, boss.position(), 6.5D, 1.55F, 2.8D);
         boss.grantSpecialHpProtection(8);
+        level.sendParticles(new CounterBurstOptions(
+                        boss.getId(), CounterBurstOptions.HP_PROTECTION, 3, 1.6F),
+                boss.getX(), boss.getY(), boss.getZ(),
+                1, 0.0D, 0.0D, 0.0D, 0.0D);
     }
 
     // =====================================
