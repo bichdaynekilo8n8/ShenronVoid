@@ -2,6 +2,7 @@ package com.bich.shenron.registry;
 
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.particle.AbyssSlashOptions;
+import com.bich.shenron.particle.AreaCurseOptions;
 import com.bich.shenron.particle.ShenronHealOptions;
 import com.bich.shenron.particle.VoidPulseOptions;
 import com.bich.shenron.particle.VoidTeleportOptions;
@@ -112,6 +113,20 @@ public final class ModParticles {
     public static final Supplier<SimpleParticleType> SKY_LASER_IMPACT =
             PARTICLES.register("sky_laser_impact", () -> new SimpleParticleType(false));
 
+    /** 15-block silver rune field and expanding shockwave for AREA_CURSE only. */
+    public static final Supplier<ParticleType<AreaCurseOptions>> AREA_CURSE =
+            PARTICLES.register("area_curse", () -> new ParticleType<AreaCurseOptions>(false) {
+                @Override
+                public MapCodec<AreaCurseOptions> codec() {
+                    return AreaCurseOptions.MAP_CODEC;
+                }
+
+                @Override
+                public StreamCodec<? super RegistryFriendlyByteBuf, AreaCurseOptions> streamCodec() {
+                    return AreaCurseOptions.STREAM_CODEC;
+                }
+            });
+
     /** Ghostly clone summoning circle, translucent forming shell and dispersing shards. */
     public static final Supplier<SimpleParticleType> SHADOW_CLONE_RING =
             PARTICLES.register("shadow_clone_ring", () -> new SimpleParticleType(false));
@@ -119,6 +134,12 @@ public final class ModParticles {
             PARTICLES.register("shadow_clone_veil", () -> new SimpleParticleType(false));
     public static final Supplier<SimpleParticleType> SHADOW_CLONE_SHARD =
             PARTICLES.register("shadow_clone_shard", () -> new SimpleParticleType(false));
+
+    /** Animated silver sparks and impact burst for GIANT_SWORD. */
+    public static final Supplier<SimpleParticleType> SHENRON_SWORD_SPARK =
+            PARTICLES.register("shenron_sword_spark", () -> new SimpleParticleType(false));
+    public static final Supplier<SimpleParticleType> SHENRON_SWORD_IMPACT =
+            PARTICLES.register("shenron_sword_impact", () -> new SimpleParticleType(false));
 
     private ModParticles() {
     }

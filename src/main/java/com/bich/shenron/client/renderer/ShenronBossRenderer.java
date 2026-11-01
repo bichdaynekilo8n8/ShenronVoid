@@ -4,6 +4,7 @@ package com.bich.shenron.client.renderer;
 import com.bich.shenron.client.model.ShenronGeoModel;
 import com.bich.shenron.client.renderer.layer.VoidEnergyShaderLayer;
 import com.bich.shenron.client.renderer.layer.ShenronDragonDeathLayer;
+import com.bich.shenron.client.renderer.layer.ShenronHeldSwordLayer;
 import com.bich.shenron.entity.ShenronBossEntity;
 
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -131,6 +132,9 @@ public class ShenronBossRenderer
         this.addRenderLayer(
                 new VoidEnergyShaderLayer(this)
         );
+        // The giant sword is rendered on the right_item hand bone, so it can
+        // never drift or launch out of Shenron's grip during the vertical cleave.
+        this.addRenderLayer(new ShenronHeldSwordLayer(this));
         this.addRenderLayer(new ShenronDragonDeathLayer(this));
     }
 }

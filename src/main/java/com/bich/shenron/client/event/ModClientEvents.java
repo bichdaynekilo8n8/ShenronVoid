@@ -3,6 +3,7 @@ package com.bich.shenron.client.event;
 
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.client.renderer.ShenronBossRenderer;
+import com.bich.shenron.client.renderer.ShenronGiantSwordRenderer;
 import com.bich.shenron.client.renderer.Sandstorm_Renderer;
 import com.bich.shenron.client.particle.SandStormParticle;
 import com.bich.shenron.client.particle.StormParticle;
@@ -14,6 +15,8 @@ import com.bich.shenron.client.particle.ShenronHealParticle;
 import com.bich.shenron.client.particle.VoidTeleportParticle;
 import com.bich.shenron.client.particle.SkyLaserParticle;
 import com.bich.shenron.client.particle.ShenronShadowCloneParticle;
+import com.bich.shenron.client.particle.ShenronAreaCurseParticle;
+import com.bich.shenron.client.particle.ShenronGiantSwordParticle;
 import com.bich.shenron.registry.ModEntities;
 import com.bich.shenron.registry.ModParticles;
 
@@ -39,6 +42,7 @@ public class ModClientEvents {
                 ShenronBossRenderer::new
         );
         event.registerEntityRenderer(ModEntities.SILVER_TORNADO.get(), Sandstorm_Renderer::new);
+        event.registerEntityRenderer(ModEntities.GIANT_SWORD.get(), ShenronGiantSwordRenderer::new);
     }
 
     @SubscribeEvent
@@ -56,8 +60,11 @@ public class ModClientEvents {
         event.registerSpriteSet(ModParticles.SKY_LASER_BEAM.get(), SkyLaserParticle.BeamFactory::new);
         event.registerSpriteSet(ModParticles.SKY_LASER_SPARK.get(), SkyLaserParticle.SparkFactory::new);
         event.registerSpriteSet(ModParticles.SKY_LASER_IMPACT.get(), SkyLaserParticle.ImpactFactory::new);
+        event.registerSpriteSet(ModParticles.AREA_CURSE.get(), ShenronAreaCurseParticle.Factory::new);
         event.registerSpriteSet(ModParticles.SHADOW_CLONE_RING.get(), ShenronShadowCloneParticle.RingFactory::new);
         event.registerSpriteSet(ModParticles.SHADOW_CLONE_VEIL.get(), ShenronShadowCloneParticle.VeilFactory::new);
         event.registerSpriteSet(ModParticles.SHADOW_CLONE_SHARD.get(), ShenronShadowCloneParticle.ShardFactory::new);
+        event.registerSpriteSet(ModParticles.SHENRON_SWORD_SPARK.get(), ShenronGiantSwordParticle.SparkFactory::new);
+        event.registerSpriteSet(ModParticles.SHENRON_SWORD_IMPACT.get(), ShenronGiantSwordParticle.ImpactFactory::new);
     }
 }

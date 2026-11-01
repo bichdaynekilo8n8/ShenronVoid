@@ -1,12 +1,14 @@
 package com.bich.shenron.entity.ai;
 
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.entity.ShenronGiantSwordEntity;
 import com.bich.shenron.combat.ShenronCombatDamage;
 import com.bich.shenron.combat.ShenronThrowCollisionHandler;
 import com.bich.shenron.combat.ShenronStunHandler;
 import com.bich.shenron.combat.ShenronSilverAfterglow;
 import com.bich.shenron.combat.ShenronPhase3SkillSystem;
 import com.bich.shenron.particle.VoidTeleportOptions;
+import com.bich.shenron.particle.AreaCurseOptions;
 import com.bich.shenron.registry.ModEntities;
 import com.bich.shenron.registry.ModParticles;
 
@@ -163,6 +165,7 @@ public class ShenronPhase2CombatGoal extends Goal {
     private final List<PendingLaser> pendingLasers = new ArrayList<>();
     private boolean swordInterrupted;
     private Vec3 giantSwordLockedDirection = Vec3.ZERO;
+    private ShenronGiantSwordEntity summonedGiantSword;
     private boolean giantArrowInterrupted;
     private boolean activeWasPhase3;
     private LivingEntity grabbedVictim;
@@ -693,8 +696,15 @@ public class ShenronPhase2CombatGoal extends Goal {
             pendingLasers.clear();
         }
         if (skill == Skill.GIANT_SWORD) {
+            // The visual sword is a real, tracked GeckoLib entity. Its lifetime
+            // belongs to this cast; the hitbox/damage stays in this Goal.
+            clearUnfinishedGiantSword();
             swordInterrupted = false;
             giantSwordLockedDirection = Vec3.ZERO;
+            if (boss.level() instanceof ServerLevel level) {
+                summonedGiantSword = ShenronGiantSwordEntity.summon(
+                        level, boss, resolveGiantSwordDirection(2.5D));
+            }
         }
         if (skill == Skill.GIANT_ARROW) giantArrowInterrupted = false;
         if (skill == Skill.REFLECT_SHIELD) {
@@ -796,13 +806,16 @@ public class ShenronPhase2CombatGoal extends Goal {
 
         boss.getNavigation().stop();
 
-        if (target != null && target.isAlive()) {
+        if (target != null && target.isAlive()
+                && !(activeSkill == Skill.GIANT_SWORD
+                && remainingTicks <= GIANT_SWORD_DIRECTION_LOCK_TICK)) {
             boss.getLookControl().setLookAt(target, 30.0F, 30.0F);
         }
 
         // Inherited skills keep their Phase 1 colors, with no generic silver overlay.
         if (activeSkill != Skill.INHERITED_SLASH
                 && activeSkill != Skill.INHERITED_HEAL
+                && activeSkill != Skill.GIANT_SWORD
                 && remainingTicks % 5 == 0) {
             particles(serverLevel, boss.position().add(0, 1, 0), 12);
         }
@@ -891,9 +904,9 @@ public class ShenronPhase2CombatGoal extends Goal {
             case GIANT_SWORD -> {
                 if (!hasEnergyForHeavyAttack()) {
                     swordInterrupted = true;
+                    clearUnfinishedGiantSword();
                     remainingTicks = 1;
-                    serverLevel.sendParticles(ParticleTypes.CLOUD, boss.getX(), boss.getY() + 2,
-                            boss.getZ(), 30, 1, 1, 1, 0.05D);
+                    ShenronGiantSwordEffects.interrupted(serverLevel, boss);
                 } else {
                     if (remainingTicks == GIANT_SWORD_DIRECTION_LOCK_TICK) {
                         giantSwordLockedDirection = resolveGiantSwordDirection(2.0D);
@@ -903,17 +916,70 @@ public class ShenronPhase2CombatGoal extends Goal {
                                 SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE,
                                 1.6F, 0.55F);
                     }
-                    // 10 giay tich tu; 1 giay cuoi khoa huong de co cua so ne.
-                    if (remainingTicks % 3 == 0 || remainingTicks <= 12) {
-                        showGiantSword(serverLevel);
+
+                    // Follow the target while charging, then lock a single
+                    // horizontal direction for BOTH the visible cut and damage.
+                    Vec3 direction = remainingTicks <= GIANT_SWORD_DIRECTION_LOCK_TICK
+                            ? giantSwordLockedDirection : resolveGiantSwordDirection(2.5D);
+                    if (remainingTicks <= GIANT_SWORD_DIRECTION_LOCK_TICK) {
+                        float lockedYaw = (float) Math.toDegrees(
+                                Math.atan2(-direction.x, direction.z));
+                        boss.setYRot(lockedYaw);
+                        boss.setYBodyRot(lockedYaw);
+                        boss.setYHeadRot(lockedYaw);
                     }
-                    if (remainingTicks == GIANT_SWORD_IMPACT_TICK
-                            && !swordInterrupted) impactGiantSword(serverLevel);
+                    if (summonedGiantSword == null || summonedGiantSword.isRemoved()) {
+                        // Retry if the first spawn was rejected, without keeping
+                        // a ghost reference to a removed entity.
+                        summonedGiantSword = ShenronGiantSwordEntity.summon(
+                                serverLevel, boss, direction);
+                    }
+                    if (summonedGiantSword != null) {
+                        summonedGiantSword.updateCast(boss, boss.position(), direction,
+                                GIANT_SWORD_CAST_TICKS - remainingTicks,
+                                remainingTicks <= GIANT_SWORD_DIRECTION_LOCK_TICK);
+                    }
+
+                    if (remainingTicks > GIANT_SWORD_DIRECTION_LOCK_TICK) {
+                        ShenronGiantSwordEffects.charge(serverLevel, boss, direction,
+                                GIANT_SWORD_CAST_TICKS - remainingTicks,
+                                ShenronGiantSwordEntity.MODEL_BLADE_LENGTH);
+                    } else {
+                        ShenronGiantSwordEffects.swing(serverLevel, boss.position(), direction,
+                                remainingTicks, GIANT_SWORD_DIRECTION_LOCK_TICK,
+                                GIANT_SWORD_RANGE, GIANT_SWORD_HALF_ANGLE_DEGREES);
+                        if (remainingTicks == 14) {
+                            serverLevel.playSound(null, boss.getX(), boss.getY(), boss.getZ(),
+                                    SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE,
+                                    2.0F, 0.58F);
+                        }
+                    }
+                    if (remainingTicks > GIANT_SWORD_DIRECTION_LOCK_TICK
+                            && remainingTicks % 20 == 0) {
+                        serverLevel.playSound(null, boss.getX(), boss.getY(), boss.getZ(),
+                                SoundEvents.BEACON_AMBIENT, SoundSource.HOSTILE,
+                                1.0F, 0.60F);
+                    }
+                    if (remainingTicks == GIANT_SWORD_IMPACT_TICK && !swordInterrupted) {
+                        if (summonedGiantSword != null) {
+                            summonedGiantSword.updateCast(boss, boss.position(), direction,
+                                    GIANT_SWORD_CAST_TICKS, true);
+                            summonedGiantSword.finishImpact();
+                        }
+                        impactGiantSword(serverLevel);
+                        ShenronGiantSwordEffects.impact(serverLevel, boss.position(),
+                                direction, GIANT_SWORD_RANGE, GIANT_SWORD_HALF_ANGLE_DEGREES);
+                    }
                 }
             }
             case AREA_CURSE -> {
-                if (remainingTicks > 16 && remainingTicks <= 28 && remainingTicks % 4 == 0) {
-                    spawnSilverRing(serverLevel, boss.position(), 15.0D, 32);
+                // One persistent, server-synchronized ground sigil grows to its
+                // 15-block radius as the 12-tick windup progresses. Rendering is
+                // client-only; the original rectangular curse scan is unchanged.
+                if (remainingTicks == 28) {
+                    serverLevel.sendParticles(new AreaCurseOptions(boss.getId(), 0, 15.0F),
+                            boss.getX(), boss.getY() + 0.07D, boss.getZ(),
+                            1, 0.0D, 0.0D, 0.0D, 0.0D);
                 }
                 if (remainingTicks == 16) inflictAreaCurse(serverLevel);
             }
@@ -999,6 +1065,10 @@ public class ShenronPhase2CombatGoal extends Goal {
 
     @Override
     public void stop() {
+
+        // The impact pose gets its own brief dissolve. Interrupted casts must
+        // remove the sword immediately, never leave a blade stuck in the sky.
+        clearUnfinishedGiantSword();
 
         if (activeSkill != null) {
 
@@ -1692,23 +1762,12 @@ public class ShenronPhase2CombatGoal extends Goal {
         }
     }
 
-    private void showGiantSword(ServerLevel level) {
-        if (target == null) return;
-        Vec3 direction = giantSwordLockedDirection.lengthSqr() > 0.001D
-                ? giantSwordLockedDirection : resolveGiantSwordDirection(2.5D);
-        Vec3 hilt = boss.position().add(0.0D, 2.2D, 0.0D);
-        // Luoi kiem hien thi dung toan bo tam danh 24 block.
-        for (double distance = 0.0D; distance <= GIANT_SWORD_RANGE; distance += 1.5D) {
-            Vec3 point = hilt.add(direction.scale(distance));
-            boolean hiltSection = distance <= 3.0D;
-            level.sendParticles(hiltSection ? ParticleTypes.CLOUD : ParticleTypes.END_ROD,
-                    point.x, point.y + (hiltSection ? 0.0D : 0.4D), point.z,
-                    2, hiltSection ? 0.20D : 0.35D, 0.15D, 0.25D, 0.0D);
+    private void clearUnfinishedGiantSword() {
+        if (summonedGiantSword != null && !summonedGiantSword.isRemoved()
+                && !summonedGiantSword.isImpacted()) {
+            summonedGiantSword.beginDissolve();
         }
-        if (remainingTicks % 20 == 0) {
-            level.playSound(null, boss.getX(), boss.getY(), boss.getZ(),
-                    SoundEvents.BEACON_AMBIENT, SoundSource.HOSTILE, 1.0F, 0.60F);
-        }
+        summonedGiantSword = null;
     }
 
     private Vec3 resolveGiantSwordDirection(double predictionTicks) {
@@ -1736,9 +1795,12 @@ public class ShenronPhase2CombatGoal extends Goal {
             double dx = victim.getX() - boss.getX();
             double dz = victim.getZ() - boss.getZ();
             double distance = Math.sqrt(dx * dx + dz * dz);
+            // A true vertical +/-7-block attack volume. Bounding-box overlap
+            // also detects flying targets whose feet are outside the slab.
             if (distance > GIANT_SWORD_RANGE
-                    || Math.abs(victim.getY() - boss.getY())
-                    > GIANT_SWORD_VERTICAL_RANGE) continue;
+                    || victim.getBoundingBox().maxY < boss.getY() - GIANT_SWORD_VERTICAL_RANGE
+                    || victim.getBoundingBox().minY > boss.getY() + GIANT_SWORD_VERTICAL_RANGE)
+                continue;
             if (distance > 0.001D
                     && (dx * horizontal.x + dz * horizontal.z) / distance < cosineHalfAngle) continue;
             ShenronCombatDamage.hitUncappedSword(boss, victim);
@@ -1763,12 +1825,21 @@ public class ShenronPhase2CombatGoal extends Goal {
             victim.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,
                     400, 9, false, true));
             ShenronStunHandler.stun(victim, 60, 10);
+            // Local silver motes make the afflicted entity visibly distinct.
+            // No damage, knockback or additional status effect is applied.
+            level.sendParticles(SILVER_SKILL_DUST,
+                    victim.getX(), victim.getY() + victim.getBbHeight() * 0.55D,
+                    victim.getZ(), 5, Math.max(0.25D, victim.getBbWidth() * 0.35D),
+                    Math.max(0.35D, victim.getBbHeight() * 0.27D),
+                    Math.max(0.25D, victim.getBbWidth() * 0.35D), 0.01D);
         }
-        spawnSilverRing(level, boss.position(), 15.0D, 48);
-        level.sendParticles(SILVER_SKILL_DUST, boss.getX(), boss.getY() + 1.0D,
-                boss.getZ(), 70, 10.0D, 2.0D, 10.0D, 0.0D);
-        level.sendParticles(ParticleTypes.END_ROD, boss.getX(), boss.getY() + 1.0D,
-                boss.getZ(), 24, 8.0D, 1.0D, 8.0D, 0.025D);
+        // Visual shockwave radiates from the same position as the box scan.
+        // Client particle has no collision or damage logic.
+        level.sendParticles(new AreaCurseOptions(boss.getId(), 1, 15.0F),
+                boss.getX(), boss.getY() + 0.07D, boss.getZ(),
+                1, 0.0D, 0.0D, 0.0D, 0.0D);
+        level.sendParticles(SILVER_SKILL_DUST, boss.getX(), boss.getY() + 0.9D,
+                boss.getZ(), 22, 1.5D, 1.2D, 1.5D, 0.016D);
         playSound(SoundEvents.BEACON_ACTIVATE);
     }
 

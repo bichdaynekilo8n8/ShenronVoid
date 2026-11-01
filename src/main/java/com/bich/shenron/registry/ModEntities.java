@@ -3,6 +3,7 @@ package com.bich.shenron.registry;
 
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.entity.ShenronGiantSwordEntity;
 import com.bich.shenron.entity.ShenronSilverTornadoEntity;
 
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -41,4 +42,15 @@ public class ModEntities {
                     .clientTrackingRange(10)
                     .updateInterval(20)
                     .build("silver_tornado"));
+
+    /** Visual-only summoned sword for GIANT_SWORD; hit logic stays in the Goal. */
+    public static final Supplier<EntityType<ShenronGiantSwordEntity>> GIANT_SWORD =
+            ENTITY_TYPES.register("giant_sword", () -> EntityType.Builder
+                    .<ShenronGiantSwordEntity>of(ShenronGiantSwordEntity::new, MobCategory.MISC)
+                    .sized(0.1F, 0.1F)
+                    .fireImmune()
+                    .noSave()
+                    .clientTrackingRange(10)
+                    .updateInterval(1)
+                    .build("giant_sword"));
 }
