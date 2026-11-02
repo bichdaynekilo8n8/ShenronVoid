@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import com.bich.shenron.entity.LindverEntity;
@@ -44,7 +45,7 @@ public final class LindverDeathMarkSystem {
 
     private LindverDeathMarkSystem() {}
 
-    /** Count actual non-blocked damage events, including Lindver-owned skills. */
+    /** Count confirmed non-blocked impacts, including hits absorbed by golden hearts. */
     @SubscribeEvent
     public static void onLindverHit(LivingDamageEvent.Post event) {
         if (BURST_IN_PROGRESS.get() || !(event.getEntity().level() instanceof ServerLevel level))
@@ -60,6 +61,13 @@ public final class LindverDeathMarkSystem {
         float original = event.getOriginalDamage();
         if (!Float.isFinite(original) || original <= 0.0F
                 || event.getBlockedDamage() >= original) return;
+        // NeoForge fires Post even if the target lost 0 health. Do not give
+        // free stacks for attacks fully negated by immunity/resistance, but
+        // a genuine hit absorbed by absorption hearts still counts as a hit.
+        float healthDamage = event.getNewDamage();
+        float absorbed = event.getReduction(DamageContainer.Reduction.ABSORPTION);
+        if ((!Float.isFinite(healthDamage) || healthDamage <= 0.0F)
+                && (!Float.isFinite(absorbed) || absorbed <= 0.0F)) return;
 
         addStack(level, lindver, target);
     }

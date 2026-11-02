@@ -6,6 +6,10 @@ import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ShenronGiantSwordEntity;
 import com.bich.shenron.entity.ShenronSilverTornadoEntity;
 import com.bich.shenron.entity.LindverEntity;
+import com.bich.shenron.entity.LindverShadeEntity;
+import com.bich.shenron.entity.LindverMagicSwordEntity;
+import com.bich.shenron.entity.LindverFallingSwordEntity;
+import com.bich.shenron.entity.LindverHomingOrbEntity;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.EntityType;
@@ -42,6 +46,50 @@ public class ModEntities {
                     .clientTrackingRange(10)
                     .updateInterval(1)
                     .build("lindver"));
+
+    /** Visual-only, non-saved Lindver copies for Skill 4 (no independent AI). */
+    public static final Supplier<EntityType<LindverShadeEntity>> LINDVER_SHADE =
+            ENTITY_TYPES.register("lindver_shade", () -> EntityType.Builder
+                    .<LindverShadeEntity>of(LindverShadeEntity::new, MobCategory.MISC)
+                    .sized(0.90F, 2.50F)
+                    .fireImmune()
+                    .noSave()
+                    .clientTrackingRange(10)
+                    .updateInterval(1)
+                    .build("lindver_shade"));
+
+    /** Eight unsaved 3D magic sword projectiles for Lindver Skill 5. */
+    public static final Supplier<EntityType<LindverMagicSwordEntity>> LINDVER_MAGIC_SWORD =
+            ENTITY_TYPES.register("lindver_magic_sword", () -> EntityType.Builder
+                    .<LindverMagicSwordEntity>of(LindverMagicSwordEntity::new, MobCategory.MISC)
+                    .sized(0.42F, 0.42F)
+                    .fireImmune()
+                    .noSave()
+                    .clientTrackingRange(10)
+                    .updateInterval(1)
+                    .build("lindver_magic_sword"));
+
+    /** One no-save 3D giant sword for Lindver's six-second Skill 6 ritual. */
+    public static final Supplier<EntityType<LindverFallingSwordEntity>> LINDVER_FALLING_SWORD =
+            ENTITY_TYPES.register("lindver_falling_sword", () -> EntityType.Builder
+                    .<LindverFallingSwordEntity>of(LindverFallingSwordEntity::new, MobCategory.MISC)
+                    .sized(0.6F, 0.6F)
+                    .fireImmune()
+                    .noSave()
+                    .clientTrackingRange(12)
+                    .updateInterval(1)
+                    .build("lindver_falling_sword"));
+
+    /** Skill 10: up to 25 independent, homing, non-persistent energy orbs. */
+    public static final Supplier<EntityType<LindverHomingOrbEntity>> LINDVER_HOMING_ORB =
+            ENTITY_TYPES.register("lindver_homing_orb", () -> EntityType.Builder
+                    .<LindverHomingOrbEntity>of(LindverHomingOrbEntity::new, MobCategory.MISC)
+                    .sized(0.35F, 0.35F)
+                    .fireImmune()
+                    .noSave()
+                    .clientTrackingRange(12)
+                    .updateInterval(1)
+                    .build("lindver_homing_orb"));
 
     public static final Supplier<EntityType<ShenronSilverTornadoEntity>> SILVER_TORNADO =
             ENTITY_TYPES.register("silver_tornado", () -> EntityType.Builder

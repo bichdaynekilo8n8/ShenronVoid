@@ -2,6 +2,7 @@ package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.LindverEntity;
+import com.bich.shenron.combat.LindverHomingBarrageSystem;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -22,9 +23,13 @@ public final class ShenronShieldDamageHandler {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
         if (event.getEntity() instanceof LindverEntity lindver) {
+            if (event.getSource().is(DamageTypes.GENERIC_KILL)) return;
+            if (LindverHomingBarrageSystem.isActive(lindver)) {
+                event.setCanceled(true);
+                return;
+            }
             ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
-            if (owner == null || lindver.level().isClientSide || event.isCanceled()
-                    || event.getSource().is(DamageTypes.GENERIC_KILL)) return;
+            if (owner == null || lindver.level().isClientSide || event.isCanceled()) return;
             // Final cap after any other incoming-damage listeners.
             if (!Float.isFinite(event.getAmount()) || event.getAmount() <= 0.0F) {
                 event.setCanceled(true);
@@ -40,6 +45,7 @@ public final class ShenronShieldDamageHandler {
                         ShenronShieldSystem.calculateShieldDamage(
                                 event.getAmount(), owner.getMaxShield()));
                 owner.tryAbsorbIncomingDamage(event.getAmount());
+                LindverCombatController.recordSuccessfulIncomingDamage(lindver);
                 event.setCanceled(true);
             } else if (owner.isHpDamageLocked() || owner.hasSpecialHpProtection()) {
                 event.setCanceled(true);
@@ -118,13 +124,18 @@ public final class ShenronShieldDamageHandler {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDamageBeforeHealth(LivingDamageEvent.Pre event) {
         if (event.getEntity() instanceof LindverEntity lindver) {
+            if (event.getSource().is(DamageTypes.GENERIC_KILL)) return;
+            if (LindverHomingBarrageSystem.isActive(lindver)) {
+                event.setNewDamage(0.0F);
+                return;
+            }
             ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
-            if (owner != null && !lindver.level().isClientSide
-                    && !event.getSource().is(DamageTypes.GENERIC_KILL)) {
+            if (owner != null && !lindver.level().isClientSide) {
                 float damage = Math.min(100.0F, event.getNewDamage());
                 // Let vanilla calculate damage, then consume it before LindverEntity HP changes.
                 event.setNewDamage(0.0F);
-                owner.receiveLindverHealthDamage(event.getSource(), damage);
+                if (owner.receiveLindverHealthDamage(event.getSource(), damage))
+                    LindverCombatController.recordSuccessfulIncomingDamage(lindver);
             }
             return;
         }

@@ -32,7 +32,7 @@ public final class ShenronThrowCollisionHandler {
 
     public static void launch(ShenronBossEntity boss, LivingEntity victim,
                               Vec3 horizontalDirection, double distance) {
-        if (!(boss.level() instanceof ServerLevel) || !boss.isPhase3()
+        if (!(boss.level() instanceof ServerLevel level) || !boss.isPhase3()
                 || !victim.isAlive() || victim == boss) return;
         Vec3 direction = new Vec3(horizontalDirection.x, 0.0D, horizontalDirection.z);
         if (direction.lengthSqr() < 0.001D) return;
@@ -40,7 +40,7 @@ public final class ShenronThrowCollisionHandler {
         distance = Math.max(18.0D, Math.min(24.0D, distance));
         CompoundTag data = victim.getPersistentData();
         data.putUUID(OWNER, boss.getUUID());
-        data.putInt(EXPIRES, victim.tickCount + 50);
+        data.putLong(EXPIRES, level.getGameTime() + 50L);
         data.putDouble(FROM_X, victim.getX());
         data.putDouble(FROM_Z, victim.getZ());
         data.putDouble(VECTOR_X, direction.x);
@@ -62,7 +62,8 @@ public final class ShenronThrowCollisionHandler {
         Entity owner = level.getEntity(data.getUUID(OWNER));
         if (!(owner instanceof ShenronBossEntity boss) || !boss.isAlive()
                 || !boss.isPhase3() || !victim.isAlive()
-                || victim.tickCount >= data.getInt(EXPIRES)) {
+                || LindverCombatRules.timerExpired(
+                level.getGameTime(), data.getLong(EXPIRES))) {
             clear(data);
             return;
         }

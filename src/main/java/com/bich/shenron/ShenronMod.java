@@ -4,6 +4,7 @@ import com.bich.shenron.registry.ModEntities;
 import com.bich.shenron.registry.ModItems;
 import com.bich.shenron.registry.ModSounds;
 import com.bich.shenron.registry.ModParticles;
+import com.bich.shenron.registry.ModMobEffects;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
@@ -39,6 +40,7 @@ public final class ShenronMod {
         ModItems.ITEMS.register(modEventBus);
         ModSounds.SOUND_EVENTS.register(modEventBus);
         ModParticles.PARTICLES.register(modEventBus);
+        ModMobEffects.MOB_EFFECTS.register(modEventBus);
         CREATIVE_TABS.register(modEventBus);
         modEventBus.addListener(this::addCreative);
     }

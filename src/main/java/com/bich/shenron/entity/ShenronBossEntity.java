@@ -2268,14 +2268,14 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     }
 
     /** Lindver receives real hit damage; Shenron remains the HP/Shield authority. */
-    public void receiveLindverHealthDamage(DamageSource source, float rawDamage) {
+    public boolean receiveLindverHealthDamage(DamageSource source, float rawDamage) {
         if (!this.isPhase4() || this.level().isClientSide || this.hasShield()
                 || this.isHpDamageLocked() || this.hasSpecialHpProtection()
-                || ShenronDamageRules.isImmuneDamage(source)) return;
+                || ShenronDamageRules.isImmuneDamage(source)) return false;
         float damage = ShenronDamageRules.applyPassiveOneToHealth(
                 ShenronDamageRules.capIncomingDamage(rawDamage),
                 this.getHealth(), this.getMaxHealth());
-        if (!Float.isFinite(damage) || damage <= 0.0F) return;
+        if (!Float.isFinite(damage) || damage <= 0.0F) return false;
         this.rememberLastAttacker(source);
         this.recordIncomingAttack(source, damage);
         if (damage >= this.getHealth()) {
@@ -2284,6 +2284,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             this.setHealthFromBossLogic(this.getHealth() - damage);
             this.markHpDamaged();
         }
+        return true;
     }
 
     /** Also called for native Lindver deaths not caused by our own pipeline. */

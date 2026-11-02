@@ -1,0 +1,179 @@
+package com.bich.shenron.entity;
+
+import com.bich.shenron.combat.LindverCombatController;
+import com.bich.shenron.combat.LindverHomingBarrageSystem;
+import com.bich.shenron.combat.LindverTacticalAI;
+import com.bich.shenron.registry.ModEntities;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
+
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * A separate, no-save, server-authoritative homing orb. Every orb is a real
+ * independently colliding projectile; its luminous appearance is particles,
+ * so no missing texture/model or client-side hit calculation is possible.
+ */
+public final class LindverHomingOrbEntity extends Entity {
+    private static final double SPEED = 1.38D;
+    private static final double HIT_RADIUS = 0.46D;
+    private static final double MAX_DISTANCE = 65.0D;
+    private static final int MAX_LIFETIME = 76;
+    private static final DustParticleOptions CORE = new DustParticleOptions(
+            new Vector3f(0.88F, 0.50F, 1.0F), 1.5F);
+    private static final DustParticleOptions AURA = new DustParticleOptions(
+            new Vector3f(0.19F, 0.60F, 0.98F), 1.0F);
+
+    private LindverEntity caster;
+    private UUID targetId;
+    private Vec3 direction = Vec3.ZERO;
+    private int cast;
+    private double traveled;
+
+    public LindverHomingOrbEntity(EntityType<? extends LindverHomingOrbEntity> type,
+                                  Level level) {
+        super(type, level);
+        noPhysics = true;
+        setNoGravity(true);
+    }
+
+    public static boolean launch(ServerLevel level, LindverEntity owner,
+                                 LivingEntity target, Vec3 position,
+                                 Vec3 initialDirection, int cast) {
+        if (!owner.isAlive() || initialDirection.lengthSqr() < 1.0E-6D) return false;
+        LindverHomingOrbEntity orb = ModEntities.LINDVER_HOMING_ORB.get().create(level);
+        if (orb == null) return false;
+        orb.caster = owner;
+        orb.targetId = target.getUUID();
+        orb.direction = initialDirection.normalize();
+        orb.cast = cast;
+        orb.setPos(position.x, position.y, position.z);
+        return level.addFreshEntity(orb);
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) { }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (level().isClientSide) {
+            // The client renders a three-layer glowing orb plus moving tail;
+            // server position and hit detection remain authoritative.
+            for (int i = 0; i < 4; i++) {
+                double theta = (tickCount * 0.56D + i * Math.PI / 2.0D);
+                double radius = i % 2 == 0 ? 0.20D : 0.32D;
+                level().addParticle(i % 2 == 0 ? CORE : AURA,
+                        getX() + Math.cos(theta) * radius,
+                        getY() + Math.sin(theta * 0.9D) * 0.18D,
+                        getZ() + Math.sin(theta) * radius,
+                        0.0D, 0.0D, 0.0D);
+            }
+            level().addParticle(ParticleTypes.END_ROD,
+                    getX(), getY(), getZ(), 0.0D, 0.0D, 0.0D);
+            return;
+        }
+        if (!(level() instanceof ServerLevel server) || caster == null
+                || !caster.isAlive() || caster.isRemoved()
+                || tickCount > MAX_LIFETIME || traveled >= MAX_DISTANCE) {
+            discard();
+            return;
+        }
+
+        if (targetId != null && server.getEntity(targetId) instanceof LivingEntity target
+                && LindverTacticalAI.isEnemy(server, caster, target)) {
+            Vec3 desired = target.getBoundingBox().getCenter().subtract(position());
+            if (desired.lengthSqr() > 1.0E-6D) {
+                // Smooth steering each server tick. This is intentionally the
+                // ONLY homing mechanic in Skill 10; the final slam locks aim.
+                double turn = Math.min(0.56D, 0.32D * caster.getAccelerationMultiplier());
+                Vec3 steered = direction.scale(1.0D - turn)
+                        .add(desired.normalize().scale(turn));
+                if (steered.lengthSqr() > 1.0E-6D)
+                    direction = steered.normalize();
+            }
+        }
+        double speed = SPEED * caster.getAccelerationMultiplier();
+        Vec3 from = position();
+        Vec3 desiredEnd = from.add(direction.scale(Math.min(speed,
+                MAX_DISTANCE - traveled)));
+        if (!server.hasChunkAt(BlockPos.containing(desiredEnd))) {
+            discard();
+            return;
+        }
+        HitResult wall = server.clip(new ClipContext(from, desiredEnd,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+        Vec3 end = wall.getType() == HitResult.Type.MISS ? desiredEnd : wall.getLocation();
+        AABB sweep = new AABB(from, end).inflate(HIT_RADIUS + 0.6D);
+        List<LivingEntity> targets = server.getEntitiesOfClass(LivingEntity.class, sweep,
+                entity -> LindverTacticalAI.isEnemy(server, caster, entity));
+        targets.sort(Comparator.comparingDouble(entity -> entity.distanceToSqr(from)));
+        for (LivingEntity victim : targets) {
+            if (victim.getBoundingBox().inflate(HIT_RADIUS).clip(from, end).isEmpty()) continue;
+            impact(server, victim, end);
+            discard();
+            return;
+        }
+        if (wall.getType() != HitResult.Type.MISS) {
+            burst(server, end, false);
+            discard();
+            return;
+        }
+        traveled += from.distanceTo(desiredEnd);
+        setPos(desiredEnd.x, desiredEnd.y, desiredEnd.z);
+    }
+
+    private void impact(ServerLevel server, LivingEntity victim, Vec3 point) {
+        // Target maximum HP is the missing base in the user's '12 + 4%' rule.
+        float amount = (float) Math.min(Float.MAX_VALUE,
+                12.0D + 0.04D * Math.max(0.0D, victim.getMaxHealth()));
+        int oldIFrames = victim.invulnerableTime;
+        boolean hit;
+        try {
+            // Twenty-five individual orbs must not be suppressed by vanilla
+            // hurt-resistance frames between different projectile contacts.
+            victim.invulnerableTime = 0;
+            hit = LindverCombatController.dealAttributedDamage(caster, victim,
+                    caster.damageSources().source(DamageTypes.MAGIC, caster), amount);
+        } finally {
+            victim.invulnerableTime = Math.max(oldIFrames, victim.invulnerableTime);
+        }
+        if (hit) LindverHomingBarrageSystem.onOrbHit(caster, cast);
+        burst(server, victim.getBoundingBox().getCenter(), hit);
+    }
+
+    private static void burst(ServerLevel server, Vec3 where, boolean hit) {
+        server.sendParticles(CORE, where.x, where.y, where.z,
+                hit ? 18 : 10, 0.35D, 0.35D, 0.35D, 0.07D);
+        server.sendParticles(ParticleTypes.ENCHANTED_HIT, where.x, where.y, where.z,
+                hit ? 12 : 6, 0.35D, 0.35D, 0.35D, 0.06D);
+        server.playSound(null, where.x, where.y, where.z,
+                SoundEvents.AMETHYST_BLOCK_HIT, SoundSource.HOSTILE, 0.6F, 1.3F);
+    }
+
+    @Override public boolean isPickable() { return false; }
+    @Override public boolean isPushable() { return false; }
+    @Override public boolean shouldRenderAtSqrDistance(double distance) {
+        return distance < 128.0D * 128.0D;
+    }
+    @Override protected void readAdditionalSaveData(CompoundTag tag) { }
+    @Override protected void addAdditionalSaveData(CompoundTag tag) { }
+}

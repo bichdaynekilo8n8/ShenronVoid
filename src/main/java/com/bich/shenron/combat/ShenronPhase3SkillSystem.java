@@ -20,6 +20,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import org.joml.Vector3f;
 
@@ -404,12 +405,14 @@ public final class ShenronPhase3SkillSystem {
                     other -> other.isAlive() && other != boss && !boss.isAlliedTo(other)
                             && !(other instanceof Player player
                             && (player.isCreative() || player.isSpectator())))) {
-                hole.capturedEntities.add(entity.getId());
                 Vec3 delta = hole.center.subtract(entity.position());
                 double distance = Math.max(0.35D, delta.length());
                 Vec3 pull = delta.scale(Math.min(0.42D, 0.15D + 0.55D / distance) / distance);
                 entity.setDeltaMovement(entity.getDeltaMovement().scale(0.62D).add(pull));
                 if (entity instanceof LivingEntity victim && isValidTarget(boss, victim)) {
+                    // Only real enemy combatants increase the detonation. Items,
+                    // projectiles and decorative entities must not amplify it.
+                    hole.capturedEntities.add(victim.getId());
                     float beforeHealth = victim.getHealth();
                     float beforeAbsorption = victim.getAbsorptionAmount();
                     victim.invulnerableTime = 0;
@@ -434,7 +437,8 @@ public final class ShenronPhase3SkillSystem {
 
     private static void explodeBlackHole(ServerLevel level, ShenronBossEntity boss,
                                          BlackHole hole) {
-        double capturedMultiplier = 1.0D + hole.capturedEntities.size() * 0.40D;
+        double capturedMultiplier = LindverCombatRules.blackHoleCapturedMultiplier(
+                hole.capturedEntities.size());
         // Stored damage is already scaled; do not multiply it by growth twice.
         double total = (10.0D * damageScale(boss) + hole.damageDealt * 2.0D)
                 * capturedMultiplier;
@@ -446,7 +450,8 @@ public final class ShenronPhase3SkillSystem {
             if (victim.position().distanceToSqr(hole.center) > 64.0D) continue;
             // Final impact: 50% magic + 50% actual EXPLOSION damage.
             // The continuous pull phase above stays MAGIC + SHENRON_VOID.
-            float component = safeFloat(total);
+            float component = safeFloat(
+                    LindverCombatRules.blackHoleDamageComponent(total));
             victim.invulnerableTime = 0;
             victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss), component);
             if (victim.isAlive()) {
@@ -681,5 +686,12 @@ public final class ShenronPhase3SkillSystem {
 
     public static void clearForBoss(ShenronBossEntity boss) {
         if (boss != null) clearBoss(boss);
+    }
+
+    /** Runtime hazards cannot survive chunk unload, so cancel them explicitly. */
+    @SubscribeEvent
+    public static void onBossLeaveLevel(EntityLeaveLevelEvent event) {
+        if (event.getEntity() instanceof ShenronBossEntity boss
+                && !event.getLevel().isClientSide) clearBoss(boss);
     }
 }

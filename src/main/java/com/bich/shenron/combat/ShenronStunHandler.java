@@ -41,6 +41,16 @@ public final class ShenronStunHandler {
         lockVictim(victim);
     }
 
+    /** Move a pinned target without fighting the shared stun anchor. */
+    public static void moveStunnedAnchor(LivingEntity victim, Vec3 anchor) {
+        if (victim == null || victim.level().isClientSide
+                || !isStunned(victim) || !victim.isAlive()) return;
+        victim.getPersistentData().putDouble(STUN_X, anchor.x);
+        victim.getPersistentData().putDouble(STUN_Y, anchor.y);
+        victim.getPersistentData().putDouble(STUN_Z, anchor.z);
+        lockVictim(victim);
+    }
+
     public static boolean isStunned(LivingEntity victim) {
         if (victim instanceof ShenronBossEntity) return false;
         return victim != null && victim.getPersistentData().getInt(STUN_TICKS) > 0;

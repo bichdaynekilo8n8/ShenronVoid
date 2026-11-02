@@ -2,7 +2,6 @@
   "itemGroup.shenronvoid": "Shenron - Hư Không Chi Thần",
   "block.shenronvoid.example_block": "Khối thử nghiệm",
   "item.shenronvoid.example_item": "Vật phẩm thử nghiệm",
-
   "shenronvoid.configuration.title": "Cấu hình Shenron Void",
   "shenronvoid.configuration.section.shenronvoid.common.toml": "Cấu hình chung",
   "shenronvoid.configuration.section.shenronvoid.common.toml.title": "Cấu hình chung",
@@ -62,5 +61,6 @@
   "cinematic.shenron.ending.poem.22": "Nhưng liệu... Hư Không đã thực sự kết thúc?",
   "cinematic.shenron.ending.finale.title": "✦ SHENRON DEFEATED ✦",
   "cinematic.shenron.ending.finale.subtitle": "The End of an Era.",
-  "cinematic.shenron.ending.finale.motto": "Một kỷ nguyên khép lại. Một huyền thoại ra đời."
+  "cinematic.shenron.ending.finale.motto": "Một kỷ nguyên khép lại. Một huyền thoại ra đời.",
+  "effect.shenronvoid.lindver_trauma": "Chấn Thương"
 }

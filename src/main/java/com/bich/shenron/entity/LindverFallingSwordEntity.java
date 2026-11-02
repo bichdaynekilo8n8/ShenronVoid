@@ -1,0 +1,165 @@
+package com.bich.shenron.entity;
+
+import com.bich.shenron.combat.LindverFallingSwordSystem;
+import com.bich.shenron.registry.ModEntities;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import software.bernie.geckolib.animatable.GeoEntity;
+import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.PlayState;
+import software.bernie.geckolib.util.GeckoLibUtil;
+
+/**
+ * Server-owned visual sword for Skill 6. Uses the real 3D giant sword asset,
+ * always points its blade down, and owns only the fall/contact timing.
+ * Actual damage is applied ONCE by LindverFallingSwordSystem.
+ */
+public final class LindverFallingSwordEntity extends Entity implements GeoEntity {
+    public static final float FULL_SCALE = 1.35F;
+    // Original geometry is +Y from hilt to tip, 6.7 blocks before scaling.
+    public static final double BLADE_LENGTH = 6.7D * FULL_SCALE;
+    public static final double ROOT_OFFSET = BLADE_LENGTH + 10.0D;
+    private static final double DROP_SPEED = 2.2D;
+    private static final int AFTERMATH_TICKS = 18;
+    private static final EntityDataAccessor<Integer> PHASE = SynchedEntityData.defineId(
+            LindverFallingSwordEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Float> PROGRESS = SynchedEntityData.defineId(
+            LindverFallingSwordEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Integer> DISSOLVE_AGE = SynchedEntityData.defineId(
+            LindverFallingSwordEntity.class, EntityDataSerializers.INT);
+
+    private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+    private LindverEntity caster;
+    private Vec3 aim = Vec3.ZERO;
+    private double groundHeight;
+
+    public LindverFallingSwordEntity(EntityType<? extends LindverFallingSwordEntity> type,
+                                     Level level) {
+        super(type, level);
+        noPhysics = true;
+        setNoGravity(true);
+    }
+
+    public static LindverFallingSwordEntity summon(ServerLevel level, LindverEntity owner,
+                                                    Vec3 initialAim) {
+        LindverFallingSwordEntity sword = ModEntities.LINDVER_FALLING_SWORD.get().create(level);
+        if (sword == null) return null;
+        sword.caster = owner;
+        sword.aim = initialAim;
+        sword.setPos(initialAim.x, initialAim.y + ROOT_OFFSET, initialAim.z);
+        return level.addFreshEntity(sword) ? sword : null;
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        builder.define(PHASE, 0); // 0=charge, 1=drop, 2=embedded/dissolve
+        builder.define(PROGRESS, 0.03F);
+        builder.define(DISSOLVE_AGE, 0);
+    }
+
+    public Vec3 getAim() { return aim; }
+    public boolean isDropping() { return entityData.get(PHASE) == 1; }
+    public boolean hasImpacted() { return entityData.get(PHASE) == 2; }
+    public float getChargeProgress() { return entityData.get(PROGRESS); }
+    public int getDissolveAge() { return entityData.get(DISSOLVE_AGE); }
+    public boolean isOwnedBy(LindverEntity owner) { return caster == owner; }
+
+    public void chargeAt(Vec3 position, double fraction) {
+        if (level().isClientSide || entityData.get(PHASE) != 0
+                || !Double.isFinite(position.x) || !Double.isFinite(position.y)
+                || !Double.isFinite(position.z)) return;
+        aim = position;
+        entityData.set(PROGRESS, Mth.clamp((float) fraction, 0.03F, 1.0F));
+        // The hilt stays far above the player's head as the blade forms.
+        setPos(aim.x, aim.y + ROOT_OFFSET, aim.z);
+    }
+
+    public void release(ServerLevel level) {
+        if (entityData.get(PHASE) != 0 || caster == null) return;
+        entityData.set(PROGRESS, 1.0F);
+        // Lock both X/Z and ground contact Y at the release instant.
+        Vec3 from = aim.add(0.0D, 1.5D, 0.0D);
+        Vec3 to = aim.add(0.0D, -14.0D, 0.0D);
+        HitResult ground = level.clip(new ClipContext(from, to,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+        groundHeight = ground.getType() == HitResult.Type.MISS
+                ? aim.y : ground.getLocation().y;
+        entityData.set(PHASE, 1);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        setDeltaMovement(Vec3.ZERO);
+        if (level().isClientSide) return;
+        if (!(level() instanceof ServerLevel server)
+                || caster == null || !caster.isAlive() || caster.isRemoved()
+                || tickCount > 210) {
+            discard();
+            return;
+        }
+        if (hasImpacted()) {
+            int age = getDissolveAge() + 1;
+            entityData.set(DISSOLVE_AGE, age);
+            if (age % 2 == 0)
+                server.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                        getX(), getY() - BLADE_LENGTH * 0.5D, getZ(),
+                        14, 0.8D, 3.1D, 0.8D, 0.05D);
+            if (age >= AFTERMATH_TICKS) discard();
+            return;
+        }
+        if (!isDropping()) {
+            if (!LindverFallingSwordSystem.isActive(caster)) discard();
+            return;
+        }
+        double step = DROP_SPEED * caster.getAccelerationMultiplier();
+        Vec3 tipFrom = position().add(0.0D, -BLADE_LENGTH, 0.0D);
+        Vec3 tipTo = tipFrom.add(0.0D, -step, 0.0D);
+        if (!server.hasChunkAt(BlockPos.containing(tipTo))) {
+            discard();
+            return;
+        }
+        HitResult wall = server.clip(new ClipContext(tipFrom, tipTo,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+        boolean madeContact = wall.getType() != HitResult.Type.MISS
+                || tipTo.y <= groundHeight;
+        double tipHeight = wall.getType() != HitResult.Type.MISS
+                ? wall.getLocation().y : Math.max(tipTo.y, groundHeight);
+        setPos(getX(), tipHeight + BLADE_LENGTH, getZ());
+        server.sendParticles(ParticleTypes.END_ROD,
+                getX(), tipHeight + 2.1D, getZ(),
+                20, 0.5D, 2.6D, 0.5D, 0.06D);
+        if (madeContact) {
+            entityData.set(PHASE, 2); // Mutate BEFORE attributed damage.
+            Vec3 impact = new Vec3(getX(), tipHeight, getZ());
+            LindverFallingSwordSystem.impact(server, caster, impact);
+        }
+    }
+
+    @Override public boolean isPickable() { return false; }
+    @Override public boolean isPushable() { return false; }
+    @Override public boolean shouldRenderAtSqrDistance(double distance) {
+        return distance < 160.0D * 160.0D;
+    }
+    @Override protected void readAdditionalSaveData(CompoundTag tag) { }
+    @Override protected void addAdditionalSaveData(CompoundTag tag) { }
+    @Override public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        controllers.add(new AnimationController<>(this, "falling_giant_sword", 0,
+                state -> PlayState.STOP));
+    }
+    @Override public AnimatableInstanceCache getAnimatableInstanceCache() { return cache; }
+}
