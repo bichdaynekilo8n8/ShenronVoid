@@ -21,6 +21,7 @@ import com.bich.shenron.client.particle.ShenronAbyssNovaParticle;
 import com.bich.shenron.client.particle.ShenronVoidGraspParticle;
 import com.bich.shenron.client.particle.ShenronThroatGrabParticle;
 import com.bich.shenron.client.particle.ShenronDarkMeteorParticle;
+import com.bich.shenron.client.particle.ShenronBlackHoleParticle;
 import com.bich.shenron.client.particle.ShenronCounterBurstParticle;
 import com.bich.shenron.client.particle.ShenronDeathWaveParticle;
 import com.bich.shenron.client.particle.ShenronGiantSwordParticle;
@@ -72,6 +73,7 @@ public class ModClientEvents {
         event.registerSpriteSet(ModParticles.VOID_GRASP.get(), ShenronVoidGraspParticle.Factory::new);
         event.registerSpriteSet(ModParticles.THROAT_GRAB.get(), ShenronThroatGrabParticle.Factory::new);
         event.registerSpriteSet(ModParticles.DARK_METEOR.get(), ShenronDarkMeteorParticle.Factory::new);
+        event.registerSpriteSet(ModParticles.BLACK_HOLE.get(), ShenronBlackHoleParticle.Factory::new);
         event.registerSpriteSet(ModParticles.COUNTER_BURST.get(), ShenronCounterBurstParticle.Factory::new);
         event.registerSpriteSet(ModParticles.SHENRON_DEATH_WAVE.get(), ShenronDeathWaveParticle.Factory::new);
         event.registerSpriteSet(ModParticles.SHADOW_CLONE_RING.get(), ShenronShadowCloneParticle.RingFactory::new);

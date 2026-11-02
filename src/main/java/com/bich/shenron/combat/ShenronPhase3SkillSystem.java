@@ -2,6 +2,7 @@ package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ShenronSilverTornadoEntity;
+import com.bich.shenron.particle.BlackHoleOptions;
 import com.bich.shenron.registry.ModDamageTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -145,9 +146,16 @@ public final class ShenronPhase3SkillSystem {
     public static void spawnBlackHole(ShenronBossEntity boss, LivingEntity target) {
         if (!canCast(boss) || !canSpawnCloneBlackHole(boss)
                 || !isValidTarget(boss, target)) return;
+        Vec3 center = target.position().add(0.0D,
+                target.getBbHeight() * 0.45D, 0.0D);
         BLACK_HOLES.computeIfAbsent(boss, ignored -> new ArrayList<>())
-                .add(new BlackHole(target.position().add(0.0D,
-                        target.getBbHeight() * 0.45D, 0.0D), boss.tickCount + 140));
+                .add(new BlackHole(center, boss.tickCount + 140));
+        // One visual packet; the entire 140-tick vortex is client animated.
+        ServerLevel level = (ServerLevel) boss.level();
+        level.sendParticles(new BlackHoleOptions(BlackHoleOptions.ACTIVE),
+                center.x, center.y, center.z, 0, 0.0D, 0.0D, 0.0D, 0.0D);
+        level.playSound(null, center.x, center.y, center.z,
+                SoundEvents.END_PORTAL_SPAWN, SoundSource.HOSTILE, 1.2F, 0.52F);
     }
 
     public static void launchAirSlashBarrage(ShenronBossEntity boss, LivingEntity target) {
@@ -357,16 +365,7 @@ public final class ShenronPhase3SkillSystem {
                 iterator.remove();
                 continue;
             }
-            double remainingRatio = (hole.endTick - boss.tickCount) / 140.0D;
-            for (int i = 0; i < 20; i++) {
-                double angle = Math.PI * 2.0D * i / 20.0D + boss.tickCount * 0.23D;
-                double radius = 0.7D + (i % 4) * 0.55D * remainingRatio;
-                level.sendParticles(i % 3 == 0 ? ParticleTypes.PORTAL : RAINBOW_DUST,
-                        hole.center.x + Math.cos(angle) * radius,
-                        hole.center.y + Math.sin(angle * 2.0D) * 0.55D,
-                        hole.center.z + Math.sin(angle) * radius,
-                        1, 0.0D, 0.0D, 0.0D, 0.0D);
-            }
+            // No more 20 server particle packets per tick for this hazard.
             AABB area = new AABB(hole.center.x - 4.0D, hole.center.y - 4.0D,
                     hole.center.z - 4.0D, hole.center.x + 4.0D,
                     hole.center.y + 4.0D, hole.center.z + 4.0D);
@@ -424,12 +423,9 @@ public final class ShenronPhase3SkillSystem {
                 victim.hurt(boss.damageSources().source(DamageTypes.EXPLOSION, boss), component);
             }
         }
-        level.sendParticles(ParticleTypes.EXPLOSION_EMITTER,
+        level.sendParticles(new BlackHoleOptions(BlackHoleOptions.DETONATION),
                 hole.center.x, hole.center.y, hole.center.z,
-                8, 2.4D, 2.4D, 2.4D, 0.18D);
-        level.sendParticles(ParticleTypes.END_ROD,
-                hole.center.x, hole.center.y, hole.center.z,
-                180, 5.0D, 5.0D, 5.0D, 0.32D);
+                0, 0.0D, 0.0D, 0.0D, 0.0D);
         level.playSound(null, hole.center.x, hole.center.y, hole.center.z,
                 SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 2.8F, 0.42F);
     }
