@@ -28,7 +28,7 @@ public class ShenronBossRenderer
         // The lying model spans horizontally and then floats 10 blocks above
         // the original hitbox. Vanilla frustum culling can otherwise remove
         // the whole actor while its body is still on screen.
-        return entity.isDeathCinematic()
+        return entity.isDeathCharging() || entity.isDeathCinematic()
                 || super.shouldRender(entity, frustum, cameraX, cameraY, cameraZ);
     }
 
@@ -65,6 +65,14 @@ public class ShenronBossRenderer
 
     @Override
     public Color getRenderColor(ShenronBossEntity entity, float partialTick, int packedLight) {
+        if (entity.isDeathCharging()) {
+            float progress = Math.min(1.0F,
+                    (entity.getDeathChargeTicks() + partialTick) / 200.0F);
+            float pulse = 0.5F + 0.5F * (float) Math.sin((entity.tickCount + partialTick) * 0.38F);
+            int green = Math.round(240.0F + progress * 15.0F);
+            int blue = Math.round(245.0F + pulse * 10.0F);
+            return Color.ofRGBA(255, green, blue, 255);
+        }
         if (entity.isDeathCinematic()) {
             float deathTick = entity.getDeathCinematicTicks() + partialTick;
             if (deathTick < 360.0F) {
@@ -98,7 +106,7 @@ public class ShenronBossRenderer
         // A boss defeated in the dark End can otherwise look completely black
         // after we turn off the bright armor. Full-bright affects lighting,
         // not the actual skin colors or transparent portions of the texture.
-        int bodyLight = entity.isDeathCinematic()
+        int bodyLight = entity.isDeathCharging() || entity.isDeathCinematic()
                 || (entity.isShadowClone() && !entity.isPhase3Clone())
                 ? 0xF000F0 : packedLight;
         super.render(entity, entityYaw, partialTick, poseStack, buffers, bodyLight);
@@ -121,7 +129,8 @@ public class ShenronBossRenderer
             @Override
             protected RenderType getRenderType(
                     ShenronBossEntity boss, MultiBufferSource bufferSource) {
-                if (!boss.hasShield() || boss.isDeathCinematic()) {
+                if ((!boss.hasShield() && !boss.isDeathCharging())
+                        || boss.isDeathCinematic()) {
                     return null;
                 }
                 return super.getRenderType(boss, bufferSource);

@@ -112,6 +112,10 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                     ShenronBossEntity.class,
                     EntityDataSerializers.BOOLEAN
             );
+    private static final EntityDataAccessor<Boolean> DATA_DEATH_CHARGING =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_DEATH_CHARGE_TICKS =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_DEATH_LANDING =
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_DEATH_CINEMATIC_TICKS =
@@ -128,6 +132,14 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     public boolean isDeathCinematic() {
         return this.entityData.get(DATA_DEATH_CINEMATIC);
+    }
+
+    public boolean isDeathCharging() {
+        return this.entityData.get(DATA_DEATH_CHARGING);
+    }
+
+    public int getDeathChargeTicks() {
+        return this.entityData.get(DATA_DEATH_CHARGE_TICKS);
     }
 
     public boolean isDeathLanding() {
@@ -2698,9 +2710,12 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     // choreography, and the vanilla-style dragon rays supply the finale.
     private static final RawAnimation DEATH_CINEMATIC_ANIMATION =
             RawAnimation.begin().thenPlay("animation.shenron.death_cinematic");
+    private static final int DEATH_CHARGE_DURATION = 200; // 10 seconds, 20 TPS
+    private static final int DEATH_SHOCKWAVE_DURATION = 40; // radial propagation for 2 seconds
     private static final int DEATH_CINEMATIC_DURATION = 400;
-    private static final int DEATH_COLLAPSE_END_TICK = 70;
-    private static final int DEATH_FLOAT_END_TICK = 240;
+    private static final int DEATH_COLLAPSE_END_TICK = 110;
+    private static final int DEATH_FLOAT_START_TICK = 160;
+    private static final int DEATH_FLOAT_END_TICK = 300;
     private static final double DEATH_FLOAT_HEIGHT = 10.0D;
     // End-game boss reward: exactly ten million genuine experience points.
     private static final int DEATH_REWARD_EXPERIENCE = 10_000_000;
@@ -2718,6 +2733,14 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             DEATH_REWARD_START_TICK + DEATH_REWARD_WAVES * DEATH_REWARD_INTERVAL_TICKS + 2;
     private static final int DEATH_REWARD_FAILSAFE_TICK = DEATH_REWARD_END_TICK + 200;
     private int deathCinematicTicks;
+    private int deathChargeTicks;
+    private int deathShockwaveTicks;
+    private final Set<UUID> deathShockwaveHitIds = new HashSet<>();
+
+    /** Reject repeated damage when entities cross the expanding wavefront. */
+    public boolean markDeathShockwaveHit(UUID victimId) {
+        return this.deathShockwaveHitIds.add(victimId);
+    }
     private int deathRewardWavesEmitted;
     private int deathRewardOrbsEmitted;
     private int deathRewardExperienceGranted;
@@ -2742,6 +2765,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         builder.define(DATA_ULTIMATE_CASTING, false);
         builder.define(DATA_AIRBORNE, false);
         builder.define(DATA_DEATH_CINEMATIC, false);
+        builder.define(DATA_DEATH_CHARGING, false);
+        builder.define(DATA_DEATH_CHARGE_TICKS, 0);
         builder.define(DATA_DEATH_LANDING, false);
         builder.define(DATA_DEATH_CINEMATIC_TICKS, 0);
         builder.define(
@@ -2809,6 +2834,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         tag.putInt("ShenronPhase", phaseToSave);
         tag.putBoolean("ShenronVoidRage", this.voidRageActive);
         tag.putBoolean("ShenronDeathCinematic", this.isDeathCinematic());
+        tag.putBoolean("ShenronDeathCharging", this.isDeathCharging());
+        tag.putInt("ShenronDeathChargeTicks", this.deathChargeTicks);
+        tag.putInt("ShenronDeathShockwaveTicks", this.deathShockwaveTicks);
         tag.putInt("ShenronDeathCinematicTicks", this.deathCinematicTicks);
         tag.putBoolean("ShenronDeathLanding", this.isDeathLanding());
         tag.putInt("ShenronDeathRewardWavesEmitted", this.deathRewardWavesEmitted);
@@ -2830,7 +2858,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        if (this.isDeathCinematic() || this.isDeathLanding()) return false;
+        if (this.isDeathCharging() || this.isDeathCinematic() || this.isDeathLanding()) return false;
 
         // Lop entity giu mien nhiem ngay ca khi mod goi hurt() truc tiep ma
         // khong ton trong event pipeline. /kill van duoc phep di qua.
@@ -3016,13 +3044,25 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                 && tag.getBoolean("ShenronDeathCinematic");
         boolean resumeDeathLanding = !this.isShadowClone()
                 && tag.getBoolean("ShenronDeathLanding") && !resumeDeathCinematic;
+        boolean resumeDeathCharging = !this.isShadowClone()
+                && tag.getBoolean("ShenronDeathCharging")
+                && !resumeDeathCinematic && !resumeDeathLanding;
         this.entityData.set(DATA_DEATH_CINEMATIC, resumeDeathCinematic);
         this.entityData.set(DATA_DEATH_LANDING, resumeDeathLanding);
+        this.entityData.set(DATA_DEATH_CHARGING, resumeDeathCharging);
+        this.deathChargeTicks = resumeDeathCharging
+                ? Mth.clamp(tag.getInt("ShenronDeathChargeTicks"), 0, DEATH_CHARGE_DURATION - 1)
+                : 0;
+        this.entityData.set(DATA_DEATH_CHARGE_TICKS, this.deathChargeTicks);
         // Resume the actual server timeline: resetting to zero after reload
         // previously replayed the entire death and could desync XP/credits.
         this.deathCinematicTicks = resumeDeathCinematic
                 ? Mth.clamp(tag.getInt("ShenronDeathCinematicTicks"), 0,
                 DEATH_REWARD_FAILSAFE_TICK) : 0;
+        this.deathShockwaveTicks = resumeDeathCinematic
+                ? Mth.clamp(tag.getInt("ShenronDeathShockwaveTicks"), 0,
+                        DEATH_SHOCKWAVE_DURATION) : 0;
+        this.deathShockwaveHitIds.clear();
         // Save the actual XP total, not just an orb count: older versions
         // used different numbers and values of orbs for the same 10M prize.
         int rewardFormat = tag.getInt("ShenronDeathRewardFormat");
@@ -3076,10 +3116,10 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         this.deathCinematicGroundY = tag.contains("ShenronDeathGroundY")
                 ? tag.getDouble("ShenronDeathGroundY") : this.deathCinematicStartY;
         this.pendingDeathSource = null;
-        if (resumeDeathCinematic || resumeDeathLanding) {
+        if (resumeDeathCinematic || resumeDeathLanding || resumeDeathCharging) {
             this.setHealthFromBossLogic(1.0F);
             this.setNoAi(true);
-            this.noPhysics = resumeDeathCinematic;
+            this.noPhysics = resumeDeathCinematic || resumeDeathCharging;
             this.phase2FlightMovementLocked = false;
             this.getNavigation().stop();
             if (resumeDeathCinematic) {
@@ -3088,10 +3128,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                         this.deathCinematicStartZ);
             }
         }
-        this.setNoGravity(resumePhase3Awakening || resumeDeathCinematic);
+        this.setNoGravity(resumePhase3Awakening || resumeDeathCinematic || resumeDeathCharging);
         // Khi tai lai, Awakening da duoc chuyen thanh Phase 2 truoc khi luu.
         // Xoa co bat tu duoc Entity luu trong NBT de tranh bat tu vinh vien.
-        this.setInvulnerable(resumePhase3Awakening || resumeDeathCinematic || resumeDeathLanding);
+        this.setInvulnerable(resumePhase3Awakening || resumeDeathCinematic
+                || resumeDeathLanding || resumeDeathCharging);
         this.enforceMaximumHealth();
         this.lastAuthorizedHealth = this.getHealth();
         this.healthIntegrityArmed = true;
@@ -3103,13 +3144,17 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         // normally removes a living entity after 20 death ticks (one second).
         // Keep the real Shenron entity alive and renderable until OUR final
         // cinematic cleanup, rather than leaving a server-only light show.
-        if ((this.isDeathCinematic() || this.isDeathLanding())
+        if ((this.isDeathCharging() || this.isDeathCinematic() || this.isDeathLanding())
                 && this.deathTime != 0) {
             this.deathTime = 0;
         }
         if (!this.level().isClientSide) {
             this.enforceMaximumHealth();
-            if (this.isDeathCinematic()) {
+            if (this.isDeathCharging()) {
+                this.setNoAi(true);
+                this.setNoGravity(true);
+                this.noPhysics = true;
+            } else if (this.isDeathCinematic()) {
                 this.setNoAi(true);
                 this.setNoGravity(true);
                 this.noPhysics = true;
@@ -3130,6 +3175,10 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         if (!this.level().isClientSide) {
             // Dong cua so can thiep ben trong super.tick() truoc khi AI Boss chay.
             this.enforceCombatIntegrity();
+            if (this.isDeathCharging()) {
+                this.tickDeathCharge();
+                return;
+            }
             if (this.isDeathLanding()) {
                 this.tickDeathLanding();
                 return;
@@ -3240,7 +3289,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     @Override
     protected void tickDeath() {
-        if (this.isDeathCinematic() || this.isDeathLanding()) {
+        if (this.isDeathCharging() || this.isDeathCinematic() || this.isDeathLanding()) {
             this.deathTime = 0;
             return;
         }
@@ -3332,7 +3381,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                 state -> {
 
                     // Idle/Walk khong duoc tranh bone voi animation bien hinh
-                    if (this.isDeathCinematic()
+                    if (this.isDeathCharging() || this.isDeathCinematic()
                             || this.isAwakening() || this.isUltimateCasting()) {
                         return PlayState.STOP;
                     }
@@ -4050,11 +4099,43 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         this.shieldBossEvent.setProgress(0.0F);
     }
 
-    /** Ender Dragon-style death starts at the hit position, including mid-air. */
+    /** Fatal hit -> charged detonation -> full twenty-second death animation. */
     private void beginDeathSequence(DamageSource source) {
-        if (this.level().isClientSide || this.isDeathCinematic() || this.isDeathLanding()) return;
+        if (this.level().isClientSide || this.isDeathCharging()
+                || this.isDeathCinematic() || this.isDeathLanding()) return;
         prepareDeathSequence(source);
-        startDeathCinematic();
+        startDeathCharge();
+    }
+
+    private void startDeathCharge() {
+        this.deathChargeTicks = 0;
+        this.deathShockwaveTicks = 0;
+        this.deathShockwaveHitIds.clear();
+        this.entityData.set(DATA_DEATH_CHARGING, true);
+        this.entityData.set(DATA_DEATH_CHARGE_TICKS, 0);
+        this.setNoAi(true);
+        this.setNoGravity(true);
+        this.noPhysics = true;
+        this.setDeltaMovement(Vec3.ZERO);
+        if (this.level() instanceof ServerLevel level) {
+            ShenronDeathCinematic.startCharge(level, this);
+        }
+    }
+
+    /** Server owns this timer: clear the charge flag before detonating once. */
+    private void tickDeathCharge() {
+        if (!(this.level() instanceof ServerLevel level)) return;
+        this.getNavigation().stop();
+        this.setDeltaMovement(Vec3.ZERO);
+        this.deathChargeTicks = Math.min(DEATH_CHARGE_DURATION, this.deathChargeTicks + 1);
+        this.entityData.set(DATA_DEATH_CHARGE_TICKS, this.deathChargeTicks);
+        ShenronDeathCinematic.tickCharge(level, this, this.deathChargeTicks,
+                DEATH_CHARGE_DURATION);
+        if (this.deathChargeTicks == DEATH_CHARGE_DURATION) {
+            this.entityData.set(DATA_DEATH_CHARGING, false);
+            ShenronDeathCinematic.detonate(level, this);
+            startDeathCinematic();
+        }
     }
 
     private void tickDeathLanding() {
@@ -4098,6 +4179,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     private void startDeathCinematic() {
         if (this.level().isClientSide || this.isDeathCinematic()) return;
+        this.entityData.set(DATA_DEATH_CHARGING, false);
         this.deathCinematicTicks = 0;
         this.deathRewardWavesEmitted = 0;
         this.deathRewardOrbsEmitted = 0;
@@ -4143,6 +4225,15 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         this.setPos(this.deathCinematicStartX,
                 this.getDeathSceneY(this.deathCinematicTicks),
                 this.deathCinematicStartZ);
+        // The damaging wave travels across the arena while the body falls.
+        // This overlaps (rather than extends) the exactly 20-second cinematic.
+        if (this.deathShockwaveTicks < DEATH_SHOCKWAVE_DURATION) {
+            this.deathShockwaveTicks++;
+            ShenronDeathCinematic.tickShockwave(level, this,
+                    this.deathCinematicStartX, this.deathCinematicStartY,
+                    this.deathCinematicStartZ, this.deathShockwaveTicks,
+                    DEATH_SHOCKWAVE_DURATION);
+        }
         if (this.deathCinematicTicks <= DEATH_CINEMATIC_DURATION) {
             ShenronDeathCinematic.tick(level, this, this.deathCinematicTicks);
         }
@@ -4165,8 +4256,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     }
 
     /**
-     * The body collapses, settles at floor level, and rises ten blocks while
-     * still lying down. The final eight seconds are reserved for the rays.
+     * A five-and-a-half-second back fall, 2.5 seconds resting on the ground,
+     * and a seven-second levitation. The last five seconds dissolve into rays.
      */
     private double getDeathSceneY(int tick) {
         double settle = smoothDeathMotion(
@@ -4174,8 +4265,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         double lieY = Mth.lerp(settle, this.deathCinematicStartY,
                 this.deathCinematicGroundY + 0.25D);
         double ascent = smoothDeathMotion(
-                (tick - DEATH_COLLAPSE_END_TICK)
-                        / (double) (DEATH_FLOAT_END_TICK - DEATH_COLLAPSE_END_TICK));
+                (tick - DEATH_FLOAT_START_TICK)
+                        / (double) (DEATH_FLOAT_END_TICK - DEATH_FLOAT_START_TICK));
         return lieY + DEATH_FLOAT_HEIGHT * ascent;
     }
 
@@ -4326,7 +4417,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     @Override
     public void die(DamageSource source) {
 
-        if (this.isDeathCinematic() || this.isDeathLanding()) return;
+        if (this.isDeathCharging() || this.isDeathCinematic() || this.isDeathLanding()) return;
 
         // Chan mod goi thang die() de ne hurt/event. Chi damage hop le dang
         // chay trong hurt(), hoac /kill quan tri, moi duoc ket lieu Boss.

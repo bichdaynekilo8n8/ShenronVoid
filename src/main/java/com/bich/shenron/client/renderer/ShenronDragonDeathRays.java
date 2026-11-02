@@ -21,9 +21,9 @@ public final class ShenronDragonDeathRays {
 
     public static void render(PoseStack poseStack, MultiBufferSource buffers,
                               float deathTicks) {
-        // No bright rays while Shenron falls or ascends. Light begins only
-        // after the prone body has reached its final height (tick 240).
-        float progress = Mth.clamp((deathTicks - 240.0F) / 160.0F, 0.0F, 1.0F);
+        // No bright rays during the fall, rest, or ascent. Rays awaken only
+        // when the body has reached its highest point at tick 300 (15 seconds).
+        float progress = Mth.clamp((deathTicks - 300.0F) / 100.0F, 0.0F, 1.0F);
         if (progress <= 0.02F || progress >= 1.0F) return;
 
         poseStack.pushPose();

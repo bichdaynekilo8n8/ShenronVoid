@@ -97,6 +97,10 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
             // Original Shenron player skin, not any armor/flowing-shield atlas.
             return ORIGINAL_SKIN;
         }
+        if (entity.isDeathCharging()) {
+            // Keep the fractured armor visible until the damaging implosion.
+            return CRACK_FRAMES[Math.floorMod(entity.tickCount, FLOW_FRAMES)];
+        }
         if (!entity.hasShield()) {
             return BROKEN;
         }
@@ -121,7 +125,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         // armor meshes and orbiting blades are separate bones in both geo
         // models; hide them for the entire prone/levitation/dissolve scene.
         boolean visible = !entity.isDeathCinematic()
-                && (entity.isDeathLanding() || entity.hasShield());
+                && (entity.isDeathCharging() || entity.isDeathLanding() || entity.hasShield());
         if (entity.isDeathCinematic()) {
             for (String name : BODY_BONES) {
                 var bodyBone = getAnimationProcessor().getBone(name);
@@ -182,32 +186,122 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         // Awakening is a hand-authored full-body cinematic pose. Its values are
         // already anatomically bounded; clamping it here flattened the kneel,
         // shoulder spread and roar into a stiff robot-like motion.
-        if (!entity.isAwakening() && !entity.isDeathCinematic()) stabilizeHumanoidRig();
+        if (!entity.isAwakening() && !entity.isDeathCinematic()
+                && !entity.isDeathCharging()) stabilizeHumanoidRig();
+        if (entity.isDeathCharging()) applyDeathChargePose(entity, partial);
         if (entity.isDeathCinematic()) applyLyingDeathPose(entity, partial);
     }
 
     /**
-     * A continuous 70-tick fall to a prone pose. The root of each model
-     * pivots at the feet while the character's torso is about 19 model
-     * pixels above that pivot. Offset the rotated body to keep the torso
-     * over the entity's EXACT X/Z throughout the aerial finale. Server
-     * particles, rays and XP all use that same center.
+     * The model faces local -Z. Rotating +X tilts a standing figure toward
+     * local +Z (backwards), while -X would make it fall face-first. Preserve
+     * the two feet as the pivot so limbs never flip or roll on the ground.
      */
+    private void applyDeathChargePose(ShenronBossEntity entity, float partialTick) {
+        float ticks = entity.getDeathChargeTicks() + partialTick;
+        float gather = smooth01(ticks / 90.0F);
+        float compress = smooth01((ticks - 135.0F) / 65.0F);
+        float pulse = (float) Math.sin(ticks * (0.15F + 0.20F * compress))
+                * (0.01F + 0.03F * compress);
+        float arch = 0.07F + 0.12F * gather + 0.04F * compress;
+        var root = getAnimationProcessor().getBone("root");
+        if (root != null) {
+            root.setRotX(arch);
+            root.setRotY(0.0F);
+            root.setRotZ(0.0F);
+            root.setPosZ(-19.0F * (float) Math.sin(arch));
+        }
+        poseRotation("chest", -0.04F - 0.10F * compress, 0.0F, 0.0F);
+        poseRotation("head", -0.10F - 0.12F * compress, 0.0F, 0.0F);
+        poseRotation("right_arm", 0.50F + 0.45F * gather + 0.04F * compress + pulse,
+                0.0F, -0.28F);
+        poseRotation("left_arm", 0.50F + 0.45F * gather + 0.04F * compress - pulse,
+                0.0F, 0.28F);
+        poseRotation("right_elbow", 0.70F + 0.18F * gather - 0.10F * compress,
+                0.0F, 0.0F);
+        poseRotation("left_elbow", 0.70F + 0.18F * gather - 0.10F * compress,
+                0.0F, 0.0F);
+        poseRotation("right_wrist", -0.12F, 0.0F, 0.0F);
+        poseRotation("left_wrist", -0.12F, 0.0F, 0.0F);
+        poseRotation("right_knee", 0.08F + 0.18F * compress, 0.0F, 0.0F);
+        poseRotation("left_knee", 0.12F + 0.20F * compress, 0.0F, 0.0F);
+    }
+
+    /** Controlled back fall, asymmetric relaxed limbs, then levitating dissolve. */
     private void applyLyingDeathPose(ShenronBossEntity entity, float partialTick) {
         var root = getAnimationProcessor().getBone("root");
         if (root == null) return;
-        float t = Math.max(0.0F, Math.min(1.0F,
-                (entity.getDeathCinematicTicks() + partialTick) / 70.0F));
-        float eased = t * t * (3.0F - 2.0F * t);
-        root.setRotX(-(float) (Math.PI / 2.0D) * eased);
+        float ticks = entity.getDeathCinematicTicks() + partialTick;
+        float recoil = smooth01(ticks / 28.0F);
+        float fall = smooth01((ticks - 25.0F) / 85.0F);
+        float rest = smooth01((ticks - 110.0F) / 50.0F);
+        float lift = smooth01((ticks - 160.0F) / 140.0F);
+        float release = smooth01((ticks - 300.0F) / 100.0F);
+        float tense = 1.0F - recoil;
+        // Start near the final charge pose. First recoil backward 10 degrees,
+        // THEN complete the 90-degree fall. This removes the old instant snap.
+        float backAngle = 0.20F + 0.18F * recoil
+                + ((float) Math.PI / 2.0F - 0.38F) * fall;
+        root.setRotX(backAngle);
         root.setRotY(0.0F);
         root.setRotZ(0.0F);
         root.setPosX(0.0F);
         root.setPosY(0.0F);
-        root.setPosZ(19.0F * eased);
+        // Exact sine offset: the torso stays centered at every intermediate
+        // angle, not only when fully upright or already lying flat.
+        root.setPosZ(-19.0F * (float) Math.sin(backAngle));
         root.setScaleX(1.0F);
         root.setScaleY(1.0F);
         root.setScaleZ(1.0F);
+
+        poseRotation("pelvis", -0.08F * fall, 0.0F, 0.0F);
+        poseRotation("waist", 0.10F * fall, 0.0F, 0.0F);
+        poseRotation("chest", -0.14F * tense + 0.07F * fall - 0.04F * lift,
+                0.0F, 0.0F);
+        poseRotation("neck", -0.09F * fall, 0.0F, 0.0F);
+        poseRotation("head", -0.22F * tense - 0.12F * fall,
+                0.18F * rest, 0.03F * fall);
+        // Shoulders and elbows stay in their anatomical range; one arm
+        // reaches farther outward as the back touches the ground.
+        poseRotation("right_shoulder", 0.0F, 0.0F, -0.10F * fall);
+        poseRotation("left_shoulder", 0.0F, 0.0F, 0.10F * fall);
+        poseRotation("right_arm", 0.99F * tense
+                        + (0.25F + 0.13F * lift - 0.12F * release) * fall,
+                -0.07F * fall, -0.28F * tense + (-0.46F - 0.12F * release) * fall);
+        poseRotation("left_arm", 0.99F * tense
+                        + (0.40F + 0.10F * lift - 0.12F * release) * fall,
+                0.07F * fall, 0.28F * tense + (0.35F + 0.15F * release) * fall);
+        poseRotation("right_elbow", 0.78F * tense
+                + (0.42F - 0.17F * lift) * fall, 0.0F, 0.0F);
+        poseRotation("left_elbow", 0.78F * tense
+                + (0.52F - 0.22F * lift) * fall, 0.0F, 0.0F);
+        poseRotation("right_wrist", -0.12F * tense - 0.10F * fall,
+                0.0F, -0.04F * fall);
+        poseRotation("left_wrist", -0.12F * tense - 0.10F * fall,
+                0.0F, 0.04F * fall);
+        // A slightly bent left leg prevents a rigid, mirrored doll posture.
+        poseRotation("right_hip", 0.0F, -0.03F * fall, 0.0F);
+        poseRotation("left_hip", 0.0F, 0.07F * fall, 0.0F);
+        poseRotation("right_leg", -0.06F * fall, 0.0F, -0.05F * fall);
+        poseRotation("left_leg", 0.15F * fall, 0.0F, 0.08F * fall);
+        poseRotation("right_knee", 0.26F * tense + 0.10F * fall, 0.0F, 0.0F);
+        poseRotation("left_knee", 0.32F * tense
+                + (0.40F - 0.10F * lift) * fall, 0.0F, 0.0F);
+        poseRotation("right_ankle", -0.07F * fall, 0.0F, 0.0F);
+        poseRotation("left_ankle", -0.13F * fall, 0.0F, 0.0F);
+    }
+
+    private void poseRotation(String name, float x, float y, float z) {
+        var bone = getAnimationProcessor().getBone(name);
+        if (bone == null) return;
+        bone.setRotX(x);
+        bone.setRotY(y);
+        bone.setRotZ(z);
+    }
+
+    private static float smooth01(float value) {
+        float t = Math.max(0.0F, Math.min(1.0F, value));
+        return t * t * (3.0F - 2.0F * t);
     }
 
     private void stabilizeHumanoidRig() {
