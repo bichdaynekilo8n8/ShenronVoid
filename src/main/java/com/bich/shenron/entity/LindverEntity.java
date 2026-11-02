@@ -15,8 +15,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
-import net.minecraft.world.entity.ai.control.FlyingMoveControl;
-import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.Level;
 import software.bernie.geckolib.animatable.GeoEntity;
@@ -27,7 +26,7 @@ import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 /**
- * Dedicated flying Lindver boss. No inherited vibration brain, digging,
+ * Dedicated ground-based Lindver boss. No inherited vibration brain, digging,
  * darkness pulse or sonic attack behavior is ever constructed.
  */
 public final class LindverEntity extends Monster implements GeoEntity {
@@ -49,14 +48,14 @@ public final class LindverEntity extends Monster implements GeoEntity {
 
     public LindverEntity(EntityType<? extends LindverEntity> type, Level level) {
         super(type, level);
-        this.moveControl = new FlyingMoveControl(this, 20, true);
-        this.setNoGravity(true);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
         return Monster.createMonsterAttributes()
                 .add(Attributes.MAX_HEALTH, 1000.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.32D)
+                // Retain flying-speed scaling for any flight mechanic enabled
+                // later; Lindver's current ordinary movement is ground-based.
                 .add(Attributes.FLYING_SPEED, 0.28D)
                 .add(Attributes.ATTACK_DAMAGE, 36.0D)
                 .add(Attributes.ATTACK_SPEED, 4.0D)
@@ -68,7 +67,7 @@ public final class LindverEntity extends Monster implements GeoEntity {
 
     @Override
     protected PathNavigation createNavigation(Level level) {
-        FlyingPathNavigation path = new FlyingPathNavigation(this, level);
+        GroundPathNavigation path = new GroundPathNavigation(this, level);
         path.setCanOpenDoors(false);
         return path;
     }
@@ -88,9 +87,10 @@ public final class LindverEntity extends Monster implements GeoEntity {
         controllers.add(new AnimationController<>(this, "lindver_movement", 4, state -> {
             if (this.isDeadOrDying()) return state.setAndContinue(DEATH);
             // The sourced animation moves the whole YSM skeleton: suppress
-            // idle and flight when the hit/combo clip owns those bones.
+            // locomotion when the hit/combo clip owns those bones.
             if (this.entityData.get(DATA_COMBAT_ANIMATING))
                 return software.bernie.geckolib.animation.PlayState.STOP;
+            // Flight animation is only used temporarily when falling.
             if (!this.onGround()) return state.setAndContinue(FLY);
             if (state.isMoving())
                 return state.setAndContinue(this.getDeltaMovement().horizontalDistanceSqr() > 0.12D
@@ -172,8 +172,8 @@ public final class LindverEntity extends Monster implements GeoEntity {
     @Override
     public void tick() {
         if (!this.level().isClientSide && this.isAlive()) {
-            // Old world saves may contain a vanilla NoGravity=false tag.
-            if (!this.isNoGravity()) this.setNoGravity(true);
+            // Convert older permanently flying Lindvers to normal gravity.
+            if (this.isNoGravity()) this.setNoGravity(false);
             refreshAcceleration();
         }
         super.tick();

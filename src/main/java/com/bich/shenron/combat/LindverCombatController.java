@@ -68,6 +68,11 @@ public final class LindverCombatController {
     private static final String AIR_AIM_X = "ShenronVoidLindverAirAimX";
     private static final String AIR_AIM_Y = "ShenronVoidLindverAirAimY";
     private static final String AIR_AIM_Z = "ShenronVoidLindverAirAimZ";
+    private static final String DRAGON_AIM_X = "ShenronVoidLindverDragonAimX";
+    private static final String DRAGON_AIM_Y = "ShenronVoidLindverDragonAimY";
+    private static final String DRAGON_AIM_Z = "ShenronVoidLindverDragonAimZ";
+    private static final double DRAGON_ANIMATION_START = 50.0D;
+    private static final double DRAGON_CAST_FINISH = 61.0D;
     private static final int BASIC_ATTACK_WEIGHT = 1000;
     private static final double AIR_SLASH_HIT_TICK = 7.0D;
     private static final double TARGET_PERIOD_TICKS = 10.0D;
@@ -81,6 +86,7 @@ public final class LindverCombatController {
     private static final int ATTACK_NORMAL = 1;
     private static final int ATTACK_COMBO = 2;
     private static final int ATTACK_AIR_SLASH = 3;
+    private static final int ATTACK_DRAGON_VOLLEY = 4;
     private static final int DAMAGE_INTERVAL_TICKS = 40;
     private static final float MAX_DAMAGE_PER_HIT = 100.0F;
     private static final float SOLO_HEALTH = 1000.0F;
@@ -258,16 +264,20 @@ public final class LindverCombatController {
             focus -= TARGET_PERIOD_TICKS;
         }
         clock.putDouble(TARGET_CHARGE_TAG, focus);
-        // Resynchronize a cast interrupted by a save/reload.
-        if (clock.getInt(ATTACK_MODE_TAG) != 0
+        // During Dragon Volley charge, keep the grounded idle loop visible.
+        // Only its final 10 ticks are owned by the spear-cast animation.
+        int actionMode = clock.getInt(ATTACK_MODE_TAG);
+        if (actionMode != 0
+                && (actionMode != ATTACK_DRAGON_VOLLEY
+                        || clock.getDouble(ATTACK_TIME_TAG) >= DRAGON_ANIMATION_START)
                 && !lindver.isCombatAnimationActive()) {
             lindver.setCombatAnimationActive(true);
             lindver.animateSpearStrike();
         }
-        // Movement is fully separate from committed animations and slash flight.
-        // Skill 1 and 2 compete by AI weight in tickSpearAttack below.
+        // Ground movement is separate from committed animations and slash flight.
+        // All three Lindver skills compete by AI weight in tickSpearAttack.
         if (clock.getInt(ATTACK_MODE_TAG) == 0)
-            LindverTacticalAI.pursue(level, lindver, lindver.getTarget(), speed);
+            LindverTacticalAI.pursue(level, lindver, lindver.getTarget());
         tickSpearAttack(level, lindver, lindver.getTarget(), speed);
         if ((lindver.tickCount % 20) == 0) {
             applyWeakeningAura(level, lindver);
@@ -335,13 +345,14 @@ public final class LindverCombatController {
         data.putDouble(SPEAR_CHARGE_TAG, recovery);
         if (recovery < ATTACK_RECOVERY_TICKS) return;
 
-        // 3000 = Skill 2, 300 = Skill 1, 1000 = basic/combo attack pool.
-        // These are WEIGHTS and never consume the private 100-Rage resource.
+        // Skill 2: 3000, Skill 3: 400, Skill 1: 300, basic/combo: 1000.
+        // WEIGHTS only; they do not consume the private 100-Rage resource.
         int meleeWeight = canStartAttack(level, lindver, target)
                 ? BASIC_ATTACK_WEIGHT : 0;
         int buffWeight = LindverPowerBuffSystem.selectionWeight(level, lindver, target);
         int slashWeight = LindverAirSlashSystem.selectionWeight(level, lindver, target);
-        int totalWeight = meleeWeight + buffWeight + slashWeight;
+        int dragonWeight = LindverDragonVolleySystem.selectionWeight(level, lindver, target);
+        int totalWeight = meleeWeight + buffWeight + slashWeight + dragonWeight;
         if (totalWeight <= 0) return;
         int choice = lindver.getRandom().nextInt(totalWeight);
         if (choice < slashWeight) {
@@ -349,6 +360,11 @@ public final class LindverCombatController {
             return;
         }
         choice -= slashWeight;
+        if (choice < dragonWeight) {
+            startDragonVolley(level, lindver, target, data);
+            return;
+        }
+        choice -= dragonWeight;
         if (choice < buffWeight && LindverPowerBuffSystem.tryCast(level, lindver, target)) {
             data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
             return;
@@ -399,6 +415,29 @@ public final class LindverCombatController {
         LindverRageSystem.onSkillCast(lindver);
     }
 
+    /** A fixed three-second charge, with an unmistakable last-half-second cast. */
+    private static void startDragonVolley(ServerLevel level, LindverEntity lindver,
+                                          LivingEntity target, CompoundTag data) {
+        data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
+        data.putInt(ATTACK_MODE_TAG, ATTACK_DRAGON_VOLLEY);
+        data.putDouble(ATTACK_TIME_TAG, 0.0D);
+        data.putFloat(ATTACK_FACING_TAG,
+                LindverTacticalAI.aimAt(lindver, target, 1.5D, true));
+        saveDragonAim(data, LindverDragonVolleySystem.computeDirection(lindver, target));
+        data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
+        lindver.getNavigation().stop();
+        lindver.setCombatAnimationActive(false);
+        LindverRageSystem.onSkillCast(lindver);
+        level.playSound(null, lindver.getX(), lindver.getY(), lindver.getZ(),
+                SoundEvents.RESPAWN_ANCHOR_CHARGE, SoundSource.HOSTILE, 1.2F, 0.68F);
+    }
+
+    private static void saveDragonAim(CompoundTag data, Vec3 direction) {
+        data.putDouble(DRAGON_AIM_X, direction.x);
+        data.putDouble(DRAGON_AIM_Y, direction.y);
+        data.putDouble(DRAGON_AIM_Z, direction.z);
+    }
+
     private static void saveAirSlashDirection(CompoundTag data, Vec3 direction) {
         data.putDouble(AIR_AIM_X, direction.x);
         data.putDouble(AIR_AIM_Y, direction.y);
@@ -434,10 +473,13 @@ public final class LindverCombatController {
         // First windup only: settle aim before the attack is committed.
         // No tracking, teleporting or target switching between combo hits.
         lindver.getNavigation().stop();
-        lindver.getMoveControl().setWantedPosition(
-                lindver.getX(), lindver.getY(), lindver.getZ(), 0.0D);
         double previous = data.getDouble(ATTACK_TIME_TAG);
-        if (previous < 3.0D) {
+        if (mode == ATTACK_DRAGON_VOLLEY && previous < DRAGON_ANIMATION_START) {
+            // Charging is NOT a homing projectile. Aim settles before release.
+            data.putFloat(ATTACK_FACING_TAG,
+                    LindverTacticalAI.aimAt(lindver, target, 1.5D, false));
+            saveDragonAim(data, LindverDragonVolleySystem.computeDirection(lindver, target));
+        } else if (previous < 3.0D) {
             data.putFloat(ATTACK_FACING_TAG,
                     LindverTacticalAI.aimAt(lindver, target, 1.5D, false));
             if (mode == ATTACK_AIR_SLASH)
@@ -448,8 +490,11 @@ public final class LindverCombatController {
         lindver.setYRot(lockedYaw);
         lindver.setYBodyRot(lockedYaw);
         lindver.setYHeadRot(lockedYaw);
-        lindver.setDeltaMovement(Vec3.ZERO);
-        double elapsed = previous + Math.max(1.0D, Math.min(1.99D, speed));
+        // Hold horizontal position but never suspend the boss in mid-air.
+        lindver.setDeltaMovement(0.0D, lindver.getDeltaMovement().y, 0.0D);
+        // Precisely 60 world ticks of charge, even with HP acceleration.
+        double elapsed = previous + (mode == ATTACK_DRAGON_VOLLEY
+                ? 1.0D : Math.max(1.0D, Math.min(1.99D, speed)));
         data.putDouble(ATTACK_TIME_TAG, elapsed);
 
         if (mode == ATTACK_NORMAL) {
@@ -463,6 +508,21 @@ public final class LindverCombatController {
                 LindverAirSlashSystem.launch(level, lindver, lockedDirection);
             }
             if (elapsed >= NORMAL_FINISH_TICK) finishAttack(lindver, data);
+        } else if (mode == ATTACK_DRAGON_VOLLEY) {
+            if (elapsed <= LindverDragonVolleySystem.CHARGE_TICKS)
+                LindverDragonVolleySystem.emitCharge(level, lindver, elapsed);
+            if (previous < DRAGON_ANIMATION_START
+                    && elapsed >= DRAGON_ANIMATION_START) {
+                lindver.setCombatAnimationActive(true);
+                lindver.animateSpearStrike();
+            }
+            if (previous < LindverDragonVolleySystem.CHARGE_TICKS
+                    && elapsed >= LindverDragonVolleySystem.CHARGE_TICKS) {
+                Vec3 locked = new Vec3(data.getDouble(DRAGON_AIM_X),
+                        data.getDouble(DRAGON_AIM_Y), data.getDouble(DRAGON_AIM_Z));
+                LindverDragonVolleySystem.launchVolley(level, lindver, locked);
+            }
+            if (elapsed >= DRAGON_CAST_FINISH) finishAttack(lindver, data);
         } else if (mode == ATTACK_COMBO) {
             for (int stage = 0; stage < COMBO_HIT_TICKS.length; stage++) {
                 double animationTick = stage * 11.0D;
@@ -483,11 +543,19 @@ public final class LindverCombatController {
     /** Physical damage with the same reflection guard as Lindver's spear. */
     public static boolean dealAttributedPhysicalDamage(LindverEntity lindver,
                                                        LivingEntity victim, float damage) {
-        if (!Float.isFinite(damage) || damage <= 0.0F || !victim.isAlive()) return false;
+        return dealAttributedDamage(lindver, victim,
+                lindver.damageSources().mobAttack(lindver), damage);
+    }
+
+    /** Shared attribution and reflection protection for magic and void skills. */
+    public static boolean dealAttributedDamage(LindverEntity lindver, LivingEntity victim,
+                                               DamageSource source, float damage) {
+        if (source == null || !Float.isFinite(damage) || damage <= 0.0F
+                || !victim.isAlive()) return false;
         UUID previous = ATTACKER_IN_PROGRESS.get();
         ATTACKER_IN_PROGRESS.set(lindver.getUUID());
         try {
-            return victim.hurt(lindver.damageSources().mobAttack(lindver), damage);
+            return victim.hurt(source, damage);
         } finally {
             if (previous == null) ATTACKER_IN_PROGRESS.remove();
             else ATTACKER_IN_PROGRESS.set(previous);
@@ -516,14 +584,12 @@ public final class LindverCombatController {
         int oldInvulnerable = target.invulnerableTime;
         if (combo && stage > 0) target.invulnerableTime = 0;
         boolean landed;
-        ATTACKER_IN_PROGRESS.set(lindver.getUUID());
         try {
-            landed = target.hurt(lindver.damageSources().mobAttack(lindver), damage);
+            landed = dealAttributedPhysicalDamage(lindver, target, damage);
         } finally {
             if (combo && stage > 0)
                 target.invulnerableTime = Math.max(oldInvulnerable,
                         target.invulnerableTime);
-            ATTACKER_IN_PROGRESS.remove();
         }
         if (!landed) return;
 
@@ -579,6 +645,9 @@ public final class LindverCombatController {
         data.remove(AIR_AIM_X);
         data.remove(AIR_AIM_Y);
         data.remove(AIR_AIM_Z);
+        data.remove(DRAGON_AIM_X);
+        data.remove(DRAGON_AIM_Y);
+        data.remove(DRAGON_AIM_Z);
         // Cooldown remains at zero until the next combat tick begins.
         data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
     }

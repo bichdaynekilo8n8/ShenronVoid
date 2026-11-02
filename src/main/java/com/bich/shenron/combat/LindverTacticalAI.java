@@ -1,6 +1,8 @@
 package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.LindverEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -78,11 +80,10 @@ public final class LindverTacticalAI {
                         && (player.isCreative() || player.isSpectator()));
     }
 
-    /** Hover at spear distance, predict brief movement, and reacquire obstructed targets. */
-    public static void pursue(ServerLevel level, LindverEntity boss, LivingEntity target,
-                              double acceleration) {
+    /** Walk to spear distance, teleporting when ground navigation cannot catch up. */
+    public static void pursue(ServerLevel level, LindverEntity boss, LivingEntity target) {
         if (!isEnemy(level, boss, target)) {
-            boss.getMoveControl().setWantedPosition(boss.getX(), boss.getY(), boss.getZ(), 0.0D);
+            boss.getNavigation().stop();
             return;
         }
         CompoundTag data = boss.getPersistentData();
@@ -110,19 +111,22 @@ public final class LindverTacticalAI {
             away = new Vec3(-look.x, 0.0D, -look.z);
             horizontal = Math.max(0.01D, Math.hypot(away.x, away.z));
         }
-        // Prefer the target's upper body, not the ground below a flying Lindver.
-        double goalY = target.getY() + target.getBbHeight() * 0.35D;
-        double separation = Math.sqrt(boss.distanceToSqr(target));
-        if (separation < 2.5D || separation > 3.9D || Math.abs(boss.getY() - goalY) > 1.3D) {
-            boss.getMoveControl().setWantedPosition(
-                    future.x + away.x / horizontal * 3.15D,
-                    goalY,
-                    future.z + away.z / horizontal * 3.15D,
-                    Math.min(1.55D, 1.04D * acceleration));
+        // Ground navigation follows terrain instead of hovering at chest height.
+        // Recalculate paths periodically, not every server tick.
+        double separation = boss.distanceTo(target);
+        if (separation < 2.5D || separation > 3.9D
+                || Math.abs(boss.getY() - target.getY()) > 1.3D) {
+            if (boss.tickCount % 8 == 0 || boss.getNavigation().isDone()) {
+                boss.getNavigation().moveTo(
+                        future.x + away.x / horizontal * 3.15D,
+                        target.getY(),
+                        future.z + away.z / horizontal * 3.15D,
+                        // Movement speed already has the 1%/HP attribute
+                        // modifier; scaling navigation speed again squares it.
+                        1.04D);
+            }
         } else {
-            boss.getMoveControl().setWantedPosition(boss.getX(), boss.getY(), boss.getZ(), 0.0D);
-            Vec3 motion = boss.getDeltaMovement();
-            boss.setDeltaMovement(motion.scale(0.65D));
+            boss.getNavigation().stop();
         }
     }
 
@@ -144,9 +148,13 @@ public final class LindverTacticalAI {
                 double angle = baseAngle + offset;
                 double x = predicted.x + Math.cos(angle) * radius;
                 double z = predicted.z + Math.sin(angle) * radius;
-                double y = target.getY() + target.getBbHeight() * 0.12D;
-                if (y <= level.getMinBuildHeight() + 1 || y >= level.getMaxBuildHeight() - 3)
-                    continue;
+                double y = findStandingY(level, boss, x, z, target.getY());
+                // Airborne prey still can be chased: briefly teleport beside
+                // them, then let normal gravity pull Lindver down again.
+                if (!Double.isFinite(y))
+                    y = target.getY() + target.getBbHeight() * 0.12D;
+                if (y <= level.getMinBuildHeight() + 1
+                        || y >= level.getMaxBuildHeight() - 3) continue;
                 Vec3 shift = new Vec3(x - boss.getX(), y - boss.getY(), z - boss.getZ());
                 AABB box = boss.getBoundingBox().move(shift);
                 if (!level.noCollision(boss, box)) continue;
@@ -158,6 +166,7 @@ public final class LindverTacticalAI {
                 level.sendParticles(ParticleTypes.PORTAL, boss.getX(),
                         boss.getY() + 1.0D, boss.getZ(),
                         attackBlink ? 20 : 16, 0.45D, 0.75D, 0.45D, 0.08D);
+                boss.getNavigation().stop();
                 boss.teleportTo(x, y, z);
                 boss.setDeltaMovement(Vec3.ZERO);
                 level.sendParticles(ParticleTypes.PORTAL, x, y + 1.0D, z,
@@ -171,6 +180,24 @@ public final class LindverTacticalAI {
             }
         }
         return false;
+    }
+
+    /** Prefer a solid floor when teleporting; do not embed the model in blocks. */
+    private static double findStandingY(ServerLevel level, LindverEntity boss,
+                                        double x, double z, double desiredY) {
+        int highest = Mth.floor(Math.min(level.getMaxBuildHeight() - 3, desiredY + 2.0D));
+        int lowest = Math.max(level.getMinBuildHeight() + 1, highest - 14);
+        for (int feetY = highest; feetY >= lowest; feetY--) {
+            BlockPos support = BlockPos.containing(x, feetY - 0.1D, z);
+            if (!level.hasChunkAt(support)
+                    || !level.getBlockState(support).isFaceSturdy(level, support, Direction.UP))
+                continue;
+            double standingY = support.getY() + 1.0D;
+            AABB box = boss.getBoundingBox().move(x - boss.getX(),
+                    standingY - boss.getY(), z - boss.getZ());
+            if (level.noCollision(boss, box)) return standingY;
+        }
+        return Double.NaN;
     }
 
     /** Returns the same yaw used by Minecraft's body renderer and hit arc. */
