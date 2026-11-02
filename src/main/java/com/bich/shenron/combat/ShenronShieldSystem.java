@@ -4,25 +4,39 @@ import net.minecraft.util.Mth;
 
 /** Server-side shield rules shared by combat and UI logic. */
 public final class ShenronShieldSystem {
-    public static final float MAX_SHIELD = 1000.0F;
-    public static final float DAMAGE_CAP_PERCENT = 0.12F;
-    public static final int REGEN_DELAY_TICKS = 20 * 10;
+    public static final float MAX_SHIELD = 3000.0F;
+    public static final float DAMAGE_CAP_PERCENT = 0.10F;
+    public static final int DAMAGE_INTERVAL_TICKS = 8;
+    public static final int REGEN_DELAY_TICKS = 20 * 12;
 
     private ShenronShieldSystem() {}
 
     public static float clampShield(float value) {
-        return Float.isFinite(value) ? Mth.clamp(value, 0.0F, MAX_SHIELD) : 0.0F;
+        return clampShield(value, MAX_SHIELD);
+    }
+
+    public static float clampShield(float value, float maximum) {
+        return Float.isFinite(value) && Float.isFinite(maximum) && maximum > 0.0F
+                ? Mth.clamp(value, 0.0F, maximum) : 0.0F;
     }
 
     public static float calculateShieldDamage(float incomingDamage) {
+        return calculateShieldDamage(incomingDamage, MAX_SHIELD);
+    }
+
+    public static float calculateShieldDamage(float incomingDamage, float maximum) {
         if (!Float.isFinite(incomingDamage) || incomingDamage <= 0.0F) {
             return 0.0F;
         }
-        return Math.min(incomingDamage, MAX_SHIELD * DAMAGE_CAP_PERCENT);
+        return Math.min(incomingDamage, Math.max(0.0F, maximum) * DAMAGE_CAP_PERCENT);
     }
 
     public static float getShieldRatio(float shield) {
-        return clampShield(shield) / MAX_SHIELD;
+        return getShieldRatio(shield, MAX_SHIELD);
+    }
+
+    public static float getShieldRatio(float shield, float maximum) {
+        return maximum > 0.0F ? clampShield(shield, maximum) / maximum : 0.0F;
     }
 
     public static boolean isShieldBroken(float shield) {

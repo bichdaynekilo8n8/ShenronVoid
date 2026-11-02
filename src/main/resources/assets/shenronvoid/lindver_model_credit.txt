@@ -1,0 +1,6 @@
+Lindver geometry, texture and selected animations imported from the user-provided Ender_Dragon YSM package.
+Original model title: 末影龙娘
+Original authors: 哥斯拉, 楸冥Au_ming, 雷切克
+Original license: all rights reserved
+Conversion for this mod does not grant permission for public redistribution.
+The source package's YSM player controllers, optional emotes, first-person arm rig and projectile model are not included in the mob renderer.

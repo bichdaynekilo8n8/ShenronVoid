@@ -25,6 +25,7 @@ public class ShenronBossRenderer
     @Override
     public boolean shouldRender(ShenronBossEntity entity, Frustum frustum,
                                 double cameraX, double cameraY, double cameraZ) {
+        if (entity.isPhase4()) return false;
         // The lying model spans horizontally and then floats 10 blocks above
         // the original hitbox. Vanilla frustum culling can otherwise remove
         // the whole actor while its body is still on screen.
@@ -110,6 +111,7 @@ public class ShenronBossRenderer
     @Override
     public void render(ShenronBossEntity entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
+        if (entity.isPhase4()) return;
         // A boss defeated in the dark End can otherwise look completely black
         // after we turn off the bright armor. Full-bright affects lighting,
         // not the actual skin colors or transparent portions of the texture.

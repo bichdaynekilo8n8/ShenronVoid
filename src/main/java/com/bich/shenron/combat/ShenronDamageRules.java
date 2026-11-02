@@ -7,6 +7,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
 import java.util.Locale;
 
 /**
@@ -40,10 +41,21 @@ public final class ShenronDamageRules {
             return false;
         }
         if (source.is(DamageTypeTags.BYPASSES_ARMOR)
+                || source.is(DamageTypeTags.IS_FIRE)
+                || source.is(DamageTypes.THORNS)
+                || source.is(DamageTypes.CACTUS)
+                || source.is(DamageTypes.SWEET_BERRY_BUSH)
+                || source.is(DamageTypes.FALL)
+                || source.is(DamageTypes.IN_WALL)
+                || source.is(DamageTypes.FLY_INTO_WALL)
+                || source.is(DamageTypes.DROWN)
+                || source.is(DamageTypes.FREEZE)
+                || source.is(DamageTypes.LIGHTNING_BOLT)
                 || source.is(DamageTypes.FELL_OUT_OF_WORLD)
                 || source.is(IMMUNE_DAMAGE)) {
             return true;
         }
+        if (source.getEntity() == null && source.getDirectEntity() == null) return true;
 
         // Khong override tag bypasses_armor/immune qua whitelist.
         if (source.is(ALLOWED_CUSTOM_DAMAGE)) return false;
@@ -56,6 +68,11 @@ public final class ShenronDamageRules {
                 && hasProtectedDamagePath(registryLocation.getPath());
     }
 
+    public static boolean isSelfInflicted(DamageSource source, Entity shenron) {
+        return source != null && shenron != null
+                && (source.getEntity() == shenron || source.getDirectEntity() == shenron);
+    }
+
     private static boolean hasProtectedDamagePath(String rawName) {
         if (rawName == null || rawName.isBlank()) return false;
         String name = rawName.toLowerCase(Locale.ROOT)
@@ -64,6 +81,9 @@ public final class ShenronDamageRules {
                 .replace('-', '_');
         return name.equals("void") || name.startsWith("void_")
                 || name.endsWith("_void")
+                || name.equals("reflect") || name.startsWith("reflect_")
+                || name.equals("reflected_damage")
+                || name.equals("retaliation") || name.equals("returned_damage")
                 || name.equals("true_damage") || name.equals("truedamage")
                 || name.equals("absolute_damage") || name.equals("pure_damage")
                 || name.equals("armor_piercing") || name.equals("armorpiercing")

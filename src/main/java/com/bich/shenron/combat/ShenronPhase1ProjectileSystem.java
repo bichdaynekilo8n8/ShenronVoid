@@ -141,21 +141,7 @@ public final class ShenronPhase1ProjectileSystem {
                 continue;
             }
 
-            // Mild steering is strong against moving players, but still allows dodging.
-            LivingEntity tracked = shot.trackedTarget;
-            if (tracked != null && tracked.isAlive() && tracked.level() == boss.level()
-                    && !boss.isAlliedTo(tracked)
-                    && !(tracked instanceof Player player && (player.isCreative() || player.isSpectator()))) {
-                Vec3 wanted = tracked.getEyePosition().subtract(shot.position);
-                if (wanted.lengthSqr() > 0.01D) {
-                    double blend = shot.slash ? 0.13D : 0.18D;
-                    Vec3 updated = shot.velocity.normalize().scale(1.0D - blend)
-                            .add(wanted.normalize().scale(blend));
-                    if (updated.lengthSqr() > 0.0001D) {
-                        shot.velocity = updated.normalize().scale(shot.slash ? SLASH_SPEED : 1.65D);
-                    }
-                }
-            }
+            // Not tagged Truy sat: keep direction fixed after launch.
 
             Vec3 from = shot.position;
             Vec3 next = from.add(shot.velocity);
@@ -195,7 +181,7 @@ public final class ShenronPhase1ProjectileSystem {
                 boolean landed = shot.slash
                         ? ShenronCombatDamage.hitPhase1Mixed(
                         boss, victim, 12.0D, 0.10D, 12.0D, 0.05D)
-                        : ShenronCombatDamage.hitPhase1Magic(boss, victim, 6.0D, 0.02D);
+                        : ShenronCombatDamage.hitPhase1Magic(boss, victim, 4.0D, 0.02D);
                 if (shot.slash) shot.hitEntities.add(victim.getUUID());
                 if (landed) boss.markSilverAfterglow(victim,
                         shot.slash ? 48 : 36, shot.slash ? 0.8F : 0.6F);

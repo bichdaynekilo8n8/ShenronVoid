@@ -52,6 +52,8 @@ public final class ShenronHealthBarOverlay {
     private static boolean healthEventPending;
     private static boolean pendingPhaseThree;
     private static boolean previousPhaseThree;
+    private static boolean pendingPhaseFour;
+    private static boolean previousPhaseFour;
 
     private static final Map<UUID, ShieldAnimationState> SHIELD_STATES = new HashMap<>();
     private static int cleanupCounter;
@@ -76,6 +78,8 @@ public final class ShenronHealthBarOverlay {
         // phase marker; color alone is ambiguous during Phase 2 rage.
         pendingPhaseThree = boss.getOverlay() == BossEvent.BossBarOverlay.NOTCHED_20;
         previousPhaseThree = pendingPhaseThree;
+        pendingPhaseFour = boss.getOverlay() == BossEvent.BossBarOverlay.NOTCHED_12;
+        previousPhaseFour = pendingPhaseFour;
         healthEventPending = true;
         event.setIncrement(0);
     }
@@ -85,6 +89,7 @@ public final class ShenronHealthBarOverlay {
                                float shieldProgress) {
         float progress = healthEventPending ? pendingHealth : previousHealth;
         boolean phaseThree = healthEventPending ? pendingPhaseThree : previousPhaseThree;
+        boolean phaseFour = healthEventPending ? pendingPhaseFour : previousPhaseFour;
         healthEventPending = false;
         float shield = sanitize(shieldProgress);
         long now = System.nanoTime();
@@ -150,7 +155,7 @@ public final class ShenronHealthBarOverlay {
             graphics.pose().popPose();
         }
 
-        renderGothicTitle(graphics, event.getY(), seconds);
+        renderGothicTitle(graphics, event.getY(), seconds, phaseFour);
 
         event.setIncrement(Math.max(event.getIncrement(), height + 8));
 
@@ -328,9 +333,10 @@ public final class ShenronHealthBarOverlay {
 
     /** Small outlined Gothic pixel lettering, centered above the intact bar. */
     private static void renderGothicTitle(GuiGraphics graphics, int bossBarY,
-                                          double seconds) {
+                                          double seconds, boolean phaseFour) {
         Font font = Minecraft.getInstance().font;
-        Component title = Component.literal("SHENRON").withStyle(ChatFormatting.BOLD);
+        Component title = Component.literal(phaseFour ? "LINDVER" : "SHENRON")
+                .withStyle(ChatFormatting.BOLD);
         // Slight breathing is independent from the health-fill animation.
         float scale = 0.715F + (float) Math.sin(seconds * 2.1D) * 0.012F;
         int textWidth = font.width(title);

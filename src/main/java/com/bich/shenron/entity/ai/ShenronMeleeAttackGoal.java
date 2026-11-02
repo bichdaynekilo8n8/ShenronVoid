@@ -69,8 +69,8 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
         Vec3 predictedPosition = target.position().add(
                 movement.x * leadTicks, 0.0D, movement.z * leadTicks);
 
-        double pursuitMultiplier = boss.isVoidRage()
-                ? 1.06D : (boss.isPhase2() ? 1.03D : 1.0D);
+        // Phase/sundered-Ether movement bonuses are applied once on attributes.
+        double pursuitMultiplier = 1.0D;
 
         // Only an actually airborne boss needs an aerial waypoint. Phase 2/3
         // can now fight on foot without asking ground navigation to path in mid-air.

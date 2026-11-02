@@ -5,6 +5,7 @@ import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ShenronGiantSwordEntity;
 import com.bich.shenron.entity.ShenronSilverTornadoEntity;
+import com.bich.shenron.entity.LindverEntity;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.EntityType;
@@ -32,6 +33,15 @@ public class ModEntities {
                             .clientTrackingRange(10)
                             .build("shenron_boss")
             );
+
+    public static final Supplier<EntityType<LindverEntity>> LINDVER =
+            ENTITY_TYPES.register("lindver", () -> EntityType.Builder
+                    .<LindverEntity>of(LindverEntity::new, MobCategory.MONSTER)
+                    .sized(0.90F, 2.50F)
+                    .fireImmune()
+                    .clientTrackingRange(10)
+                    .updateInterval(1)
+                    .build("lindver"));
 
     public static final Supplier<EntityType<ShenronSilverTornadoEntity>> SILVER_TORNADO =
             ENTITY_TYPES.register("silver_tornado", () -> EntityType.Builder

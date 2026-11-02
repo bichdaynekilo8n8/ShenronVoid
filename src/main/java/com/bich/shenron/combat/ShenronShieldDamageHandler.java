@@ -1,6 +1,7 @@
 package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.ShenronBossEntity;
+import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -20,6 +21,25 @@ public final class ShenronShieldDamageHandler {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
+        if (event.getEntity() instanceof Warden warden) {
+            ShenronBossEntity owner = ShenronPhase4Controller.findOwner(warden);
+            if (owner == null || warden.level().isClientSide || event.isCanceled()
+                    || event.getSource().is(DamageTypes.GENERIC_KILL)) return;
+            owner.rememberLastAttacker(event.getSource());
+            if (ShenronDamageRules.isImmuneDamage(event.getSource())) {
+                event.setCanceled(true);
+            } else if (owner.hasShield()) {
+                // The first hit that breaks the shield never spills into HP.
+                owner.recordIncomingAttack(event.getSource(),
+                        ShenronShieldSystem.calculateShieldDamage(
+                                event.getAmount(), owner.getMaxShield()));
+                owner.tryAbsorbIncomingDamage(event.getAmount());
+                event.setCanceled(true);
+            } else if (owner.isHpDamageLocked() || owner.hasSpecialHpProtection()) {
+                event.setCanceled(true);
+            }
+            return;
+        }
         if (!(event.getEntity() instanceof ShenronBossEntity boss)) {
             return;
         }
@@ -33,6 +53,10 @@ public final class ShenronShieldDamageHandler {
         if (event.getSource().is(DamageTypes.GENERIC_KILL)) {
             return;
         }
+        if (boss.isPhase4()) {
+            event.setCanceled(true);
+            return;
+        }
 
         boss.enforceCombatIntegrity();
 
@@ -41,7 +65,8 @@ public final class ShenronShieldDamageHandler {
 
         // Shenron mien nhiem Void va nhung damage type duoc danh dau.
         // Khong mat Shield hay HP.
-        if (ShenronDamageRules.isImmuneDamage(event.getSource())) {
+        if (ShenronDamageRules.isImmuneDamage(event.getSource())
+                || ShenronDamageRules.isSelfInflicted(event.getSource(), boss)) {
             event.setCanceled(true);
             return;
         }
@@ -66,7 +91,8 @@ public final class ShenronShieldDamageHandler {
         }
 
         if (boss.hasShield()) {
-            float actualShieldDamage = ShenronShieldSystem.calculateShieldDamage(incomingDamage);
+            float actualShieldDamage = ShenronShieldSystem.calculateShieldDamage(
+                    incomingDamage, boss.getMaxShield());
             boss.recordIncomingAttack(event.getSource(), actualShieldDamage);
             boss.tryAbsorbIncomingDamage(incomingDamage);
             // Shield du chi 1 diem cung hap thu tron don danh, khong tran sang HP.
@@ -85,13 +111,25 @@ public final class ShenronShieldDamageHandler {
     /** Gioi han 100 va ap dung noi tai 1 sau giap/thuoc, truoc khi HP giam. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDamageBeforeHealth(LivingDamageEvent.Pre event) {
+        if (event.getEntity() instanceof Warden warden) {
+            ShenronBossEntity owner = ShenronPhase4Controller.findOwner(warden);
+            if (owner != null && !warden.level().isClientSide
+                    && !event.getSource().is(DamageTypes.GENERIC_KILL)) {
+                float damage = event.getNewDamage();
+                // Let vanilla calculate damage, then consume it before Warden HP changes.
+                event.setNewDamage(0.0F);
+                owner.receiveLindverHealthDamage(event.getSource(), damage);
+            }
+            return;
+        }
         if (!(event.getEntity() instanceof ShenronBossEntity boss)
                 || boss.level().isClientSide
                 || event.getSource().is(DamageTypes.GENERIC_KILL)) {
             return;
         }
         // Cua cuoi cho damage bi mod chen thang vao giai doan Pre.
-        if (ShenronDamageRules.isImmuneDamage(event.getSource())) {
+        if (ShenronDamageRules.isImmuneDamage(event.getSource())
+                || ShenronDamageRules.isSelfInflicted(event.getSource(), boss)) {
             event.setNewDamage(0.0F);
             return;
         }
@@ -127,8 +165,16 @@ public final class ShenronShieldDamageHandler {
         }
 
         if (finalDamage > 0.0F && boss.isPhase2() && !boss.isPhase3()
+                && boss.getCombatPhase() == 2
                 && finalDamage >= boss.getHealth()
                 && boss.enterPhaseThreeInsteadOfDying(event.getSource())) {
+            event.setNewDamage(0.0F);
+            return;
+        }
+
+        if (finalDamage > 0.0F && boss.isPhase3()
+                && finalDamage >= boss.getHealth()
+                && boss.enterPhaseFourInsteadOfDying(event.getSource())) {
             event.setNewDamage(0.0F);
             return;
         }

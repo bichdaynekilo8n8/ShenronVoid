@@ -61,7 +61,7 @@ public class ShenronPhase2CombatGoal extends Goal {
     private static final int NOVA_IMPACT_TICK = 1;
     private static final int GRASP_IMPACT_TICK = 9;
     private static final int COUNTER_IMPACT_TICK = 8;
-    private static final int INHERITED_SLASH_BASE_WEIGHT = 3000;
+    private static final int INHERITED_SLASH_BASE_WEIGHT = 2000;
     private static final int INHERITED_HEAL_BASE_WEIGHT = 10;
     private static final int RECENT_SKILL_HISTORY = 4;
     private static final int MAX_ELIGIBLE_MISSES = 12;
@@ -72,16 +72,16 @@ public class ShenronPhase2CombatGoal extends Goal {
     private static final int GIANT_SWORD_CAST_TICKS = 200; // 10 giay
     private static final int GIANT_SWORD_DIRECTION_LOCK_TICK = 20; // khoa huong 1 giay
     private static final int GIANT_SWORD_IMPACT_TICK = 1;
-    private static final double GIANT_SWORD_RANGE = 24.0D;
-    private static final double GIANT_SWORD_VERTICAL_RANGE = 7.0D;
-    private static final double GIANT_SWORD_HALF_ANGLE_DEGREES = 15.0D;
+    private static final double GIANT_SWORD_RANGE = 30.0D;
+    private static final double GIANT_SWORD_VERTICAL_RANGE = 30.0D;
+    private static final double GIANT_SWORD_HALF_ANGLE_DEGREES = 18.0D;
     // 5.5s: blink, catch, ascend, compress ten times, then throw.
-    private static final int GRAB_CATCH_TICK = 105;
-    private static final int GRAB_LIFT_START_TICK = 103;
+    private static final int GRAB_CATCH_TICK = 110;
+    private static final int GRAB_LIFT_START_TICK = 108;
     private static final int GRAB_LIFT_END_TICK = 78;
-    private static final int GRAB_DRAIN_FIRST_TICK = 72;
-    private static final int GRAB_DRAIN_LAST_TICK = 18;
-    private static final int GRAB_DRAIN_INTERVAL = 6;
+    private static final int GRAB_DRAIN_FIRST_TICK = 110;
+    private static final int GRAB_DRAIN_LAST_TICK = 20;
+    private static final int GRAB_DRAIN_INTERVAL = 10;
     private static final int GRAB_THROW_TICK = 10;
     private static final double GRAB_FORWARD = 0.72D;
     private static final double GRAB_HAND_HEIGHT = 1.52D;
@@ -103,7 +103,7 @@ public class ShenronPhase2CombatGoal extends Goal {
         SHADOW_CLONES(30, 320, "shadow_clones"),
         GIANT_SWORD(GIANT_SWORD_CAST_TICKS, 450, "giant_sword"),
         AREA_CURSE(32, 170, "area_curse"),
-        THROAT_GRAB(110, 225, "throat_grab"),
+        THROAT_GRAB(115, 225, "throat_grab"),
         PHASE3_CLONES(40, 400, "phase3_clones"),
         TORNADO_FIELD(40, 360, "tornado_field"),
         BLACK_HOLE(30, 500, "black_hole"),
@@ -112,7 +112,8 @@ public class ShenronPhase2CombatGoal extends Goal {
         RADIAL_SLASH(42, 260, "radial_slash"),
         REFLECT_SHIELD(60, 320, "reflect_shield"),
         PHASE3_BEAM(30, 120, "phase3_beam"),
-        ABSORPTION_PUNISH(24, 120, "absorption_punish");
+        ABSORPTION_PUNISH(24, 120, "absorption_punish"),
+        VOID_ORB(80, 380, "void_orb");
 
         final int duration;
         final int cooldown;
@@ -285,13 +286,14 @@ public class ShenronPhase2CombatGoal extends Goal {
         if (boss.isPhase2() && distance <= 28.0D && hasLineOfSight
                 && isReady(Skill.INHERITED_SLASH)) {
             available.add(Skill.INHERITED_SLASH);
-            weights.add(INHERITED_SLASH_BASE_WEIGHT);
+            weights.add(boss.hasAdvancedCombatSkills() ? 3000 : INHERITED_SLASH_BASE_WEIGHT);
         }
         if (boss.isPhase2() && !boss.isPhase3Clone()
                 && boss.canCastInheritedPhase2Heal()
                 && isReady(Skill.INHERITED_HEAL)) {
             available.add(Skill.INHERITED_HEAL);
-            weights.add(INHERITED_HEAL_BASE_WEIGHT);
+            weights.add(boss.hasAdvancedCombatSkills() ? 20
+                    : boss.isPhase2() ? 12 : INHERITED_HEAL_BASE_WEIGHT);
         }
 
         // Old Phase-2 shadows keep their original restricted moveset.
@@ -305,9 +307,9 @@ public class ShenronPhase2CombatGoal extends Goal {
         if (boss.isPhase2() && (!boss.isShadowClone() || boss.isPhase3Clone())
                 && distance <= 32.0D && isReady(Skill.SKY_LASERS)) {
             available.add(Skill.SKY_LASERS);
-            weights.add(200);
+            weights.add(boss.hasAdvancedCombatSkills() ? 600 : 200);
         }
-        if (boss.isPhase2() && !boss.isShadowClone()
+        if (boss.getCombatPhase() == 2 && !boss.isShadowClone()
                 && distance <= 32.0D && isReady(Skill.SHADOW_CLONES)) {
             // Cap the total number of shadows owned by this boss at two.
             if (countLivingClones() == 0) {
@@ -320,66 +322,71 @@ public class ShenronPhase2CombatGoal extends Goal {
                 && distance <= 24.0D
                 && isReady(Skill.GIANT_SWORD)) {
             available.add(Skill.GIANT_SWORD);
-            weights.add(boss.isPhase3() ? 200 : 80);
+            weights.add(boss.hasAdvancedCombatSkills() ? 100 : 80);
         }
         if (boss.isPhase2() && (!boss.isShadowClone() || boss.isPhase3Clone())
                 && distance <= 30.0D && isReady(Skill.AREA_CURSE)) {
             available.add(Skill.AREA_CURSE);
-            weights.add(220);
+            weights.add(boss.hasAdvancedCombatSkills() ? 300 : 220);
         }
 
         // Phase 3 adds Throat Grab but retains every inherited Phase 1/2 skill.
-        if (boss.isPhase3() && (!boss.isShadowClone() || boss.isPhase3Clone())
+        if (boss.hasAdvancedCombatSkills() && (!boss.isShadowClone() || boss.isPhase3Clone())
                 && distance <= 28.0D && isReady(Skill.THROAT_GRAB)) {
             available.add(Skill.THROAT_GRAB);
-            weights.add(440);
+            weights.add(540);
         }
-        if (boss.isPhase3() && !boss.isShadowClone()
+        if (boss.hasAdvancedCombatSkills() && !boss.isShadowClone()
                 && isReady(Skill.PHASE3_CLONES) && countLivingPhase3Clones() == 0) {
             available.add(Skill.PHASE3_CLONES);
             weights.add(500);
         }
-        if (boss.isPhase3() && distance <= 36.0D
+        if (boss.hasAdvancedCombatSkills() && distance <= 36.0D
                 && ShenronPhase3SkillSystem.canSpawnCloneTornadoField(boss)
                 && isReady(Skill.TORNADO_FIELD)) {
             available.add(Skill.TORNADO_FIELD);
             weights.add(300);
         }
-        if (boss.isPhase3() && distance <= 36.0D
+        if (boss.hasAdvancedCombatSkills() && distance <= 36.0D
                 && ShenronPhase3SkillSystem.canSpawnCloneBlackHole(boss)
                 && isReady(Skill.BLACK_HOLE)) {
             available.add(Skill.BLACK_HOLE);
-            weights.add(240);
+            weights.add(120);
         }
-        if (boss.isPhase3() && hasLineOfSight && distance <= 42.0D
+        if (boss.hasAdvancedCombatSkills() && hasLineOfSight && distance <= 42.0D
                 && isReady(Skill.AIR_SLASH_BARRAGE)) {
             available.add(Skill.AIR_SLASH_BARRAGE);
             weights.add(600);
         }
-        if (boss.isPhase3() && hasEnergyForHeavyAttack()
+        if (boss.hasAdvancedCombatSkills() && hasEnergyForHeavyAttack()
                 && boss.getShield() >= boss.getMaxShield() * 0.45F
                 && hasLineOfSight
                 && distance <= 48.0D && isReady(Skill.GIANT_ARROW)) {
             available.add(Skill.GIANT_ARROW);
             weights.add(550);
         }
-        if (boss.isPhase3() && distance <= 12.0D && isReady(Skill.RADIAL_SLASH)) {
+        if (boss.hasAdvancedCombatSkills() && distance <= 18.0D && isReady(Skill.RADIAL_SLASH)) {
             available.add(Skill.RADIAL_SLASH);
             weights.add(660);
         }
-        if (boss.isPhase3() && isReady(Skill.REFLECT_SHIELD)) {
+        if (boss.hasAdvancedCombatSkills() && isReady(Skill.REFLECT_SHIELD)) {
             available.add(Skill.REFLECT_SHIELD);
             weights.add(700);
         }
-        if (boss.isPhase3() && hasLineOfSight && distance <= 36.0D
+        if (boss.hasAdvancedCombatSkills() && hasLineOfSight && distance <= 36.0D
                 && isReady(Skill.PHASE3_BEAM)) {
             available.add(Skill.PHASE3_BEAM);
-            weights.add(260);
+            weights.add(100);
         }
-        if (boss.isPhase3() && targetHasAbsorption(currentTarget)
+        if (boss.hasAdvancedCombatSkills() && targetHasAbsorption(currentTarget)
                 && isReady(Skill.ABSORPTION_PUNISH)) {
             available.add(Skill.ABSORPTION_PUNISH);
             weights.add(440);
+        }
+        if (boss.hasAdvancedCombatSkills() && hasLineOfSight && distance <= 28.0D
+                && isReady(Skill.VOID_ORB)) {
+            available.add(Skill.VOID_ORB);
+            weights.add(500);
         }
 
         double teleportMinimumDistance = boss.isPhase1()
@@ -520,7 +527,7 @@ public class ShenronPhase2CombatGoal extends Goal {
             // Phase 2 has fewer skills than Phase 3. Prevent inherited slash
             // from monopolizing its shorter available list.
             Skill candidate = skills.get(i);
-            if (candidate == Skill.INHERITED_SLASH && !boss.isPhase3()) {
+            if (candidate == Skill.INHERITED_SLASH && !boss.hasAdvancedCombatSkills()) {
                 weight = Math.max(1, (int) Math.round(weight * 0.80D));
             }
 
@@ -635,7 +642,7 @@ public class ShenronPhase2CombatGoal extends Goal {
         }
         boolean ranged = switch (skill) {
             case SKY_LASERS, GIANT_SWORD, DARK_METEOR, TORNADO_FIELD,
-                 BLACK_HOLE, AIR_SLASH_BARRAGE, GIANT_ARROW, PHASE3_BEAM -> true;
+                 BLACK_HOLE, AIR_SLASH_BARRAGE, GIANT_ARROW, PHASE3_BEAM, VOID_ORB -> true;
             default -> false;
         };
         rangedSkillStreak = ranged ? Math.min(3, rangedSkillStreak + 1) : 0;
@@ -695,7 +702,7 @@ public class ShenronPhase2CombatGoal extends Goal {
     private void activateSkill(Skill skill, boolean synergyFinisher) {
         activeSkill = skill;
         rememberCast(skill);
-        activeWasPhase3 = boss.isPhase3();
+        activeWasPhase3 = boss.hasAdvancedCombatSkills();
         boss.setPhase2SkillCasting(true);
         boss.setPhase2FlightMovementLocked(skill == Skill.THROAT_GRAB);
         activeSynergyFinisher = synergyFinisher;
@@ -808,7 +815,7 @@ public class ShenronPhase2CombatGoal extends Goal {
         return activeSkill != null
                 && remainingTicks > 0
                 && boss.isAlive()
-                && (activeWasPhase3 == boss.isPhase3())
+                && (activeWasPhase3 == boss.hasAdvancedCombatSkills())
                 && (boss.isPhase2()
                 || (boss.isPhase1() && activeSkill == Skill.VOID_TELEPORT))
                 && !boss.isAwakening()
@@ -936,6 +943,16 @@ public class ShenronPhase2CombatGoal extends Goal {
             case ABSORPTION_PUNISH -> {
                 if (remainingTicks == 10) {
                     ShenronPhase3SkillSystem.punishAbsorption(boss, target);
+                }
+            }
+            case VOID_ORB -> {
+                if (remainingTicks % 4 == 0) {
+                    serverLevel.sendParticles(ParticleTypes.PORTAL,
+                            boss.getX(), boss.getEyeY(), boss.getZ(),
+                            7, 0.55D, 0.45D, 0.55D, 0.015D);
+                }
+                if (remainingTicks == 1) {
+                    ShenronPhase3SkillSystem.launchVoidOrb(boss, target);
                 }
             }
             case SKY_LASERS -> {
@@ -1173,7 +1190,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                 boss.setPhase2GlobalSkillCooldown(10 + boss.getRandom().nextInt(19));
             } else {
                 boss.setPhase2GlobalSkillCooldown(
-                        (boss.isPhase3() ? 18 : 25) + boss.getRandom().nextInt(12));
+                        (boss.hasAdvancedCombatSkills() ? 18 : 25) + boss.getRandom().nextInt(12));
             }
 
             lastSkill = activeSkill;
@@ -1677,7 +1694,10 @@ public class ShenronPhase2CombatGoal extends Goal {
                     spawnThroatGrabEffect(level, victim.position(), victim,
                             boss.isShadowClone() ? ThroatGrabOptions.SIPHON_CLONE
                                     : ThroatGrabOptions.SIPHON);
-                    if (!boss.isShadowClone()) boss.heal(stolenHealth);
+                    if (!boss.isShadowClone()) {
+                        boss.heal(stolenHealth);
+                        boss.healShield(stolenHealth);
+                    }
                 }
             }
         } else if (remainingTicks == GRAB_THROW_TICK) {

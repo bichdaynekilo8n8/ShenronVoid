@@ -14,7 +14,6 @@ public final class ShenronCombatDamage {
     private static final double GIANT_SWORD_FLAT_DAMAGE = 1000.0D;
     private static final double GIANT_SWORD_TARGET_MAX_HEALTH_RATIO = 1.0D;
     private static final double GIANT_SWORD_BOSS_MAX_HEALTH_RATIO = 1.0D;
-    private static final double GIANT_SWORD_COMPONENT_RATIO = 1.0D / 3.0D;
 
     public enum Kind {
         PHYSICAL,
@@ -151,7 +150,7 @@ public final class ShenronCombatDamage {
      * Kiem khong lo (10 giay):
      * Total = [1000 + 100% max HP muc tieu + 100% max HP Shenron]
      *         x tang truong x he so ban sao.
-     * Total duoc tach DUNG ba phan bang nhau: vat ly, phep, Void.
+     * Each of the three damage types receives the FULL formula.
      */
     public static boolean hitUncappedSword(ShenronBossEntity boss, LivingEntity victim) {
         if (!canHit(boss, victim)) return false;
@@ -171,25 +170,21 @@ public final class ShenronCombatDamage {
                 * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
         if (!Double.isFinite(total) || total <= 0.0D) return false;
 
-        double oneThird = total * GIANT_SWORD_COMPONENT_RATIO;
-        float physicalDamage = finiteDamageComponent(oneThird);
-        float magicDamage = finiteDamageComponent(oneThird);
-        // The remainder prevents round-off error from creating extra damage.
-        float voidDamage = finiteDamageComponent(total - oneThird - oneThird);
+        float componentDamage = finiteDamageComponent(total);
         boolean hit = false;
         victim.invulnerableTime = 0;
-        hit = victim.hurt(boss.damageSources().mobAttack(boss), physicalDamage);
+        hit = victim.hurt(boss.damageSources().mobAttack(boss), componentDamage);
         if (victim.isAlive()) {
             victim.invulnerableTime = 0;
             hit = victim.hurt(
                 boss.damageSources().source(DamageTypes.MAGIC, boss),
-                    magicDamage) || hit;
+                    componentDamage) || hit;
         }
         if (victim.isAlive()) {
             victim.invulnerableTime = 0;
             hit = victim.hurt(
                     boss.damageSources().source(ModDamageTypes.SHENRON_VOID, boss),
-                    voidDamage) || hit;
+                    componentDamage) || hit;
         }
         if (victim instanceof Player player && hit) {
             player.getFoodData().setFoodLevel(0);
@@ -204,7 +199,7 @@ public final class ShenronCombatDamage {
 
     /** Phase 3 grab: magic damage every 0.5s; only actual lost HP is stolen. */
     public static float hitPhase3Drain(ShenronBossEntity boss, LivingEntity victim) {
-        if (!boss.isPhase3() || !canHit(boss, victim)) return 0.0F;
+        if (!boss.hasAdvancedCombatSkills() || !canHit(boss, victim)) return 0.0F;
         double raw = (10.0D + victim.getMaxHealth() * 0.01D)
                 * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
         if (!Double.isFinite(raw) || raw <= 0.0D) return 0.0F;
@@ -217,7 +212,7 @@ public final class ShenronCombatDamage {
 
     /** Phase 3 throw: damage is applied once, on a real world obstacle collision. */
     public static boolean hitPhase3ThrowCollision(ShenronBossEntity boss, LivingEntity victim) {
-        if (!boss.isPhase3() || !canHit(boss, victim)) return false;
+        if (!boss.hasAdvancedCombatSkills() || !canHit(boss, victim)) return false;
         double raw = (20.0D + victim.getHealth() * 0.10D)
                 * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
         if (!Double.isFinite(raw) || raw <= 0.0D) return false;

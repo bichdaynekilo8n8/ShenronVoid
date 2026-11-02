@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.entity.ShenronBossEntity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.phys.Vec3;
@@ -26,6 +27,7 @@ public final class ShenronStunHandler {
 
     public static void stun(LivingEntity victim, int ticks, int strength) {
         if (victim.level().isClientSide || ticks <= 0 || !victim.isAlive()) return;
+        if (victim instanceof ShenronBossEntity) return;
 
         int currentTicks = victim.getPersistentData().getInt(STUN_TICKS);
         if (currentTicks <= 0) {
@@ -40,6 +42,7 @@ public final class ShenronStunHandler {
     }
 
     public static boolean isStunned(LivingEntity victim) {
+        if (victim instanceof ShenronBossEntity) return false;
         return victim != null && victim.getPersistentData().getInt(STUN_TICKS) > 0;
     }
 
