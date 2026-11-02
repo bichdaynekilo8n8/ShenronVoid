@@ -160,7 +160,7 @@ public final class LindverAerialAssaultSystem {
                 // Charge at the CURRENT location only; the enemy may move.
                 flight.dashDestination = center;
                 flight.dashTicks = 12;
-                level.playSound(null, caster.blockPosition(), SoundEvents.TRIDENT_RIPTIDE_2,
+                level.playSound(null, caster.blockPosition(), SoundEvents.TRIDENT_RIPTIDE_2.value(),
                         SoundSource.HOSTILE, 1.3F, 1.25F);
             } else {
                 Vec3 origin = caster.position().add(0.0D, caster.getBbHeight() * 0.6D, 0.0D);
