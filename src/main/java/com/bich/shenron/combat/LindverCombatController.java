@@ -2,7 +2,6 @@ package com.bich.shenron.combat;
 
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.ShenronBossEntity;
-import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.registry.ModEntities;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.damagesource.DamageSource;
@@ -23,14 +22,11 @@ import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.monster.warden.Warden;
+import com.bich.shenron.entity.LindverEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
@@ -51,8 +47,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Lindver combat foundation. Dedicated Lindver entities and older
- * deliberately tagged Wardens use these rules. Vanilla Wardens stay vanilla.
+ * Native Lindver-only combat foundation, with no vanilla boss AI.
  *
  * Linked avatar: the Shenron owner is the only HP/shield authority.
  * Command avatar: independent 1000 HP, no shield, its own HP boss bar.
@@ -70,6 +65,11 @@ public final class LindverCombatController {
     private static final String ATTACK_FACING_TAG = "ShenronVoidLindverAttackFacing";
     private static final String ATTACK_HIT_RAGE_TAG = "ShenronVoidLindverAttackHitRage";
     private static final String ATTACK_SEQUENCE_TAG = "ShenronVoidLindverAttackSequence";
+    private static final String AIR_AIM_X = "ShenronVoidLindverAirAimX";
+    private static final String AIR_AIM_Y = "ShenronVoidLindverAirAimY";
+    private static final String AIR_AIM_Z = "ShenronVoidLindverAirAimZ";
+    private static final int BASIC_ATTACK_WEIGHT = 1000;
+    private static final double AIR_SLASH_HIT_TICK = 7.0D;
     private static final double TARGET_PERIOD_TICKS = 10.0D;
     private static final double ATTACK_RECOVERY_TICKS = 30.0D;
     private static final double NORMAL_HIT_TICK = 7.0D;
@@ -80,6 +80,7 @@ public final class LindverCombatController {
     private static final double[] COMBO_MAX_HP_RATIO = {0.02, 0.01, 0.04, 0.03, 0.08};
     private static final int ATTACK_NORMAL = 1;
     private static final int ATTACK_COMBO = 2;
+    private static final int ATTACK_AIR_SLASH = 3;
     private static final int DAMAGE_INTERVAL_TICKS = 40;
     private static final float MAX_DAMAGE_PER_HIT = 100.0F;
     private static final float SOLO_HEALTH = 1000.0F;
@@ -91,54 +92,51 @@ public final class LindverCombatController {
 
     private LindverCombatController() {}
 
-    public static boolean isStandalone(Warden warden) {
-        return warden.getPersistentData().getBoolean(SOLO_TAG)
-                || warden instanceof LindverEntity
-                && !warden.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG);
+    public static boolean isStandalone(LindverEntity lindver) {
+        return lindver.getPersistentData().getBoolean(SOLO_TAG)
+                || !lindver.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG);
     }
 
-    public static boolean isLindver(Warden warden) {
-        return warden instanceof LindverEntity || isStandalone(warden)
-                || warden.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG);
+    public static boolean isLindver(LindverEntity lindver) {
+        return lindver != null;
     }
 
-    /** Called from Shenron's Phase 4 spawn path, never for arbitrary Wardens. */
-    public static void configureLinked(Warden warden) {
-        warden.getPersistentData().remove(SOLO_TAG);
-        configureAppearance(warden);
+    /** Called from Shenron's Phase 4 spawn path, never for arbitrary Lindvers. */
+    public static void configureLinked(LindverEntity lindver) {
+        lindver.getPersistentData().remove(SOLO_TAG);
+        configureAppearance(lindver);
     }
 
-    public static void configureStandalone(Warden warden) {
-        configureAppearance(warden);
-        warden.getPersistentData().putBoolean(SOLO_TAG, true);
-        AttributeInstance maxHealth = warden.getAttribute(Attributes.MAX_HEALTH);
+    public static void configureStandalone(LindverEntity lindver) {
+        configureAppearance(lindver);
+        lindver.getPersistentData().putBoolean(SOLO_TAG, true);
+        AttributeInstance maxHealth = lindver.getAttribute(Attributes.MAX_HEALTH);
         if (maxHealth != null) maxHealth.setBaseValue(SOLO_HEALTH);
-        warden.setHealth(SOLO_HEALTH);
+        lindver.setHealth(SOLO_HEALTH);
     }
 
-    private static void configureAppearance(Warden warden) {
-        warden.setCustomName(Component.literal("Lindver"));
-        warden.setCustomNameVisible(true);
-        warden.setPersistenceRequired();
-        AttributeInstance scale = warden.getAttribute(Attributes.SCALE);
+    private static void configureAppearance(LindverEntity lindver) {
+        lindver.setCustomName(Component.literal("Lindver"));
+        lindver.setCustomNameVisible(true);
+        lindver.setPersistenceRequired();
+        AttributeInstance scale = lindver.getAttribute(Attributes.SCALE);
         if (scale != null) scale.setBaseValue(1.2D);
-        // Gameplay spear item; GeckoLib renders Lindver's own polearm mesh.
-        warden.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TRIDENT));
+        // Its dedicated GeckoLib mesh already includes the physical polearm.
     }
 
-    /** Operator-only creation; ordinary vanilla Warden summoning is unchanged. */
+    /** Operator-only creation; ordinary vanilla LindverEntity summoning is unchanged. */
     @SubscribeEvent
     public static void onRegisterCommands(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("shenronvoid")
                 .requires(source -> source.hasPermission(2))
                 .then(Commands.literal("lindver").executes(context -> {
                     ServerLevel level = context.getSource().getLevel();
-                    Warden warden = ModEntities.LINDVER.get().create(level);
-                    if (warden == null) return 0;
+                    LindverEntity lindver = ModEntities.LINDVER.get().create(level);
+                    if (lindver == null) return 0;
                     Vec3 at = context.getSource().getPosition();
-                    warden.moveTo(at.x, at.y, at.z, 0.0F, 0.0F);
-                    configureStandalone(warden);
-                    if (!level.addFreshEntity(warden)) return 0;
+                    lindver.moveTo(at.x, at.y, at.z, 0.0F, 0.0F);
+                    configureStandalone(lindver);
+                    if (!level.addFreshEntity(lindver)) return 0;
                     context.getSource().sendSuccess(
                             () -> Component.literal("Đã triệu hồi Lindver độc lập (1000 HP)."),
                             true);
@@ -152,42 +150,42 @@ public final class LindverCombatController {
      */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onIncoming(LivingIncomingDamageEvent event) {
-        if (!(event.getEntity() instanceof Warden warden)
-                || !isLindver(warden) || warden.level().isClientSide
+        if (!(event.getEntity() instanceof LindverEntity lindver)
+                || !isLindver(lindver) || lindver.level().isClientSide
                 || event.isCanceled() || event.getSource().is(DamageTypes.GENERIC_KILL)) return;
         float incoming = event.getAmount();
         if (!Float.isFinite(incoming) || incoming <= 0.0F) {
             event.setCanceled(true);
             return;
         }
-        if (isReflectedDamage(warden, event.getSource())) {
+        if (isReflectedDamage(lindver, event.getSource())) {
             event.setCanceled(true);
             return;
         }
-        CompoundTag data = warden.getPersistentData();
+        CompoundTag data = lindver.getPersistentData();
         Entity attacker = event.getSource().getEntity();
-        if (attacker instanceof LivingEntity && attacker != warden) {
+        if (attacker instanceof LivingEntity && attacker != lindver) {
             data.putUUID(LAST_ATTACKER_TAG, attacker.getUUID());
         }
-        ShenronBossEntity owner = ShenronPhase4Controller.findOwner(warden);
+        ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
         if (owner != null && ShenronDamageRules.isImmuneDamage(event.getSource())) {
             event.setCanceled(true);
             return;
         }
-        long now = warden.level().getGameTime();
+        long now = lindver.level().getGameTime();
         if (data.contains(LAST_DAMAGE_TICK_TAG)
                 && now - data.getLong(LAST_DAMAGE_TICK_TAG) < DAMAGE_INTERVAL_TICKS) {
             event.setCanceled(true);
             return;
         }
         if ((attacker != null || event.getSource().getDirectEntity() != null)
-                && warden.getRandom().nextFloat() < 0.10F) {
-            if (warden instanceof LindverEntity lindver) lindver.animateWingParry();
-            if (warden.level() instanceof ServerLevel level) {
+                && lindver.getRandom().nextFloat() < 0.10F) {
+            lindver.animateWingParry();
+            if (lindver.level() instanceof ServerLevel level) {
                 level.sendParticles(ParticleTypes.CRIT,
-                        warden.getX(), warden.getY() + warden.getBbHeight() * 0.65D,
-                        warden.getZ(), 18, 0.95D, 0.8D, 0.95D, 0.08D);
-                level.playSound(null, warden.getX(), warden.getY(), warden.getZ(),
+                        lindver.getX(), lindver.getY() + lindver.getBbHeight() * 0.65D,
+                        lindver.getZ(), 18, 0.95D, 0.8D, 0.95D, 0.08D);
+                level.playSound(null, lindver.getX(), lindver.getY(), lindver.getZ(),
                         SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 1.15F, 1.3F);
             }
             event.setCanceled(true);
@@ -198,11 +196,11 @@ public final class LindverCombatController {
     }
 
     /** Detect synchronous reflection (including modded reflect damage) and thorns. */
-    private static boolean isReflectedDamage(Warden warden, DamageSource source) {
-        if (ShenronDamageRules.isSelfInflicted(source, warden)
+    private static boolean isReflectedDamage(LindverEntity lindver, DamageSource source) {
+        if (ShenronDamageRules.isSelfInflicted(source, lindver)
                 || source.is(DamageTypes.THORNS)
-                || warden.getUUID().equals(ATTACKER_IN_PROGRESS.get())) return true;
-        ShenronBossEntity owner = ShenronPhase4Controller.findOwner(warden);
+                || lindver.getUUID().equals(ATTACKER_IN_PROGRESS.get())) return true;
+        ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
         if (owner != null && ShenronDamageRules.isSelfInflicted(source, owner))
             return true;
         ResourceLocation key = source.typeHolder().unwrapKey()
@@ -216,16 +214,16 @@ public final class LindverCombatController {
     /** Extra guarantee that later damage modifiers cannot exceed the cap. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onStandaloneDamage(LivingDamageEvent.Pre event) {
-        if (!(event.getEntity() instanceof Warden warden)
-                || !isLindver(warden) || event.getSource().is(DamageTypes.GENERIC_KILL))
+        if (!(event.getEntity() instanceof LindverEntity lindver)
+                || !isLindver(lindver) || event.getSource().is(DamageTypes.GENERIC_KILL))
             return;
         event.setNewDamage(Mth.clamp(event.getNewDamage(), 0.0F, MAX_DAMAGE_PER_HIT));
     }
 
     @SubscribeEvent
     public static void onEffects(MobEffectEvent.Applicable event) {
-        if (event.getEntity() instanceof Warden warden
-                && ShenronPhase4Controller.findOwner(warden) != null
+        if (event.getEntity() instanceof LindverEntity lindver
+                && ShenronPhase4Controller.findOwner(lindver) != null
                 && event.getEffectInstance().getEffect().value().getCategory()
                 == MobEffectCategory.HARMFUL) {
             event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
@@ -234,44 +232,52 @@ public final class LindverCombatController {
 
     @SubscribeEvent
     public static void onTick(EntityTickEvent.Post event) {
-        if (!(event.getEntity() instanceof Warden warden)
-                || !(warden.level() instanceof ServerLevel level) || !isLindver(warden)
-                || !warden.isAlive()) return;
+        if (!(event.getEntity() instanceof LindverEntity lindver)
+                || !(lindver.level() instanceof ServerLevel level) || !isLindver(lindver)
+                || !lindver.isAlive()) return;
         // /summon shenronvoid:lindver also creates a standalone boss,
         // even without the dedicated /shenronvoid lindver command.
-        if (warden instanceof LindverEntity
-                && !warden.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG)
-                && !warden.getPersistentData().getBoolean(SOLO_TAG)) {
-            configureStandalone(warden);
+        if (!lindver.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG)
+                && !lindver.getPersistentData().getBoolean(SOLO_TAG)) {
+            configureStandalone(lindver);
         }
         // One action clock per Lindver. Every 1% HP missing advances
         // these clocks 1% faster; the dimension still runs at 20 TPS.
-        double speed = warden instanceof LindverEntity lindver
-                ? lindver.getAccelerationMultiplier() : 1.0D;
-        CompoundTag clock = warden.getPersistentData();
+        double speed = lindver.getAccelerationMultiplier();
+        CompoundTag clock = lindver.getPersistentData();
         double focus = Math.min(TARGET_PERIOD_TICKS,
                 clock.getDouble(TARGET_CHARGE_TAG) + speed);
         // Never chase or reselect mid-combo: a target may dodge the locked strikes.
         if (focus >= TARGET_PERIOD_TICKS && clock.getInt(ATTACK_MODE_TAG) == 0) {
-            LivingEntity target = findTarget(level, warden);
+            LivingEntity target = findTarget(level, lindver);
             if (target != null) {
-                warden.increaseAngerAt(target, 80, false);
-                warden.setTarget(target);
-                tryBlinkToTarget(level, warden, target);
+                lindver.setTarget(target);
+            } else {
+                lindver.setTarget(null);
             }
             focus -= TARGET_PERIOD_TICKS;
         }
         clock.putDouble(TARGET_CHARGE_TAG, focus);
-        tickSpearAttack(level, warden, warden.getTarget(), speed);
-        if ((warden.tickCount % 20) == 0) {
-            applyWeakeningAura(level, warden);
-            ShenronBossEntity owner = ShenronPhase4Controller.findOwner(warden);
+        // Resynchronize a cast interrupted by a save/reload.
+        if (clock.getInt(ATTACK_MODE_TAG) != 0
+                && !lindver.isCombatAnimationActive()) {
+            lindver.setCombatAnimationActive(true);
+            lindver.animateSpearStrike();
+        }
+        // Movement is fully separate from committed animations and slash flight.
+        // Skill 1 and 2 compete by AI weight in tickSpearAttack below.
+        if (clock.getInt(ATTACK_MODE_TAG) == 0)
+            LindverTacticalAI.pursue(level, lindver, lindver.getTarget(), speed);
+        tickSpearAttack(level, lindver, lindver.getTarget(), speed);
+        if ((lindver.tickCount % 20) == 0) {
+            applyWeakeningAura(level, lindver);
+            ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
             if (owner != null) {
                 // Copy the summoner's combat passives, not its activated skills.
-                inheritAttribute(warden, owner, Attributes.ARMOR, 30.0D);
-                inheritAttribute(warden, owner, Attributes.KNOCKBACK_RESISTANCE, 1.0D);
-                inheritAttribute(warden, owner, Attributes.MOVEMENT_SPEED, 1.0D);
-                AttributeInstance attack = warden.getAttribute(Attributes.ATTACK_DAMAGE);
+                inheritAttribute(lindver, owner, Attributes.ARMOR, 30.0D);
+                inheritAttribute(lindver, owner, Attributes.KNOCKBACK_RESISTANCE, 1.0D);
+                inheritAttribute(lindver, owner, Attributes.MOVEMENT_SPEED, 1.0D);
+                AttributeInstance attack = lindver.getAttribute(Attributes.ATTACK_DAMAGE);
                 if (attack != null) {
                     double inherited = Math.max(30.0D,
                             owner.getAttributeValue(Attributes.ATTACK_DAMAGE))
@@ -279,16 +285,16 @@ public final class LindverCombatController {
                     attack.setBaseValue(Math.min(2048.0D, inherited));
                 }
                 // The owner already owns shield and the HP-based damage reduction.
-                for (MobEffectInstance effect : java.util.List.copyOf(warden.getActiveEffects())) {
+                for (MobEffectInstance effect : java.util.List.copyOf(lindver.getActiveEffects())) {
                     if (effect.getEffect().value().getCategory() == MobEffectCategory.HARMFUL)
-                        warden.removeEffect(effect.getEffect());
+                        lindver.removeEffect(effect.getEffect());
                 }
             }
         }
-        if (isStandalone(warden)) updateSoloBossBar(level, warden);
+        if (isStandalone(lindver)) updateSoloBossBar(level, lindver);
     }
 
-    private static void inheritAttribute(Warden avatar, ShenronBossEntity owner,
+    private static void inheritAttribute(LindverEntity avatar, ShenronBossEntity owner,
                                          net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> type,
                                          double maximum) {
         AttributeInstance attribute = avatar.getAttribute(type);
@@ -297,86 +303,67 @@ public final class LindverCombatController {
         }
     }
 
-    private static LivingEntity findTarget(ServerLevel level, Warden warden) {
-        CompoundTag data = warden.getPersistentData();
-        if (data.hasUUID(LAST_ATTACKER_TAG)) {
-            UUID id = data.getUUID(LAST_ATTACKER_TAG);
-            ServerPlayer online = level.getServer().getPlayerList().getPlayer(id);
-            Entity found = online != null ? online : level.getEntity(id);
-            if (found instanceof LivingEntity candidate && candidate.isAlive()
-                    && candidate.level() == level
-                    && !warden.isAlliedTo(candidate)
-                    && !(candidate instanceof Player p && (p.isCreative() || p.isSpectator())))
-                return candidate;
-            if (found != null && !found.isAlive()) data.remove(LAST_ATTACKER_TAG);
-        }
-        return level.getEntitiesOfClass(ServerPlayer.class,
-                warden.getBoundingBox().inflate(128.0D),
-                p -> p.isAlive() && !p.isCreative() && !p.isSpectator()
-                        && !warden.isAlliedTo(p)).stream()
-                .min(java.util.Comparator.comparingDouble(p -> p.distanceToSqr(warden)))
-                .orElse(null);
-    }
-
-    private static void tryBlinkToTarget(ServerLevel level, Warden warden, LivingEntity target) {
-        double distanceSq = warden.distanceToSqr(target);
-        if (distanceSq < 7.0D * 7.0D) return;
-        int blinks = distanceSq > 36.0D * 36.0D ? 3 : 1;
-        boolean rageAwarded = false;
-        for (int blink = 0; blink < blinks; blink++) {
-            for (int attempt = 0; attempt < 8; attempt++) {
-                double angle = warden.getRandom().nextDouble() * Math.PI * 2.0D;
-                double radius = 2.8D + warden.getRandom().nextDouble() * 1.8D;
-                double x = target.getX() + Math.cos(angle) * radius;
-                double y = target.getY();
-                double z = target.getZ() + Math.sin(angle) * radius;
-                Vec3 offset = new Vec3(x - warden.getX(), y - warden.getY(), z - warden.getZ());
-                if (!level.noCollision(warden, warden.getBoundingBox().move(offset))) continue;
-                if (!rageAwarded) {
-                    LindverRageSystem.onSkillCast(warden);
-                    rageAwarded = true;
-                }
-                level.sendParticles(ParticleTypes.PORTAL, warden.getX(),
-                        warden.getY() + 1.0D, warden.getZ(),
-                        24, 0.5D, 1.0D, 0.5D, 0.08D);
-                warden.teleportTo(x, y, z);
-                level.sendParticles(ParticleTypes.PORTAL, x, y + 1.0D, z,
-                        28, 0.5D, 1.0D, 0.5D, 0.1D);
-                break;
-            }
-        }
+    private static LivingEntity findTarget(ServerLevel level, LindverEntity lindver) {
+        CompoundTag data = lindver.getPersistentData();
+        UUID attacker = data.hasUUID(LAST_ATTACKER_TAG)
+                ? data.getUUID(LAST_ATTACKER_TAG) : null;
+        return LindverTacticalAI.selectTarget(level, lindver, attacker);
     }
 
     /**
      * Two server-authoritative, NON-HOMING attack sequences.
      * Single: teleport beside the victim, slash once for 24 + 2% target Max HP.
      * Combo: five timed slashes (20+2%, 10+1%, 24+4%, 18+3%, 50+8%).
-     * Each swing has a fixed facing arc and a 5-block entity reach.
-     * Target is locked at cast time and can evade later swings.
+     * Each swing has a fixed facing arc and a 5-block hitbox reach.
+     * Lindver corrects its aim during the first 3 windup ticks only; after
+     * that the full attack is locked and the victim can dodge its follow-ups.
      *
      * One cast = +2 Rage; its first confirmed hit adds +6 (8 total).
      * Every confirmed hit separately contributes to Death Mark.
      */
-    private static void tickSpearAttack(ServerLevel level, Warden warden,
+    private static void tickSpearAttack(ServerLevel level, LindverEntity lindver,
                                         LivingEntity target, double speed) {
-        CompoundTag data = warden.getPersistentData();
+        CompoundTag data = lindver.getPersistentData();
         int mode = data.getInt(ATTACK_MODE_TAG);
         if (mode != 0) {
-            advanceAttack(level, warden, data, mode, speed);
+            advanceAttack(level, lindver, data, mode, speed);
             return;
         }
 
         double recovery = Math.min(ATTACK_RECOVERY_TICKS,
                 data.getDouble(SPEAR_CHARGE_TAG) + speed);
         data.putDouble(SPEAR_CHARGE_TAG, recovery);
-        if (recovery < ATTACK_RECOVERY_TICKS || !canStartAttack(level, warden, target))
+        if (recovery < ATTACK_RECOVERY_TICKS) return;
+
+        // 3000 = Skill 2, 300 = Skill 1, 1000 = basic/combo attack pool.
+        // These are WEIGHTS and never consume the private 100-Rage resource.
+        int meleeWeight = canStartAttack(level, lindver, target)
+                ? BASIC_ATTACK_WEIGHT : 0;
+        int buffWeight = LindverPowerBuffSystem.selectionWeight(level, lindver, target);
+        int slashWeight = LindverAirSlashSystem.selectionWeight(level, lindver, target);
+        int totalWeight = meleeWeight + buffWeight + slashWeight;
+        if (totalWeight <= 0) return;
+        int choice = lindver.getRandom().nextInt(totalWeight);
+        if (choice < slashWeight) {
+            startAirSlash(lindver, target, data);
             return;
+        }
+        choice -= slashWeight;
+        if (choice < buffWeight && LindverPowerBuffSystem.tryCast(level, lindver, target)) {
+            data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
+            return;
+        }
+        if (meleeWeight == 0) return;
 
         int sequence = data.getInt(ATTACK_SEQUENCE_TAG);
+        // Commit a combo only against a nearby and reasonably stationary foe.
         boolean combo = sequence % 3 == 2
-                && warden.distanceToSqr(target) <= SPEAR_REACH * SPEAR_REACH;
-        if (!combo && !blinkForSingleSlash(level, warden, target)
-                && warden.distanceToSqr(target) > SPEAR_REACH * SPEAR_REACH)
+                && lindver.distanceToSqr(target) <= 4.4D * 4.4D
+                && target.getDeltaMovement().horizontalDistanceSqr() <= 0.35D * 0.35D
+                && lindver.hasLineOfSight(target);
+        if (!combo && !blinkForSingleSlash(level, lindver, target)
+                && !LindverTacticalAI.inSpearArc(lindver, target,
+                        LindverTacticalAI.aimAt(lindver, target, 1.5D, false)))
             return;
 
         // A combo never teleports between hits. The basic slash only teleports
@@ -384,62 +371,55 @@ public final class LindverCombatController {
         data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
         data.putInt(ATTACK_MODE_TAG, combo ? ATTACK_COMBO : ATTACK_NORMAL);
         data.putDouble(ATTACK_TIME_TAG, 0.0D);
-        data.putFloat(ATTACK_FACING_TAG, faceTarget(warden, target));
+        data.putFloat(ATTACK_FACING_TAG,
+                LindverTacticalAI.aimAt(lindver, target, 1.5D, true));
         data.putBoolean(ATTACK_HIT_RAGE_TAG, false);
         data.putInt(ATTACK_SEQUENCE_TAG, sequence + 1);
         data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
-        warden.getNavigation().stop();
-        if (warden instanceof LindverEntity lindver) lindver.animateSpearStrike();
-        LindverRageSystem.onSkillCast(warden);
+        lindver.getNavigation().stop();
+        lindver.setCombatAnimationActive(true);
+        lindver.animateSpearStrike();
+        LindverRageSystem.onSkillCast(lindver);
     }
 
-    private static boolean canStartAttack(ServerLevel level, Warden warden,
+    /** A telegraphed, straight skill; direction freezes before release. */
+    private static void startAirSlash(LindverEntity lindver, LivingEntity target,
+                                      CompoundTag data) {
+        data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
+        data.putInt(ATTACK_MODE_TAG, ATTACK_AIR_SLASH);
+        data.putDouble(ATTACK_TIME_TAG, 0.0D);
+        data.putFloat(ATTACK_FACING_TAG,
+                LindverTacticalAI.aimAt(lindver, target, 1.5D, true));
+        saveAirSlashDirection(data,
+                LindverAirSlashSystem.computeLockedDirection(lindver, target));
+        data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
+        lindver.getNavigation().stop();
+        lindver.setCombatAnimationActive(true);
+        lindver.animateSpearStrike();
+        LindverRageSystem.onSkillCast(lindver);
+    }
+
+    private static void saveAirSlashDirection(CompoundTag data, Vec3 direction) {
+        data.putDouble(AIR_AIM_X, direction.x);
+        data.putDouble(AIR_AIM_Y, direction.y);
+        data.putDouble(AIR_AIM_Z, direction.z);
+    }
+
+    private static boolean canStartAttack(ServerLevel level, LindverEntity lindver,
                                           LivingEntity target) {
-        return target != null && target != warden && target.isAlive()
-                && target.level() == level && !warden.isAlliedTo(target)
-                && warden.distanceToSqr(target) <= 16.0D * 16.0D
-                && !(target instanceof Player p && (p.isCreative() || p.isSpectator()));
+        return LindverTacticalAI.isEnemy(level, lindver, target)
+                && lindver.distanceToSqr(target) <= 16.0D * 16.0D
+                && (lindver.hasLineOfSight(target)
+                        || lindver.distanceToSqr(target) > 6.0D * 6.0D);
     }
 
-    /** Single attack teleport: prefer a safe position behind the victim. */
-    private static boolean blinkForSingleSlash(ServerLevel level, Warden warden,
+    /** Single-attack teleport; no teleport between combo strikes. */
+    private static boolean blinkForSingleSlash(ServerLevel level, LindverEntity lindver,
                                                LivingEntity target) {
-        double originalX = warden.getX();
-        double originalY = warden.getY();
-        double originalZ = warden.getZ();
-        for (int attempt = 0; attempt < 12; attempt++) {
-            double angle = attempt == 0
-                    ? Math.atan2(-target.getLookAngle().z, -target.getLookAngle().x)
-                    : warden.getRandom().nextDouble() * Math.PI * 2.0D;
-            double radius = 2.5D + warden.getRandom().nextDouble() * 0.8D;
-            double x = target.getX() + Math.cos(angle) * radius;
-            double y = target.getY();
-            double z = target.getZ() + Math.sin(angle) * radius;
-            Vec3 shift = new Vec3(x - originalX, y - originalY, z - originalZ);
-            if (!level.noCollision(warden, warden.getBoundingBox().move(shift))) continue;
-            level.sendParticles(ParticleTypes.PORTAL, originalX,
-                    originalY + 1.1D, originalZ,
-                    20, 0.45D, 0.7D, 0.45D, 0.07D);
-            warden.teleportTo(x, y, z);
-            level.sendParticles(ParticleTypes.PORTAL, x, y + 1.1D, z,
-                    26, 0.4D, 0.8D, 0.4D, 0.09D);
-            level.playSound(null, x, y, z, SoundEvents.ENDERMAN_TELEPORT,
-                    SoundSource.HOSTILE, 0.85F, 1.2F);
-            return true;
-        }
-        return false;
+        return LindverTacticalAI.blinkNear(level, lindver, target, true);
     }
 
-    private static float faceTarget(Warden warden, LivingEntity target) {
-        float yaw = (float) Math.toDegrees(Math.atan2(
-                -(target.getX() - warden.getX()), target.getZ() - warden.getZ()));
-        warden.setYRot(yaw);
-        warden.setYHeadRot(yaw);
-        warden.setYBodyRot(yaw);
-        return yaw;
-    }
-
-    private static void advanceAttack(ServerLevel level, Warden warden,
+    private static void advanceAttack(ServerLevel level, LindverEntity lindver,
                                       CompoundTag data, int mode, double speed) {
         LivingEntity target = null;
         if (data.hasUUID(ATTACK_VICTIM_TAG)) {
@@ -447,60 +427,84 @@ public final class LindverCombatController {
             if (found instanceof LivingEntity living) target = living;
         }
         if (target == null || !target.isAlive() || !target.level().equals(level)) {
-            finishAttack(data);
+            finishAttack(lindver, data);
             return;
         }
 
-        // The Warden brain must not walk/teleport into the victim mid-swing.
-        warden.getNavigation().stop();
-        float lockedYaw = data.getFloat(ATTACK_FACING_TAG);
-        warden.setYRot(lockedYaw);
-        warden.setYBodyRot(lockedYaw);
-        warden.setYHeadRot(lockedYaw);
-        Vec3 velocity = warden.getDeltaMovement();
-        warden.setDeltaMovement(0.0D, velocity.y, 0.0D);
+        // First windup only: settle aim before the attack is committed.
+        // No tracking, teleporting or target switching between combo hits.
+        lindver.getNavigation().stop();
+        lindver.getMoveControl().setWantedPosition(
+                lindver.getX(), lindver.getY(), lindver.getZ(), 0.0D);
         double previous = data.getDouble(ATTACK_TIME_TAG);
+        if (previous < 3.0D) {
+            data.putFloat(ATTACK_FACING_TAG,
+                    LindverTacticalAI.aimAt(lindver, target, 1.5D, false));
+            if (mode == ATTACK_AIR_SLASH)
+                saveAirSlashDirection(data,
+                        LindverAirSlashSystem.computeLockedDirection(lindver, target));
+        }
+        float lockedYaw = data.getFloat(ATTACK_FACING_TAG);
+        lindver.setYRot(lockedYaw);
+        lindver.setYBodyRot(lockedYaw);
+        lindver.setYHeadRot(lockedYaw);
+        lindver.setDeltaMovement(Vec3.ZERO);
         double elapsed = previous + Math.max(1.0D, Math.min(1.99D, speed));
         data.putDouble(ATTACK_TIME_TAG, elapsed);
 
         if (mode == ATTACK_NORMAL) {
             if (previous < NORMAL_HIT_TICK && elapsed >= NORMAL_HIT_TICK)
-                applySlash(level, warden, data, target, 24.0D, 0.02D, 0, false);
-            if (elapsed >= NORMAL_FINISH_TICK) finishAttack(data);
+                applySlash(level, lindver, data, target, 24.0D, 0.02D, 0, false);
+            if (elapsed >= NORMAL_FINISH_TICK) finishAttack(lindver, data);
+        } else if (mode == ATTACK_AIR_SLASH) {
+            if (previous < AIR_SLASH_HIT_TICK && elapsed >= AIR_SLASH_HIT_TICK) {
+                Vec3 lockedDirection = new Vec3(data.getDouble(AIR_AIM_X),
+                        data.getDouble(AIR_AIM_Y), data.getDouble(AIR_AIM_Z));
+                LindverAirSlashSystem.launch(level, lindver, lockedDirection);
+            }
+            if (elapsed >= NORMAL_FINISH_TICK) finishAttack(lindver, data);
         } else if (mode == ATTACK_COMBO) {
             for (int stage = 0; stage < COMBO_HIT_TICKS.length; stage++) {
                 double animationTick = stage * 11.0D;
-                if (stage > 0 && previous < animationTick && elapsed >= animationTick
-                        && warden instanceof LindverEntity lindver)
+                if (stage > 0 && previous < animationTick && elapsed >= animationTick)
                     lindver.animateSpearStrike();
                 if (previous < COMBO_HIT_TICKS[stage]
                         && elapsed >= COMBO_HIT_TICKS[stage])
-                    applySlash(level, warden, data, target,
+                    applySlash(level, lindver, data, target,
                             COMBO_BASE_DAMAGE[stage], COMBO_MAX_HP_RATIO[stage],
                             stage, true);
             }
-            if (elapsed >= COMBO_FINISH_TICK) finishAttack(data);
+            if (elapsed >= COMBO_FINISH_TICK) finishAttack(lindver, data);
         } else {
-            finishAttack(data);
+            finishAttack(lindver, data);
+        }
+    }
+
+    /** Physical damage with the same reflection guard as Lindver's spear. */
+    public static boolean dealAttributedPhysicalDamage(LindverEntity lindver,
+                                                       LivingEntity victim, float damage) {
+        if (!Float.isFinite(damage) || damage <= 0.0F || !victim.isAlive()) return false;
+        UUID previous = ATTACKER_IN_PROGRESS.get();
+        ATTACKER_IN_PROGRESS.set(lindver.getUUID());
+        try {
+            return victim.hurt(lindver.damageSources().mobAttack(lindver), damage);
+        } finally {
+            if (previous == null) ATTACKER_IN_PROGRESS.remove();
+            else ATTACKER_IN_PROGRESS.set(previous);
         }
     }
 
     /**
-     * Collision is evaluated at the actual impact tick and only in the arc
-     * recorded at cast time. No aiming correction or target teleport occurs.
+     * Collision is evaluated at the real impact tick against the victim's
+     * bounding box and the arc locked before the first strike. No homing.
      */
-    private static void applySlash(ServerLevel level, Warden warden, CompoundTag data,
+    private static void applySlash(ServerLevel level, LindverEntity lindver, CompoundTag data,
                                    LivingEntity target, double base, double hpRatio,
                                    int stage, boolean combo) {
-        if (!target.isAlive() || !warden.hasLineOfSight(target)
-                || warden.distanceToSqr(target) > SPEAR_REACH * SPEAR_REACH
-                || warden.isAlliedTo(target)
-                || target instanceof Player p && (p.isCreative() || p.isSpectator()))
-            return;
-        double dx = target.getX() - warden.getX();
-        double dz = target.getZ() - warden.getZ();
-        float direction = (float) Math.toDegrees(Math.atan2(-dx, dz));
-        if (Math.abs(Mth.wrapDegrees(direction - data.getFloat(ATTACK_FACING_TAG))) > 75.0F)
+        if (!LindverTacticalAI.isEnemy(level, lindver, target)
+                || !lindver.hasLineOfSight(target)
+                || !LindverTacticalAI.inSpearArc(lindver, target,
+                        data.getFloat(ATTACK_FACING_TAG)))
             return;
 
         float damage = (float) Math.min(Float.MAX_VALUE,
@@ -512,9 +516,9 @@ public final class LindverCombatController {
         int oldInvulnerable = target.invulnerableTime;
         if (combo && stage > 0) target.invulnerableTime = 0;
         boolean landed;
-        ATTACKER_IN_PROGRESS.set(warden.getUUID());
+        ATTACKER_IN_PROGRESS.set(lindver.getUUID());
         try {
-            landed = target.hurt(warden.damageSources().mobAttack(warden), damage);
+            landed = target.hurt(lindver.damageSources().mobAttack(lindver), damage);
         } finally {
             if (combo && stage > 0)
                 target.invulnerableTime = Math.max(oldInvulnerable,
@@ -524,7 +528,7 @@ public final class LindverCombatController {
         if (!landed) return;
 
         if (!data.getBoolean(ATTACK_HIT_RAGE_TAG)) {
-            LindverRageSystem.onSkillHit(warden);
+            LindverRageSystem.onSkillHit(lindver);
             data.putBoolean(ATTACK_HIT_RAGE_TAG, true);
         }
 
@@ -565,24 +569,28 @@ public final class LindverCombatController {
         }
     }
 
-    private static void finishAttack(CompoundTag data) {
+    private static void finishAttack(LindverEntity lindver, CompoundTag data) {
+        lindver.setCombatAnimationActive(false);
         data.remove(ATTACK_MODE_TAG);
         data.remove(ATTACK_TIME_TAG);
         data.remove(ATTACK_VICTIM_TAG);
         data.remove(ATTACK_FACING_TAG);
         data.remove(ATTACK_HIT_RAGE_TAG);
+        data.remove(AIR_AIM_X);
+        data.remove(AIR_AIM_Y);
+        data.remove(AIR_AIM_Z);
         // Cooldown remains at zero until the next combat tick begins.
         data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
     }
 
-    private static void applyWeakeningAura(ServerLevel level, Warden warden) {
-        AABB area = new AABB(warden.getX() - HALF_AURA, level.getMinBuildHeight(),
-                warden.getZ() - HALF_AURA, warden.getX() + HALF_AURA,
-                level.getMaxBuildHeight(), warden.getZ() + HALF_AURA);
-        ShenronBossEntity owner = ShenronPhase4Controller.findOwner(warden);
+    private static void applyWeakeningAura(ServerLevel level, LindverEntity lindver) {
+        AABB area = new AABB(lindver.getX() - HALF_AURA, level.getMinBuildHeight(),
+                lindver.getZ() - HALF_AURA, lindver.getX() + HALF_AURA,
+                level.getMaxBuildHeight(), lindver.getZ() + HALF_AURA);
+        ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
         for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, area,
-                entity -> entity.isAlive() && entity != warden && entity != owner
-                        && !warden.isAlliedTo(entity)
+                entity -> entity.isAlive() && entity != lindver && entity != owner
+                        && !lindver.isAlliedTo(entity)
                         && !(entity instanceof Player player
                                 && (player.isCreative() || player.isSpectator())))) {
             victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
@@ -594,15 +602,15 @@ public final class LindverCombatController {
         }
     }
 
-    private static void updateSoloBossBar(ServerLevel level, Warden warden) {
-        UUID id = warden.getUUID();
+    private static void updateSoloBossBar(ServerLevel level, LindverEntity lindver) {
+        UUID id = lindver.getUUID();
         ServerBossEvent bar = SOLO_BARS.computeIfAbsent(id,
                 ignored -> new ServerBossEvent(Component.literal("Lindver"),
                         BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS));
-        bar.setProgress(Mth.clamp(warden.getHealth() / SOLO_HEALTH, 0.0F, 1.0F));
+        bar.setProgress(Mth.clamp(lindver.getHealth() / SOLO_HEALTH, 0.0F, 1.0F));
         Set<UUID> viewers = SOLO_VIEWERS.computeIfAbsent(id, ignored -> new HashSet<>());
         for (ServerPlayer player : level.players()) {
-            if (player.distanceToSqr(warden) <= 96.0D * 96.0D) {
+            if (player.distanceToSqr(lindver) <= 96.0D * 96.0D) {
                 if (viewers.add(player.getUUID())) bar.addPlayer(player);
             } else if (viewers.remove(player.getUUID())) {
                 bar.removePlayer(player);
@@ -619,8 +627,8 @@ public final class LindverCombatController {
 
     @SubscribeEvent
     public static void onRemoved(EntityLeaveLevelEvent event) {
-        if (!(event.getEntity() instanceof Warden warden) || !isStandalone(warden)) return;
-        UUID id = warden.getUUID();
+        if (!(event.getEntity() instanceof LindverEntity lindver) || !isStandalone(lindver)) return;
+        UUID id = lindver.getUUID();
         ServerBossEvent bar = SOLO_BARS.remove(id);
         SOLO_VIEWERS.remove(id);
         if (bar != null) bar.removeAllPlayers();

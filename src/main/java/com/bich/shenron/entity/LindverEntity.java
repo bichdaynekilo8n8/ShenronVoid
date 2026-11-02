@@ -13,7 +13,11 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.monster.warden.Warden;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.control.FlyingMoveControl;
+import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.Level;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
@@ -23,12 +27,14 @@ import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 /**
- * Lindver keeps the existing Warden-based Phase 4 combat logic, but has its own
- * entity type, GeckoLib skeleton and renderer. Ordinary Wardens are untouched.
+ * Dedicated flying Lindver boss. No inherited vibration brain, digging,
+ * darkness pulse or sonic attack behavior is ever constructed.
  */
-public final class LindverEntity extends Warden implements GeoEntity {
+public final class LindverEntity extends Monster implements GeoEntity {
     private static final EntityDataAccessor<Integer> DATA_ACCELERATION_PERCENT =
             SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> DATA_COMBAT_ANIMATING =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.BOOLEAN);
     private static final ResourceLocation ACCELERATION_ID =
             ResourceLocation.fromNamespaceAndPath("shenronvoid", "lindver_evolution_acceleration");
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("animation.lindver.idle");
@@ -43,14 +49,49 @@ public final class LindverEntity extends Warden implements GeoEntity {
 
     public LindverEntity(EntityType<? extends LindverEntity> type, Level level) {
         super(type, level);
+        this.moveControl = new FlyingMoveControl(this, 20, true);
+        this.setNoGravity(true);
+    }
+
+    public static AttributeSupplier.Builder createAttributes() {
+        return Monster.createMonsterAttributes()
+                .add(Attributes.MAX_HEALTH, 1000.0D)
+                .add(Attributes.MOVEMENT_SPEED, 0.32D)
+                .add(Attributes.FLYING_SPEED, 0.28D)
+                .add(Attributes.ATTACK_DAMAGE, 36.0D)
+                .add(Attributes.ATTACK_SPEED, 4.0D)
+                .add(Attributes.ARMOR, 14.0D)
+                .add(Attributes.KNOCKBACK_RESISTANCE, 0.8D)
+                .add(Attributes.SCALE, 1.2D)
+                .add(Attributes.FOLLOW_RANGE, 128.0D);
+    }
+
+    @Override
+    protected PathNavigation createNavigation(Level level) {
+        FlyingPathNavigation path = new FlyingPathNavigation(this, level);
+        path.setCanOpenDoors(false);
+        return path;
+    }
+
+    @Override
+    protected void registerGoals() {
+        // Native combat controller owns target selection, movement and strikes.
+    }
+
+    @Override
+    public boolean removeWhenFarAway(double distance) {
+        return false;
     }
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new AnimationController<>(this, "lindver_movement", 4, state -> {
             if (this.isDeadOrDying()) return state.setAndContinue(DEATH);
-            if (!this.onGround() && this.getDeltaMovement().y > -0.35D)
-                return state.setAndContinue(FLY);
+            // The sourced animation moves the whole YSM skeleton: suppress
+            // idle and flight when the hit/combo clip owns those bones.
+            if (this.entityData.get(DATA_COMBAT_ANIMATING))
+                return software.bernie.geckolib.animation.PlayState.STOP;
+            if (!this.onGround()) return state.setAndContinue(FLY);
             if (state.isMoving())
                 return state.setAndContinue(this.getDeltaMovement().horizontalDistanceSqr() > 0.12D
                         ? RUN : WALK);
@@ -77,9 +118,19 @@ public final class LindverEntity extends Warden implements GeoEntity {
             this.triggerAnim("lindver_parry", "wing_parry");
     }
 
+    public void setCombatAnimationActive(boolean active) {
+        if (!this.level().isClientSide
+                && this.entityData.get(DATA_COMBAT_ANIMATING) != active)
+            this.entityData.set(DATA_COMBAT_ANIMATING, active);
+    }
+
+    public boolean isCombatAnimationActive() {
+        return this.entityData.get(DATA_COMBAT_ANIMATING);
+    }
+
     @Override
     public boolean doHurtTarget(Entity victim) {
-        // Lindver spear AI owns hit timing, avoiding a second Warden melee hit.
+        // Exactly one damage pipeline in LindverCombatController.
         return false;
     }
 
@@ -115,11 +166,16 @@ public final class LindverEntity extends Warden implements GeoEntity {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(DATA_ACCELERATION_PERCENT, 0);
+        builder.define(DATA_COMBAT_ANIMATING, false);
     }
 
     @Override
     public void tick() {
-        if (!this.level().isClientSide && this.isAlive()) refreshAcceleration();
+        if (!this.level().isClientSide && this.isAlive()) {
+            // Old world saves may contain a vanilla NoGravity=false tag.
+            if (!this.isNoGravity()) this.setNoGravity(true);
+            refreshAcceleration();
+        }
         super.tick();
     }
 

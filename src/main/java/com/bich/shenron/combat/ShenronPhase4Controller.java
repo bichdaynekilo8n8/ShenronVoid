@@ -7,7 +7,7 @@ import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.monster.warden.Warden;
+import com.bich.shenron.entity.LindverEntity;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -18,7 +18,7 @@ import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import java.util.List;
 import java.util.UUID;
 
-/** Server-side Phase 4 link: the temporary Warden is Lindver's attack body. */
+/** Server-side Phase 4 link: the temporary LindverEntity is Lindver's attack body. */
 @EventBusSubscriber(modid = ShenronMod.MODID)
 public final class ShenronPhase4Controller {
     public static final String OWNER_TAG = "ShenronVoidPhase4Owner";
@@ -26,13 +26,13 @@ public final class ShenronPhase4Controller {
 
     private ShenronPhase4Controller() {}
 
-    public static ShenronBossEntity findOwner(Warden warden) {
-        if (!(warden.level() instanceof ServerLevel level)
-                || !warden.getPersistentData().hasUUID(OWNER_TAG)) return null;
-        UUID id = warden.getPersistentData().getUUID(OWNER_TAG);
+    public static ShenronBossEntity findOwner(LindverEntity lindver) {
+        if (!(lindver.level() instanceof ServerLevel level)
+                || !lindver.getPersistentData().hasUUID(OWNER_TAG)) return null;
+        UUID id = lindver.getPersistentData().getUUID(OWNER_TAG);
         Entity entity = level.getEntity(id);
         if (!(entity instanceof ShenronBossEntity boss) || !boss.isPhase4()
-                || !warden.getUUID().equals(boss.getPhaseFourWardenUUID())) return null;
+                || !lindver.getUUID().equals(boss.getPhaseFourLindverUUID())) return null;
         return boss;
     }
 
@@ -76,16 +76,16 @@ public final class ShenronPhase4Controller {
     /** Real death (including /kill) advances Phase 5; unloading does not. */
     @SubscribeEvent
     public static void onLindverDeath(LivingDeathEvent event) {
-        if (!(event.getEntity() instanceof Warden warden)) return;
-        ShenronBossEntity owner = findOwner(warden);
-        if (owner != null) owner.onLindverKilled(warden.getUUID());
+        if (!(event.getEntity() instanceof LindverEntity lindver)) return;
+        ShenronBossEntity owner = findOwner(lindver);
+        if (owner != null) owner.onLindverKilled(lindver.getUUID());
     }
 
     @SubscribeEvent
     public static void onLindverRemoved(EntityLeaveLevelEvent event) {
-        if (!(event.getEntity() instanceof Warden warden)
-                || warden.getRemovalReason() != Entity.RemovalReason.KILLED) return;
-        ShenronBossEntity owner = findOwner(warden);
-        if (owner != null) owner.onLindverKilled(warden.getUUID());
+        if (!(event.getEntity() instanceof LindverEntity lindver)
+                || lindver.getRemovalReason() != Entity.RemovalReason.KILLED) return;
+        ShenronBossEntity owner = findOwner(lindver);
+        if (owner != null) owner.onLindverKilled(lindver.getUUID());
     }
 }

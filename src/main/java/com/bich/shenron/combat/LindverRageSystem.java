@@ -5,7 +5,7 @@ import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.monster.warden.Warden;
+import com.bich.shenron.entity.LindverEntity;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
@@ -28,23 +28,23 @@ public final class LindverRageSystem {
 
     private LindverRageSystem() {}
 
-    public static int getRage(Warden lindver) {
+    public static int getRage(LindverEntity lindver) {
         if (lindver == null || !LindverCombatController.isLindver(lindver)) return 0;
         return Math.max(0, Math.min(RAGE_LIMIT,
                 lindver.getPersistentData().getInt(RAGE_TAG)));
     }
 
     /** +2 for a successfully initiated skill, even if it misses. */
-    public static void onSkillCast(Warden lindver) {
+    public static void onSkillCast(LindverEntity lindver) {
         increaseRage(lindver, 2);
     }
 
     /** +6 on confirmed impact: with +2 on cast, a hit awards exactly 8. */
-    public static void onSkillHit(Warden lindver) {
+    public static void onSkillHit(LindverEntity lindver) {
         increaseRage(lindver, 6);
     }
 
-    private static void increaseRage(Warden lindver, int added) {
+    private static void increaseRage(LindverEntity lindver, int added) {
         if (lindver == null || lindver.level().isClientSide
                 || !lindver.isAlive() || !LindverCombatController.isLindver(lindver)) return;
         CompoundTag data = lindver.getPersistentData();
@@ -54,7 +54,7 @@ public final class LindverRageSystem {
     /** Full Rage looks like a red crackling shell, without real lightning damage. */
     @SubscribeEvent
     public static void onLindverTick(EntityTickEvent.Post event) {
-        if (!(event.getEntity() instanceof Warden lindver)
+        if (!(event.getEntity() instanceof LindverEntity lindver)
                 || !(lindver.level() instanceof ServerLevel level)
                 || !lindver.isAlive() || getRage(lindver) < RAGE_LIMIT
                 || lindver.tickCount % 3 != 0) return;

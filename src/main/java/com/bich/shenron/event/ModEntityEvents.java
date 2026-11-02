@@ -3,8 +3,7 @@ package com.bich.shenron.event;
 
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.ShenronBossEntity;
-import net.minecraft.world.entity.monster.warden.Warden;
-import net.minecraft.world.entity.ai.attributes.Attributes;
+import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.registry.ModEntities;
 
 import net.neoforged.bus.api.SubscribeEvent;
@@ -25,9 +24,6 @@ public class ModEntityEvents {
                 ModEntities.SHENRON.get(),
                 ShenronBossEntity.createAttributes().build()
         );
-        event.put(ModEntities.LINDVER.get(), Warden.createAttributes()
-                .add(Attributes.FLYING_SPEED, 0.25D)
-                .add(Attributes.ATTACK_SPEED, 4.0D)
-                .build());
+        event.put(ModEntities.LINDVER.get(), LindverEntity.createAttributes().build());
     }
 }

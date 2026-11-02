@@ -1,7 +1,7 @@
 package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.ShenronBossEntity;
-import net.minecraft.world.entity.monster.warden.Warden;
+import com.bich.shenron.entity.LindverEntity;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -21,9 +21,9 @@ public final class ShenronShieldDamageHandler {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
-        if (event.getEntity() instanceof Warden warden) {
-            ShenronBossEntity owner = ShenronPhase4Controller.findOwner(warden);
-            if (owner == null || warden.level().isClientSide || event.isCanceled()
+        if (event.getEntity() instanceof LindverEntity lindver) {
+            ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
+            if (owner == null || lindver.level().isClientSide || event.isCanceled()
                     || event.getSource().is(DamageTypes.GENERIC_KILL)) return;
             // Final cap after any other incoming-damage listeners.
             if (!Float.isFinite(event.getAmount()) || event.getAmount() <= 0.0F) {
@@ -117,12 +117,12 @@ public final class ShenronShieldDamageHandler {
     /** Gioi han 100 va ap dung noi tai 1 sau giap/thuoc, truoc khi HP giam. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDamageBeforeHealth(LivingDamageEvent.Pre event) {
-        if (event.getEntity() instanceof Warden warden) {
-            ShenronBossEntity owner = ShenronPhase4Controller.findOwner(warden);
-            if (owner != null && !warden.level().isClientSide
+        if (event.getEntity() instanceof LindverEntity lindver) {
+            ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
+            if (owner != null && !lindver.level().isClientSide
                     && !event.getSource().is(DamageTypes.GENERIC_KILL)) {
                 float damage = Math.min(100.0F, event.getNewDamage());
-                // Let vanilla calculate damage, then consume it before Warden HP changes.
+                // Let vanilla calculate damage, then consume it before LindverEntity HP changes.
                 event.setNewDamage(0.0F);
                 owner.receiveLindverHealthDamage(event.getSource(), damage);
             }

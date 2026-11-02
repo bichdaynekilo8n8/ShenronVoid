@@ -60,7 +60,7 @@ import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.monster.Monster;
-import net.minecraft.world.entity.monster.warden.Warden;
+
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -1987,8 +1987,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     private static final float PHASE_THREE_MAX_SHIELD = 12000.0F;
     // Phase 4/5 numbers are placeholders until their specifications are supplied.
     private static final float PHASE_FIVE_MAX_SHIELD = 1000.0F;
-    private UUID phase4WardenUUID;
-    private int phase4MissingWardenTicks;
+    private UUID phase4LindverUUID;
+    private int phase4MissingLindverTicks;
 
     // Dong bo trang thai tu Server sang Client
     private static final EntityDataAccessor<Integer> DATA_PHASE =
@@ -2150,7 +2150,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         return true;
     }
 
-    /** A lethal hit on Phase 3 summons the temporary Warden-form Lindver. */
+    /** A lethal hit on Phase 3 summons the temporary LindverEntity-form Lindver. */
     public boolean enterPhaseFourInsteadOfDying(DamageSource source) {
         if (this.level().isClientSide || this.isRemoved() || this.isShadowClone()
                 || !this.isPhase3() || source.is(DamageTypes.GENERIC_KILL)) return false;
@@ -2169,8 +2169,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         this.phase2FlightMovementLocked = false;
         this.ultimateCastTicks = 0;
         this.entityData.set(DATA_ULTIMATE_CASTING, false);
-        this.phase4WardenUUID = null;
-        this.phase4MissingWardenTicks = 0;
+        this.phase4LindverUUID = null;
+        this.phase4MissingLindverTicks = 0;
         this.setTargetFromBossLogic(null);
         this.clearRelentlessPursuitTarget();
         this.getNavigation().stop();
@@ -2190,7 +2190,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             }
             level.sendParticles(ParticleTypes.FLASH, this.getX(), this.getY() + 1.0D,
                     this.getZ(), 4, 1.0D, 1.0D, 1.0D, 0.0D);
-            spawnPhaseFourWarden(level);
+            spawnPhaseFourLindver(level);
             ShenronPhase4Controller.stripBeneficialEffects(level, this);
         }
         updateBossBar();
@@ -2198,31 +2198,32 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         return true;
     }
 
-    public UUID getPhaseFourWardenUUID() {
-        return this.phase4WardenUUID;
+    public UUID getPhaseFourLindverUUID() {
+        return this.phase4LindverUUID;
     }
 
-    public Warden getPhaseFourWarden() {
-        if (!this.isPhase4() || this.phase4WardenUUID == null
+    public LindverEntity getPhaseFourLindver() {
+        if (!this.isPhase4() || this.phase4LindverUUID == null
                 || !(this.level() instanceof ServerLevel level)) return null;
-        Entity entity = level.getEntity(this.phase4WardenUUID);
-        return entity instanceof Warden warden && warden.isAlive() ? warden : null;
+        Entity entity = level.getEntity(this.phase4LindverUUID);
+        return entity instanceof LindverEntity lindver && lindver.isAlive() ? lindver : null;
     }
 
-    private void spawnPhaseFourWarden(ServerLevel level) {
-        if (!this.isPhase4() || getPhaseFourWarden() != null) return;
-        Warden warden = ModEntities.LINDVER.get().create(level);
-        if (warden == null) return;
-        warden.moveTo(this.getX() + 2.0D, this.getY(), this.getZ() + 2.0D,
+    private void spawnPhaseFourLindver(ServerLevel level) {
+        if (!this.isPhase4() || getPhaseFourLindver() != null) return;
+        LindverEntity lindver = ModEntities.LINDVER.get().create(level);
+        if (lindver == null) return;
+        lindver.moveTo(this.getX() + 2.0D, this.getY() + 1.8D,
+                this.getZ() + 2.0D,
                 this.getYRot(), 0.0F);
-        warden.setCustomName(Component.literal("Lindver"));
-        warden.setCustomNameVisible(true);
-        warden.setPersistenceRequired();
-        warden.getPersistentData().putUUID(ShenronPhase4Controller.OWNER_TAG, this.getUUID());
-        LindverCombatController.configureLinked(warden);
-        if (level.addFreshEntity(warden)) {
-            this.phase4WardenUUID = warden.getUUID();
-            this.phase4MissingWardenTicks = 0;
+        lindver.setCustomName(Component.literal("Lindver"));
+        lindver.setCustomNameVisible(true);
+        lindver.setPersistenceRequired();
+        lindver.getPersistentData().putUUID(ShenronPhase4Controller.OWNER_TAG, this.getUUID());
+        LindverCombatController.configureLinked(lindver);
+        if (level.addFreshEntity(lindver)) {
+            this.phase4LindverUUID = lindver.getUUID();
+            this.phase4MissingLindverTicks = 0;
         }
     }
 
@@ -2234,31 +2235,31 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         this.noPhysics = true;
         this.getNavigation().stop();
         this.setDeltaMovement(Vec3.ZERO);
-        Warden warden = getPhaseFourWarden();
-        if (warden == null) {
-            // Do not spawn duplicates while Warden's chunk is still loading.
-            if (++this.phase4MissingWardenTicks >= 100) {
-                this.phase4MissingWardenTicks = 80;
-                spawnPhaseFourWarden(level);
+        LindverEntity lindver = getPhaseFourLindver();
+        if (lindver == null) {
+            // Do not spawn duplicates while Lindver's chunk is still loading.
+            if (++this.phase4MissingLindverTicks >= 100) {
+                this.phase4MissingLindverTicks = 80;
+                spawnPhaseFourLindver(level);
             }
         } else {
-            this.phase4MissingWardenTicks = 0;
-            // Warden is a temporary ground-based avatar; do not let it get
+            this.phase4MissingLindverTicks = 0;
+            // Lindver is a flying avatar; do not let it get
             // permanently lost below an End/Void dimension's build limit.
-            if (warden.getY() < level.getMinBuildHeight() + 6.0D) {
+            if (lindver.getY() < level.getMinBuildHeight() + 6.0D) {
                 ServerPlayer safeTarget = level.players().stream()
                         .filter(p -> p.isAlive() && !p.isCreative() && !p.isSpectator())
                         .min(java.util.Comparator.comparingDouble(
-                                p -> Math.pow(p.getX() - warden.getX(), 2)
-                                        + Math.pow(p.getZ() - warden.getZ(), 2)))
+                                p -> Math.pow(p.getX() - lindver.getX(), 2)
+                                        + Math.pow(p.getZ() - lindver.getZ(), 2)))
                         .orElse(null);
                 if (safeTarget != null) {
-                    warden.setPos(safeTarget.getX() + 2.0D,
+                    lindver.setPos(safeTarget.getX() + 2.0D,
                             safeTarget.getY(), safeTarget.getZ() + 2.0D);
                 }
             }
             // Keep the invisible owner, the aura, and the boss bars by Lindver.
-            this.setPos(warden.getX(), warden.getY(), warden.getZ());
+            this.setPos(lindver.getX(), lindver.getY(), lindver.getZ());
             // LindverCombatController owns last-attacker targeting and blink AI.
         }
         if (this.tickCount % 5 == 0) {
@@ -2285,18 +2286,18 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         }
     }
 
-    /** Also called for vanilla Warden deaths not caused by our own pipeline. */
-    public void onLindverKilled(UUID wardenId) {
-        if (this.isPhase4() && wardenId != null
-                && wardenId.equals(this.phase4WardenUUID)) enterPhaseFive();
+    /** Also called for native Lindver deaths not caused by our own pipeline. */
+    public void onLindverKilled(UUID lindverId) {
+        if (this.isPhase4() && lindverId != null
+                && lindverId.equals(this.phase4LindverUUID)) enterPhaseFive();
     }
 
     /** Functional Phase 5 placeholder until its own model and combat are specified. */
     private void enterPhaseFive() {
         if (!this.isPhase4() || this.level().isClientSide) return;
-        Warden oldAvatar = this.getPhaseFourWarden();
-        this.phase4WardenUUID = null;
-        this.phase4MissingWardenTicks = 0;
+        LindverEntity oldAvatar = this.getPhaseFourLindver();
+        this.phase4LindverUUID = null;
+        this.phase4MissingLindverTicks = 0;
         this.entityData.set(DATA_PHASE, PHASE_FIVE);
         this.enforceMaximumHealth();
         this.setHealthFromBossLogic(this.getMaxHealth());
@@ -3087,8 +3088,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                 : this.entityData.get(DATA_PHASE);
 
         tag.putInt("ShenronPhase", phaseToSave);
-        if (this.phase4WardenUUID != null) {
-            tag.putUUID("ShenronPhase4Warden", this.phase4WardenUUID);
+        if (this.phase4LindverUUID != null) {
+            tag.putUUID("ShenronPhase4Lindver", this.phase4LindverUUID);
         }
         tag.putBoolean("ShenronVoidRage", this.voidRageActive);
         tag.putBoolean("ShenronDeathCinematic", this.isDeathCinematic());
@@ -3160,10 +3161,13 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                 : PHASE_ONE;
         this.entityData.set(DATA_PHASE,
                 savedPhase == AWAKENING ? PHASE_TWO : savedPhase);
-        this.phase4WardenUUID = savedPhase == PHASE_FOUR
-                && tag.hasUUID("ShenronPhase4Warden")
-                ? tag.getUUID("ShenronPhase4Warden") : null;
-        this.phase4MissingWardenTicks = 0;
+        this.phase4LindverUUID = savedPhase == PHASE_FOUR
+                ? (tag.hasUUID("ShenronPhase4Lindver")
+                    ? tag.getUUID("ShenronPhase4Lindver")
+                    : (tag.hasUUID("ShenronPhase4Warden")
+                        ? tag.getUUID("ShenronPhase4Warden") : null))
+                : null;
+        this.phase4MissingLindverTicks = 0;
         super.readAdditionalSaveData(tag);
 
         this.entityData.set(DATA_SHADOW_CLONE, tag.getBoolean("ShenronShadowClone"));

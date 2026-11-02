@@ -14,7 +14,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.monster.warden.Warden;
+import com.bich.shenron.entity.LindverEntity;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
@@ -50,7 +50,7 @@ public final class LindverDeathMarkSystem {
         if (BURST_IN_PROGRESS.get() || !(event.getEntity().level() instanceof ServerLevel level))
             return;
         Entity source = event.getSource().getEntity();
-        if (!(source instanceof Warden lindver) || !LindverCombatController.isLindver(lindver))
+        if (!(source instanceof LindverEntity lindver) || !LindverCombatController.isLindver(lindver))
             return;
 
         LivingEntity target = event.getEntity();
@@ -64,7 +64,7 @@ public final class LindverDeathMarkSystem {
         addStack(level, lindver, target);
     }
 
-    private static void addStack(ServerLevel level, Warden lindver, LivingEntity target) {
+    private static void addStack(ServerLevel level, LindverEntity lindver, LivingEntity target) {
         CompoundTag root = target.getPersistentData();
         CompoundTag previous = root.contains(MARK_KEY, Tag.TAG_COMPOUND)
                 ? root.getCompound(MARK_KEY) : new CompoundTag();
@@ -99,7 +99,7 @@ public final class LindverDeathMarkSystem {
     }
 
     /** After the triggering hit: 18% of maxHealth - currentHealth, not max HP. */
-    private static void burst(ServerLevel level, Warden lindver, LivingEntity target) {
+    private static void burst(ServerLevel level, LindverEntity lindver, LivingEntity target) {
         double maxHp = target.getMaxHealth();
         double currentHp = target.getHealth();
         double missingHp = Math.max(0.0D, maxHp - currentHp);
