@@ -8,7 +8,7 @@ import net.minecraft.client.particle.SpriteSet;
 import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.core.particles.SimpleParticleType;
 
-/** Soft billowing white-silver mist based on the supplied SandStormParticle. */
+/** Cool blue-gray mist with a lightweight, fading billboard. */
 public final class SandStormParticle extends TextureSheetParticle {
     private final SpriteSet sprites;
 
@@ -21,10 +21,10 @@ public final class SandStormParticle extends TextureSheetParticle {
         this.zd = dz;
         this.gravity = 0.0F;
         this.friction = 0.96F;
-        this.quadSize *= 2.5F;
-        this.lifetime = 45 + random.nextInt(18);
-        this.setColor(0.85F, 0.89F, 0.96F);
-        this.setAlpha(0.43F);
+        this.quadSize *= 1.85F;
+        this.lifetime = 34 + random.nextInt(17);
+        this.setColor(0.26F, 0.56F, 0.67F);
+        this.setAlpha(0.35F);
         this.setSpriteFromAge(sprites);
     }
 
@@ -43,7 +43,7 @@ public final class SandStormParticle extends TextureSheetParticle {
     public void tick() {
         super.tick();
         if (removed) return;
-        setAlpha(0.43F * Math.max(0.0F, 1.0F - age / (float) lifetime));
+        setAlpha(0.35F * Math.max(0.0F, 1.0F - age / (float) lifetime));
         setSpriteFromAge(sprites);
     }
 

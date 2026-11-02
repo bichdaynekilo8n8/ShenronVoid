@@ -1,17 +1,17 @@
 package com.bich.shenron.entity;
 
 import com.bich.shenron.registry.ModDamageTypes;
+import com.bich.shenron.particle.ShenronDeathWaveOptions;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
 /**
  * Server-side part of the Ender Dragon-style death sequence.
@@ -27,14 +27,18 @@ public final class ShenronDeathCinematic {
     private static final double FINAL_BLAST_RADIUS = 64.0D;
     private static final double INITIAL_SHOCKWAVE_RADIUS = 4.0D;
     private static final double SHOCKWAVE_HALF_HEIGHT = 24.0D;
-    private static final DustParticleOptions CHARGE_DUST =
-            new DustParticleOptions(new Vector3f(0.73F, 0.53F, 0.96F), 1.65F);
+    private static final double CINEMATIC_VIEW_DISTANCE_SQR = 160.0D * 160.0D;
 
     private ShenronDeathCinematic() {
     }
 
     /** Ten-second buildup, with no Ender Dragon voice or roar. */
-    public static void startCharge(ServerLevel level, ShenronBossEntity boss) {
+    public static void startCharge(ServerLevel level, ShenronBossEntity boss,
+                                   int chargeDuration) {
+        sendCinematicMesh(level, new ShenronDeathWaveOptions(
+                        boss.getId(), ShenronDeathWaveOptions.CHARGE,
+                        chargeDuration, 9.0F, 0.95F),
+                boss.getX(), boss.getY(), boss.getZ());
         level.playSound(null, boss.getX(), boss.getY(), boss.getZ(),
                 SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 1.8F, 0.58F);
         level.sendParticles(ParticleTypes.END_ROD,
@@ -48,23 +52,11 @@ public final class ShenronDeathCinematic {
         double x = boss.getX();
         double y = boss.getY() + boss.getBbHeight() * 0.58D;
         double z = boss.getZ();
-        // Three cinematic beats: distant orbit, tightening helix, final compression.
-        if (tick % (tick < 140 ? 3 : 2) == 0) {
-            double radius = 9.0D - 8.05D * (fraction * fraction);
-            for (int i = 0; i < 14; i++) {
-                double angle = tick * (0.09D + 0.16D * fraction)
-                        + i * Math.PI * 2.0D / 14.0D;
-                double yy = y + Math.sin(angle * 2.0D + tick * 0.07D)
-                        * (2.1D - 1.25D * fraction);
-                level.sendParticles(CHARGE_DUST,
-                        x + Math.cos(angle) * radius, yy, z + Math.sin(angle) * radius,
-                        1, 0.0D, 0.0D, 0.0D, 0.0D);
-            }
-        }
-        if (tick % 6 == 0) {
+        // The inward helix is drawn client-side; keep only a few real sparks.
+        if (tick % 8 == 0) {
             level.sendParticles(ParticleTypes.END_ROD, x, y, z,
-                    5 + tick / 6, 2.2D - fraction, 1.8D - fraction,
-                    2.2D - fraction, 0.055D + 0.045D * fraction);
+                    4 + tick / 20, 2.2D - fraction, 1.8D - fraction,
+                    2.2D - fraction, 0.040D + 0.040D * fraction);
         }
         if (tick == 60 || tick == 120 || tick == 170) {
             level.playSound(null, x, y, z,
@@ -78,7 +70,8 @@ public final class ShenronDeathCinematic {
     }
 
     /** A single server-side blast. No terrain griefing, clone friendly fire, or dragon sound. */
-    public static void detonate(ServerLevel level, ShenronBossEntity boss) {
+    public static void detonate(ServerLevel level, ShenronBossEntity boss,
+                                int waveDuration) {
         double x = boss.getX();
         double y = boss.getY() + boss.getBbHeight() * 0.55D;
         double z = boss.getZ();
@@ -86,12 +79,17 @@ public final class ShenronDeathCinematic {
         // The explosion starts at Shenron, then damages distant targets ONLY
         // when its visible wavefront reaches them over the next two seconds.
         applyDamageBand(level, boss, center, 0.0D, INITIAL_SHOCKWAVE_RADIUS);
+        sendCinematicMesh(level, new ShenronDeathWaveOptions(
+                        boss.getId(), ShenronDeathWaveOptions.SHOCKWAVE,
+                        waveDuration, (float) INITIAL_SHOCKWAVE_RADIUS,
+                        (float) FINAL_BLAST_RADIUS),
+                x, y, z);
         level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, x, y, z,
                 1, 0.0D, 0.0D, 0.0D, 0.0D);
         level.sendParticles(ParticleTypes.FLASH, x, y, z,
                 3, 0.15D, 0.15D, 0.15D, 0.0D);
         level.sendParticles(ParticleTypes.END_ROD, x, y, z,
-                190, 3.0D, 2.5D, 3.0D, 0.27D);
+                80, 3.0D, 2.5D, 3.0D, 0.27D);
         level.playSound(null, x, y, z,
                 SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 5.0F, 0.67F);
     }
@@ -109,19 +107,16 @@ public final class ShenronDeathCinematic {
                 + spread * waveTick / duration;
         applyDamageBand(level, boss, center, inner, outer);
 
-        // Scale the sample density with circumference. Nearby rings stay cheap,
-        // while the sixty-four-block perimeter still reads as a continuous arc.
-        int segments = Math.min(72, Math.max(24, (int) Math.ceil(outer * 1.1D)));
-        for (int i = 0; i < segments; i++) {
-            double angle = i * Math.PI * 2.0D / segments + waveTick * 0.035D;
-            double xx = x + Math.cos(angle) * outer;
-            double zz = z + Math.sin(angle) * outer;
-            level.sendParticles(CHARGE_DUST, xx, center.y - 0.55D, zz,
-                    3, 0.85D, 0.5D, 0.85D, 0.02D);
-            if ((i + waveTick) % 6 == 0) {
-                level.sendParticles(ParticleTypes.END_ROD,
-                        xx, center.y + 0.25D, zz,
-                        2, 0.48D, 0.75D, 0.48D, 0.03D);
+        // The client wave spans 4 to 64 blocks in these same 40 damage ticks.
+    }
+
+    /** One long-distance particle packet per nearby player and cinematic stage. */
+    private static void sendCinematicMesh(ServerLevel level, ShenronDeathWaveOptions options,
+                                          double x, double y, double z) {
+        for (ServerPlayer viewer : level.players()) {
+            if (viewer.distanceToSqr(x, y, z) <= CINEMATIC_VIEW_DISTANCE_SQR) {
+                level.sendParticles(viewer, options, true,
+                        x, y, z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
             }
         }
     }

@@ -95,9 +95,16 @@ public class ShenronBossRenderer
             int alpha = Math.round((18.0F + 166.0F * arrival) * pulse);
             return Color.ofRGBA(175, 209, 232, Math.max(8, Math.min(190, alpha)));
         }
-        return entity.isPhase3Clone()
-                ? Color.ofRGBA(232, 205, 255, 128)
-                : super.getRenderColor(entity, partialTick, packedLight);
+        if (entity.isPhase3Clone()) {
+            // Emerald ghost armor fades in without a second render pass.
+            float age = Math.max(0.0F, entity.tickCount + partialTick);
+            float fade = Math.min(1.0F, age / 18.0F);
+            fade = fade * fade * (3.0F - 2.0F * fade);
+            float pulse = 0.92F + 0.08F * (float) Math.sin(age * 0.17F);
+            int opacity = Math.round((10.0F + 176.0F * fade) * pulse);
+            return Color.ofRGBA(119, 242, 188, Math.max(8, Math.min(198, opacity)));
+        }
+        return super.getRenderColor(entity, partialTick, packedLight);
     }
 
     @Override
@@ -107,7 +114,7 @@ public class ShenronBossRenderer
         // after we turn off the bright armor. Full-bright affects lighting,
         // not the actual skin colors or transparent portions of the texture.
         int bodyLight = entity.isDeathCharging() || entity.isDeathCinematic()
-                || (entity.isShadowClone() && !entity.isPhase3Clone())
+                || entity.isShadowClone()
                 ? 0xF000F0 : packedLight;
         super.render(entity, entityYaw, partialTick, poseStack, buffers, bodyLight);
         if (entity.isDeathCinematic()) {

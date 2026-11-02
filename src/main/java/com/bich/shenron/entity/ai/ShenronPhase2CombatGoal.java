@@ -12,7 +12,9 @@ import com.bich.shenron.particle.AbyssNovaOptions;
 import com.bich.shenron.particle.DarkMeteorOptions;
 import com.bich.shenron.particle.CounterBurstOptions;
 import com.bich.shenron.particle.VoidGraspOptions;
+import com.bich.shenron.particle.ThroatGrabOptions;
 import com.bich.shenron.particle.AreaCurseOptions;
+import com.bich.shenron.particle.Phase3CloneOptions;
 import com.bich.shenron.registry.ModEntities;
 import com.bich.shenron.registry.ModParticles;
 
@@ -73,6 +75,16 @@ public class ShenronPhase2CombatGoal extends Goal {
     private static final double GIANT_SWORD_RANGE = 24.0D;
     private static final double GIANT_SWORD_VERTICAL_RANGE = 7.0D;
     private static final double GIANT_SWORD_HALF_ANGLE_DEGREES = 15.0D;
+    // 5.5s: blink, catch, ascend, compress ten times, then throw.
+    private static final int GRAB_CATCH_TICK = 105;
+    private static final int GRAB_LIFT_START_TICK = 103;
+    private static final int GRAB_LIFT_END_TICK = 78;
+    private static final int GRAB_DRAIN_FIRST_TICK = 72;
+    private static final int GRAB_DRAIN_LAST_TICK = 18;
+    private static final int GRAB_DRAIN_INTERVAL = 6;
+    private static final int GRAB_THROW_TICK = 10;
+    private static final double GRAB_FORWARD = 0.72D;
+    private static final double GRAB_HAND_HEIGHT = 1.52D;
 
     // =====================================
     // 1. DANH SACH KY NANG PHASE 2
@@ -122,6 +134,8 @@ public class ShenronPhase2CombatGoal extends Goal {
                     new Vector3f(0.78F, 0.84F, 0.92F),
                     1.5F
             );
+    private static final DustParticleOptions TORNADO_CYAN_DUST =
+            new DustParticleOptions(new Vector3f(0.31F, 0.82F, 0.94F), 1.3F);
     private static final DustParticleOptions VOID_TELEPORT_VIOLET_DUST =
             new DustParticleOptions(new Vector3f(0.65F, 0.37F, 0.97F), 1.15F);
     private static final DustParticleOptions NOVA_VIOLET_DUST =
@@ -179,6 +193,9 @@ public class ShenronPhase2CombatGoal extends Goal {
     private LivingEntity grabbedVictim;
     private Vec3 grabThrowDirection = Vec3.ZERO;
     private boolean grabbed;
+    private boolean grabWarped;
+    private boolean grabVictimHadNoGravity;
+    private float grabLockedYaw;
 
     public ShenronPhase2CombatGoal(ShenronBossEntity boss) {
         this.boss = boss;
@@ -721,6 +738,8 @@ public class ShenronPhase2CombatGoal extends Goal {
         if (skill == Skill.THROAT_GRAB) {
             grabbedVictim = target;
             grabbed = false;
+            grabWarped = false;
+            grabVictimHadNoGravity = false;
             grabThrowDirection = Vec3.ZERO;
         }
 
@@ -815,6 +834,7 @@ public class ShenronPhase2CombatGoal extends Goal {
         boss.getNavigation().stop();
 
         if (target != null && target.isAlive()
+                && activeSkill != Skill.THROAT_GRAB
                 && !(activeSkill == Skill.GIANT_SWORD
                 && remainingTicks <= GIANT_SWORD_DIRECTION_LOCK_TICK)) {
             boss.getLookControl().setLookAt(target, 30.0F, 30.0F);
@@ -825,6 +845,9 @@ public class ShenronPhase2CombatGoal extends Goal {
                 && activeSkill != Skill.INHERITED_HEAL
                 && activeSkill != Skill.GIANT_SWORD
                 && activeSkill != Skill.ABYSS_NOVA
+                && activeSkill != Skill.THROAT_GRAB
+                && activeSkill != Skill.PHASE3_CLONES
+                && activeSkill != Skill.TORNADO_FIELD
                 && remainingTicks % 5 == 0) {
             particles(serverLevel, boss.position().add(0, 1, 0), 12);
         }
@@ -845,12 +868,28 @@ public class ShenronPhase2CombatGoal extends Goal {
                 tickThroatGrab(serverLevel);
             }
             case PHASE3_CLONES -> {
+                if (remainingTicks == Skill.PHASE3_CLONES.duration) {
+                    // Four green channels animate during the cast windup.
+                    serverLevel.sendParticles(new Phase3CloneOptions(
+                                    boss.getId(), Phase3CloneOptions.CHARGE),
+                            boss.getX(), boss.getY(), boss.getZ(),
+                            1, 0.0D, 0.0D, 0.0D, 0.0D);
+                }
                 if (remainingTicks == 18) summonPhase3Shadows(serverLevel);
             }
             case TORNADO_FIELD -> {
+                if (remainingTicks > 20 && remainingTicks % 5 == 0) {
+                    serverLevel.sendParticles(TORNADO_CYAN_DUST,
+                            boss.getX(), boss.getY() + 1.2D, boss.getZ(),
+                            8, 0.75D, 0.95D, 0.75D, 0.012D);
+                }
                 if (remainingTicks == 20) {
                     ShenronPhase3SkillSystem.spawnTornadoField(boss);
-                    spawnSilverRing(serverLevel, boss.position(), 18.0D, 56);
+                    // Cyan caster burst; the previous 18-block silver ring
+                    // misleadingly suggested a much larger attack radius.
+                    serverLevel.sendParticles(TORNADO_CYAN_DUST,
+                            boss.getX(), boss.getY() + 0.9D, boss.getZ(),
+                            25, 1.2D, 0.6D, 1.2D, 0.024D);
                 }
             }
             case BLACK_HOLE -> {
@@ -1149,6 +1188,7 @@ public class ShenronPhase2CombatGoal extends Goal {
             }
         }
 
+        releaseGrabVictim();
         activeSkill = null;
         boss.setPhase2SkillCasting(false);
         boss.setPhase2FlightMovementLocked(false);
@@ -1162,6 +1202,7 @@ public class ShenronPhase2CombatGoal extends Goal {
         activeSynergyFinisher = false;
         grabbedVictim = null;
         grabbed = false;
+        grabWarped = false;
         grabThrowDirection = Vec3.ZERO;
         swordInterrupted = false;
         giantSwordLockedDirection = Vec3.ZERO;
@@ -1542,23 +1583,23 @@ public class ShenronPhase2CombatGoal extends Goal {
     // 10. CAC HAM DUNG CHUNG
     // =====================================
 
-    /** Skill 7: start immediately, then drain every 10 ticks for 5 seconds. */
+    /** Skill 7: blink, catch between both palms, fly, compress, and throw. */
     private void tickThroatGrab(ServerLevel level) {
         LivingEntity victim = grabbedVictim;
         if (victim == null || !victim.isAlive()
+                || victim.level() != level
                 || (victim instanceof Player player && (player.isCreative() || player.isSpectator()))) {
-            grabbed = false;
-            remainingTicks = 1;
+            cancelThroatGrab();
             return;
         }
 
-        if (!grabbed) {
+        if (!grabWarped) {
             Vec3 destination = findSafeGrabPosition(level, victim);
             if (destination == null) {
-                remainingTicks = 1;
+                cancelThroatGrab();
                 return;
             }
-            particles(level, boss.position().add(0, 1, 0), 35);
+            spawnThroatGrabEffect(level, boss.position(), victim, ThroatGrabOptions.WARP);
             boss.teleportTo(destination.x, destination.y, destination.z);
             boss.getNavigation().stop();
             Vec3 towards = victim.position().subtract(boss.position());
@@ -1570,63 +1611,141 @@ public class ShenronPhase2CombatGoal extends Goal {
             if (grabThrowDirection.lengthSqr() < 0.0001D) {
                 grabThrowDirection = new Vec3(0.0D, 0.0D, 1.0D);
             }
-            grabbed = true;
+            grabLockedYaw = (float) (Math.toDegrees(Math.atan2(
+                    grabThrowDirection.z, grabThrowDirection.x)) - 90.0D);
+            victim.stopRiding();
+            grabVictimHadNoGravity = victim.isNoGravity();
+            // A player can disconnect mid-grab. Never persist a modified
+            // no-gravity flag into player data; per-tick anchoring suffices.
+            if (!(victim instanceof Player)) victim.setNoGravity(true);
+            grabWarped = true;
+            spawnThroatGrabEffect(level, boss.position(), victim, ThroatGrabOptions.WARP);
             playSound(SoundEvents.ENDERMAN_TELEPORT);
         }
 
-        if (remainingTicks > 10) {
-            // Carry the enemy at throat height while ascending without phasing through blocks.
-            double rise = 0.12D;
-            if (boss.getY() + boss.getBbHeight() + rise < level.getMaxBuildHeight()
-                    && !level.getBlockCollisions(boss,
-                    boss.getBoundingBox().move(0.0D, rise, 0.0D)).iterator().hasNext()) {
-                boss.teleportTo(boss.getX(), boss.getY() + rise, boss.getZ());
-            }
-            boss.setDeltaMovement(Vec3.ZERO);
-            boss.fallDistance = 0.0F;
+        // No LookControl while the victim is held; all offsets use this yaw.
+        boss.setYRot(grabLockedYaw);
+        boss.setYHeadRot(grabLockedYaw);
+        boss.yBodyRot = grabLockedYaw;
+        boss.setDeltaMovement(Vec3.ZERO);
+        boss.fallDistance = 0.0F;
 
-            Vec3 heldPosition = boss.position()
-                    .add(grabThrowDirection.scale(0.7D)).add(0.0D, 1.8D, 0.0D);
-            AABB heldBox = victim.getBoundingBox().move(heldPosition.subtract(victim.position()));
-            if (!level.getBlockCollisions(victim, heldBox).iterator().hasNext()) {
-                victim.teleportTo(heldPosition.x, heldPosition.y, heldPosition.z);
+        // Four reach ticks: bring the player BETWEEN both hands.
+        if (remainingTicks > GRAB_CATCH_TICK) {
+            if (remainingTicks != Skill.THROAT_GRAB.duration) {
+                double fraction = 1.0D / (remainingTicks - GRAB_CATCH_TICK);
+                Vec3 next = victim.position().lerp(heldGrabPosition(victim), fraction);
+                if (!placeGrabbedVictim(level, victim, next)) cancelThroatGrab();
             }
-            victim.setDeltaMovement(Vec3.ZERO);
-            victim.fallDistance = 0.0F;
-            victim.hurtMarked = true;
+            return;
+        }
 
-            if (remainingTicks % 5 == 0) {
-                level.sendParticles(ParticleTypes.END_ROD, victim.getX(),
-                        victim.getY() + victim.getBbHeight() * 0.7D, victim.getZ(),
-                        10, 0.25D, 0.5D, 0.25D, 0.025D);
-            }
-            // 110, 100, ... 20: exactly 10 hits; throw at 10 (5 seconds later).
-            if ((110 - remainingTicks) % 10 == 0) {
-                float stolenHealth = ShenronCombatDamage.hitPhase3Drain(boss, victim);
-                // Copies may perform the damaging grab, but cannot self-heal.
-                if (stolenHealth > 0.0F && !boss.isShadowClone()) {
-                    boss.heal(stolenHealth);
-                    level.sendParticles(ShenronSilverAfterglow.WHITE,
-                            boss.getX(), boss.getY() + boss.getBbHeight(), boss.getZ(),
-                            5, 0.4D, 0.4D, 0.4D, 0.01D);
+        if (!grabbed) {
+            grabbed = true;
+            spawnThroatGrabEffect(level, victim.position(), victim, ThroatGrabOptions.HOLD);
+        }
+
+        if (remainingTicks > GRAB_THROW_TICK) {
+            // Check both next hitboxes so a ceiling never separates them.
+            if (remainingTicks <= GRAB_LIFT_START_TICK
+                    && remainingTicks >= GRAB_LIFT_END_TICK) {
+                double progress = (GRAB_LIFT_START_TICK - remainingTicks)
+                        / (double) (GRAB_LIFT_START_TICK - GRAB_LIFT_END_TICK);
+                double rise = 0.055D + 0.060D * Math.sin(Math.PI * progress);
+                Vec3 nextHeld = heldGrabPosition(victim).add(0.0D, rise, 0.0D);
+                AABB nextBossBox = boss.getBoundingBox().move(0.0D, rise, 0.0D);
+                if (canPlaceGrabbedVictim(level, victim, nextHeld)
+                        && boss.getY() + boss.getBbHeight() + rise < level.getMaxBuildHeight()
+                        && !level.getBlockCollisions(boss, nextBossBox).iterator().hasNext()) {
+                    boss.teleportTo(boss.getX(), boss.getY() + rise, boss.getZ());
                 }
             }
-        } else if (remainingTicks == 10) {
+            if (!placeGrabbedVictim(level, victim, heldGrabPosition(victim))) {
+                cancelThroatGrab();
+                return;
+            }
+
+            // Ten original life-steal hits occur AFTER ascent:
+            // remaining 72, 66, ... 18, matching the compression keyframes.
+            if (remainingTicks <= GRAB_DRAIN_FIRST_TICK
+                    && remainingTicks >= GRAB_DRAIN_LAST_TICK
+                    && (GRAB_DRAIN_FIRST_TICK - remainingTicks) % GRAB_DRAIN_INTERVAL == 0) {
+                float stolenHealth = ShenronCombatDamage.hitPhase3Drain(boss, victim);
+                if (stolenHealth > 0.0F) {
+                    // Only a successful HP reduction creates a siphon pulse.
+                    // Copies use a separate stage without the heal bloom.
+                    spawnThroatGrabEffect(level, victim.position(), victim,
+                            boss.isShadowClone() ? ThroatGrabOptions.SIPHON_CLONE
+                                    : ThroatGrabOptions.SIPHON);
+                    if (!boss.isShadowClone()) boss.heal(stolenHealth);
+                }
+            }
+        } else if (remainingTicks == GRAB_THROW_TICK) {
             // 18-24 blocks unless a wall, floor, or another obstacle interrupts.
+            spawnThroatGrabEffect(level, victim.position(), victim, ThroatGrabOptions.THROW);
+            releaseGrabVictim();
             ShenronThrowCollisionHandler.launch(boss, victim, grabThrowDirection,
                     18.0D + boss.getRandom().nextDouble() * 6.0D);
-            particles(level, victim.position().add(0, 1, 0), 55);
-            playSound(SoundEvents.GENERIC_EXPLODE);
-            grabbed = false;
+            playSound(SoundEvents.WITHER_SHOOT);
             grabbedVictim = null;
             remainingTicks = 1;
         }
     }
 
+    private Vec3 heldGrabPosition(LivingEntity victim) {
+        double bossScale = boss.getBbHeight() / 2.34D;
+        return boss.position().add(grabThrowDirection.scale(GRAB_FORWARD * bossScale))
+                .add(0.0D, GRAB_HAND_HEIGHT * bossScale
+                        - victim.getBbHeight() * 0.80D, 0.0D);
+    }
+
+    private boolean canPlaceGrabbedVictim(ServerLevel level, LivingEntity victim, Vec3 position) {
+        BlockPos blockPos = BlockPos.containing(position);
+        if (!level.hasChunkAt(blockPos)
+                || !level.getWorldBorder().isWithinBounds(blockPos)
+                || position.y < level.getMinBuildHeight()
+                || position.y + victim.getBbHeight() >= level.getMaxBuildHeight()) return false;
+        AABB projected = victim.getBoundingBox().move(position.subtract(victim.position()));
+        // Intentional collision with Shenron's palms must remain possible.
+        return !level.getBlockCollisions(victim, projected).iterator().hasNext();
+    }
+
+    private boolean placeGrabbedVictim(ServerLevel level, LivingEntity victim, Vec3 position) {
+        if (!canPlaceGrabbedVictim(level, victim, position)) return false;
+        victim.teleportTo(position.x, position.y, position.z);
+        victim.setDeltaMovement(Vec3.ZERO);
+        victim.fallDistance = 0.0F;
+        victim.hurtMarked = true;
+        return true;
+    }
+
+    private void releaseGrabVictim() {
+        if (grabWarped && grabbedVictim != null) {
+            if (!(grabbedVictim instanceof Player)) {
+                grabbedVictim.setNoGravity(grabVictimHadNoGravity);
+            }
+            grabbedVictim.fallDistance = 0.0F;
+        }
+        grabbed = false;
+        grabWarped = false;
+    }
+
+    private void cancelThroatGrab() {
+        releaseGrabVictim();
+        remainingTicks = 1;
+    }
+
+    private void spawnThroatGrabEffect(ServerLevel level, Vec3 center,
+                                       LivingEntity victim, int stage) {
+        level.sendParticles(new ThroatGrabOptions(boss.getId(), victim.getId(), stage),
+                center.x, center.y, center.z,
+                1, 0.0D, 0.0D, 0.0D, 0.0D);
+    }
+
     private Vec3 findSafeGrabPosition(ServerLevel level, LivingEntity victim) {
         for (int attempt = 0; attempt < 24; attempt++) {
             double angle = (Math.PI * 2.0D * attempt / 24.0D);
-            double radius = 2.0D + boss.getRandom().nextDouble() * 0.8D;
+            double radius = 1.50D + boss.getRandom().nextDouble() * 0.32D;
             double x = victim.getX() + Math.cos(angle) * radius;
             double y = victim.getY() + (attempt % 3) * 0.5D;
             double z = victim.getZ() + Math.sin(angle) * radius;
@@ -1636,8 +1755,30 @@ public class ShenronPhase2CombatGoal extends Goal {
                     || y + boss.getBbHeight() >= level.getMaxBuildHeight()) continue;
             AABB candidate = boss.getBoundingBox().move(
                     x - boss.getX(), y - boss.getY(), z - boss.getZ());
+            Vec3 facing = new Vec3(victim.getX() - x, 0.0D, victim.getZ() - z);
+            if (facing.lengthSqr() < 1.0E-5D) continue;
+            double bossScale = boss.getBbHeight() / 2.34D;
+            Vec3 heldPosition = new Vec3(x, y + GRAB_HAND_HEIGHT * bossScale
+                    - victim.getBbHeight() * 0.80D, z)
+                    .add(facing.normalize().scale(GRAB_FORWARD * bossScale));
+            AABB expectedVictim = victim.getBoundingBox().move(
+                    heldPosition.subtract(victim.position()));
+            if (heldPosition.y + victim.getBbHeight() >= level.getMaxBuildHeight()) continue;
             if (level.noCollision(boss, candidate)
-                    && !candidate.intersects(victim.getBoundingBox().inflate(0.15D))) {
+                    && !candidate.intersects(victim.getBoundingBox().inflate(0.15D))
+                    && !level.getBlockCollisions(victim, expectedVictim).iterator().hasNext()) {
+                // Reject a catch corridor through solid blocks.
+                boolean freePath = true;
+                for (int step = 1; step < 5; step++) {
+                    Vec3 intermediate = victim.position().lerp(heldPosition, step / 5.0D);
+                    AABB swept = victim.getBoundingBox().move(
+                            intermediate.subtract(victim.position()));
+                    if (level.getBlockCollisions(victim, swept).iterator().hasNext()) {
+                        freePath = false;
+                        break;
+                    }
+                }
+                if (!freePath) continue;
                 return new Vec3(x, y, z);
             }
         }
@@ -1685,11 +1826,12 @@ public class ShenronPhase2CombatGoal extends Goal {
                 if (!level.noCollision(shadow)) continue;
                 shadow.initializePhase3Clone(boss);
                 if (level.addFreshEntity(shadow)) {
-                    level.sendParticles(ParticleTypes.END_ROD,
-                            x, y + 1.5D, z, 60,
-                            0.9D, 1.6D, 0.9D, 0.10D);
+                    // One mesh per successfully summoned clone instead of 60 rods.
+                    level.sendParticles(new Phase3CloneOptions(
+                                    shadow.getId(), Phase3CloneOptions.MATERIALIZE),
+                            x, y, z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+                    break;
                 }
-                break;
             }
         }
     }

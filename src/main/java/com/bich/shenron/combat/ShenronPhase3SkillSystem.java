@@ -320,16 +320,9 @@ public final class ShenronPhase3SkillSystem {
                 iterator.remove();
                 continue;
             }
-            double phase = boss.tickCount * 0.34D;
-            for (int y = 0; y <= 12; y += 2) {
-                double radius = 1.0D + y * 0.16D;
-                double angle = phase + y * 0.72D;
-                level.sendParticles((y & 2) == 0 ? ParticleTypes.CLOUD : ParticleTypes.END_ROD,
-                        tornado.center.x + Math.cos(angle) * radius,
-                        tornado.center.y + y * 0.62D,
-                        tornado.center.z + Math.sin(angle) * radius,
-                        2, 0.18D, 0.28D, 0.18D, 0.02D);
-            }
+            // All persistent visuals live in ShenronSilverTornadoEntity's
+            // client renderer/emitter. Do not broadcast dozens of redundant
+            // CLOUD/END_ROD packets each tick for four 30-second hazards.
             AABB area = new AABB(tornado.center.x - 3.5D, tornado.center.y - 2.0D,
                     tornado.center.z - 3.5D, tornado.center.x + 3.5D,
                     tornado.center.y + 10.0D, tornado.center.z + 3.5D);

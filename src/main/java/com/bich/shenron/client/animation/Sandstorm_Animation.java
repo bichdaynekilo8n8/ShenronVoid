@@ -1,8 +1,8 @@
 package com.bich.shenron.client.animation;
 
-/** Standalone replacement for the supplied four-channel Lionfish animation. */
+/** Smooth, fully client-side cyclone timing; never changes hazard lifetime. */
 public final class Sandstorm_Animation {
-    private static final int TRANSITION_TICKS = 7;
+    private static final int TRANSITION_TICKS = 20;
     private Sandstorm_Animation() { }
 
     public static float visibility(float age, int duration) {
@@ -12,11 +12,11 @@ public final class Sandstorm_Animation {
     }
 
     public static float rotation(float age, int strand) {
-        return (float) ((age / TRANSITION_TICKS) * (Math.PI * 2.0D) + strand * Math.PI * 0.5D);
+        return (float) (age * 0.172D + strand * Math.PI * 0.5D);
     }
 
     public static float rise(float age, int strand) {
-        return (float) (0.22D * Math.sin(age * 0.24D + strand * 0.8D));
+        return (float) (0.16D * Math.sin(age * 0.105D + strand * 0.85D));
     }
 
     private static float smooth(float t) {

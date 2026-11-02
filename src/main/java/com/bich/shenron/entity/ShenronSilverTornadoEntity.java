@@ -2,6 +2,7 @@ package com.bich.shenron.entity;
 
 import com.bich.shenron.registry.ModEntities;
 import com.bich.shenron.registry.ModParticles;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.entity.Entity;
@@ -48,22 +49,36 @@ public final class ShenronSilverTornadoEntity extends Entity {
             return;
         }
         if (level().isClientSide) {
-            if (tickCount % 2 == 0) {
-                double angle = tickCount * 0.42D + random.nextDouble() * Math.PI * 2.0D;
-                double height = 0.5D + random.nextDouble() * 7.0D;
-                double radius = 0.7D + height * 0.19D;
+            // Only this visual entity emits continuous motes. The gameplay
+            // hazard remains server-authoritative and lasts exactly 600 ticks.
+            float visibility = Math.min(1.0F, Math.min(
+                    tickCount / 20.0F, (DURATION_TICKS - tickCount) / 20.0F));
+            if (visibility <= 0.0F) return;
+            if (tickCount % 4 == 0) {
+                double angle = tickCount * 0.172D + random.nextDouble() * Math.PI * 2.0D;
+                double height = 0.5D + random.nextDouble() * 8.9D;
+                double radius = (0.57D + height * 0.235D) * visibility;
                 level().addParticle(ModParticles.STORM_TRAIL.get(),
                         getX(), getY(), getZ(), radius, height, angle);
             }
-            if (tickCount % 3 == 0) {
-                double angle = tickCount * 0.38D + random.nextDouble() * Math.PI * 2.0D;
-                double height = random.nextDouble() * 7.2D;
-                double radius = 0.65D + height * 0.18D;
+            if (tickCount % 7 == 0) {
+                double angle = tickCount * 0.15D + random.nextDouble() * Math.PI * 2.0D;
+                double height = random.nextDouble() * 9.2D;
+                double radius = (0.50D + height * 0.24D) * visibility;
                 level().addParticle(ModParticles.SANDSTORM_MIST.get(),
                         getX() + Math.cos(angle) * radius, getY() + height,
                         getZ() + Math.sin(angle) * radius,
-                        -Math.sin(angle) * 0.12D, 0.05D,
-                        Math.cos(angle) * 0.12D);
+                        -Math.sin(angle) * 0.085D, 0.045D,
+                        Math.cos(angle) * 0.085D);
+            }
+            if (tickCount % 11 == 0) {
+                double height = 0.9D + random.nextDouble() * 8.1D;
+                double angle = tickCount * 0.18D + random.nextDouble() * Math.PI * 2.0D;
+                double radius = (0.50D + height * 0.22D) * visibility;
+                level().addParticle(ParticleTypes.END_ROD,
+                        getX() + Math.cos(angle) * radius, getY() + height,
+                        getZ() + Math.sin(angle) * radius,
+                        0.0D, 0.018D, 0.0D);
             }
         }
     }

@@ -1,10 +1,17 @@
 package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.particle.ThroatGrabOptions;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -72,6 +79,29 @@ public final class ShenronThrowCollisionHandler {
                         && !(other instanceof ShenronBossEntity)).isEmpty();
         if (victim.horizontalCollision || victim.verticalCollision || hitOtherEntity) {
             ShenronCombatDamage.hitPhase3ThrowCollision(boss, victim);
+            // Visual impact comes only from real obstacle collision, never
+            // simply from the 18-24 block throw-distance limit.
+            Vec3 contact = victim.position().add(0.0D,
+                    victim.getBbHeight() * 0.35D, 0.0D);
+            level.sendParticles(new ThroatGrabOptions(boss.getId(), victim.getId(),
+                            ThroatGrabOptions.IMPACT),
+                    contact.x, contact.y, contact.z,
+                    1, 0.0D, 0.0D, 0.0D, 0.0D);
+            BlockPos wall = BlockPos.containing(contact.x + data.getDouble(VECTOR_X) * 0.4D,
+                    contact.y, contact.z + data.getDouble(VECTOR_Z) * 0.4D);
+            BlockState debris = level.getBlockState(wall);
+            if (debris.isAir()) {
+                debris = level.getBlockState(victim.blockPosition().below());
+            }
+            if (!debris.isAir()) {
+                level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, debris),
+                        contact.x, contact.y, contact.z,
+                        12, 0.3D, 0.2D, 0.3D, 0.07D);
+            }
+            level.sendParticles(ParticleTypes.POOF, contact.x, contact.y, contact.z,
+                    8, 0.26D, 0.23D, 0.26D, 0.035D);
+            level.playSound(null, contact.x, contact.y, contact.z,
+                    SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 0.9F, 1.35F);
             victim.setDeltaMovement(Vec3.ZERO);
             victim.hurtMarked = true;
             clear(data);

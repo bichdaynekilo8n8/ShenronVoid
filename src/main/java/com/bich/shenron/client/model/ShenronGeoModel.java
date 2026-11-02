@@ -101,6 +101,10 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
             // Keep the fractured armor visible until the damaging implosion.
             return CRACK_FRAMES[Math.floorMod(entity.tickCount, FLOW_FRAMES)];
         }
+        // Phase-3 shadows have zero gameplay Shield but retain Phase-3 armor.
+        if (entity.isPhase3Clone()) {
+            return SHIELD_FRAMES[Math.floorMod(entity.tickCount, FLOW_FRAMES)];
+        }
         if (!entity.hasShield()) {
             return BROKEN;
         }
@@ -125,7 +129,8 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         // armor meshes and orbiting blades are separate bones in both geo
         // models; hide them for the entire prone/levitation/dissolve scene.
         boolean visible = !entity.isDeathCinematic()
-                && (entity.isDeathCharging() || entity.isDeathLanding() || entity.hasShield());
+                && (entity.isDeathCharging() || entity.isDeathLanding()
+                || entity.hasShield() || entity.isPhase3Clone());
         if (entity.isDeathCinematic()) {
             for (String name : BODY_BONES) {
                 var bodyBone = getAnimationProcessor().getBone(name);

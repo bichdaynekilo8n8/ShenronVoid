@@ -8,7 +8,7 @@ import net.minecraft.client.particle.SpriteSet;
 import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.core.particles.SimpleParticleType;
 
-/** Silver-white orbiting trail, ported from the supplied Cataclysm effect. */
+/** Light cyan soul-wind ribbon orbiting the persistent cyclone. */
 public final class StormParticle extends TextureSheetParticle {
     private final SpriteSet sprites;
     private final double centerX;
@@ -25,15 +25,15 @@ public final class StormParticle extends TextureSheetParticle {
         this.centerX = x;
         this.centerY = y;
         this.centerZ = z;
-        this.radius = Math.max(0.15D, Math.min(3.0D, Math.abs(radius)));
-        this.height = Math.max(0.0D, Math.min(8.0D, height));
+        this.radius = Math.max(0.15D, Math.min(3.2D, Math.abs(radius)));
+        this.height = Math.max(0.0D, Math.min(9.8D, height));
         this.initialAngle = angle;
         this.gravity = 0.0F;
         this.friction = 1.0F;
-        this.lifetime = 20 + random.nextInt(20);
-        this.quadSize = 0.40F + random.nextFloat() * 0.32F;
-        this.setColor(0.88F, 0.93F, 1.0F);
-        this.setAlpha(0.82F);
+        this.lifetime = 20 + random.nextInt(14);
+        this.quadSize = 0.27F + random.nextFloat() * 0.22F;
+        this.setColor(0.43F, 0.90F, 0.97F);
+        this.setAlpha(0.72F);
         this.setSpriteFromAge(sprites);
         orbit();
         this.xo = this.x;
@@ -42,9 +42,9 @@ public final class StormParticle extends TextureSheetParticle {
     }
 
     private void orbit() {
-        double angle = initialAngle + age * 0.38D;
+        double angle = initialAngle + age * 0.27D;
         this.setPos(centerX + Math.cos(angle) * radius,
-                centerY + height + age * 0.015D,
+                centerY + height + age * 0.012D,
                 centerZ + Math.sin(angle) * radius);
     }
 
@@ -53,7 +53,7 @@ public final class StormParticle extends TextureSheetParticle {
         super.tick();
         if (removed) return;
         orbit();
-        setAlpha(0.82F * Math.max(0.0F, 1.0F - age / (float) lifetime));
+        setAlpha(0.72F * Math.max(0.0F, 1.0F - age / (float) lifetime));
         setSpriteFromAge(sprites);
     }
 

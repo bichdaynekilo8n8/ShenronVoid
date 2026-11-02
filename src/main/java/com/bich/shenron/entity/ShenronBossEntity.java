@@ -248,7 +248,15 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     }
 
     private void emitShadowCloneDissolve() {
-        if (this.isPhase3Clone() || !(this.level() instanceof ServerLevel level)) return;
+        if (!(this.level() instanceof ServerLevel level)) return;
+        if (this.isPhase3Clone()) {
+            // One soul-dissolve mesh; Phase-2's original FX is untouched.
+            level.sendParticles(new com.bich.shenron.particle.Phase3CloneOptions(
+                            this.getId(), com.bich.shenron.particle.Phase3CloneOptions.DISSOLVE),
+                    this.getX(), this.getY(), this.getZ(),
+                    1, 0.0D, 0.0D, 0.0D, 0.0D);
+            return;
+        }
         level.sendParticles(com.bich.shenron.registry.ModParticles.SHADOW_CLONE_RING.get(),
                 this.getX(), this.getY() + 0.13D, this.getZ(), 1, 0, 0, 0, 0);
         level.sendParticles(com.bich.shenron.registry.ModParticles.SHADOW_CLONE_SHARD.get(),
@@ -4118,7 +4126,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         this.noPhysics = true;
         this.setDeltaMovement(Vec3.ZERO);
         if (this.level() instanceof ServerLevel level) {
-            ShenronDeathCinematic.startCharge(level, this);
+            ShenronDeathCinematic.startCharge(level, this, DEATH_CHARGE_DURATION);
         }
     }
 
@@ -4133,7 +4141,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                 DEATH_CHARGE_DURATION);
         if (this.deathChargeTicks == DEATH_CHARGE_DURATION) {
             this.entityData.set(DATA_DEATH_CHARGING, false);
-            ShenronDeathCinematic.detonate(level, this);
+            ShenronDeathCinematic.detonate(level, this, DEATH_SHOCKWAVE_DURATION);
             startDeathCinematic();
         }
     }

@@ -5,10 +5,13 @@ import com.bich.shenron.particle.AbyssSlashOptions;
 import com.bich.shenron.particle.AbyssNovaOptions;
 import com.bich.shenron.particle.DarkMeteorOptions;
 import com.bich.shenron.particle.CounterBurstOptions;
+import com.bich.shenron.particle.Phase3CloneOptions;
+import com.bich.shenron.particle.ShenronDeathWaveOptions;
 import com.bich.shenron.particle.AreaCurseOptions;
 import com.bich.shenron.particle.ShenronHealOptions;
 import com.bich.shenron.particle.VoidPulseOptions;
 import com.bich.shenron.particle.VoidGraspOptions;
+import com.bich.shenron.particle.ThroatGrabOptions;
 import com.bich.shenron.particle.VoidTeleportOptions;
 import com.bich.shenron.particle.VoidSlashSwingOptions;
 import com.mojang.serialization.MapCodec;
@@ -123,6 +126,20 @@ public final class ModParticles {
                 }
             });
 
+    /** Crimson/violet throat restraint, ten lifesteal pulses and real throw impact. */
+    public static final Supplier<ParticleType<ThroatGrabOptions>> THROAT_GRAB =
+            PARTICLES.register("throat_grab", () -> new ParticleType<ThroatGrabOptions>(false) {
+                @Override
+                public MapCodec<ThroatGrabOptions> codec() {
+                    return ThroatGrabOptions.MAP_CODEC;
+                }
+
+                @Override
+                public StreamCodec<? super RegistryFriendlyByteBuf, ThroatGrabOptions> streamCodec() {
+                    return ThroatGrabOptions.STREAM_CODEC;
+                }
+            });
+
     /** Three locked amber/obsidian meteor warnings, descending cores and impacts. */
     public static final Supplier<ParticleType<DarkMeteorOptions>> DARK_METEOR =
             PARTICLES.register("dark_meteor", () -> new ParticleType<DarkMeteorOptions>(false) {
@@ -148,6 +165,20 @@ public final class ModParticles {
                 @Override
                 public StreamCodec<? super RegistryFriendlyByteBuf, CounterBurstOptions> streamCodec() {
                     return CounterBurstOptions.STREAM_CODEC;
+                }
+            });
+
+    /** One client mesh for the final 10-second charge and 64-block shockwave. */
+    public static final Supplier<ParticleType<ShenronDeathWaveOptions>> SHENRON_DEATH_WAVE =
+            PARTICLES.register("shenron_death_wave", () -> new ParticleType<ShenronDeathWaveOptions>(false) {
+                @Override
+                public MapCodec<ShenronDeathWaveOptions> codec() {
+                    return ShenronDeathWaveOptions.MAP_CODEC;
+                }
+
+                @Override
+                public StreamCodec<? super RegistryFriendlyByteBuf, ShenronDeathWaveOptions> streamCodec() {
+                    return ShenronDeathWaveOptions.STREAM_CODEC;
                 }
             });
 
@@ -194,6 +225,20 @@ public final class ModParticles {
             PARTICLES.register("shadow_clone_veil", () -> new SimpleParticleType(false));
     public static final Supplier<SimpleParticleType> SHADOW_CLONE_SHARD =
             PARTICLES.register("shadow_clone_shard", () -> new SimpleParticleType(false));
+
+    /** Spectral-green Phase-3 summon, materialization and dissolve meshes. */
+    public static final Supplier<ParticleType<Phase3CloneOptions>> PHASE3_CLONE =
+            PARTICLES.register("phase3_clone", () -> new ParticleType<Phase3CloneOptions>(false) {
+                @Override
+                public MapCodec<Phase3CloneOptions> codec() {
+                    return Phase3CloneOptions.MAP_CODEC;
+                }
+
+                @Override
+                public StreamCodec<? super RegistryFriendlyByteBuf, Phase3CloneOptions> streamCodec() {
+                    return Phase3CloneOptions.STREAM_CODEC;
+                }
+            });
 
     /** Animated silver sparks and impact burst for GIANT_SWORD. */
     public static final Supplier<SimpleParticleType> SHENRON_SWORD_SPARK =
