@@ -1,11 +1,8 @@
 package com.bich.shenron.entity;
 
 import com.bich.shenron.combat.ShenronPhase4Controller;
-import com.bich.shenron.combat.LindverSwordStormSystem;
-import com.bich.shenron.combat.LindverDiveSlamSystem;
-import com.bich.shenron.combat.LindverClawFrenzySystem;
-import com.bich.shenron.combat.LindverHomingBarrageSystem;
 import net.minecraft.core.Holder;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -17,9 +14,12 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
-import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.ai.control.FlyingMoveControl;
+import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.Level;
 import software.bernie.geckolib.animatable.GeoEntity;
@@ -30,7 +30,7 @@ import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 /**
- * Dedicated ground-based Lindver boss. No inherited vibration brain, digging,
+ * Dedicated flying Lindver boss. No inherited vibration brain, digging,
  * darkness pulse or sonic attack behavior is ever constructed.
  */
 public final class LindverEntity extends Monster implements GeoEntity {
@@ -42,6 +42,9 @@ public final class LindverEntity extends Monster implements GeoEntity {
             SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_ENERGY_HOVER =
             SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_SUMMON_TICKS =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.INT);
+    public static final int SUMMON_DURATION_TICKS = 40;
     private static final ResourceLocation ACCELERATION_ID =
             ResourceLocation.fromNamespaceAndPath("shenronvoid", "lindver_evolution_acceleration");
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("animation.lindver.idle");
@@ -61,14 +64,14 @@ public final class LindverEntity extends Monster implements GeoEntity {
 
     public LindverEntity(EntityType<? extends LindverEntity> type, Level level) {
         super(type, level);
+        this.moveControl = new FlyingMoveControl(this, 20, true);
+        this.setNoGravity(true);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
         return Monster.createMonsterAttributes()
                 .add(Attributes.MAX_HEALTH, 1000.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.32D)
-                // Retain flying-speed scaling for any flight mechanic enabled
-                // later; Lindver's current ordinary movement is ground-based.
                 .add(Attributes.FLYING_SPEED, 0.28D)
                 .add(Attributes.ATTACK_DAMAGE, 36.0D)
                 .add(Attributes.ATTACK_SPEED, 4.0D)
@@ -80,7 +83,7 @@ public final class LindverEntity extends Monster implements GeoEntity {
 
     @Override
     protected PathNavigation createNavigation(Level level) {
-        GroundPathNavigation path = new GroundPathNavigation(this, level);
+        FlyingPathNavigation path = new FlyingPathNavigation(this, level);
         path.setCanOpenDoors(false);
         return path;
     }
@@ -100,12 +103,10 @@ public final class LindverEntity extends Monster implements GeoEntity {
         controllers.add(new AnimationController<>(this, "lindver_movement", 4, state -> {
             if (this.isDeadOrDying()) return state.setAndContinue(DEATH);
             // The sourced animation moves the whole YSM skeleton: suppress
-            // locomotion when the hit/combo clip owns those bones.
+            // idle and flight when the hit/combo clip owns those bones.
             if (this.entityData.get(DATA_COMBAT_ANIMATING))
                 return software.bernie.geckolib.animation.PlayState.STOP;
-            // Skill 10 pauses the whole boss upright in midair while shooting.
-            if (this.entityData.get(DATA_ENERGY_HOVER))
-                return state.setAndContinue(IDLE);
+            if (this.entityData.get(DATA_ENERGY_HOVER)) return state.setAndContinue(IDLE);
             if (!this.onGround()) return state.setAndContinue(FLY);
             if (state.isMoving())
                 return state.setAndContinue(this.getDeltaMovement().horizontalDistanceSqr() > 0.12D
@@ -119,13 +120,11 @@ public final class LindverEntity extends Monster implements GeoEntity {
         controllers.add(new AnimationController<>(this, "lindver_impale", 0,
                 state -> software.bernie.geckolib.animation.PlayState.STOP)
                 .triggerableAnim("impale", IMPALE)
-                .setAnimationSpeedHandler(state -> 1.0D));
+                .setAnimationSpeedHandler(state -> getAccelerationMultiplier()));
         controllers.add(new AnimationController<>(this, "lindver_parry", 0,
                 state -> software.bernie.geckolib.animation.PlayState.STOP)
                 .triggerableAnim("wing_parry", WING_PARRY)
                 .setAnimationSpeedHandler(state -> getAccelerationMultiplier()));
-        // These four clips only animate the left claw and supporting torso.
-        // The ordinary movement controller remains active during the combo.
         controllers.add(new AnimationController<>(this, "lindver_claw", 0,
                 state -> software.bernie.geckolib.animation.PlayState.STOP)
                 .triggerableAnim("claw_1", CLAW_ONE)
@@ -141,39 +140,36 @@ public final class LindverEntity extends Monster implements GeoEntity {
             this.triggerAnim("lindver_attack", "spear_strike");
     }
 
-    /** A dedicated thrust/hold/throw polearm animation; no Warden logic. */
-    public void animateImpale() {
-        if (!this.level().isClientSide && this.isAlive())
-            this.triggerAnim("lindver_impale", "impale");
-    }
-
     public void animateWingParry() {
         if (!this.level().isClientSide && this.isAlive())
             this.triggerAnim("lindver_parry", "wing_parry");
     }
 
-    /** Client-synchronized enlarged left claw; 0 = normal model. */
+    public void animateImpale() {
+        if (!this.level().isClientSide && this.isAlive())
+            this.triggerAnim("lindver_impale", "impale");
+    }
+
     public int getClawStage() {
         return this.entityData.get(DATA_CLAW_STAGE);
     }
 
     public void setClawStage(int stage) {
-        if (!this.level().isClientSide) {
-            int safe = Mth.clamp(stage, 0, 4);
-            if (this.entityData.get(DATA_CLAW_STAGE) != safe)
-                this.entityData.set(DATA_CLAW_STAGE, safe);
-        }
+        if (!this.level().isClientSide)
+            this.entityData.set(DATA_CLAW_STAGE, Mth.clamp(stage, 0, 4));
     }
 
     public void animateClawStrike(int stage) {
-        if (this.level().isClientSide || !this.isAlive()) return;
-        switch (stage) {
-            case 1 -> this.triggerAnim("lindver_claw", "claw_1");
-            case 2 -> this.triggerAnim("lindver_claw", "claw_2");
-            case 3 -> this.triggerAnim("lindver_claw", "claw_3");
-            case 4 -> this.triggerAnim("lindver_claw", "claw_4");
-            default -> { }
+        if (!this.level().isClientSide && this.isAlive()) {
+            int safeStage = Mth.clamp(stage, 1, 4);
+            this.triggerAnim("lindver_claw", "claw_" + safeStage);
         }
+    }
+
+    public void setEnergyBarrageHover(boolean hovering) {
+        if (!this.level().isClientSide
+                && this.entityData.get(DATA_ENERGY_HOVER) != hovering)
+            this.entityData.set(DATA_ENERGY_HOVER, hovering);
     }
 
     public void setCombatAnimationActive(boolean active) {
@@ -186,11 +182,30 @@ public final class LindverEntity extends Monster implements GeoEntity {
         return this.entityData.get(DATA_COMBAT_ANIMATING);
     }
 
-    /** Synchronized standing pose for the five hovering projectile volleys. */
-    public void setEnergyBarrageHover(boolean hovering) {
-        if (!this.level().isClientSide
-                && this.entityData.get(DATA_ENERGY_HOVER) != hovering)
-            this.entityData.set(DATA_ENERGY_HOVER, hovering);
+    /** Phase-4 materialization: visible, stationary and immune until fully formed. */
+    public void beginSummoning(int ticks) {
+        if (this.level().isClientSide) return;
+        this.entityData.set(DATA_SUMMON_TICKS,
+                Mth.clamp(ticks, 0, SUMMON_DURATION_TICKS));
+        this.getNavigation().stop();
+        this.setTarget(null);
+        this.setDeltaMovement(0.0D, 0.0D, 0.0D);
+        this.setCombatAnimationActive(false);
+    }
+
+    public boolean isSummoning() {
+        return this.entityData.get(DATA_SUMMON_TICKS) > 0;
+    }
+
+    public int getSummonTicksRemaining() {
+        return this.entityData.get(DATA_SUMMON_TICKS);
+    }
+
+    public float getSummonProgress(float partialTick) {
+        if (!isSummoning()) return 1.0F;
+        float remaining = Math.max(0.0F, getSummonTicksRemaining() - partialTick);
+        float progress = 1.0F - remaining / (float) SUMMON_DURATION_TICKS;
+        return Mth.clamp(progress, 0.0F, 1.0F);
     }
 
     @Override
@@ -234,20 +249,45 @@ public final class LindverEntity extends Monster implements GeoEntity {
         builder.define(DATA_COMBAT_ANIMATING, false);
         builder.define(DATA_CLAW_STAGE, 0);
         builder.define(DATA_ENERGY_HOVER, false);
+        builder.define(DATA_SUMMON_TICKS, 0);
     }
 
     @Override
     public void tick() {
         if (!this.level().isClientSide && this.isAlive()) {
-            // Only committed movement skills may temporarily cancel gravity.
-            if (this.isNoGravity() && !LindverSwordStormSystem.isActive(this)
-                    && !LindverDiveSlamSystem.isActive(this)
-                    && !LindverClawFrenzySystem.isActive(this)
-                    && !LindverHomingBarrageSystem.isActive(this))
-                this.setNoGravity(false);
+            // Old world saves may contain a vanilla NoGravity=false tag.
+            if (!this.isNoGravity()) this.setNoGravity(true);
             refreshAcceleration();
+            if (isSummoning()) {
+                this.getNavigation().stop();
+                this.setTarget(null);
+                this.setDeltaMovement(0.0D, 0.0D, 0.0D);
+                this.fallDistance = 0.0F;
+                this.entityData.set(DATA_SUMMON_TICKS,
+                        Math.max(0, getSummonTicksRemaining() - 1));
+            }
         }
         super.tick();
+    }
+
+    @Override
+    public boolean isInvulnerableTo(DamageSource source) {
+        if (isSummoning() && !source.is(DamageTypes.GENERIC_KILL)) return true;
+        return super.isInvulnerableTo(source);
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putInt("ShenronVoidLindverSummonTicks", getSummonTicksRemaining());
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        this.entityData.set(DATA_SUMMON_TICKS, Mth.clamp(
+                tag.getInt("ShenronVoidLindverSummonTicks"),
+                0, SUMMON_DURATION_TICKS));
     }
 
     private void refreshAcceleration() {

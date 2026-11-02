@@ -2,12 +2,14 @@ package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.client.model.LindverGeoModel;
 import com.bich.shenron.entity.LindverEntity;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
+import software.bernie.geckolib.util.Color;
 
 /** Render only Lindver as the winged Ender-themed figure, never vanilla Wardens. */
 public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
@@ -19,8 +21,32 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
     @Override
     public RenderType getRenderType(LindverEntity entity, ResourceLocation texture,
                                     MultiBufferSource buffers, float partialTick) {
-        // The 512x512 source atlas has transparent edges around wings and hair.
-        return RenderType.entityCutoutNoCull(texture);
+        // Materialization needs real alpha; normal combat keeps crisp cutout edges.
+        return entity.isSummoning() ? RenderType.entityTranslucent(texture)
+                : RenderType.entityCutoutNoCull(texture);
+    }
+
+    @Override
+    public Color getRenderColor(LindverEntity entity, float partialTick, int packedLight) {
+        if (!entity.isSummoning())
+            return super.getRenderColor(entity, partialTick, packedLight);
+        float progress = entity.getSummonProgress(partialTick);
+        progress = progress * progress * (3.0F - 2.0F * progress);
+        int alpha = Math.max(8, Math.min(255, Math.round(progress * 255.0F)));
+        return Color.ofRGBA(226, 208, 255, alpha);
+    }
+
+    @Override
+    public void render(LindverEntity entity, float yaw, float partialTick,
+                       PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
+        float progress = entity.getSummonProgress(partialTick);
+        progress = progress * progress * (3.0F - 2.0F * progress);
+        float scale = entity.isSummoning() ? 0.72F + 0.28F * progress : 1.0F;
+        poseStack.pushPose();
+        poseStack.scale(scale, scale, scale);
+        super.render(entity, yaw, partialTick, poseStack, buffers,
+                entity.isSummoning() ? 0xF000F0 : packedLight);
+        poseStack.popPose();
     }
 
     @Override

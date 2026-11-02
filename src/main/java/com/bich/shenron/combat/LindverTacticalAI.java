@@ -29,6 +29,12 @@ public final class LindverTacticalAI {
     private static final String FOCUS_TAG = "ShenronVoidLindverFocus";
     private static final String BLINK_READY_TAG = "ShenronVoidLindverBlinkReady";
     private static final String LOST_SIGHT_TAG = "ShenronVoidLindverLostSight";
+    private static final String NEXT_PATH_TAG = "ShenronVoidLindverNextPath";
+    private static final String ORBIT_SIDE_TAG = "ShenronVoidLindverOrbitSide";
+    private static final String ORBIT_UNTIL_TAG = "ShenronVoidLindverOrbitUntil";
+    private static final String LAST_X_TAG = "ShenronVoidLindverLastX";
+    private static final String LAST_Z_TAG = "ShenronVoidLindverLastZ";
+    private static final String STUCK_TICKS_TAG = "ShenronVoidLindverStuckTicks";
     private static final double SCAN_RANGE = 128.0D;
     private static final double SPEAR_REACH = 5.0D;
     private static final double MAX_LEAD = 1.2D;
@@ -80,7 +86,11 @@ public final class LindverTacticalAI {
                         && (player.isCreative() || player.isSpectator()));
     }
 
-    /** Walk to spear distance, teleporting when ground navigation cannot catch up. */
+    /**
+     * Keep a living spear-fighting distance instead of running in a straight line.
+     * Path requests are deliberately staggered, while genuine stalls, cover and
+     * escape attempts are solved by the collision-checked blink.
+     */
     public static void pursue(ServerLevel level, LindverEntity boss, LivingEntity target) {
         if (!isEnemy(level, boss, target)) {
             boss.getNavigation().stop();
@@ -88,21 +98,46 @@ public final class LindverTacticalAI {
         }
         CompoundTag data = boss.getPersistentData();
         boolean visible = boss.hasLineOfSight(target);
-        int lost = visible ? 0 : Math.min(40, data.getInt(LOST_SIGHT_TAG) + 1);
+        int lost = visible ? 0 : Math.min(80, data.getInt(LOST_SIGHT_TAG) + 1);
         data.putInt(LOST_SIGHT_TAG, lost);
 
         long now = level.getGameTime();
-        if ((boss.distanceToSqr(target) > 8.5D * 8.5D || lost >= 8)
+        double distanceSqr = boss.distanceToSqr(target);
+        if (!data.contains(LAST_X_TAG)) {
+            data.putDouble(LAST_X_TAG, boss.getX());
+            data.putDouble(LAST_Z_TAG, boss.getZ());
+        }
+        if (boss.tickCount % 5 == 0) {
+            double dx = boss.getX() - data.getDouble(LAST_X_TAG);
+            double dz = boss.getZ() - data.getDouble(LAST_Z_TAG);
+            int stuck = data.getInt(STUCK_TICKS_TAG);
+            if (distanceSqr > 6.0D * 6.0D && !boss.getNavigation().isDone()
+                    && dx * dx + dz * dz < 0.035D) {
+                stuck = Math.min(60, stuck + 5);
+            } else {
+                stuck = Math.max(0, stuck - 7);
+            }
+            data.putInt(STUCK_TICKS_TAG, stuck);
+            data.putDouble(LAST_X_TAG, boss.getX());
+            data.putDouble(LAST_Z_TAG, boss.getZ());
+        }
+
+        boolean escaped = distanceSqr > 24.0D * 24.0D;
+        boolean obstructed = lost >= 12 && distanceSqr > 7.0D * 7.0D;
+        boolean stuck = data.getInt(STUCK_TICKS_TAG) >= 20;
+        if ((escaped || obstructed || stuck)
                 && now >= data.getLong(BLINK_READY_TAG)) {
             // A failed teleport also gets a cooldown: no expensive per-tick retry storm.
-            data.putLong(BLINK_READY_TAG, now + (lost >= 8 ? 8 : 12));
+            data.putLong(BLINK_READY_TAG, now + 14 + boss.getRandom().nextInt(9));
             if (blinkNear(level, boss, target, false)) {
-                LindverRageSystem.onSkillCast(boss);
                 data.putInt(LOST_SIGHT_TAG, 0);
+                data.putInt(STUCK_TICKS_TAG, 0);
             }
         }
 
         aimAt(boss, target, 1.5D, false);
+        if (now < data.getLong(NEXT_PATH_TAG) && !boss.getNavigation().isDone()) return;
+
         Vec3 future = target.position().add(lead(target, 3.0D));
         Vec3 away = boss.position().subtract(future);
         double horizontal = Math.hypot(away.x, away.z);
@@ -111,23 +146,36 @@ public final class LindverTacticalAI {
             away = new Vec3(-look.x, 0.0D, -look.z);
             horizontal = Math.max(0.01D, Math.hypot(away.x, away.z));
         }
-        // Ground navigation follows terrain instead of hovering at chest height.
-        // Recalculate paths periodically, not every server tick.
-        double separation = boss.distanceTo(target);
-        if (separation < 2.5D || separation > 3.9D
-                || Math.abs(boss.getY() - target.getY()) > 1.3D) {
-            if (boss.tickCount % 8 == 0 || boss.getNavigation().isDone()) {
-                boss.getNavigation().moveTo(
-                        future.x + away.x / horizontal * 3.15D,
-                        target.getY(),
-                        future.z + away.z / horizontal * 3.15D,
-                        // Movement speed already has the 1%/HP attribute
-                        // modifier; scaling navigation speed again squares it.
-                        1.04D);
-            }
-        } else {
-            boss.getNavigation().stop();
+
+        double radialX = away.x / horizontal;
+        double radialZ = away.z / horizontal;
+        int side = data.getInt(ORBIT_SIDE_TAG);
+        if (side == 0 || now >= data.getLong(ORBIT_UNTIL_TAG)) {
+            side = side == 0 ? (boss.getRandom().nextBoolean() ? 1 : -1) : -side;
+            data.putInt(ORBIT_SIDE_TAG, side);
+            data.putLong(ORBIT_UNTIL_TAG, now + 28 + boss.getRandom().nextInt(33));
         }
+        double tangentX = -radialZ * side;
+        double tangentZ = radialX * side;
+        double separation = boss.distanceTo(target);
+        double destinationX;
+        double destinationZ;
+        if (separation < 3.4D) {
+            // Give the spear room while sliding off the target's attack line.
+            destinationX = boss.getX() + radialX * 2.8D + tangentX * 1.25D;
+            destinationZ = boss.getZ() + radialZ * 2.8D + tangentZ * 1.25D;
+        } else if (separation <= 6.4D
+                && Math.abs(boss.getY() - target.getY()) <= 1.6D) {
+            // Orbit in the 5-block threat band; never freeze like a turret.
+            destinationX = future.x + radialX * 5.15D + tangentX * 2.45D;
+            destinationZ = future.z + radialZ * 5.15D + tangentZ * 2.45D;
+        } else {
+            // Intercept the predicted route, with a small lateral approach.
+            destinationX = future.x + radialX * 5.0D + tangentX * 0.75D;
+            destinationZ = future.z + radialZ * 5.0D + tangentZ * 0.75D;
+        }
+        boss.getNavigation().moveTo(destinationX, target.getY(), destinationZ, 1.04D);
+        data.putLong(NEXT_PATH_TAG, now + 5 + boss.getRandom().nextInt(4));
     }
 
     /**
@@ -208,16 +256,21 @@ public final class LindverTacticalAI {
         double dz = future.z - boss.getZ();
         if (dx * dx + dz * dz < 0.0025D) return boss.getYRot();
         float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-        boss.setYRot(yaw);
-        boss.setYHeadRot(yaw);
-        boss.setYBodyRot(yaw);
         if (instant) {
+            boss.setYRot(yaw);
+            boss.setYHeadRot(yaw);
+            boss.setYBodyRot(yaw);
             // Stop a one-frame visual snap from the old heading after a blink.
             boss.yRotO = yaw;
             boss.yHeadRotO = yaw;
             boss.yBodyRotO = yaw;
+            return yaw;
         }
-        return yaw;
+        float bodyYaw = Mth.approachDegrees(boss.getYRot(), yaw, 14.0F);
+        boss.setYRot(bodyYaw);
+        boss.setYBodyRot(Mth.approachDegrees(boss.yBodyRot, yaw, 12.0F));
+        boss.setYHeadRot(Mth.approachDegrees(boss.getYHeadRot(), yaw, 20.0F));
+        return bodyYaw;
     }
 
     private static Vec3 lead(LivingEntity target, double ticks) {

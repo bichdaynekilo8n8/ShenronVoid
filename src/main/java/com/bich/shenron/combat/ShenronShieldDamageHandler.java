@@ -24,6 +24,10 @@ public final class ShenronShieldDamageHandler {
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
         if (event.getEntity() instanceof LindverEntity lindver) {
             if (event.getSource().is(DamageTypes.GENERIC_KILL)) return;
+            if (lindver.isSummoning()) {
+                event.setCanceled(true);
+                return;
+            }
             if (LindverHomingBarrageSystem.isActive(lindver)) {
                 event.setCanceled(true);
                 return;
@@ -125,6 +129,10 @@ public final class ShenronShieldDamageHandler {
     public static void onDamageBeforeHealth(LivingDamageEvent.Pre event) {
         if (event.getEntity() instanceof LindverEntity lindver) {
             if (event.getSource().is(DamageTypes.GENERIC_KILL)) return;
+            if (lindver.isSummoning()) {
+                event.setNewDamage(0.0F);
+                return;
+            }
             if (LindverHomingBarrageSystem.isActive(lindver)) {
                 event.setNewDamage(0.0F);
                 return;

@@ -25,7 +25,7 @@ public class ShenronBossRenderer
     @Override
     public boolean shouldRender(ShenronBossEntity entity, Frustum frustum,
                                 double cameraX, double cameraY, double cameraZ) {
-        if (entity.isPhase4()) return false;
+        if (entity.isPhase4() && !entity.isPhaseFourSummoning()) return false;
         // The lying model spans horizontally and then floats 10 blocks above
         // the original hitbox. Vanilla frustum culling can otherwise remove
         // the whole actor while its body is still on screen.
@@ -51,6 +51,11 @@ public class ShenronBossRenderer
     @Override
     public RenderType getRenderType(ShenronBossEntity entity, ResourceLocation texture,
                                     MultiBufferSource bufferSource, float partialTick) {
+        // Shenron cross-fades out while Lindver materializes. Render selection
+        // belongs here; applyRotations() is void and must only transform poses.
+        if (entity.isPhaseFourSummoning()) {
+            return RenderType.entityTranslucent(texture);
+        }
         if (entity.isDeathCinematic()) {
             // The body must remain solid and visible throughout the prone
             // fall and ascent. Transparency begins only during the finale.
@@ -66,6 +71,14 @@ public class ShenronBossRenderer
 
     @Override
     public Color getRenderColor(ShenronBossEntity entity, float partialTick, int packedLight) {
+        if (entity.isPhaseFourSummoning()) {
+            float fade = Math.max(0.0F, Math.min(1.0F,
+                    (entity.getPhaseFourSummonTicks() + partialTick - 100.0F) / 40.0F));
+            fade = fade * fade * (3.0F - 2.0F * fade);
+            int alpha = Math.max(0, Math.min(255,
+                    Math.round(255.0F * (1.0F - fade))));
+            return Color.ofRGBA(236, 223, 255, alpha);
+        }
         if (entity.isDeathCharging()) {
             float progress = Math.min(1.0F,
                     (entity.getDeathChargeTicks() + partialTick) / 200.0F);
@@ -111,11 +124,12 @@ public class ShenronBossRenderer
     @Override
     public void render(ShenronBossEntity entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
-        if (entity.isPhase4()) return;
+        if (entity.isPhase4() && !entity.isPhaseFourSummoning()) return;
         // A boss defeated in the dark End can otherwise look completely black
         // after we turn off the bright armor. Full-bright affects lighting,
         // not the actual skin colors or transparent portions of the texture.
         int bodyLight = entity.isDeathCharging() || entity.isDeathCinematic()
+                || entity.isPhaseFourSummoning()
                 || entity.isShadowClone()
                 ? 0xF000F0 : packedLight;
         super.render(entity, entityYaw, partialTick, poseStack, buffers, bodyLight);
@@ -138,7 +152,8 @@ public class ShenronBossRenderer
             @Override
             protected RenderType getRenderType(
                     ShenronBossEntity boss, MultiBufferSource bufferSource) {
-                if ((!boss.hasShield() && !boss.isDeathCharging())
+                if (boss.isPhase4()
+                        || (!boss.hasShield() && !boss.isDeathCharging())
                         || boss.isDeathCinematic()) {
                     return null;
                 }

@@ -88,7 +88,9 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         if (entity.isDeathCinematic() || entity.isDeathLanding()) {
             return entity.isPhase2() ? DEATH_BODY_PHASE2 : DEATH_BODY_PHASE1;
         }
-        return entity.isPhase2() ? MODEL_PHASE2 : MODEL_PHASE1;
+        // Phase 4 is normally invisible, but its seven-second invocation must
+        // retain the Phase-3/Phase-2 armored rig instead of snapping to Phase 1.
+        return entity.isPhase2() || entity.isPhase4() ? MODEL_PHASE2 : MODEL_PHASE1;
     }
 
     @Override

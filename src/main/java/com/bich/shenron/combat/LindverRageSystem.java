@@ -34,6 +34,15 @@ public final class LindverRageSystem {
                 lindver.getPersistentData().getInt(RAGE_TAG)));
     }
 
+    /** Ultimate only: atomically spend all 100 Rage on a valid server cast. */
+    public static boolean consumeUltimate(LindverEntity lindver) {
+        if (lindver == null || lindver.level().isClientSide
+                || !lindver.isAlive() || getRage(lindver) != RAGE_LIMIT)
+            return false;
+        lindver.getPersistentData().putInt(RAGE_TAG, 0);
+        return true;
+    }
+
     /** +2 for a successfully initiated skill, even if it misses. */
     public static void onSkillCast(LindverEntity lindver) {
         increaseRage(lindver, 2);

@@ -12,6 +12,10 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
 
     private final ShenronBossEntity boss;
     private final double basePursuitSpeed;
+    private int nextTacticalMoveTick;
+    private int orbitDirection = 1;
+    private int stalledTicks;
+    private double lastTrackedDistance = Double.MAX_VALUE;
 
     public ShenronMeleeAttackGoal(ShenronBossEntity boss, double speed, boolean followTarget) {
         super(boss, speed, followTarget);
@@ -51,12 +55,7 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
             return;
         }
 
-        boss.getLookControl().setLookAt(target, 60.0F, 60.0F);
-
-        if (boss.tickCount % 2 != 0 || boss.distanceToSqr(target) <= 6.25D
-                || (!boss.isPhase2() && !boss.hasLineOfSight(target))) {
-            return;
-        }
+        boss.getLookControl().setLookAt(target, 35.0F, 35.0F);
 
         Vec3 movement = target.getDeltaMovement();
         double horizontalSpeed = Math.sqrt(movement.x * movement.x + movement.z * movement.z);
@@ -65,7 +64,23 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
             movement = new Vec3(movement.x * scale, movement.y, movement.z * scale);
         }
 
-        double leadTicks = Mth.clamp(boss.distanceTo(target) * 0.45D, 2.0D, 6.0D);
+        double distance = boss.distanceTo(target);
+        if (distance > 8.0D && !boss.getNavigation().isDone()
+                && Math.abs(distance - lastTrackedDistance) < 0.035D) {
+            stalledTicks = Math.min(40, stalledTicks + 1);
+        } else {
+            stalledTicks = Math.max(0, stalledTicks - 2);
+        }
+        lastTrackedDistance = distance;
+
+        if (boss.tickCount < nextTacticalMoveTick && !boss.getNavigation().isDone()) return;
+        if (stalledTicks >= 18) {
+            orbitDirection = -orbitDirection;
+            boss.getNavigation().stop();
+            stalledTicks = 0;
+        }
+
+        double leadTicks = Mth.clamp(distance * 0.38D, 1.5D, 6.0D);
         Vec3 predictedPosition = target.position().add(
                 movement.x * leadTicks, 0.0D, movement.z * leadTicks);
 
@@ -80,8 +95,44 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
                         boss.level().getMaxBuildHeight() - 4.0D)
                 : target.getY();
 
-        boss.getNavigation().moveTo(predictedPosition.x, pursuitY,
-                predictedPosition.z, basePursuitSpeed * pursuitMultiplier);
+        Vec3 fromTarget = boss.position().subtract(predictedPosition);
+        double horizontal = Math.hypot(fromTarget.x, fromTarget.z);
+        if (horizontal < 0.01D) {
+            Vec3 look = target.getLookAngle();
+            fromTarget = new Vec3(-look.x, 0.0D, -look.z);
+            horizontal = Math.max(0.01D, Math.hypot(fromTarget.x, fromTarget.z));
+        }
+        double radialX = fromTarget.x / horizontal;
+        double radialZ = fromTarget.z / horizontal;
+        double tangentX = -radialZ * orbitDirection;
+        double tangentZ = radialX * orbitDirection;
+        double desiredRange = boss.isPhase1() ? 3.35D : 5.25D;
+        double moveX;
+        double moveZ;
+
+        if (distance < desiredRange - 1.0D) {
+            moveX = boss.getX() + radialX * 2.4D + tangentX * 1.2D;
+            moveZ = boss.getZ() + radialZ * 2.4D + tangentZ * 1.2D;
+        } else if (distance <= desiredRange + 1.6D
+                && Math.abs(boss.getY() - target.getY()) < 2.0D) {
+            moveX = predictedPosition.x + radialX * desiredRange + tangentX * 2.2D;
+            moveZ = predictedPosition.z + radialZ * desiredRange + tangentZ * 2.2D;
+        } else {
+            moveX = predictedPosition.x + radialX * desiredRange + tangentX * 0.7D;
+            moveZ = predictedPosition.z + radialZ * desiredRange + tangentZ * 0.7D;
+        }
+
+        boss.getNavigation().moveTo(moveX, pursuitY, moveZ,
+                basePursuitSpeed * pursuitMultiplier);
+        nextTacticalMoveTick = boss.tickCount + 5 + boss.getRandom().nextInt(4);
+    }
+
+    @Override
+    public void stop() {
+        super.stop();
+        nextTacticalMoveTick = 0;
+        stalledTicks = 0;
+        lastTrackedDistance = Double.MAX_VALUE;
     }
 
     @Override

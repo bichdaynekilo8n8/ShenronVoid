@@ -376,6 +376,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     private int nextTacticalTargetTick;
     private int pursuitTeleportCooldownTicks;
     private int pursuitNoLineOfSightTicks;
+    private int pursuitStuckTicks;
+    private Vec3 previousPursuitCheckPosition;
     // Khac voi lastAttackerTarget, khoa nay duoc tao ca khi Boss tu phat hien
     // nguoi choi. UUID duoc giu qua unload/doi chieu va chi bo khi muc tieu chet.
     private LivingEntity relentlessPursuitTarget;
@@ -1762,6 +1764,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         LivingEntity pursued = this.resolveRelentlessPursuitTarget();
         if (pursued == null) {
             this.pursuitNoLineOfSightTicks = 0;
+            this.pursuitStuckTicks = 0;
+            this.previousPursuitCheckPosition = null;
             this.releasePursuitChunkTicket();
             if (this.relentlessPursuitTargetUuid != null
                     && this.getTarget() != null) {
@@ -1771,7 +1775,13 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             return;
         }
         this.maintainPursuitChunkTicket();
-        if (this.isAwakening() || this.phase2FlightMovementLocked) return;
+        if (this.isAwakening() || this.phase2FlightMovementLocked
+                || this.isUltimateCasting() || this.isSpecialSkillCasting()
+                || this.isComboAttackActive()) {
+            this.pursuitStuckTicks = 0;
+            this.previousPursuitCheckPosition = this.position();
+            return;
+        }
 
         if (pursued.level() != this.level()) {
             // Clone khong bo chu nhan de duoi qua chieu khac.
@@ -1813,6 +1823,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             targetLevel.playSound(null, this.getX(), this.getY(), this.getZ(),
                     SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 1.15F, 0.75F);
             this.pursuitNoLineOfSightTicks = 0;
+            this.pursuitStuckTicks = 0;
+            this.previousPursuitCheckPosition = this.position();
             this.pursuitTeleportCooldownTicks = PURSUIT_TELEPORT_COOLDOWN_TICKS;
             return;
         }
@@ -1822,11 +1834,26 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         else this.pursuitNoLineOfSightTicks = Math.min(
                 200, this.pursuitNoLineOfSightTicks + 1);
 
-        boolean tooFar = this.distanceToSqr(pursued) > PURSUIT_TELEPORT_TRIGGER_SQR;
+        double pursuitDistanceSqr = this.distanceToSqr(pursued);
+        if (this.tickCount % 5 == 0) {
+            Vec3 currentPosition = this.position();
+            if (this.previousPursuitCheckPosition != null
+                    && pursuitDistanceSqr > 10.0D * 10.0D
+                    && !this.getNavigation().isDone()
+                    && currentPosition.distanceToSqr(this.previousPursuitCheckPosition) < 0.04D) {
+                this.pursuitStuckTicks = Math.min(60, this.pursuitStuckTicks + 5);
+            } else {
+                this.pursuitStuckTicks = Math.max(0, this.pursuitStuckTicks - 8);
+            }
+            this.previousPursuitCheckPosition = currentPosition;
+        }
+
+        boolean tooFar = pursuitDistanceSqr > PURSUIT_TELEPORT_TRIGGER_SQR;
         boolean hiddenTooLong = this.pursuitNoLineOfSightTicks >= 30
-                && this.distanceToSqr(pursued) > 100.0D;
+                && pursuitDistanceSqr > 100.0D;
+        boolean pathStalled = this.pursuitStuckTicks >= 20;
         if (this.pursuitTeleportCooldownTicks > 0
-                || (!tooFar && !hiddenTooLong)
+                || (!tooFar && !hiddenTooLong && !pathStalled)
                 || !(this.level() instanceof ServerLevel serverLevel)) return;
 
         Vec3 destination = findPursuitTeleportDestination(serverLevel, pursued);
@@ -1845,6 +1872,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         serverLevel.playSound(null, this.getX(), this.getY(), this.getZ(),
                 SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 1.0F, 0.85F);
         this.pursuitNoLineOfSightTicks = 0;
+        this.pursuitStuckTicks = 0;
+        this.previousPursuitCheckPosition = this.position();
         this.pursuitTeleportCooldownTicks = PURSUIT_TELEPORT_COOLDOWN_TICKS;
     }
 
@@ -1987,6 +2016,10 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     private static final float PHASE_THREE_MAX_SHIELD = 12000.0F;
     // Phase 4/5 numbers are placeholders until their specifications are supplied.
     private static final float PHASE_FIVE_MAX_SHIELD = 1000.0F;
+    private static final int PHASE4_CHANT_TICKS = 100;
+    private static final int PHASE4_CROSS_FADE_TICKS = LindverEntity.SUMMON_DURATION_TICKS;
+    private static final int PHASE4_SUMMON_TOTAL_TICKS =
+            PHASE4_CHANT_TICKS + PHASE4_CROSS_FADE_TICKS;
     private UUID phase4LindverUUID;
     private int phase4MissingLindverTicks;
 
@@ -1998,6 +2031,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             );
     private static final EntityDataAccessor<Boolean> DATA_PHASE3_AWAKENING =
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_PHASE4_SUMMON_TICKS =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.INT);
 
     // Thoi gian thuc tinh: 200 tick = 10 giay
     private static final int AWAKENING_DURATION = 200;
@@ -2085,6 +2120,16 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         return this.entityData.get(DATA_PHASE) == PHASE_FOUR;
     }
 
+    public boolean isPhaseFourSummoning() {
+        return this.isPhase4()
+                && this.entityData.get(DATA_PHASE4_SUMMON_TICKS)
+                < PHASE4_SUMMON_TOTAL_TICKS;
+    }
+
+    public int getPhaseFourSummonTicks() {
+        return this.entityData.get(DATA_PHASE4_SUMMON_TICKS);
+    }
+
     public boolean isPhase5() {
         return this.entityData.get(DATA_PHASE) == PHASE_FIVE;
     }
@@ -2150,7 +2195,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         return true;
     }
 
-    /** A lethal hit on Phase 3 summons the temporary LindverEntity-form Lindver. */
+    /** A lethal Phase-3 hit starts a five-second invocation before Lindver forms. */
     public boolean enterPhaseFourInsteadOfDying(DamageSource source) {
         if (this.level().isClientSide || this.isRemoved() || this.isShadowClone()
                 || !this.isPhase3() || source.is(DamageTypes.GENERIC_KILL)) return false;
@@ -2171,13 +2216,14 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         this.entityData.set(DATA_ULTIMATE_CASTING, false);
         this.phase4LindverUUID = null;
         this.phase4MissingLindverTicks = 0;
+        this.entityData.set(DATA_PHASE4_SUMMON_TICKS, 0);
         this.setTargetFromBossLogic(null);
         this.clearRelentlessPursuitTarget();
         this.getNavigation().stop();
         this.stopTriggeredAnim("attack_controller", null);
         ShenronPhase3SkillSystem.clearForBoss(this);
         this.setNoAi(true);
-        this.setInvisible(true);
+        this.setInvisible(false);
         this.setInvulnerable(true);
         this.setNoGravity(true);
         this.noPhysics = true;
@@ -2190,9 +2236,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             }
             level.sendParticles(ParticleTypes.FLASH, this.getX(), this.getY() + 1.0D,
                     this.getZ(), 4, 1.0D, 1.0D, 1.0D, 0.0D);
-            spawnPhaseFourLindver(level);
             ShenronPhase4Controller.stripBeneficialEffects(level, this);
         }
+        // Reuse Shenron's ritual pose: the first seven seconds cover the
+        // five-second chant and the two-second Lindver/Shenron cross-fade.
+        this.triggerAnim("attack_controller", "phase4_summoning");
         updateBossBar();
         updateShieldBossBar();
         return true;
@@ -2209,10 +2257,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         return entity instanceof LindverEntity lindver && lindver.isAlive() ? lindver : null;
     }
 
-    private void spawnPhaseFourLindver(ServerLevel level) {
-        if (!this.isPhase4() || getPhaseFourLindver() != null) return;
+    private boolean spawnPhaseFourLindver(ServerLevel level) {
+        if (!this.isPhase4()) return false;
+        if (getPhaseFourLindver() != null) return true;
         LindverEntity lindver = ModEntities.LINDVER.get().create(level);
-        if (lindver == null) return;
+        if (lindver == null) return false;
         lindver.moveTo(this.getX() + 2.0D, this.getY() + 1.8D,
                 this.getZ() + 2.0D,
                 this.getYRot(), 0.0F);
@@ -2221,20 +2270,45 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         lindver.setPersistenceRequired();
         lindver.getPersistentData().putUUID(ShenronPhase4Controller.OWNER_TAG, this.getUUID());
         LindverCombatController.configureLinked(lindver);
+        int materializeTicks = Math.max(0, PHASE4_SUMMON_TOTAL_TICKS
+                - this.getPhaseFourSummonTicks());
+        if (materializeTicks > 0) lindver.beginSummoning(materializeTicks);
         if (level.addFreshEntity(lindver)) {
             this.phase4LindverUUID = lindver.getUUID();
             this.phase4MissingLindverTicks = 0;
+            return true;
         }
+        return false;
     }
 
     private void tickPhaseFour(ServerLevel level) {
         this.setInvulnerable(true);
-        this.setInvisible(true);
         this.setNoAi(true);
         this.setNoGravity(true);
         this.noPhysics = true;
         this.getNavigation().stop();
         this.setDeltaMovement(Vec3.ZERO);
+        int ritualTick = this.getPhaseFourSummonTicks();
+        if (ritualTick < PHASE4_SUMMON_TOTAL_TICKS) {
+            this.setInvisible(false);
+            spawnPhaseFourSummoningEffects(level, ritualTick);
+
+            if (ritualTick >= PHASE4_CHANT_TICKS
+                    && getPhaseFourLindver() == null
+                    && !spawnPhaseFourLindver(level)) {
+                // Keep the ritual at the materialization boundary and retry;
+                // never complete into an invisible Phase 4 without its avatar.
+                return;
+            }
+
+            int next = Math.min(PHASE4_SUMMON_TOTAL_TICKS, ritualTick + 1);
+            this.entityData.set(DATA_PHASE4_SUMMON_TICKS, next);
+            if (next >= PHASE4_SUMMON_TOTAL_TICKS) this.setInvisible(true);
+            if (this.tickCount % 5 == 0)
+                ShenronPhase4Controller.stripBeneficialEffects(level, this);
+            return;
+        }
+        this.setInvisible(true);
         LindverEntity lindver = getPhaseFourLindver();
         if (lindver == null) {
             // Do not spawn duplicates while Lindver's chunk is still loading.
@@ -2264,6 +2338,47 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         }
         if (this.tickCount % 5 == 0) {
             ShenronPhase4Controller.stripBeneficialEffects(level, this);
+        }
+    }
+
+    private void spawnPhaseFourSummoningEffects(ServerLevel level, int ritualTick) {
+        double centerY = this.getY() + this.getBbHeight() * 0.55D;
+        double chantProgress = Mth.clamp(
+                ritualTick / (double) PHASE4_CHANT_TICKS, 0.0D, 1.0D);
+        if ((ritualTick & 1) == 0) {
+            int points = 18;
+            double radius = 3.8D - chantProgress * 2.6D;
+            for (int i = 0; i < points; i++) {
+                double angle = i * Math.PI * 2.0D / points + ritualTick * 0.09D;
+                level.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                        this.getX() + Math.cos(angle) * radius,
+                        centerY - 1.2D + (i % 6) * 0.48D,
+                        this.getZ() + Math.sin(angle) * radius,
+                        1, 0.0D, 0.0D, 0.0D, 0.0D);
+            }
+        }
+        if (ritualTick % 4 == 0) {
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
+                    this.getX(), centerY, this.getZ(),
+                    10 + (int) (chantProgress * 28.0D),
+                    1.0D + chantProgress, 1.2D, 1.0D + chantProgress,
+                    0.04D + chantProgress * 0.08D);
+        }
+        if (ritualTick == PHASE4_CHANT_TICKS) {
+            level.sendParticles(ParticleTypes.FLASH,
+                    this.getX(), centerY, this.getZ(), 5,
+                    0.0D, 0.0D, 0.0D, 0.0D);
+            level.sendParticles(ParticleTypes.END_ROD,
+                    this.getX() + 2.0D, this.getY() + 2.8D, this.getZ() + 2.0D,
+                    180, 2.3D, 2.7D, 2.3D, 0.22D);
+            level.playSound(null, this.getX(), this.getY(), this.getZ(),
+                    SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 2.0F, 0.62F);
+        } else if (ritualTick > PHASE4_CHANT_TICKS && ritualTick % 3 == 0) {
+            double fade = (ritualTick - PHASE4_CHANT_TICKS)
+                    / (double) PHASE4_CROSS_FADE_TICKS;
+            level.sendParticles(ParticleTypes.PORTAL,
+                    this.getX(), centerY, this.getZ(), 20,
+                    0.8D + fade, 1.3D, 0.8D + fade, 0.10D);
         }
     }
 
@@ -3017,6 +3132,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         builder.define(DATA_SHADOW_CLONE, false);
         builder.define(DATA_PHASE3_SHADOW_CLONE, false);
         builder.define(DATA_PHASE3_AWAKENING, false);
+        builder.define(DATA_PHASE4_SUMMON_TICKS, PHASE4_SUMMON_TOTAL_TICKS);
         builder.define(DATA_ULTIMATE_CASTING, false);
         builder.define(DATA_AIRBORNE, false);
         builder.define(DATA_DEATH_CINEMATIC, false);
@@ -3084,6 +3200,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         tag.putBoolean("ShenronPhase3Awakening", this.isPhase3Awakening());
         tag.putInt("ShenronPhase3AwakeningTicks", this.phase3AwakeningTicks);
         tag.putDouble("ShenronPhase3AwakeningStartY", this.phase3AwakeningStartY);
+        tag.putInt("ShenronPhase4SummonTicks", this.getPhaseFourSummonTicks());
         int phaseToSave = this.entityData.get(DATA_PHASE) == AWAKENING
                 ? PHASE_TWO
                 : this.entityData.get(DATA_PHASE);
@@ -3192,6 +3309,13 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
         this.entityData.set(DATA_PHASE,
                 savedPhase == AWAKENING ? PHASE_TWO : savedPhase);
+        this.entityData.set(DATA_PHASE4_SUMMON_TICKS,
+                savedPhase == PHASE_FOUR
+                        ? Mth.clamp(tag.contains("ShenronPhase4SummonTicks")
+                                ? tag.getInt("ShenronPhase4SummonTicks")
+                                : PHASE4_SUMMON_TOTAL_TICKS,
+                                0, PHASE4_SUMMON_TOTAL_TICKS)
+                        : PHASE4_SUMMON_TOTAL_TICKS);
         boolean resumePhase3Awakening = savedPhase == PHASE_THREE
                 && !this.isShadowClone() && tag.getBoolean("ShenronPhase3Awakening");
         this.entityData.set(DATA_PHASE3_AWAKENING, resumePhase3Awakening);
@@ -3412,7 +3536,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         // Xoa co bat tu duoc Entity luu trong NBT de tranh bat tu vinh vien.
         this.setInvulnerable(this.isPhase4() || resumePhase3Awakening || resumeDeathCinematic
                 || resumeDeathLanding || resumeDeathCharging);
-        this.setInvisible(this.isPhase4());
+        this.setInvisible(this.isPhase4() && !this.isPhaseFourSummoning());
         this.setNoAi(this.isPhase4() || resumeDeathCinematic
                 || resumeDeathLanding || resumeDeathCharging);
         this.noPhysics = this.isPhase4() || resumeDeathCinematic || resumeDeathCharging;
@@ -3728,6 +3852,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                         )
                         .triggerableAnim(
                                 "phase3_awakening", PHASE3_AWAKENING_ANIMATION)
+                        .triggerableAnim(
+                                "phase4_summoning", AWAKENING_ANIMATION)
                         .triggerableAnim(
                                 "void_teleport", VOID_TELEPORT_ANIMATION)
                         .triggerableAnim(
