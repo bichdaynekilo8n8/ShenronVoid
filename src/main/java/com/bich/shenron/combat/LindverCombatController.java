@@ -64,16 +64,28 @@ public final class LindverCombatController {
     private static final String LAST_DAMAGE_TICK_TAG = "ShenronVoidLindverLastDamageTick";
     private static final String TARGET_CHARGE_TAG = "ShenronVoidLindverTargetCharge";
     private static final String SPEAR_CHARGE_TAG = "ShenronVoidLindverSpearCharge";
+    private static final String ATTACK_MODE_TAG = "ShenronVoidLindverAttackMode";
+    private static final String ATTACK_TIME_TAG = "ShenronVoidLindverAttackTime";
+    private static final String ATTACK_VICTIM_TAG = "ShenronVoidLindverAttackVictim";
+    private static final String ATTACK_FACING_TAG = "ShenronVoidLindverAttackFacing";
+    private static final String ATTACK_HIT_RAGE_TAG = "ShenronVoidLindverAttackHitRage";
+    private static final String ATTACK_SEQUENCE_TAG = "ShenronVoidLindverAttackSequence";
     private static final double TARGET_PERIOD_TICKS = 10.0D;
-    private static final double SPEAR_CLOSE_TICKS = 36.0D;
-    private static final double SPEAR_EXTENDED_TICKS = 20.0D;
+    private static final double ATTACK_RECOVERY_TICKS = 30.0D;
+    private static final double NORMAL_HIT_TICK = 7.0D;
+    private static final double NORMAL_FINISH_TICK = 11.0D;
+    private static final double COMBO_FINISH_TICK = 56.0D;
+    private static final double[] COMBO_HIT_TICKS = {7, 18, 29, 40, 51};
+    private static final double[] COMBO_BASE_DAMAGE = {20, 10, 24, 18, 50};
+    private static final double[] COMBO_MAX_HP_RATIO = {0.02, 0.01, 0.04, 0.03, 0.08};
+    private static final int ATTACK_NORMAL = 1;
+    private static final int ATTACK_COMBO = 2;
     private static final int DAMAGE_INTERVAL_TICKS = 40;
     private static final float MAX_DAMAGE_PER_HIT = 100.0F;
     private static final float SOLO_HEALTH = 1000.0F;
     private static final double SPEAR_REACH = 5.0D;
     private static final double HALF_AURA = 32.0D;
-    private static final ThreadLocal<Boolean> ATTACK_IN_PROGRESS =
-            ThreadLocal.withInitial(() -> false);
+    private static final ThreadLocal<UUID> ATTACKER_IN_PROGRESS = new ThreadLocal<>();
     private static final Map<UUID, ServerBossEvent> SOLO_BARS = new HashMap<>();
     private static final Map<UUID, Set<UUID>> SOLO_VIEWERS = new HashMap<>();
 
@@ -188,7 +200,8 @@ public final class LindverCombatController {
     /** Detect synchronous reflection (including modded reflect damage) and thorns. */
     private static boolean isReflectedDamage(Warden warden, DamageSource source) {
         if (ShenronDamageRules.isSelfInflicted(source, warden)
-                || source.is(DamageTypes.THORNS) || ATTACK_IN_PROGRESS.get()) return true;
+                || source.is(DamageTypes.THORNS)
+                || warden.getUUID().equals(ATTACKER_IN_PROGRESS.get())) return true;
         ShenronBossEntity owner = ShenronPhase4Controller.findOwner(warden);
         if (owner != null && ShenronDamageRules.isSelfInflicted(source, owner))
             return true;
@@ -236,8 +249,10 @@ public final class LindverCombatController {
         double speed = warden instanceof LindverEntity lindver
                 ? lindver.getAccelerationMultiplier() : 1.0D;
         CompoundTag clock = warden.getPersistentData();
-        double focus = clock.getDouble(TARGET_CHARGE_TAG) + speed;
-        if (focus >= TARGET_PERIOD_TICKS) {
+        double focus = Math.min(TARGET_PERIOD_TICKS,
+                clock.getDouble(TARGET_CHARGE_TAG) + speed);
+        // Never chase or reselect mid-combo: a target may dodge the locked strikes.
+        if (focus >= TARGET_PERIOD_TICKS && clock.getInt(ATTACK_MODE_TAG) == 0) {
             LivingEntity target = findTarget(level, warden);
             if (target != null) {
                 warden.increaseAngerAt(target, 80, false);
@@ -332,42 +347,232 @@ public final class LindverCombatController {
         }
     }
 
-    /** A personal tick-rate clock accelerates BOTH normal and extended spear attacks. */
+    /**
+     * Two server-authoritative, NON-HOMING attack sequences.
+     * Single: teleport beside the victim, slash once for 24 + 2% target Max HP.
+     * Combo: five timed slashes (20+2%, 10+1%, 24+4%, 18+3%, 50+8%).
+     * Each swing has a fixed facing arc and a 5-block entity reach.
+     * Target is locked at cast time and can evade later swings.
+     *
+     * One cast = +2 Rage; its first confirmed hit adds +6 (8 total).
+     * Every confirmed hit separately contributes to Death Mark.
+     */
     private static void tickSpearAttack(ServerLevel level, Warden warden,
                                         LivingEntity target, double speed) {
-        CompoundTag clock = warden.getPersistentData();
-        boolean extended = target != null && warden.distanceToSqr(target) >= 2.8D * 2.8D;
-        double required = extended ? SPEAR_EXTENDED_TICKS : SPEAR_CLOSE_TICKS;
-        double charge = Math.min(required, clock.getDouble(SPEAR_CHARGE_TAG)) + speed;
-        if (target == null || !target.isAlive() || target == warden
-                || target.level() != level
-                || warden.distanceToSqr(target) > SPEAR_REACH * SPEAR_REACH
-                || !warden.hasLineOfSight(target)
-                || target instanceof Player p && (p.isCreative() || p.isSpectator())) {
-            clock.putDouble(SPEAR_CHARGE_TAG, Math.min(required, charge));
+        CompoundTag data = warden.getPersistentData();
+        int mode = data.getInt(ATTACK_MODE_TAG);
+        if (mode != 0) {
+            advanceAttack(level, warden, data, mode, speed);
             return;
         }
-        if (charge < required) {
-            clock.putDouble(SPEAR_CHARGE_TAG, charge);
+
+        double recovery = Math.min(ATTACK_RECOVERY_TICKS,
+                data.getDouble(SPEAR_CHARGE_TAG) + speed);
+        data.putDouble(SPEAR_CHARGE_TAG, recovery);
+        if (recovery < ATTACK_RECOVERY_TICKS || !canStartAttack(level, warden, target))
             return;
-        }
-        clock.putDouble(SPEAR_CHARGE_TAG, Math.max(0.0D, charge - required));
-        float damage = (float) warden.getAttributeValue(Attributes.ATTACK_DAMAGE);
+
+        int sequence = data.getInt(ATTACK_SEQUENCE_TAG);
+        boolean combo = sequence % 3 == 2
+                && warden.distanceToSqr(target) <= SPEAR_REACH * SPEAR_REACH;
+        if (!combo && !blinkForSingleSlash(level, warden, target)
+                && warden.distanceToSqr(target) > SPEAR_REACH * SPEAR_REACH)
+            return;
+
+        // A combo never teleports between hits. The basic slash only teleports
+        // BEFORE its windup, then similarly commits to a fixed attack direction.
+        data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
+        data.putInt(ATTACK_MODE_TAG, combo ? ATTACK_COMBO : ATTACK_NORMAL);
+        data.putDouble(ATTACK_TIME_TAG, 0.0D);
+        data.putFloat(ATTACK_FACING_TAG, faceTarget(warden, target));
+        data.putBoolean(ATTACK_HIT_RAGE_TAG, false);
+        data.putInt(ATTACK_SEQUENCE_TAG, sequence + 1);
+        data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
+        warden.getNavigation().stop();
+        if (warden instanceof LindverEntity lindver) lindver.animateSpearStrike();
         LindverRageSystem.onSkillCast(warden);
+    }
+
+    private static boolean canStartAttack(ServerLevel level, Warden warden,
+                                          LivingEntity target) {
+        return target != null && target != warden && target.isAlive()
+                && target.level() == level && !warden.isAlliedTo(target)
+                && warden.distanceToSqr(target) <= 16.0D * 16.0D
+                && !(target instanceof Player p && (p.isCreative() || p.isSpectator()));
+    }
+
+    /** Single attack teleport: prefer a safe position behind the victim. */
+    private static boolean blinkForSingleSlash(ServerLevel level, Warden warden,
+                                               LivingEntity target) {
+        double originalX = warden.getX();
+        double originalY = warden.getY();
+        double originalZ = warden.getZ();
+        for (int attempt = 0; attempt < 12; attempt++) {
+            double angle = attempt == 0
+                    ? Math.atan2(-target.getLookAngle().z, -target.getLookAngle().x)
+                    : warden.getRandom().nextDouble() * Math.PI * 2.0D;
+            double radius = 2.5D + warden.getRandom().nextDouble() * 0.8D;
+            double x = target.getX() + Math.cos(angle) * radius;
+            double y = target.getY();
+            double z = target.getZ() + Math.sin(angle) * radius;
+            Vec3 shift = new Vec3(x - originalX, y - originalY, z - originalZ);
+            if (!level.noCollision(warden, warden.getBoundingBox().move(shift))) continue;
+            level.sendParticles(ParticleTypes.PORTAL, originalX,
+                    originalY + 1.1D, originalZ,
+                    20, 0.45D, 0.7D, 0.45D, 0.07D);
+            warden.teleportTo(x, y, z);
+            level.sendParticles(ParticleTypes.PORTAL, x, y + 1.1D, z,
+                    26, 0.4D, 0.8D, 0.4D, 0.09D);
+            level.playSound(null, x, y, z, SoundEvents.ENDERMAN_TELEPORT,
+                    SoundSource.HOSTILE, 0.85F, 1.2F);
+            return true;
+        }
+        return false;
+    }
+
+    private static float faceTarget(Warden warden, LivingEntity target) {
+        float yaw = (float) Math.toDegrees(Math.atan2(
+                -(target.getX() - warden.getX()), target.getZ() - warden.getZ()));
+        warden.setYRot(yaw);
+        warden.setYHeadRot(yaw);
+        warden.setYBodyRot(yaw);
+        return yaw;
+    }
+
+    private static void advanceAttack(ServerLevel level, Warden warden,
+                                      CompoundTag data, int mode, double speed) {
+        LivingEntity target = null;
+        if (data.hasUUID(ATTACK_VICTIM_TAG)) {
+            Entity found = level.getEntity(data.getUUID(ATTACK_VICTIM_TAG));
+            if (found instanceof LivingEntity living) target = living;
+        }
+        if (target == null || !target.isAlive() || !target.level().equals(level)) {
+            finishAttack(data);
+            return;
+        }
+
+        // The Warden brain must not walk/teleport into the victim mid-swing.
+        warden.getNavigation().stop();
+        float lockedYaw = data.getFloat(ATTACK_FACING_TAG);
+        warden.setYRot(lockedYaw);
+        warden.setYBodyRot(lockedYaw);
+        warden.setYHeadRot(lockedYaw);
+        Vec3 velocity = warden.getDeltaMovement();
+        warden.setDeltaMovement(0.0D, velocity.y, 0.0D);
+        double previous = data.getDouble(ATTACK_TIME_TAG);
+        double elapsed = previous + Math.max(1.0D, Math.min(1.99D, speed));
+        data.putDouble(ATTACK_TIME_TAG, elapsed);
+
+        if (mode == ATTACK_NORMAL) {
+            if (previous < NORMAL_HIT_TICK && elapsed >= NORMAL_HIT_TICK)
+                applySlash(level, warden, data, target, 24.0D, 0.02D, 0, false);
+            if (elapsed >= NORMAL_FINISH_TICK) finishAttack(data);
+        } else if (mode == ATTACK_COMBO) {
+            for (int stage = 0; stage < COMBO_HIT_TICKS.length; stage++) {
+                double animationTick = stage * 11.0D;
+                if (stage > 0 && previous < animationTick && elapsed >= animationTick
+                        && warden instanceof LindverEntity lindver)
+                    lindver.animateSpearStrike();
+                if (previous < COMBO_HIT_TICKS[stage]
+                        && elapsed >= COMBO_HIT_TICKS[stage])
+                    applySlash(level, warden, data, target,
+                            COMBO_BASE_DAMAGE[stage], COMBO_MAX_HP_RATIO[stage],
+                            stage, true);
+            }
+            if (elapsed >= COMBO_FINISH_TICK) finishAttack(data);
+        } else {
+            finishAttack(data);
+        }
+    }
+
+    /**
+     * Collision is evaluated at the actual impact tick and only in the arc
+     * recorded at cast time. No aiming correction or target teleport occurs.
+     */
+    private static void applySlash(ServerLevel level, Warden warden, CompoundTag data,
+                                   LivingEntity target, double base, double hpRatio,
+                                   int stage, boolean combo) {
+        if (!target.isAlive() || !warden.hasLineOfSight(target)
+                || warden.distanceToSqr(target) > SPEAR_REACH * SPEAR_REACH
+                || warden.isAlliedTo(target)
+                || target instanceof Player p && (p.isCreative() || p.isSpectator()))
+            return;
+        double dx = target.getX() - warden.getX();
+        double dz = target.getZ() - warden.getZ();
+        float direction = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        if (Math.abs(Mth.wrapDegrees(direction - data.getFloat(ATTACK_FACING_TAG))) > 75.0F)
+            return;
+
+        float damage = (float) Math.min(Float.MAX_VALUE,
+                base + Math.max(0.0D, target.getMaxHealth()) * hpRatio);
+        if (!Float.isFinite(damage) || damage <= 0.0F) return;
+
+        // Minecraft's usual 10-tick hit i-frames must not silently swallow
+        // the combo's 2nd..5th strikes, especially with the HP-speed passive.
+        int oldInvulnerable = target.invulnerableTime;
+        if (combo && stage > 0) target.invulnerableTime = 0;
         boolean landed;
-        ATTACK_IN_PROGRESS.set(true);
+        ATTACKER_IN_PROGRESS.set(warden.getUUID());
         try {
             landed = target.hurt(warden.damageSources().mobAttack(warden), damage);
         } finally {
-            ATTACK_IN_PROGRESS.remove();
+            if (combo && stage > 0)
+                target.invulnerableTime = Math.max(oldInvulnerable,
+                        target.invulnerableTime);
+            ATTACKER_IN_PROGRESS.remove();
         }
-        if (landed) {
+        if (!landed) return;
+
+        if (!data.getBoolean(ATTACK_HIT_RAGE_TAG)) {
             LindverRageSystem.onSkillHit(warden);
-            if (warden instanceof LindverEntity lindver) lindver.animateSpearStrike();
-            level.sendParticles(ParticleTypes.SWEEP_ATTACK,
-                    target.getX(), target.getY() + target.getBbHeight() * 0.5D,
-                    target.getZ(), 4, 0.35D, 0.5D, 0.35D, 0.01D);
+            data.putBoolean(ATTACK_HIT_RAGE_TAG, true);
         }
+
+        double midY = target.getY() + target.getBbHeight() * 0.55D;
+        level.sendParticles(ParticleTypes.SWEEP_ATTACK,
+                target.getX(), midY, target.getZ(), combo ? 6 : 4,
+                0.4D, 0.42D, 0.4D, 0.02D);
+        level.sendParticles(ParticleTypes.CRIT,
+                target.getX(), midY, target.getZ(), combo ? 13 : 8,
+                0.3D, 0.35D, 0.3D, 0.11D);
+        level.playSound(null, target.getX(), target.getY(), target.getZ(),
+                SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE,
+                combo ? 1.1F : 0.9F, 1.16F - stage * 0.07F);
+
+        if (combo && stage == 3) {
+            // Fourth strike: a light upward launch, not a hard knockback.
+            Vec3 motion = target.getDeltaMovement();
+            target.setDeltaMovement(motion.x * 0.6D,
+                    Math.max(0.42D, motion.y), motion.z * 0.6D);
+            target.hurtMarked = true;
+            level.sendParticles(ParticleTypes.CLOUD,
+                    target.getX(), target.getY() + 0.25D, target.getZ(),
+                    16, 0.35D, 0.14D, 0.35D, 0.08D);
+        } else if (combo && stage == 4) {
+            // Fifth strike: drive the launched enemy back into the ground.
+            Vec3 motion = target.getDeltaMovement();
+            target.setDeltaMovement(motion.x * 0.3D,
+                    Math.min(-0.85D, motion.y - 0.65D), motion.z * 0.3D);
+            target.hurtMarked = true;
+            level.sendParticles(ParticleTypes.EXPLOSION,
+                    target.getX(), target.getY() + 0.2D, target.getZ(),
+                    3, 0.4D, 0.12D, 0.4D, 0.02D);
+            level.sendParticles(ParticleTypes.CLOUD,
+                    target.getX(), target.getY() + 0.1D, target.getZ(),
+                    32, 0.8D, 0.15D, 0.8D, 0.15D);
+            level.playSound(null, target.getX(), target.getY(), target.getZ(),
+                    SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 0.7F, 1.55F);
+        }
+    }
+
+    private static void finishAttack(CompoundTag data) {
+        data.remove(ATTACK_MODE_TAG);
+        data.remove(ATTACK_TIME_TAG);
+        data.remove(ATTACK_VICTIM_TAG);
+        data.remove(ATTACK_FACING_TAG);
+        data.remove(ATTACK_HIT_RAGE_TAG);
+        // Cooldown remains at zero until the next combat tick begins.
+        data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
     }
 
     private static void applyWeakeningAura(ServerLevel level, Warden warden) {
