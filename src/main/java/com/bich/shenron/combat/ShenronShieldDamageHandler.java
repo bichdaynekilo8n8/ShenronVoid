@@ -25,6 +25,12 @@ public final class ShenronShieldDamageHandler {
             ShenronBossEntity owner = ShenronPhase4Controller.findOwner(warden);
             if (owner == null || warden.level().isClientSide || event.isCanceled()
                     || event.getSource().is(DamageTypes.GENERIC_KILL)) return;
+            // Final cap after any other incoming-damage listeners.
+            if (!Float.isFinite(event.getAmount()) || event.getAmount() <= 0.0F) {
+                event.setCanceled(true);
+                return;
+            }
+            event.setAmount(Math.min(100.0F, event.getAmount()));
             owner.rememberLastAttacker(event.getSource());
             if (ShenronDamageRules.isImmuneDamage(event.getSource())) {
                 event.setCanceled(true);
@@ -115,7 +121,7 @@ public final class ShenronShieldDamageHandler {
             ShenronBossEntity owner = ShenronPhase4Controller.findOwner(warden);
             if (owner != null && !warden.level().isClientSide
                     && !event.getSource().is(DamageTypes.GENERIC_KILL)) {
-                float damage = event.getNewDamage();
+                float damage = Math.min(100.0F, event.getNewDamage());
                 // Let vanilla calculate damage, then consume it before Warden HP changes.
                 event.setNewDamage(0.0F);
                 owner.receiveLindverHealthDamage(event.getSource(), damage);
