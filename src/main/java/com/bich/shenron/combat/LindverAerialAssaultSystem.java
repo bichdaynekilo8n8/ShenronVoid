@@ -42,9 +42,10 @@ public final class LindverAerialAssaultSystem {
 
     private static final class Flight {
         int ticks;
-        int maneuverTime;
-        int nextAction = 38;
+        double maneuverTime;
+        double nextAction = 38.0D;
         int dashTicks;
+        int blockedTicks;
         int cast;
         boolean scored;
         double phase;
@@ -109,7 +110,8 @@ public final class LindverAerialAssaultSystem {
             finish(caster);
             return;
         }
-        flight.maneuverTime++;
+        double acceleration = caster.getAccelerationMultiplier();
+        flight.maneuverTime += acceleration;
         Vec3 center = target.getBoundingBox().getCenter();
         flight.phase += 0.065D * caster.getAccelerationMultiplier();
         double radius = 7.5D + Math.sin(flight.ticks * 0.04D) * 2.1D;
@@ -126,7 +128,8 @@ public final class LindverAerialAssaultSystem {
         Vec3 from = caster.position();
         Vec3 towards = goal.subtract(from);
         double distance = towards.length();
-        double speed = flight.dashTicks > 0 ? 2.0D : 0.67D;
+        double speed = (dashing ? 2.0D : 0.67D) * acceleration;
+        boolean teleported = false;
         if (distance > 0.03D) {
             Vec3 motion = towards.scale(Math.min(1.0D, speed / distance));
             Vec3 candidate = from.add(motion);
@@ -134,12 +137,32 @@ public final class LindverAerialAssaultSystem {
                     && level.noCollision(caster, caster.getBoundingBox().move(motion))) {
                 caster.setPos(candidate.x, candidate.y, candidate.z);
                 caster.setDeltaMovement(Vec3.ZERO);
-            } else if (flight.dashTicks > 0) flight.dashTicks = 0;
+                flight.blockedTicks = 0;
+                if (motion.horizontalDistanceSqr() > 1.0E-4D) {
+                    float wantedYaw = (float) Math.toDegrees(Math.atan2(-motion.x, motion.z));
+                    float yaw = Mth.approachDegrees(caster.getYRot(), wantedYaw,
+                            (float) Math.min(42.0D, 18.0D * acceleration));
+                    caster.setYRot(yaw);
+                    caster.setYBodyRot(yaw);
+                    caster.setYHeadRot(yaw);
+                }
+            } else {
+                flight.blockedTicks++;
+                if (flight.dashTicks > 0) flight.dashTicks = 0;
+            }
+        }
+        // A straight orbit vector cannot solve rooms, pillars or cliff lips.
+        // After a short visible stall, use the normal collision-checked blink
+        // and resume the aerial pattern instead of freezing for forty seconds.
+        if (flight.blockedTicks >= 8) {
+            teleported = LindverTacticalAI.blinkNear(level, caster, target, false);
+            flight.blockedTicks = 0;
+            flight.phase += Math.PI * 0.5D;
         }
         caster.setNoGravity(true);
         caster.setOnGround(false);
         caster.getNavigation().stop();
-        if (dashing) {
+        if (dashing && !teleported) {
             if (!flight.scored && target.getBoundingBox().inflate(1.0D)
                     .clip(from, caster.position()).isPresent()) {
                 flight.scored = true;
@@ -154,7 +177,7 @@ public final class LindverAerialAssaultSystem {
         }
         if (flight.maneuverTime >= flight.nextAction) {
             flight.maneuverTime = 0;
-            flight.nextAction = 24 + caster.getRandom().nextInt(22);
+            flight.nextAction = 24.0D + caster.getRandom().nextInt(22);
             flight.scored = false;
             if (caster.getRandom().nextBoolean()) {
                 // Charge at the CURRENT location only; the enemy may move.

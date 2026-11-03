@@ -69,6 +69,10 @@ public class ShenronPhase2CombatGoal extends Goal {
     // Weak owner keys avoid keeping a despawned boss alive in this registry.
     private static final Map<ShenronBossEntity, Integer> CLONE_GROUP_NEXT_SKILL =
             new WeakHashMap<>();
+    private static final Map<ShenronBossEntity, Skill> FORCED_SKILL_REQUESTS =
+            new WeakHashMap<>();
+    private static final Map<ShenronBossEntity, Skill> ACTIVE_SKILLS =
+            new WeakHashMap<>();
     private static final int GIANT_SWORD_CAST_TICKS = 200; // 10 giay
     private static final int GIANT_SWORD_DIRECTION_LOCK_TICK = 20; // khoa huong 1 giay
     private static final int GIANT_SWORD_IMPACT_TICK = 1;
@@ -209,6 +213,40 @@ public class ShenronPhase2CombatGoal extends Goal {
         ));
     }
 
+    public static boolean requestForcedSkill(ShenronBossEntity boss, String rawName) {
+        if (boss == null || rawName == null || boss.level().isClientSide || !boss.isAlive()
+                || boss.isAwakening() || boss.isPhase4() || boss.isUltimateCasting()
+                || boss.isSpecialSkillCasting() || boss.isComboAttackActive()
+                || !boss.isValidCombatTarget(boss.getTarget())
+                || !boss.isPhase2GlobalSkillReady()) return false;
+        Skill skill;
+        try {
+            skill = Skill.valueOf(rawName.trim().replace('-', '_')
+                    .toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
+        int phase = boss.getCombatPhase();
+        boolean phaseAllowed = phase == 1 ? skill == Skill.VOID_TELEPORT
+                : phase == 2 ? switch (skill) {
+                    case THROAT_GRAB, PHASE3_CLONES, TORNADO_FIELD, BLACK_HOLE,
+                         AIR_SLASH_BARRAGE, GIANT_ARROW, RADIAL_SLASH, REFLECT_SHIELD,
+                         PHASE3_BEAM, ABSORPTION_PUNISH, VOID_ORB -> false;
+                    default -> true;
+                }
+                : phase >= 3 && skill != Skill.SHADOW_CLONES;
+        if (!phaseAllowed || !boss.isPhase2SkillReady(skill.ordinal())) return false;
+        FORCED_SKILL_REQUESTS.put(boss, skill);
+        return true;
+    }
+
+    public static String getActiveSkillName(ShenronBossEntity boss) {
+        Skill active = ACTIVE_SKILLS.get(boss);
+        if (active != null) return active.name();
+        Skill queued = FORCED_SKILL_REQUESTS.get(boss);
+        return queued == null ? "IDLE" : "QUEUED_" + queued.name();
+    }
+
     // =====================================
     // 3. KIEM TRA CO THE DUNG SKILL KHONG
     // =====================================
@@ -230,6 +268,13 @@ public class ShenronPhase2CombatGoal extends Goal {
 
         if (!boss.isValidCombatTarget(currentTarget)) {
             return false;
+        }
+
+        Skill forced = FORCED_SKILL_REQUESTS.remove(boss);
+        if (forced != null) {
+            if (!boss.isPhase2GlobalSkillReady() || !isReady(forced)) return false;
+            pendingSkill = forced;
+            return true;
         }
 
         double distance = boss.distanceTo(currentTarget);
@@ -701,6 +746,7 @@ public class ShenronPhase2CombatGoal extends Goal {
 
     private void activateSkill(Skill skill, boolean synergyFinisher) {
         activeSkill = skill;
+        ACTIVE_SKILLS.put(boss, skill);
         rememberCast(skill);
         activeWasPhase3 = boss.hasAdvancedCombatSkills();
         boss.setPhase2SkillCasting(true);
@@ -1207,6 +1253,7 @@ public class ShenronPhase2CombatGoal extends Goal {
 
         releaseGrabVictim();
         activeSkill = null;
+        ACTIVE_SKILLS.remove(boss);
         boss.setPhase2SkillCasting(false);
         boss.setPhase2FlightMovementLocked(false);
         pendingSkill = null;

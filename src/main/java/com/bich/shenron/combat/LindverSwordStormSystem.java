@@ -189,7 +189,7 @@ public final class LindverSwordStormSystem {
         }
     }
 
-    /** A cast awards +6 Rage only once, after any of its eight swords hits. */
+    /** A cast awards +8 Rage only once, after any of its eight swords hits. */
     public static void onSwordHit(LindverEntity caster, int cast) {
         if (caster == null || !caster.isAlive()) return;
         CompoundTag data = caster.getPersistentData();

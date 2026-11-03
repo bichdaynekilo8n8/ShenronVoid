@@ -238,7 +238,7 @@ public final class LindverHomingBarrageSystem {
         } finally {
             target.invulnerableTime = Math.max(oldIFrames, target.invulnerableTime);
         }
-        if (hit) onOrbHit(caster, cast); // Same +6 once-per-skill hit budget.
+        if (hit) onOrbHit(caster, cast); // Same +8 once-per-skill hit budget.
     }
 
     public static void onOrbHit(LindverEntity caster, int cast) {

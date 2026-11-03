@@ -66,9 +66,12 @@ public final class LindverCombatController {
     private static final String ATTACK_HIT_RAGE_TAG = "ShenronVoidLindverAttackHitRage";
     private static final String ATTACK_SEQUENCE_TAG = "ShenronVoidLindverAttackSequence";
     private static final String ATTACK_RECORDED_TAG = "ShenronVoidLindverAttackRecorded";
+    private static final String ATTACK_CHOICE_COUNTER_TAG = "ShenronVoidLindverAttackChoiceCounter";
     private static final String LAST_ATTACK_MODE_TAG = "ShenronVoidLindverLastAttackMode";
     private static final String PREVIOUS_ATTACK_MODE_TAG = "ShenronVoidLindverPreviousAttackMode";
     private static final String RECOVERY_TARGET_TAG = "ShenronVoidLindverRecoveryTarget";
+    private static final String OWNER_MISSING_TICKS_TAG = "ShenronVoidLindverOwnerMissingTicks";
+    private static final String MODE_COOLDOWN_PREFIX = "ShenronVoidLindverModeCooldown";
     private static final String AIR_AIM_X = "ShenronVoidLindverAirAimX";
     private static final String AIR_AIM_Y = "ShenronVoidLindverAirAimY";
     private static final String AIR_AIM_Z = "ShenronVoidLindverAirAimZ";
@@ -77,7 +80,22 @@ public final class LindverCombatController {
     private static final String DRAGON_AIM_Z = "ShenronVoidLindverDragonAimZ";
     private static final double DRAGON_ANIMATION_START = 50.0D;
     private static final double DRAGON_CAST_FINISH = 61.0D;
-    private static final int BASIC_ATTACK_WEIGHT = 1000;
+    private static final int BASIC_ATTACK_WEIGHT = 1100;
+    private static final int AIR_SLASH_WEIGHT = 1250;
+    private static final int DRAGON_VOLLEY_WEIGHT = 460;
+    private static final int SHADOW_CHAIN_WEIGHT = 280;
+    private static final int SWORD_STORM_WEIGHT = 620;
+    private static final int FALLING_SWORD_WEIGHT = 420;
+    private static final int DIVE_SLAM_WEIGHT = 780;
+    private static final int CLAW_FRENZY_WEIGHT = 720;
+    private static final int SHADOW_TRAP_WEIGHT = 650;
+    private static final int HOMING_BARRAGE_WEIGHT = 420;
+    private static final int IMPALE_WEIGHT = 380;
+    private static final int AERIAL_ASSAULT_WEIGHT = 150;
+    private static final int ENDER_DRAGON_SHADOW_WEIGHT = 300;
+    private static final int POWER_BUFF_WEIGHT = 260;
+    private static final double GROUP_RECOVERY_TICKS = 60.0D;
+    private static final int OWNER_GRACE_TICKS = 100;
     private static final double AIR_SLASH_HIT_TICK = 7.0D;
     private static final double TARGET_PERIOD_TICKS = 10.0D;
     private static final double NORMAL_HIT_TICK = 7.0D;
@@ -101,6 +119,8 @@ public final class LindverCombatController {
     private static final int ATTACK_AERIAL_ASSAULT = 13;
     private static final int ATTACK_ULTIMATE_LASER = 14;
     private static final int ATTACK_POWER_BUFF = 15;
+    // Kept at 16 so existing worlds do not reinterpret saved attack modes.
+    private static final int ATTACK_ENDER_DRAGON_SHADOW = 16;
     private static final int DAMAGE_INTERVAL_TICKS = 40;
     private static final float MAX_DAMAGE_PER_HIT = 100.0F;
     private static final float SOLO_HEALTH = 1000.0F;
@@ -119,6 +139,196 @@ public final class LindverCombatController {
 
     public static boolean isLindver(LindverEntity lindver) {
         return lindver != null;
+    }
+
+    /** Command/debug view of the currently committed Lindver action. */
+    public static int getCurrentSkillId(LindverEntity lindver) {
+        if (lindver == null) return 0;
+        return switch (lindver.getPersistentData().getInt(ATTACK_MODE_TAG)) {
+            case ATTACK_POWER_BUFF -> 1;
+            case ATTACK_AIR_SLASH -> 2;
+            case ATTACK_DRAGON_VOLLEY -> 3;
+            case ATTACK_SHADOW_CHAIN -> 4;
+            case ATTACK_SWORD_STORM -> 5;
+            case ATTACK_FALLING_SWORD -> 6;
+            case ATTACK_DIVE_SLAM -> 7;
+            case ATTACK_CLAW_FRENZY -> 8;
+            case ATTACK_SHADOW_TRAP -> 9;
+            case ATTACK_HOMING_BARRAGE -> 10;
+            case ATTACK_IMPALE -> 11;
+            case ATTACK_AERIAL_ASSAULT -> 12;
+            case ATTACK_ENDER_DRAGON_SHADOW -> 13;
+            case ATTACK_ULTIMATE_LASER -> 14;
+            case ATTACK_NORMAL, ATTACK_COMBO -> -1;
+            default -> 0;
+        };
+    }
+
+    public static String getCurrentSkillName(LindverEntity lindver) {
+        int id = getCurrentSkillId(lindver);
+        if (id == -1) return "MELEE";
+        if (id == 14) return "ULTIMATE_LASER";
+        return id == 0 ? "IDLE" : skillName(id);
+    }
+
+    public static long getAttackChoiceCounter(LindverEntity lindver) {
+        return lindver == null ? 0L
+                : lindver.getPersistentData().getLong(ATTACK_CHOICE_COUNTER_TAG);
+    }
+
+    public static int getLastAttackChoiceId(LindverEntity lindver) {
+        if (lindver == null) return 0;
+        int mode = lindver.getPersistentData().getInt(LAST_ATTACK_MODE_TAG);
+        return switch (mode) {
+            case ATTACK_POWER_BUFF -> 1;
+            case ATTACK_AIR_SLASH -> 2;
+            case ATTACK_DRAGON_VOLLEY -> 3;
+            case ATTACK_SHADOW_CHAIN -> 4;
+            case ATTACK_SWORD_STORM -> 5;
+            case ATTACK_FALLING_SWORD -> 6;
+            case ATTACK_DIVE_SLAM -> 7;
+            case ATTACK_CLAW_FRENZY -> 8;
+            case ATTACK_SHADOW_TRAP -> 9;
+            case ATTACK_HOMING_BARRAGE -> 10;
+            case ATTACK_IMPALE -> 11;
+            case ATTACK_AERIAL_ASSAULT -> 12;
+            case ATTACK_ENDER_DRAGON_SHADOW -> 13;
+            case ATTACK_ULTIMATE_LASER -> 14;
+            case ATTACK_NORMAL, ATTACK_COMBO -> -1;
+            default -> 0;
+        };
+    }
+
+    public static String skillName(int skill) {
+        return switch (skill) {
+            case 1 -> "POWER_BUFF";
+            case 2 -> "AIR_SLASH";
+            case 3 -> "DRAGON_VOLLEY";
+            case 4 -> "SHADOW_CHAIN";
+            case 5 -> "SWORD_STORM";
+            case 6 -> "FALLING_SWORD";
+            case 7 -> "DIVE_SLAM";
+            case 8 -> "CLAW_FRENZY";
+            case 9 -> "SHADOW_TRAP";
+            case 10 -> "HOMING_BARRAGE";
+            case 11 -> "IMPALE";
+            case 12 -> "AERIAL_ASSAULT";
+            case 13 -> "ENDER_DRAGON_SHADOW";
+            default -> "UNKNOWN";
+        };
+    }
+
+    /** Starts one numbered skill without bypassing its real combat requirements. */
+    public static boolean forceSkillForCommand(ServerLevel level, LindverEntity lindver,
+                                               LivingEntity target, int skill) {
+        if (level == null || lindver == null || !lindver.isAlive()
+                || lindver.isSummoning() || ShenronStunHandler.isStunned(lindver)
+                || lindver.getPersistentData().getInt(ATTACK_MODE_TAG) != 0
+                || !LindverTacticalAI.isEnemy(level, lindver, target)) return false;
+        CompoundTag data = lindver.getPersistentData();
+        if (skill == 1) {
+            if (!LindverPowerBuffSystem.tryCast(level, lindver, target)) return false;
+            rememberAttackChoice(data, ATTACK_POWER_BUFF);
+            setModeCooldown(data, ATTACK_POWER_BUFF, level.getGameTime());
+            data.putDouble(RECOVERY_TARGET_TAG, GROUP_RECOVERY_TICKS);
+            data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
+            return true;
+        }
+        int expectedMode = switch (skill) {
+            case 2 -> ATTACK_AIR_SLASH;
+            case 3 -> ATTACK_DRAGON_VOLLEY;
+            case 4 -> ATTACK_SHADOW_CHAIN;
+            case 5 -> ATTACK_SWORD_STORM;
+            case 6 -> ATTACK_FALLING_SWORD;
+            case 7 -> ATTACK_DIVE_SLAM;
+            case 8 -> ATTACK_CLAW_FRENZY;
+            case 9 -> ATTACK_SHADOW_TRAP;
+            case 10 -> ATTACK_HOMING_BARRAGE;
+            case 11 -> ATTACK_IMPALE;
+            case 12 -> ATTACK_AERIAL_ASSAULT;
+            case 13 -> ATTACK_ENDER_DRAGON_SHADOW;
+            default -> 0;
+        };
+        if (expectedMode == 0) return false;
+        switch (skill) {
+            case 2 -> startAirSlash(lindver, target, data);
+            case 3 -> startDragonVolley(level, lindver, target, data);
+            case 4 -> startShadowChain(level, lindver, target, data);
+            case 5 -> startSwordStorm(level, lindver, target, data);
+            case 6 -> startFallingSword(level, lindver, target, data);
+            case 7 -> startDiveSlam(level, lindver, target, data);
+            case 8 -> startClawFrenzy(level, lindver, target, data);
+            case 9 -> startShadowTrap(level, lindver, target, data);
+            case 10 -> startHomingBarrage(level, lindver, target, data);
+            case 11 -> startImpale(level, lindver, target, data);
+            case 12 -> startAerialAssault(level, lindver, target, data);
+            case 13 -> startEnderDragonShadow(level, lindver, target, data);
+            default -> { return false; }
+        }
+        return data.getInt(ATTACK_MODE_TAG) == expectedMode;
+    }
+
+    public static boolean forceUltimateForCommand(ServerLevel level, LindverEntity lindver,
+                                                  LivingEntity target) {
+        if (level == null || lindver == null || !lindver.isAlive()
+                || lindver.getPersistentData().getInt(ATTACK_MODE_TAG) != 0
+                || !LindverUltimateLaserSystem.canStart(level, lindver, target)
+                || !LindverUltimateLaserSystem.start(level, lindver, target)) return false;
+        CompoundTag data = lindver.getPersistentData();
+        data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
+        data.putInt(ATTACK_MODE_TAG, ATTACK_ULTIMATE_LASER);
+        data.putDouble(ATTACK_TIME_TAG, 0.0D);
+        data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
+        return true;
+    }
+
+    public static void resetCooldownsForCommand(LindverEntity lindver) {
+        if (lindver == null || lindver.level().isClientSide) return;
+        CompoundTag data = lindver.getPersistentData();
+        for (int mode = 1; mode <= ATTACK_ENDER_DRAGON_SHADOW; mode++)
+            data.remove(MODE_COOLDOWN_PREFIX + mode);
+        data.putDouble(RECOVERY_TARGET_TAG, GROUP_RECOVERY_TICKS);
+        data.putDouble(SPEAR_CHARGE_TAG, GROUP_RECOVERY_TICKS);
+    }
+
+    public static void despawnForCommand(LindverEntity lindver) {
+        if (lindver == null || lindver.level().isClientSide || lindver.isRemoved()) return;
+        CompoundTag data = lindver.getPersistentData();
+        if (data.getInt(ATTACK_MODE_TAG) != 0) finishAttack(lindver, data);
+        LindverAerialAssaultSystem.finish(lindver);
+        LindverUltimateLaserSystem.finish(lindver);
+        lindver.discard();
+    }
+
+    public static boolean setCommandTarget(ServerLevel level, LindverEntity lindver,
+                                           LivingEntity target) {
+        if (!LindverTacticalAI.isEnemy(level, lindver, target)) return false;
+        lindver.getPersistentData().putUUID(LAST_ATTACKER_TAG, target.getUUID());
+        lindver.setTarget(target);
+        return true;
+    }
+
+    public static String baseWeightSummary() {
+        int total = BASIC_ATTACK_WEIGHT + POWER_BUFF_WEIGHT + AIR_SLASH_WEIGHT
+                + DRAGON_VOLLEY_WEIGHT + SHADOW_CHAIN_WEIGHT + SWORD_STORM_WEIGHT
+                + FALLING_SWORD_WEIGHT + DIVE_SLAM_WEIGHT + CLAW_FRENZY_WEIGHT
+                + SHADOW_TRAP_WEIGHT + HOMING_BARRAGE_WEIGHT + IMPALE_WEIGHT
+                + AERIAL_ASSAULT_WEIGHT + ENDER_DRAGON_SHADOW_WEIGHT;
+        return "MELEE=" + BASIC_ATTACK_WEIGHT + ", 1=" + POWER_BUFF_WEIGHT
+                + ", 2=" + AIR_SLASH_WEIGHT + ", 3=" + DRAGON_VOLLEY_WEIGHT
+                + ", 4=" + SHADOW_CHAIN_WEIGHT + ", 5=" + SWORD_STORM_WEIGHT
+                + ", 6=" + FALLING_SWORD_WEIGHT + ", 7=" + DIVE_SLAM_WEIGHT
+                + ", 8=" + CLAW_FRENZY_WEIGHT + ", 9=" + SHADOW_TRAP_WEIGHT
+                + ", 10=" + HOMING_BARRAGE_WEIGHT + ", 11=" + IMPALE_WEIGHT
+                + ", 12=" + AERIAL_ASSAULT_WEIGHT + ", 13="
+                + ENDER_DRAGON_SHADOW_WEIGHT + " (base total=" + total + ")";
+    }
+
+    /** Keep world-time channels visually synchronized with their hit/release ticks. */
+    public static double getAttackAnimationSpeed(LindverEntity lindver) {
+        int mode = lindver.getPersistentData().getInt(ATTACK_MODE_TAG);
+        return mode == ATTACK_DRAGON_VOLLEY || mode == ATTACK_FALLING_SWORD
+                ? 1.0D : lindver.getAccelerationMultiplier();
     }
 
     /** Called from Shenron's Phase 4 spawn path, never for arbitrary Lindvers. */
@@ -177,11 +387,13 @@ public final class LindverCombatController {
             event.setCanceled(true);
             return;
         }
-        if (LindverHomingBarrageSystem.isActive(lindver)) {
+        // /kill must remain an administrative escape hatch during invulnerable skills.
+        if (event.getSource().is(DamageTypes.GENERIC_KILL)) return;
+        if (LindverCombatRules.barrageBlocksDamage(false,
+                LindverHomingBarrageSystem.isActive(lindver))) {
             event.setCanceled(true);
             return;
         }
-        if (event.getSource().is(DamageTypes.GENERIC_KILL)) return;
         float incoming = event.getAmount();
         if (!Float.isFinite(incoming) || incoming <= 0.0F) {
             event.setCanceled(true);
@@ -202,8 +414,8 @@ public final class LindverCombatController {
             return;
         }
         long now = lindver.level().getGameTime();
-        if (data.contains(LAST_DAMAGE_TICK_TAG)
-                && now - data.getLong(LAST_DAMAGE_TICK_TAG) < DAMAGE_INTERVAL_TICKS) {
+        if (LindverCombatRules.damageGateActive(data.contains(LAST_DAMAGE_TICK_TAG),
+                now, data.getLong(LAST_DAMAGE_TICK_TAG), DAMAGE_INTERVAL_TICKS)) {
             event.setCanceled(true);
             return;
         }
@@ -286,10 +498,33 @@ public final class LindverCombatController {
             lindver.setDeltaMovement(Vec3.ZERO);
             return;
         }
+        CompoundTag clock = lindver.getPersistentData();
+        if (clock.hasUUID(ShenronPhase4Controller.OWNER_TAG)) {
+            ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
+            if (owner == null) {
+                int missingTicks = clock.getInt(OWNER_MISSING_TICKS_TAG) + 1;
+                clock.putInt(OWNER_MISSING_TICKS_TAG, missingTicks);
+                lindver.getNavigation().stop();
+                lindver.setTarget(null);
+                lindver.setDeltaMovement(Vec3.ZERO);
+                if (missingTicks >= OWNER_GRACE_TICKS) {
+                    if (clock.getInt(ATTACK_MODE_TAG) != 0) finishAttack(lindver, clock);
+                    lindver.discard();
+                }
+                return;
+            }
+            clock.remove(OWNER_MISSING_TICKS_TAG);
+        }
+        if (LindverCombatRules.shouldAbortAttackForStun(
+                ShenronStunHandler.isStunned(lindver), clock.getInt(ATTACK_MODE_TAG))) {
+            finishAttack(lindver, clock);
+            lindver.getNavigation().stop();
+            lindver.setDeltaMovement(Vec3.ZERO);
+            return;
+        }
         // One action clock per Lindver. Every 1% HP missing advances
         // these clocks 1% faster; the dimension still runs at 20 TPS.
         double speed = lindver.getAccelerationMultiplier();
-        CompoundTag clock = lindver.getPersistentData();
         double focus = Math.min(TARGET_PERIOD_TICKS,
                 clock.getDouble(TARGET_CHARGE_TAG) + speed);
         // Never chase or reselect mid-combo: a target may dodge the locked strikes.
@@ -379,7 +614,7 @@ public final class LindverCombatController {
      * Lindver corrects its aim during the first 3 windup ticks only; after
      * that the full attack is locked and the victim can dodge its follow-ups.
      *
-     * One cast = +2 Rage; its first confirmed hit adds +6 (8 total).
+     * One cast = +2 Rage; its first confirmed hit adds +8 (10 total).
      * Every confirmed hit separately contributes to Death Mark.
      */
     private static void tickSpearAttack(ServerLevel level, LindverEntity lindver,
@@ -396,8 +631,9 @@ public final class LindverCombatController {
         }
 
         double recoveryTarget = data.contains(RECOVERY_TARGET_TAG)
-                ? Mth.clamp(data.getDouble(RECOVERY_TARGET_TAG), 12.0D, 48.0D)
-                : 22.0D;
+                ? Mth.clamp(data.getDouble(RECOVERY_TARGET_TAG), 12.0D,
+                        GROUP_RECOVERY_TICKS)
+                : GROUP_RECOVERY_TICKS;
         double recovery = Math.min(recoveryTarget,
                 data.getDouble(SPEAR_CHARGE_TAG) + speed);
         data.putDouble(SPEAR_CHARGE_TAG, recovery);
@@ -414,25 +650,50 @@ public final class LindverCombatController {
             return;
         }
 
-        // Skill 2: 3000, Skill 3: 400, Skill 1: 300,
-        // Skill 4: 100, Skill 5: 660, Skill 6: 400,
-        // Skill 7: 1000, Skill 8: 300 (<30% HP),
-        // Skill 9: 900, Skill 10: 400, Skill 11: 200, melee: 1000.
-        // WEIGHTS only; they do not consume the private 100-Rage resource.
+        // Skill systems decide eligibility; these balanced weights decide frequency.
+        // Long, disruptive or highly defensive moves are deliberately rarer.
+        long now = level.getGameTime();
         int meleeWeight = canStartAttack(level, lindver, target)
                 ? BASIC_ATTACK_WEIGHT : 0;
-        int buffWeight = LindverPowerBuffSystem.selectionWeight(level, lindver, target);
-        int slashWeight = LindverAirSlashSystem.selectionWeight(level, lindver, target);
-        int dragonWeight = LindverDragonVolleySystem.selectionWeight(level, lindver, target);
-        int shadowWeight = LindverShadowChainSystem.selectionWeight(level, lindver, target);
-        int swordWeight = LindverSwordStormSystem.selectionWeight(level, lindver, target);
-        int fallingWeight = LindverFallingSwordSystem.selectionWeight(level, lindver, target);
-        int diveWeight = LindverDiveSlamSystem.selectionWeight(level, lindver, target);
-        int clawWeight = LindverClawFrenzySystem.selectionWeight(level, lindver, target);
-        int trapWeight = LindverShadowTrapSystem.selectionWeight(level, lindver, target);
-        int barrageWeight = LindverHomingBarrageSystem.selectionWeight(level, lindver, target);
-        int impaleWeight = LindverImpaleSystem.selectionWeight(level, lindver, target);
-        int aerialWeight = LindverAerialAssaultSystem.selectionWeight(level, lindver, target);
+        int buffWeight = availableWeight(data, ATTACK_POWER_BUFF,
+                LindverPowerBuffSystem.selectionWeight(level, lindver, target),
+                POWER_BUFF_WEIGHT, now);
+        int slashWeight = availableWeight(data, ATTACK_AIR_SLASH,
+                LindverAirSlashSystem.selectionWeight(level, lindver, target),
+                AIR_SLASH_WEIGHT, now);
+        int dragonWeight = availableWeight(data, ATTACK_DRAGON_VOLLEY,
+                LindverDragonVolleySystem.selectionWeight(level, lindver, target),
+                DRAGON_VOLLEY_WEIGHT, now);
+        int shadowWeight = availableWeight(data, ATTACK_SHADOW_CHAIN,
+                LindverShadowChainSystem.selectionWeight(level, lindver, target),
+                SHADOW_CHAIN_WEIGHT, now);
+        int swordWeight = availableWeight(data, ATTACK_SWORD_STORM,
+                LindverSwordStormSystem.selectionWeight(level, lindver, target),
+                SWORD_STORM_WEIGHT, now);
+        int fallingWeight = availableWeight(data, ATTACK_FALLING_SWORD,
+                LindverFallingSwordSystem.selectionWeight(level, lindver, target),
+                FALLING_SWORD_WEIGHT, now);
+        int diveWeight = availableWeight(data, ATTACK_DIVE_SLAM,
+                LindverDiveSlamSystem.selectionWeight(level, lindver, target),
+                DIVE_SLAM_WEIGHT, now);
+        int clawWeight = availableWeight(data, ATTACK_CLAW_FRENZY,
+                LindverClawFrenzySystem.selectionWeight(level, lindver, target),
+                CLAW_FRENZY_WEIGHT, now);
+        int trapWeight = availableWeight(data, ATTACK_SHADOW_TRAP,
+                LindverShadowTrapSystem.selectionWeight(level, lindver, target),
+                SHADOW_TRAP_WEIGHT, now);
+        int barrageWeight = availableWeight(data, ATTACK_HOMING_BARRAGE,
+                LindverHomingBarrageSystem.selectionWeight(level, lindver, target),
+                HOMING_BARRAGE_WEIGHT, now);
+        int impaleWeight = availableWeight(data, ATTACK_IMPALE,
+                LindverImpaleSystem.selectionWeight(level, lindver, target),
+                IMPALE_WEIGHT, now);
+        int aerialWeight = availableWeight(data, ATTACK_AERIAL_ASSAULT,
+                LindverAerialAssaultSystem.selectionWeight(level, lindver, target),
+                AERIAL_ASSAULT_WEIGHT, now);
+        int dragonShadowWeight = availableWeight(data, ATTACK_ENDER_DRAGON_SHADOW,
+                LindverEnderDragonShadowSystem.selectionWeight(level, lindver, target),
+                ENDER_DRAGON_SHADOW_WEIGHT, now);
 
         // The configured points remain the base priority. Tactical context,
         // recent history and tiny timing variance make the final decision.
@@ -449,9 +710,12 @@ public final class LindverCombatController {
         barrageWeight = tacticalWeight(lindver, target, data, ATTACK_HOMING_BARRAGE, barrageWeight);
         impaleWeight = tacticalWeight(lindver, target, data, ATTACK_IMPALE, impaleWeight);
         aerialWeight = tacticalWeight(lindver, target, data, ATTACK_AERIAL_ASSAULT, aerialWeight);
+        dragonShadowWeight = tacticalWeight(lindver, target, data,
+                ATTACK_ENDER_DRAGON_SHADOW, dragonShadowWeight);
         int totalWeight = meleeWeight + buffWeight + slashWeight + dragonWeight
                 + shadowWeight + swordWeight + fallingWeight + diveWeight
-                + clawWeight + trapWeight + barrageWeight + impaleWeight + aerialWeight;
+                + clawWeight + trapWeight + barrageWeight + impaleWeight
+                + aerialWeight + dragonShadowWeight;
         if (totalWeight <= 0) return;
         int choice = lindver.getRandom().nextInt(totalWeight);
         if (choice < slashWeight) {
@@ -509,9 +773,15 @@ public final class LindverCombatController {
             return;
         }
         choice -= aerialWeight;
+        if (choice < dragonShadowWeight) {
+            startEnderDragonShadow(level, lindver, target, data);
+            return;
+        }
+        choice -= dragonShadowWeight;
         if (choice < buffWeight && LindverPowerBuffSystem.tryCast(level, lindver, target)) {
             rememberAttackChoice(data, ATTACK_POWER_BUFF);
-            data.putDouble(RECOVERY_TARGET_TAG, 16.0D + lindver.getRandom().nextInt(11));
+            setModeCooldown(data, ATTACK_POWER_BUFF, now);
+            data.putDouble(RECOVERY_TARGET_TAG, GROUP_RECOVERY_TICKS);
             data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
             return;
         }
@@ -555,7 +825,7 @@ public final class LindverCombatController {
 
         switch (mode) {
             case ATTACK_NORMAL -> factor *= distance <= 6.0D ? 1.55D : 0.55D;
-            case ATTACK_AIR_SLASH -> factor *= distance >= 9.0D ? 1.75D
+            case ATTACK_AIR_SLASH -> factor *= distance >= 9.0D ? 1.45D
                     : distance < 4.0D ? 0.45D : 1.0D;
             case ATTACK_DRAGON_VOLLEY -> factor *= distance >= 11.0D || airborne
                     ? 1.65D : distance < 5.0D ? 0.45D : 1.0D;
@@ -571,21 +841,60 @@ public final class LindverCombatController {
             case ATTACK_IMPALE -> factor *= distance >= 4.0D && distance <= 14.0D
                     ? (blocking ? 1.8D : 1.4D) : 0.7D;
             case ATTACK_AERIAL_ASSAULT -> factor *= distance >= 9.0D || airborne ? 1.5D : 0.8D;
-            case ATTACK_POWER_BUFF -> factor *= data.getInt(LAST_ATTACK_MODE_TAG)
-                    == ATTACK_POWER_BUFF ? 0.12D : 1.0D;
+            case ATTACK_ENDER_DRAGON_SHADOW -> factor *= distance >= 10.0D
+                    ? (movingFast || !lindver.hasLineOfSight(target) ? 1.65D : 1.35D)
+                    : 0.62D;
+            case ATTACK_POWER_BUFF -> factor *= distance >= 8.0D ? 1.2D
+                    : distance < 4.0D ? 0.55D : 0.9D;
             default -> { }
         }
 
-        if (mode == data.getInt(LAST_ATTACK_MODE_TAG)) factor *= 0.22D;
-        else if (mode == data.getInt(PREVIOUS_ATTACK_MODE_TAG)) factor *= 0.58D;
+        if (mode == data.getInt(LAST_ATTACK_MODE_TAG)) factor *= 0.08D;
+        else if (mode == data.getInt(PREVIOUS_ATTACK_MODE_TAG)) factor *= 0.45D;
         factor *= 0.90D + lindver.getRandom().nextDouble() * 0.20D;
         return Math.max(1, (int) Math.round(baseWeight * factor));
+    }
+
+    private static int availableWeight(CompoundTag data, int mode, int eligibility,
+                                       int balancedWeight, long now) {
+        return eligibility > 0 && isModeReady(data, mode, now) ? balancedWeight : 0;
+    }
+
+    private static boolean isModeReady(CompoundTag data, int mode, long now) {
+        String key = MODE_COOLDOWN_PREFIX + mode;
+        return !data.contains(key)
+                || LindverCombatRules.timerExpired(now, data.getLong(key));
+    }
+
+    private static void setModeCooldown(CompoundTag data, int mode, long now) {
+        int ticks = modeCooldownTicks(mode);
+        if (ticks > 0) data.putLong(MODE_COOLDOWN_PREFIX + mode, now + ticks);
+    }
+
+    private static int modeCooldownTicks(int mode) {
+        return switch (mode) {
+            case ATTACK_AIR_SLASH -> 70;
+            case ATTACK_DRAGON_VOLLEY -> 180;
+            case ATTACK_SHADOW_CHAIN, ATTACK_SHADOW_TRAP -> 140;
+            case ATTACK_SWORD_STORM -> 180;
+            case ATTACK_FALLING_SWORD -> 240;
+            case ATTACK_DIVE_SLAM -> 120;
+            case ATTACK_CLAW_FRENZY -> 100;
+            case ATTACK_HOMING_BARRAGE -> 220;
+            case ATTACK_IMPALE -> 160;
+            case ATTACK_AERIAL_ASSAULT -> 1200;
+            case ATTACK_ENDER_DRAGON_SHADOW -> 260;
+            case ATTACK_POWER_BUFF -> 320;
+            default -> 0;
+        };
     }
 
     private static void rememberAttackChoice(CompoundTag data, int mode) {
         int last = data.getInt(LAST_ATTACK_MODE_TAG);
         if (last != 0) data.putInt(PREVIOUS_ATTACK_MODE_TAG, last);
         data.putInt(LAST_ATTACK_MODE_TAG, mode);
+        data.putLong(ATTACK_CHOICE_COUNTER_TAG,
+                data.getLong(ATTACK_CHOICE_COUNTER_TAG) + 1L);
     }
 
     /** A telegraphed, straight skill; direction freezes before release. */
@@ -744,6 +1053,20 @@ public final class LindverCombatController {
         data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
     }
 
+    /** Skill 13: 100-point, terrain-piercing Ender Dragon shadow. */
+    private static void startEnderDragonShadow(ServerLevel level, LindverEntity caster,
+                                               LivingEntity target, CompoundTag data) {
+        if (!LindverEnderDragonShadowSystem.start(level, caster, target)) return;
+        data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
+        data.putInt(ATTACK_MODE_TAG, ATTACK_ENDER_DRAGON_SHADOW);
+        data.putDouble(ATTACK_TIME_TAG, 0.0D);
+        data.putFloat(ATTACK_FACING_TAG,
+                LindverTacticalAI.aimAt(caster, target, 1.5D, false));
+        data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
+        caster.getNavigation().stop();
+        caster.setCombatAnimationActive(false);
+    }
+
     private static void saveDragonAim(CompoundTag data, Vec3 direction) {
         data.putDouble(DRAGON_AIM_X, direction.x);
         data.putDouble(DRAGON_AIM_Y, direction.y);
@@ -777,6 +1100,15 @@ public final class LindverCombatController {
             if (!LindverUltimateLaserSystem.isActive(lindver)) finishAttack(lindver, data);
             return;
         }
+        // Aerial Assault is a long live pursuit, so it may switch to the latest
+        // valid aggressor. Short committed attacks keep their locked victim.
+        if (mode == ATTACK_AERIAL_ASSAULT && (lindver.tickCount % 10) == 0) {
+            LivingEntity latest = findTarget(level, lindver);
+            if (LindverTacticalAI.isEnemy(level, lindver, latest)) {
+                data.putUUID(ATTACK_VICTIM_TAG, latest.getUUID());
+                lindver.setTarget(latest);
+            }
+        }
         LivingEntity target = null;
         if (data.hasUUID(ATTACK_VICTIM_TAG)) {
             Entity found = level.getEntity(data.getUUID(ATTACK_VICTIM_TAG));
@@ -790,6 +1122,17 @@ public final class LindverCombatController {
         if (mode == ATTACK_AERIAL_ASSAULT) {
             LindverAerialAssaultSystem.advance(level, lindver, target);
             if (!LindverAerialAssaultSystem.isActive(lindver)) finishAttack(lindver, data);
+            return;
+        }
+
+        if (mode == ATTACK_ENDER_DRAGON_SHADOW) {
+            double previous = data.getDouble(ATTACK_TIME_TAG);
+            double elapsed = previous + Math.max(1.0D, Math.min(1.99D, speed));
+            data.putDouble(ATTACK_TIME_TAG, elapsed);
+            LindverEnderDragonShadowSystem.advance(
+                    level, lindver, target, previous, elapsed);
+            if (!LindverEnderDragonShadowSystem.isActive(lindver))
+                finishAttack(lindver, data);
             return;
         }
 
@@ -922,10 +1265,14 @@ public final class LindverCombatController {
                                                LivingEntity victim,
                                                DamageSource source, float damage) {
         if (!Float.isFinite(damage) || damage <= 0.0F || !victim.isAlive()) return false;
+        float scaledDamage = (float) Math.min(Float.MAX_VALUE,
+                LindverCombatRules.scaleMeleeBase(damage,
+                        lindver.getAttributeValue(Attributes.ATTACK_DAMAGE)));
+        if (!Float.isFinite(scaledDamage) || scaledDamage <= 0.0F) return false;
         UUID previous = ATTACKER_IN_PROGRESS.get();
         ATTACKER_IN_PROGRESS.set(lindver.getUUID());
         try {
-            return victim.hurt(source, damage);
+            return victim.hurt(source, scaledDamage);
         } finally {
             if (previous == null) ATTACKER_IN_PROGRESS.remove();
             else ATTACKER_IN_PROGRESS.set(previous);
@@ -961,14 +1308,13 @@ public final class LindverCombatController {
         int oldInvulnerable = target.invulnerableTime;
         if (combo && stage > 0) target.invulnerableTime = 0;
         boolean landed;
-        ATTACKER_IN_PROGRESS.set(lindver.getUUID());
         try {
-            landed = target.hurt(lindver.damageSources().mobAttack(lindver), damage);
+            landed = dealAttributedDamage(lindver, target,
+                    lindver.damageSources().mobAttack(lindver), damage);
         } finally {
             if (combo && stage > 0)
                 target.invulnerableTime = Math.max(oldInvulnerable,
                         target.invulnerableTime);
-            ATTACKER_IN_PROGRESS.remove();
         }
         if (!landed) return;
 
@@ -1016,8 +1362,12 @@ public final class LindverCombatController {
 
     private static void finishAttack(LindverEntity lindver, CompoundTag data) {
         int finishedMode = data.getInt(ATTACK_MODE_TAG);
+        setModeCooldown(data, finishedMode, lindver.level().getGameTime());
         if (finishedMode == ATTACK_AERIAL_ASSAULT)
             LindverAerialAssaultSystem.finish(lindver);
+        if (finishedMode == ATTACK_ENDER_DRAGON_SHADOW
+                && lindver.level() instanceof ServerLevel shadowLevel)
+            LindverEnderDragonShadowSystem.finish(shadowLevel, lindver);
         if (finishedMode == ATTACK_ULTIMATE_LASER)
             LindverUltimateLaserSystem.finish(lindver);
         if (finishedMode == ATTACK_IMPALE)
@@ -1057,15 +1407,7 @@ public final class LindverCombatController {
         data.remove(DRAGON_AIM_X);
         data.remove(DRAGON_AIM_Y);
         data.remove(DRAGON_AIM_Z);
-        int baseRecovery = switch (finishedMode) {
-            case ATTACK_DRAGON_VOLLEY, ATTACK_FALLING_SWORD,
-                 ATTACK_HOMING_BARRAGE, ATTACK_ULTIMATE_LASER -> 27;
-            case ATTACK_SHADOW_CHAIN, ATTACK_SWORD_STORM,
-                 ATTACK_AERIAL_ASSAULT -> 23;
-            default -> 17;
-        };
-        data.putDouble(RECOVERY_TARGET_TAG,
-                baseRecovery + lindver.getRandom().nextInt(12));
+        data.putDouble(RECOVERY_TARGET_TAG, GROUP_RECOVERY_TICKS);
         // Cooldown remains at zero until the next combat tick begins.
         data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
     }

@@ -16,8 +16,8 @@ import org.joml.Vector3f;
  * bar, chat notification or HUD packet for Rage. The red electric aura is the
  * only sign of reaching 100 points.
  *
- * Each registered cast earns 2 Rage. A successful hit adds 6 more, for exactly
- * 8 Rage in total for that cast (NOT 2 + 8). Call onSkillHit only after a cast.
+ * Each registered cast earns 2 Rage. The first successful hit of that cast
+ * adds the specified 8 Rage, for 10 total on a successful cast.
  */
 @EventBusSubscriber(modid = ShenronMod.MODID)
 public final class LindverRageSystem {
@@ -34,6 +34,13 @@ public final class LindverRageSystem {
                 lindver.getPersistentData().getInt(RAGE_TAG)));
     }
 
+    /** OP command hook; normal combat still changes Rage only through cast/hit events. */
+    public static boolean setRageForCommand(LindverEntity lindver, int amount) {
+        if (lindver == null || lindver.level().isClientSide || !lindver.isAlive()) return false;
+        lindver.getPersistentData().putInt(RAGE_TAG, Math.max(0, Math.min(RAGE_LIMIT, amount)));
+        return true;
+    }
+
     /** Ultimate only: atomically spend all 100 Rage on a valid server cast. */
     public static boolean consumeUltimate(LindverEntity lindver) {
         if (lindver == null || lindver.level().isClientSide
@@ -48,9 +55,9 @@ public final class LindverRageSystem {
         increaseRage(lindver, 2);
     }
 
-    /** +6 on confirmed impact: with +2 on cast, a hit awards exactly 8. */
+    /** +8 on the first confirmed impact of a cast. */
     public static void onSkillHit(LindverEntity lindver) {
-        increaseRage(lindver, 6);
+        increaseRage(lindver, 8);
     }
 
     private static void increaseRage(LindverEntity lindver, int added) {

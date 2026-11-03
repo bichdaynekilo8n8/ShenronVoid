@@ -1,6 +1,7 @@
 package com.bich.shenron.entity;
 
 import com.bich.shenron.combat.ShenronPhase4Controller;
+import com.bich.shenron.combat.LindverCombatController;
 import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -116,7 +117,8 @@ public final class LindverEntity extends Monster implements GeoEntity {
         controllers.add(new AnimationController<>(this, "lindver_attack", 0,
                 state -> software.bernie.geckolib.animation.PlayState.STOP)
                 .triggerableAnim("spear_strike", ATTACK)
-                .setAnimationSpeedHandler(state -> getAccelerationMultiplier()));
+                .setAnimationSpeedHandler(state ->
+                        LindverCombatController.getAttackAnimationSpeed(this)));
         controllers.add(new AnimationController<>(this, "lindver_impale", 0,
                 state -> software.bernie.geckolib.animation.PlayState.STOP)
                 .triggerableAnim("impale", IMPALE)

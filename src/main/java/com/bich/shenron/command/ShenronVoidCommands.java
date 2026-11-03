@@ -1,0 +1,582 @@
+package com.bich.shenron.command;
+
+import com.bich.shenron.ShenronMod;
+import com.bich.shenron.combat.LindverCombatController;
+import com.bich.shenron.combat.LindverRageSystem;
+import com.bich.shenron.combat.ShenronPhase3SkillSystem;
+import com.bich.shenron.combat.ShenronPhase4Controller;
+import com.bich.shenron.entity.LindverEntity;
+import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.entity.ai.ShenronPhase2CombatGoal;
+import com.bich.shenron.registry.ModEntities;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.core.particles.ParticleTypes;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
+
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+/** OP-only development and fight-management commands under /sv. */
+@EventBusSubscriber(modid = ShenronMod.MODID)
+public final class ShenronVoidCommands {
+    private static final double SEARCH_RANGE = 192.0D;
+    private static final String DEBUG_HITBOX_TAG = "ShenronVoidDebugHitbox";
+    private static final String[] SHENRON_SKILLS = {
+            "void_slash", "abyss_strike", "void_pulse", "phase1_heal",
+            "void_teleport", "abyss_nova", "void_grasp", "dark_meteor",
+            "counter_burst", "inherited_slash", "inherited_heal", "sky_lasers",
+            "shadow_clones", "giant_sword", "area_curse", "throat_grab",
+            "phase3_clones", "tornado_field", "black_hole", "air_slash_barrage",
+            "giant_arrow", "radial_slash", "reflect_shield", "phase3_beam",
+            "absorption_punish", "void_orb"
+    };
+    private static final Map<UUID, AnalysisSession> ANALYSES = new HashMap<>();
+    private static final Map<UUID, SkillTestSession> SKILL_TESTS = new HashMap<>();
+
+    private ShenronVoidCommands() { }
+
+    private static final class AnalysisSession {
+        final CommandSourceStack source;
+        final long endTime;
+        final int[] counts = new int[15];
+        long observedCounter;
+
+        AnalysisSession(CommandSourceStack source, LindverEntity lindver, long endTime) {
+            this.source = source;
+            this.endTime = endTime;
+            this.observedCounter = LindverCombatController.getAttackChoiceCounter(lindver);
+        }
+    }
+
+    private static final class SkillTestSession {
+        final CommandSourceStack source;
+        int nextSkill = 1;
+        int skipped;
+        long nextAttemptTime;
+
+        SkillTestSession(CommandSourceStack source, long now) {
+            this.source = source;
+            this.nextAttemptTime = now;
+        }
+    }
+
+    @SubscribeEvent
+    public static void register(RegisterCommandsEvent event) {
+        LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("sv")
+                .requires(source -> source.hasPermission(2));
+
+        root.then(Commands.literal("summon")
+                .then(Commands.literal("shenron").executes(ShenronVoidCommands::summonShenron))
+                .then(Commands.literal("lindver").executes(ShenronVoidCommands::summonLindver)));
+
+        root.then(Commands.literal("boss")
+                .then(Commands.literal("info")
+                        .executes(context -> bossInfo(context, null))
+                        .then(Commands.argument("boss", EntityArgument.entity())
+                                .executes(context -> bossInfo(context,
+                                        EntityArgument.getEntity(context, "boss")))))
+                .then(Commands.literal("reset")
+                        .executes(context -> bossReset(context, null))
+                        .then(Commands.argument("boss", EntityArgument.entity())
+                                .executes(context -> bossReset(context,
+                                        EntityArgument.getEntity(context, "boss")))))
+                .then(Commands.literal("despawn")
+                        .executes(context -> bossDespawn(context, null))
+                        .then(Commands.argument("boss", EntityArgument.entity())
+                                .executes(context -> bossDespawn(context,
+                                        EntityArgument.getEntity(context, "boss"))))));
+
+        root.then(Commands.literal("phase")
+                .then(Commands.argument("phase", IntegerArgumentType.integer(1, 4))
+                        .executes(context -> phase(context, null))
+                        .then(Commands.argument("boss", EntityArgument.entity())
+                                .executes(context -> phase(context,
+                                        EntityArgument.getEntity(context, "boss"))))));
+
+        root.then(Commands.literal("skill")
+                .then(Commands.literal("shenron")
+                        .then(Commands.argument("name", StringArgumentType.word())
+                                .suggests((context, builder) ->
+                                        SharedSuggestionProvider.suggest(SHENRON_SKILLS, builder))
+                                .executes(context -> shenronSkill(context, null))
+                                .then(Commands.argument("boss", EntityArgument.entity())
+                                        .executes(context -> shenronSkill(context,
+                                                EntityArgument.getEntity(context, "boss"))))))
+                .then(Commands.literal("lindver")
+                        .then(Commands.argument("number", IntegerArgumentType.integer(1, 13))
+                                .executes(context -> lindverSkill(context, null))
+                                .then(Commands.argument("boss", EntityArgument.entity())
+                                        .executes(context -> lindverSkill(context,
+                                                EntityArgument.getEntity(context, "boss"))))))
+                .then(Commands.literal("cooldown")
+                        .then(Commands.literal("reset")
+                                .executes(context -> cooldownReset(context, null))
+                                .then(Commands.argument("boss", EntityArgument.entity())
+                                        .executes(context -> cooldownReset(context,
+                                                EntityArgument.getEntity(context, "boss")))))));
+
+        root.then(Commands.literal("ai")
+                .then(Commands.literal("target")
+                        .then(Commands.argument("player", EntityArgument.player())
+                                .executes(context -> aiTarget(context, null))
+                                .then(Commands.argument("boss", EntityArgument.entity())
+                                        .executes(context -> aiTarget(context,
+                                                EntityArgument.getEntity(context, "boss"))))))
+                .then(Commands.literal("weights")
+                        .executes(context -> aiWeights(context, null))
+                        .then(Commands.argument("boss", EntityArgument.entity())
+                                .executes(context -> aiWeights(context,
+                                        EntityArgument.getEntity(context, "boss")))))
+                .then(Commands.literal("analyze")
+                        .then(Commands.argument("seconds", IntegerArgumentType.integer(1, 3600))
+                                .executes(context -> aiAnalyze(context, null))
+                                .then(Commands.argument("boss", EntityArgument.entity())
+                                        .executes(context -> aiAnalyze(context,
+                                                EntityArgument.getEntity(context, "boss")))))));
+
+        root.then(Commands.literal("rage")
+                .then(Commands.literal("set")
+                        .then(Commands.argument("amount", IntegerArgumentType.integer(0, 100))
+                                .executes(context -> rageSet(context, null))
+                                .then(Commands.argument("boss", EntityArgument.entity())
+                                        .executes(context -> rageSet(context,
+                                                EntityArgument.getEntity(context, "boss")))))));
+
+        root.then(Commands.literal("ultimate")
+                .then(Commands.literal("lindver")
+                        .executes(context -> ultimate(context, null))
+                        .then(Commands.argument("boss", EntityArgument.entity())
+                                .executes(context -> ultimate(context,
+                                        EntityArgument.getEntity(context, "boss"))))));
+
+        root.then(Commands.literal("debug")
+                .then(Commands.literal("hitbox")
+                        .then(Commands.literal("on").executes(context -> debugHitbox(context, true)))
+                        .then(Commands.literal("off").executes(context -> debugHitbox(context, false)))));
+
+        root.then(Commands.literal("test")
+                .then(Commands.literal("skills")
+                        .then(Commands.literal("all")
+                                .executes(context -> testAllSkills(context, null))
+                                .then(Commands.argument("boss", EntityArgument.entity())
+                                        .executes(context -> testAllSkills(context,
+                                                EntityArgument.getEntity(context, "boss")))))));
+
+        event.getDispatcher().register(root);
+    }
+
+    private static int summonShenron(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        ServerLevel level = source.getLevel();
+        ShenronBossEntity boss = ModEntities.SHENRON.get().create(level);
+        if (boss == null) return fail(source, "Không thể tạo Shenron.");
+        Vec3 at = source.getPosition();
+        boss.moveTo(at.x, at.y, at.z, source.getRotation().y, 0.0F);
+        if (!level.addFreshEntity(boss)) return fail(source, "Không thể thêm Shenron vào thế giới.");
+        return success(source, "Đã triệu hồi Shenron (Phase 1). UUID: " + boss.getUUID());
+    }
+
+    private static int summonLindver(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        ServerLevel level = source.getLevel();
+        LindverEntity lindver = ModEntities.LINDVER.get().create(level);
+        if (lindver == null) return fail(source, "Không thể tạo Lindver.");
+        Vec3 at = source.getPosition();
+        lindver.moveTo(at.x, at.y, at.z, source.getRotation().y, 0.0F);
+        LindverCombatController.configureStandalone(lindver);
+        if (!level.addFreshEntity(lindver)) return fail(source, "Không thể thêm Lindver vào thế giới.");
+        return success(source, "Đã triệu hồi Lindver độc lập (1000 HP). UUID: "
+                + lindver.getUUID());
+    }
+
+    private static int bossInfo(CommandContext<CommandSourceStack> context, Entity explicit) {
+        CommandSourceStack source = context.getSource();
+        Entity boss = resolveCombatBoss(source, explicit);
+        if (boss instanceof ShenronBossEntity shenron) {
+            String target = shenron.getTarget() == null ? "không có"
+                    : shenron.getTarget().getName().getString();
+            String skill = ShenronPhase2CombatGoal.getActiveSkillName(shenron);
+            if (shenron.isComboAttackActive()) skill = "COMBO/PHASE1_ATTACK";
+            return success(source, String.format(Locale.ROOT,
+                    "Shenron %s | Phase %d | HP %.1f/%.1f | Khiên %.1f/%.1f | Target %s | Skill %s",
+                    shenron.getUUID(), shenron.getCombatPhase(), shenron.getHealth(),
+                    shenron.getMaxHealth(), shenron.getShield(), shenron.getMaxShield(),
+                    target, skill));
+        }
+        if (boss instanceof LindverEntity lindver) {
+            String target = lindver.getTarget() == null ? "không có"
+                    : lindver.getTarget().getName().getString();
+            ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
+            float hp = owner == null ? lindver.getHealth() : owner.getHealth();
+            float max = owner == null ? lindver.getMaxHealth() : owner.getMaxHealth();
+            float shield = owner == null ? 0.0F : owner.getShield();
+            float maxShield = owner == null ? 0.0F : owner.getMaxShield();
+            return success(source, String.format(Locale.ROOT,
+                    "Lindver %s | %s | HP %.1f/%.1f | Khiên %.1f/%.1f | Rage %d | Target %s | Skill %s",
+                    lindver.getUUID(), owner == null ? "độc lập" : "liên kết Phase 4",
+                    hp, max, shield, maxShield, LindverRageSystem.getRage(lindver), target,
+                    LindverCombatController.getCurrentSkillName(lindver)));
+        }
+        return fail(source, "Không tìm thấy Shenron/Lindver hợp lệ trong phạm vi.");
+    }
+
+    private static int bossReset(CommandContext<CommandSourceStack> context, Entity explicit) {
+        CommandSourceStack source = context.getSource();
+        ShenronBossEntity boss = resolveShenron(source, explicit);
+        if (boss == null) return fail(source, "Không tìm thấy Shenron để reset.");
+        ShenronBossEntity replacement = replaceWithPhaseOne(boss);
+        if (replacement == null) return fail(source, "Reset thất bại; không thể tạo Shenron mới.");
+        return success(source, "Đã reset trận đấu về Phase 1. UUID mới: "
+                + replacement.getUUID());
+    }
+
+    private static int bossDespawn(CommandContext<CommandSourceStack> context, Entity explicit) {
+        CommandSourceStack source = context.getSource();
+        Entity boss = resolveCombatBoss(source, explicit);
+        if (boss instanceof LindverEntity lindver) {
+            ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
+            if (owner != null) despawnShenron(owner);
+            else LindverCombatController.despawnForCommand(lindver);
+            return success(source, "Đã xóa boss và các trạng thái phụ thuộc.");
+        }
+        if (boss instanceof ShenronBossEntity shenron) {
+            despawnShenron(shenron);
+            return success(source, "Đã xóa Shenron và các thực thể phụ thuộc.");
+        }
+        return fail(source, "Không tìm thấy boss để xóa.");
+    }
+
+    private static int phase(CommandContext<CommandSourceStack> context, Entity explicit) {
+        CommandSourceStack source = context.getSource();
+        int requested = IntegerArgumentType.getInteger(context, "phase");
+        ShenronBossEntity boss = resolveShenron(source, explicit);
+        if (boss == null) return fail(source, "Không tìm thấy Shenron.");
+        if (requested == boss.getCombatPhase() && !boss.isAwakening())
+            return fail(source, "Shenron đã ở Phase " + requested + ".");
+        if (requested <= boss.getCombatPhase()) {
+            boss = replaceWithPhaseOne(boss);
+            if (boss == null) return fail(source, "Không thể tạo lại Shenron Phase 1.");
+            if (requested == 1)
+                return success(source, "Đã đưa Shenron về Phase 1 bằng một phiên boss mới.");
+        }
+        if (requested == 1) return success(source, "Shenron đang ở Phase 1.");
+        if (!boss.requestPhaseForCommand(requested))
+            return fail(source, "Không thể chuyển Phase khi boss đang thi triển/chết/stun.");
+        return success(source, "Đã bắt đầu chuỗi chuyển Phase hợp lệ đến Phase "
+                + requested + " (giữ đầy đủ animation, HP, khiên và nghi thức Lindver).");
+    }
+
+    private static int shenronSkill(CommandContext<CommandSourceStack> context, Entity explicit) {
+        CommandSourceStack source = context.getSource();
+        ShenronBossEntity boss = resolveShenron(source, explicit);
+        if (boss == null) return fail(source, "Không tìm thấy Shenron.");
+        String name = StringArgumentType.getString(context, "name");
+        if (!boss.forceSkillForCommand(name))
+            return fail(source, "Không thể dùng skill: sai tên, sai Phase, thiếu target/cooldown hoặc boss đang bận.");
+        return success(source, "Đã yêu cầu Shenron dùng " + name.toUpperCase(Locale.ROOT) + ".");
+    }
+
+    private static int lindverSkill(CommandContext<CommandSourceStack> context, Entity explicit) {
+        CommandSourceStack source = context.getSource();
+        LindverEntity lindver = resolveLindver(source, explicit);
+        if (lindver == null) return fail(source, "Không tìm thấy Lindver.");
+        LivingEntity target = resolveLindverTarget(source.getLevel(), lindver);
+        if (target == null) return fail(source, "Lindver chưa có mục tiêu hợp lệ.");
+        int number = IntegerArgumentType.getInteger(context, "number");
+        if (!LindverCombatController.forceSkillForCommand(
+                source.getLevel(), lindver, target, number))
+            return fail(source, "Skill không thể bắt đầu: Lindver đang bận hoặc điều kiện skill chưa đạt.");
+        return success(source, "Đã ép Lindver dùng Skill " + number + " — "
+                + LindverCombatController.skillName(number) + ".");
+    }
+
+    private static int cooldownReset(CommandContext<CommandSourceStack> context, Entity explicit) {
+        CommandSourceStack source = context.getSource();
+        Entity boss = resolveCombatBoss(source, explicit);
+        if (boss instanceof LindverEntity lindver) {
+            LindverCombatController.resetCooldownsForCommand(lindver);
+            return success(source, "Đã reset toàn bộ cooldown Lindver.");
+        }
+        if (boss instanceof ShenronBossEntity shenron) {
+            shenron.resetAllSkillCooldownsForCommand();
+            return success(source, "Đã reset toàn bộ cooldown Shenron.");
+        }
+        return fail(source, "Không tìm thấy boss.");
+    }
+
+    private static int aiTarget(CommandContext<CommandSourceStack> context, Entity explicit) {
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = EntityArgument.getPlayer(context, "player");
+        Entity boss = resolveCombatBoss(source, explicit);
+        if (boss instanceof LindverEntity lindver
+                && LindverCombatController.setCommandTarget(source.getLevel(), lindver, player))
+            return success(source, "Lindver đã khóa mục tiêu " + player.getName().getString() + ".");
+        if (boss instanceof ShenronBossEntity shenron) {
+            if (shenron.isPhase4() && shenron.getPhaseFourLindver() != null
+                    && LindverCombatController.setCommandTarget(source.getLevel(),
+                    shenron.getPhaseFourLindver(), player))
+                return success(source, "Lindver Phase 4 đã khóa mục tiêu "
+                        + player.getName().getString() + ".");
+            if (shenron.setCommandTarget(player))
+                return success(source, "Shenron đã khóa mục tiêu "
+                        + player.getName().getString() + ".");
+        }
+        return fail(source, "Không thể gán mục tiêu cho boss hiện tại.");
+    }
+
+    private static int aiWeights(CommandContext<CommandSourceStack> context, Entity explicit) {
+        CommandSourceStack source = context.getSource();
+        LindverEntity lindver = resolveLindver(source, explicit);
+        if (lindver == null) return fail(source, "Không tìm thấy Lindver.");
+        source.sendSuccess(() -> Component.literal("Trọng số Lindver: "
+                + LindverCombatController.baseWeightSummary()), false);
+        source.sendSuccess(() -> Component.literal(
+                "Xác suất thực tế còn thay đổi theo cự ly, mục tiêu, LoS, HP, cooldown và lịch sử chiêu."), false);
+        return 1;
+    }
+
+    private static int aiAnalyze(CommandContext<CommandSourceStack> context, Entity explicit) {
+        CommandSourceStack source = context.getSource();
+        LindverEntity lindver = resolveLindver(source, explicit);
+        if (lindver == null) return fail(source, "Không tìm thấy Lindver.");
+        int seconds = IntegerArgumentType.getInteger(context, "seconds");
+        ANALYSES.put(lindver.getUUID(), new AnalysisSession(source, lindver,
+                source.getLevel().getGameTime() + seconds * 20L));
+        return success(source, "Bắt đầu phân tích AI Lindver trong " + seconds + " giây.");
+    }
+
+    private static int rageSet(CommandContext<CommandSourceStack> context, Entity explicit) {
+        CommandSourceStack source = context.getSource();
+        LindverEntity lindver = resolveLindver(source, explicit);
+        if (lindver == null) return fail(source, "Không tìm thấy Lindver.");
+        int amount = IntegerArgumentType.getInteger(context, "amount");
+        if (!LindverRageSystem.setRageForCommand(lindver, amount))
+            return fail(source, "Không thể đặt Rage.");
+        return success(source, "Rage Lindver = " + amount + "/100.");
+    }
+
+    private static int ultimate(CommandContext<CommandSourceStack> context, Entity explicit) {
+        CommandSourceStack source = context.getSource();
+        LindverEntity lindver = resolveLindver(source, explicit);
+        if (lindver == null) return fail(source, "Không tìm thấy Lindver.");
+        LivingEntity target = resolveLindverTarget(source.getLevel(), lindver);
+        if (target == null) return fail(source, "Lindver chưa có mục tiêu hợp lệ.");
+        if (!LindverCombatController.forceUltimateForCommand(
+                source.getLevel(), lindver, target))
+            return fail(source, "Tuyệt kỹ cần đủ 100 Rage, LoS, mục tiêu hợp lệ và Lindver không bận.");
+        return success(source, "Lindver bắt đầu tụ lực Ultimate Laser.");
+    }
+
+    private static int debugHitbox(CommandContext<CommandSourceStack> context, boolean enabled) {
+        CommandSourceStack source = context.getSource();
+        Entity entity = source.getEntity();
+        if (!(entity instanceof ServerPlayer player))
+            return fail(source, "Lệnh hitbox cần được dùng bởi người chơi.");
+        player.getPersistentData().putBoolean(DEBUG_HITBOX_TAG, enabled);
+        return success(source, "Debug hitbox: " + (enabled ? "ON" : "OFF") + ".");
+    }
+
+    private static int testAllSkills(CommandContext<CommandSourceStack> context, Entity explicit) {
+        CommandSourceStack source = context.getSource();
+        LindverEntity lindver = resolveLindver(source, explicit);
+        if (lindver == null) return fail(source, "Không tìm thấy Lindver.");
+        if (resolveLindverTarget(source.getLevel(), lindver) == null)
+            return fail(source, "Hãy dùng /sv ai target <player> trước khi test.");
+        SKILL_TESTS.put(lindver.getUUID(),
+                new SkillTestSession(source, source.getLevel().getGameTime()));
+        return success(source, "Bắt đầu kiểm thử tuần tự Skill 1–13; skill thiếu điều kiện sẽ được báo bỏ qua.");
+    }
+
+    @SubscribeEvent
+    public static void onEntityTick(EntityTickEvent.Post event) {
+        if (event.getEntity() instanceof LindverEntity lindver
+                && lindver.level() instanceof ServerLevel level && lindver.isAlive()) {
+            tickAnalysis(level, lindver);
+            tickSkillTest(level, lindver);
+        }
+        if (event.getEntity() instanceof ServerPlayer player
+                && player.level() instanceof ServerLevel level
+                && player.getPersistentData().getBoolean(DEBUG_HITBOX_TAG)
+                && (player.tickCount % 5) == 0) {
+            drawDebugHitbox(level, player);
+        }
+    }
+
+    private static void tickAnalysis(ServerLevel level, LindverEntity lindver) {
+        AnalysisSession session = ANALYSES.get(lindver.getUUID());
+        if (session == null) return;
+        long counter = LindverCombatController.getAttackChoiceCounter(lindver);
+        if (counter > session.observedCounter) {
+            int id = LindverCombatController.getLastAttackChoiceId(lindver);
+            int index = id < 0 ? 0 : Math.min(14, id);
+            session.counts[index] += (int) Math.min(Integer.MAX_VALUE,
+                    counter - session.observedCounter);
+            session.observedCounter = counter;
+        }
+        if (level.getGameTime() < session.endTime) return;
+        ANALYSES.remove(lindver.getUUID());
+        int total = 0;
+        for (int count : session.counts) total += count;
+        StringBuilder report = new StringBuilder("AI Lindver: total=").append(total);
+        for (int i = 0; i < session.counts.length; i++) {
+            if (session.counts[i] == 0) continue;
+            String name = i == 0 ? "MELEE" : i == 14 ? "ULTIMATE"
+                    : i + "-" + LindverCombatController.skillName(i);
+            double percent = total == 0 ? 0.0D : session.counts[i] * 100.0D / total;
+            report.append(" | ").append(name).append('=').append(session.counts[i])
+                    .append(String.format(Locale.ROOT, " (%.1f%%)", percent));
+        }
+        session.source.sendSuccess(() -> Component.literal(report.toString()), false);
+    }
+
+    private static void tickSkillTest(ServerLevel level, LindverEntity lindver) {
+        SkillTestSession session = SKILL_TESTS.get(lindver.getUUID());
+        if (session == null || level.getGameTime() < session.nextAttemptTime
+                || LindverCombatController.getCurrentSkillId(lindver) != 0) return;
+        if (session.nextSkill > 13) {
+            SKILL_TESTS.remove(lindver.getUUID());
+            session.source.sendSuccess(() -> Component.literal(
+                    "Đã hoàn tất test Skill 1–13; bỏ qua " + session.skipped
+                            + " skill vì điều kiện thực chiến chưa đạt."), false);
+            return;
+        }
+        LivingEntity target = resolveLindverTarget(level, lindver);
+        if (target == null) {
+            SKILL_TESTS.remove(lindver.getUUID());
+            session.source.sendFailure(Component.literal("Test dừng: mục tiêu không còn hợp lệ."));
+            return;
+        }
+        int skill = session.nextSkill++;
+        LindverCombatController.resetCooldownsForCommand(lindver);
+        boolean started = LindverCombatController.forceSkillForCommand(level, lindver, target, skill);
+        if (!started) session.skipped++;
+        session.source.sendSuccess(() -> Component.literal("Test Skill " + skill + " — "
+                + LindverCombatController.skillName(skill) + (started ? ": START" : ": SKIP")), false);
+        session.nextAttemptTime = level.getGameTime() + 20L;
+    }
+
+    private static void drawDebugHitbox(ServerLevel level, ServerPlayer player) {
+        Entity boss = resolveCombatBoss(player.createCommandSourceStack(), null);
+        if (boss == null) return;
+        AABB box = boss.getBoundingBox();
+        LivingEntity target = boss instanceof ShenronBossEntity shenron ? shenron.getTarget()
+                : boss instanceof LindverEntity lindver ? lindver.getTarget() : null;
+        if (target != null) box = target.getBoundingBox().inflate(0.35D);
+        double[] xs = {box.minX, box.maxX};
+        double[] ys = {box.minY, box.maxY};
+        double[] zs = {box.minZ, box.maxZ};
+        for (double x : xs) for (double y : ys) for (double z : zs)
+            level.sendParticles(ParticleTypes.END_ROD, x, y, z,
+                    1, 0.0D, 0.0D, 0.0D, 0.0D);
+    }
+
+    private static LivingEntity resolveLindverTarget(ServerLevel level, LindverEntity lindver) {
+        if (lindver.getTarget() != null && lindver.getTarget().isAlive()) return lindver.getTarget();
+        ServerPlayer nearest = level.players().stream()
+                .filter(player -> player.isAlive() && !player.isCreative() && !player.isSpectator())
+                .min(Comparator.comparingDouble(player -> player.distanceToSqr(lindver)))
+                .orElse(null);
+        if (nearest != null) LindverCombatController.setCommandTarget(level, lindver, nearest);
+        return nearest;
+    }
+
+    private static ShenronBossEntity replaceWithPhaseOne(ShenronBossEntity oldBoss) {
+        if (!(oldBoss.level() instanceof ServerLevel level)) return null;
+        Vec3 position = oldBoss.position();
+        float yaw = oldBoss.getYRot();
+        LivingEntity target = oldBoss.getTarget();
+        despawnShenron(oldBoss);
+        ShenronBossEntity replacement = ModEntities.SHENRON.get().create(level);
+        if (replacement == null) return null;
+        replacement.moveTo(position.x, position.y, position.z, yaw, 0.0F);
+        if (!level.addFreshEntity(replacement)) return null;
+        if (target != null && target.isAlive()) replacement.setCommandTarget(target);
+        return replacement;
+    }
+
+    private static void despawnShenron(ShenronBossEntity boss) {
+        if (!(boss.level() instanceof ServerLevel level) || boss.isRemoved()) return;
+        LindverEntity linked = boss.getPhaseFourLindver();
+        if (linked != null) LindverCombatController.despawnForCommand(linked);
+        for (ShenronBossEntity clone : level.getEntitiesOfClass(ShenronBossEntity.class,
+                boss.getBoundingBox().inflate(256.0D), entity -> entity.isShadowClone()
+                        && boss.getUUID().equals(entity.getShadowOwnerUUID()))) clone.discard();
+        ShenronPhase3SkillSystem.clearForBoss(boss);
+        boss.discard();
+    }
+
+    private static Entity resolveCombatBoss(CommandSourceStack source, Entity explicit) {
+        if (explicit instanceof ShenronBossEntity shenron && !shenron.isShadowClone()) return shenron;
+        if (explicit instanceof LindverEntity lindver) return lindver;
+        if (explicit != null) return null;
+        ShenronBossEntity shenron = nearestShenron(source);
+        LindverEntity lindver = nearestLindver(source);
+        if (shenron == null) return lindver;
+        if (lindver == null) return shenron;
+        Vec3 at = source.getPosition();
+        return shenron.distanceToSqr(at) <= lindver.distanceToSqr(at) ? shenron : lindver;
+    }
+
+    private static ShenronBossEntity resolveShenron(CommandSourceStack source, Entity explicit) {
+        if (explicit instanceof ShenronBossEntity boss && !boss.isShadowClone()) return boss;
+        if (explicit instanceof LindverEntity lindver) return ShenronPhase4Controller.findOwner(lindver);
+        return explicit == null ? nearestShenron(source) : null;
+    }
+
+    private static LindverEntity resolveLindver(CommandSourceStack source, Entity explicit) {
+        if (explicit instanceof LindverEntity lindver) return lindver;
+        if (explicit instanceof ShenronBossEntity boss) return boss.getPhaseFourLindver();
+        return explicit == null ? nearestLindver(source) : null;
+    }
+
+    private static ShenronBossEntity nearestShenron(CommandSourceStack source) {
+        Vec3 at = source.getPosition();
+        AABB area = searchArea(at);
+        return source.getLevel().getEntitiesOfClass(ShenronBossEntity.class, area,
+                boss -> boss.isAlive() && !boss.isShadowClone()).stream()
+                .min(Comparator.comparingDouble(boss -> boss.distanceToSqr(at))).orElse(null);
+    }
+
+    private static LindverEntity nearestLindver(CommandSourceStack source) {
+        Vec3 at = source.getPosition();
+        return source.getLevel().getEntitiesOfClass(LindverEntity.class, searchArea(at),
+                Entity::isAlive).stream()
+                .min(Comparator.comparingDouble(boss -> boss.distanceToSqr(at))).orElse(null);
+    }
+
+    private static AABB searchArea(Vec3 center) {
+        return new AABB(center.x - SEARCH_RANGE, center.y - SEARCH_RANGE,
+                center.z - SEARCH_RANGE, center.x + SEARCH_RANGE,
+                center.y + SEARCH_RANGE, center.z + SEARCH_RANGE);
+    }
+
+    private static int success(CommandSourceStack source, String message) {
+        source.sendSuccess(() -> Component.literal(message), true);
+        return 1;
+    }
+
+    private static int fail(CommandSourceStack source, String message) {
+        source.sendFailure(Component.literal(message));
+        return 0;
+    }
+}

@@ -10,10 +10,12 @@ import com.bich.shenron.entity.LindverShadeEntity;
 import com.bich.shenron.entity.LindverMagicSwordEntity;
 import com.bich.shenron.entity.LindverFallingSwordEntity;
 import com.bich.shenron.entity.LindverHomingOrbEntity;
+import com.bich.shenron.entity.LindverEnderDragonShadowEntity;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.function.Supplier;
@@ -90,6 +92,17 @@ public class ModEntities {
                     .clientTrackingRange(12)
                     .updateInterval(1)
                     .build("lindver_homing_orb"));
+
+    /** Skill 13: exact vanilla Ender Dragon model, controlled as a no-save shadow. */
+    public static final Supplier<EntityType<EnderDragon>> LINDVER_ENDER_DRAGON_SHADOW =
+            ENTITY_TYPES.register("lindver_ender_dragon_shadow", () -> EntityType.Builder
+                    .<EnderDragon>of(LindverEnderDragonShadowEntity::new, MobCategory.MISC)
+                    .sized(16.0F, 8.0F)
+                    .fireImmune()
+                    .noSave()
+                    .clientTrackingRange(16)
+                    .updateInterval(1)
+                    .build("lindver_ender_dragon_shadow"));
 
     public static final Supplier<EntityType<ShenronSilverTornadoEntity>> SILVER_TORNADO =
             ENTITY_TYPES.register("silver_tornado", () -> EntityType.Builder

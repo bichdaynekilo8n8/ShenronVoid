@@ -59,7 +59,8 @@ public final class LindverUltimateLaserSystem {
         return LindverRageSystem.getRage(caster) >= 100
                 && !CHANNELS.containsKey(caster.getUUID())
                 && LindverTacticalAI.isEnemy(level, caster, target)
-                && caster.distanceToSqr(target) <= 36.0D * 36.0D;
+                && caster.distanceToSqr(target) <= 36.0D * 36.0D
+                && caster.hasLineOfSight(target);
     }
 
     public static boolean start(ServerLevel level, LindverEntity caster,

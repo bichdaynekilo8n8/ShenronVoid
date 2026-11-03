@@ -33,6 +33,7 @@ public final class LindverTacticalAI {
     private static final String ORBIT_SIDE_TAG = "ShenronVoidLindverOrbitSide";
     private static final String ORBIT_UNTIL_TAG = "ShenronVoidLindverOrbitUntil";
     private static final String LAST_X_TAG = "ShenronVoidLindverLastX";
+    private static final String LAST_Y_TAG = "ShenronVoidLindverLastY";
     private static final String LAST_Z_TAG = "ShenronVoidLindverLastZ";
     private static final String STUCK_TICKS_TAG = "ShenronVoidLindverStuckTicks";
     private static final double SCAN_RANGE = 128.0D;
@@ -105,20 +106,23 @@ public final class LindverTacticalAI {
         double distanceSqr = boss.distanceToSqr(target);
         if (!data.contains(LAST_X_TAG)) {
             data.putDouble(LAST_X_TAG, boss.getX());
+            data.putDouble(LAST_Y_TAG, boss.getY());
             data.putDouble(LAST_Z_TAG, boss.getZ());
         }
         if (boss.tickCount % 5 == 0) {
             double dx = boss.getX() - data.getDouble(LAST_X_TAG);
+            double dy = boss.getY() - data.getDouble(LAST_Y_TAG);
             double dz = boss.getZ() - data.getDouble(LAST_Z_TAG);
             int stuck = data.getInt(STUCK_TICKS_TAG);
             if (distanceSqr > 6.0D * 6.0D && !boss.getNavigation().isDone()
-                    && dx * dx + dz * dz < 0.035D) {
+                    && dx * dx + dy * dy + dz * dz < 0.035D) {
                 stuck = Math.min(60, stuck + 5);
             } else {
                 stuck = Math.max(0, stuck - 7);
             }
             data.putInt(STUCK_TICKS_TAG, stuck);
             data.putDouble(LAST_X_TAG, boss.getX());
+            data.putDouble(LAST_Y_TAG, boss.getY());
             data.putDouble(LAST_Z_TAG, boss.getZ());
         }
 

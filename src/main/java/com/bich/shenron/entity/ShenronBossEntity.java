@@ -2146,6 +2146,87 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                 : (this.isPhase2() ? PHASE_TWO : PHASE_ONE);
     }
 
+    /** Queue a real cinematic phase progression; no phase data is edited directly. */
+    public boolean requestPhaseForCommand(int requestedPhase) {
+        if (this.level().isClientSide || this.isRemoved() || !this.isAlive()
+                || this.isShadowClone() || requestedPhase < 2 || requestedPhase > 4
+                || requestedPhase <= this.getCombatPhase()
+                || this.isDeathCharging() || this.isDeathLanding()
+                || this.isDeathCinematic()) return false;
+        this.getPersistentData().putInt("ShenronVoidCommandTargetPhase", requestedPhase);
+        tickCommandPhaseRequest();
+        return true;
+    }
+
+    private void tickCommandPhaseRequest() {
+        int requested = this.getPersistentData().getInt("ShenronVoidCommandTargetPhase");
+        if (requested < 2 || requested > 4) return;
+        int current = this.getCombatPhase();
+        if (current >= requested) {
+            this.getPersistentData().remove("ShenronVoidCommandTargetPhase");
+            return;
+        }
+        if (this.isAwakening() || this.isUltimateCasting() || this.isSpecialSkillCasting()
+                || this.isComboAttackActive() || ShenronStunHandler.isStunned(this)) return;
+        DamageSource commandSource = this.damageSources().source(DamageTypes.MAGIC, this);
+        if (current == PHASE_ONE) {
+            this.awakenInsteadOfDying(commandSource);
+        } else if (current == PHASE_TWO) {
+            this.enterPhaseThreeInsteadOfDying(commandSource);
+        } else if (current == PHASE_THREE) {
+            this.enterPhaseFourInsteadOfDying(commandSource);
+        }
+    }
+
+    public boolean setCommandTarget(LivingEntity target) {
+        if (!this.isValidCombatTarget(target) || this.isAwakening() || this.isPhase4())
+            return false;
+        this.clearRelentlessPursuitTarget();
+        this.lockRelentlessPursuitTarget(target, true);
+        this.setTargetFromBossLogic(target);
+        return true;
+    }
+
+    public void resetAllSkillCooldownsForCommand() {
+        if (this.level().isClientSide) return;
+        this.ultimateCooldownTicks = 0;
+        this.phase1SpecialCooldownTicks = 0;
+        this.phase1HealCooldownTicks = 0;
+        this.phase2GlobalSkillCooldownTicks = 0;
+        this.phase2AntiCheeseCooldownTicks = 0;
+        this.nextCounterReadyTick = 0;
+        java.util.Arrays.fill(this.phase2SkillCooldownTicks, 0);
+    }
+
+    public boolean forceSkillForCommand(String rawName) {
+        if (rawName == null || this.level().isClientSide || !this.isAlive()
+                || this.isAwakening() || this.isPhase4() || this.isUltimateCasting()
+                || this.isSpecialSkillCasting() || this.isComboAttackActive()
+                || ShenronStunHandler.isStunned(this)) return false;
+        String name = rawName.trim().replace('-', '_')
+                .toUpperCase(java.util.Locale.ROOT);
+        if (this.isPhase1()) {
+            AttackType attack = switch (name) {
+                case "VOID_SLASH", "SLASH" -> AttackType.VOID_SLASH;
+                case "ABYSS_STRIKE", "STRIKE" -> AttackType.ABYSS_STRIKE;
+                case "VOID_PULSE", "PULSE" -> AttackType.VOID_PULSE;
+                case "PHASE1_HEAL", "HEAL" -> AttackType.PHASE1_HEAL;
+                default -> null;
+            };
+            if (attack == null && "VOID_TELEPORT".equals(name))
+                return ShenronPhase2CombatGoal.requestForcedSkill(this, name);
+            if (attack == null || (attack != AttackType.PHASE1_HEAL
+                    && !this.isValidCombatTarget(this.getTarget()))
+                    || (attack == AttackType.PHASE1_HEAL
+                    && !this.canRestoreExactInheritedHeal())) return false;
+            this.cancelComboAttack();
+            this.comboQueue.clear();
+            this.startAttack(attack, false);
+            return true;
+        }
+        return ShenronPhase2CombatGoal.requestForcedSkill(this, name);
+    }
+
     /** A lethal hit against Phase 2 starts Phase 3, not a death/loot event. */
     public boolean enterPhaseThreeInsteadOfDying(DamageSource source) {
         if (this.level().isClientSide || this.isRemoved() || this.isShadowClone()
@@ -3607,6 +3688,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                     return;
                 }
             }
+            tickCommandPhaseRequest();
             if (this.isPhase4() && this.level() instanceof ServerLevel serverLevel) {
                 if (this.hpDamageLockTicks > 0) this.hpDamageLockTicks--;
                 if (this.shieldDamageLockTicks > 0) this.shieldDamageLockTicks--;
