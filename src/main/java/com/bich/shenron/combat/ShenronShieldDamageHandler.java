@@ -33,7 +33,12 @@ public final class ShenronShieldDamageHandler {
                 return;
             }
             ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
-            if (owner == null || lindver.level().isClientSide || event.isCanceled()) return;
+            if (lindver.level().isClientSide || event.isCanceled()) return;
+            if (owner == null) {
+                if (lindver.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG))
+                    event.setCanceled(true);
+                return;
+            }
             // Final cap after any other incoming-damage listeners.
             if (!Float.isFinite(event.getAmount()) || event.getAmount() <= 0.0F) {
                 event.setCanceled(true);
@@ -48,8 +53,10 @@ public final class ShenronShieldDamageHandler {
                 owner.recordIncomingAttack(event.getSource(),
                         ShenronShieldSystem.calculateShieldDamage(
                                 event.getAmount(), owner.getMaxShield()));
+                float before = owner.getShield();
                 owner.tryAbsorbIncomingDamage(event.getAmount());
-                LindverCombatController.recordSuccessfulIncomingDamage(lindver);
+                if (owner.getShield() < before)
+                    LindverCombatController.recordSuccessfulIncomingDamage(lindver);
                 event.setCanceled(true);
             } else if (owner.isHpDamageLocked() || owner.hasSpecialHpProtection()) {
                 event.setCanceled(true);
@@ -138,12 +145,18 @@ public final class ShenronShieldDamageHandler {
                 return;
             }
             ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
+            if (owner == null && !lindver.level().isClientSide
+                    && lindver.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG)) {
+                event.setNewDamage(0.0F);
+                return;
+            }
             if (owner != null && !lindver.level().isClientSide) {
                 float damage = Math.min(100.0F, event.getNewDamage());
                 // Let vanilla calculate damage, then consume it before LindverEntity HP changes.
                 event.setNewDamage(0.0F);
                 if (owner.receiveLindverHealthDamage(event.getSource(), damage))
                     LindverCombatController.recordSuccessfulIncomingDamage(lindver);
+                ShenronPhase4Controller.syncHealth(owner, lindver);
             }
             return;
         }

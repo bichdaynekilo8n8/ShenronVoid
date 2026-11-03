@@ -87,6 +87,8 @@ public final class LindverTacticalAI {
     public static boolean isEnemy(ServerLevel level, LindverEntity boss, LivingEntity enemy) {
         return enemy != null && enemy != boss && enemy.isAlive() && enemy.level() == level
                 && !(enemy instanceof LindverEntity)
+                && (!boss.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG)
+                    || !boss.getPersistentData().getUUID(ShenronPhase4Controller.OWNER_TAG).equals(enemy.getUUID()))
                 && enemy != ShenronPhase4Controller.findOwner(boss)
                 && !boss.isAlliedTo(enemy)
                 && !(enemy instanceof Player player
@@ -278,6 +280,16 @@ public final class LindverTacticalAI {
             return standingY;
         }
         return Double.NaN;
+    }
+
+    /** Shared with Phase 4 materialization and emergency void recovery. */
+    public static boolean canStandAt(ServerLevel level, LindverEntity boss, Vec3 feet) {
+        if (!Double.isFinite(feet.x) || !Double.isFinite(feet.y) || !Double.isFinite(feet.z))
+            return false;
+        AABB box = boss.getBoundingBox().move(feet.subtract(boss.position()));
+        return box.minY >= level.getMinBuildHeight() + 1
+                && box.maxY < level.getMaxBuildHeight()
+                && isSafeStandingBox(level, boss, box);
     }
 
     /** Check the entire footprint, fluid/hazard clearance, loaded chunks and border. */

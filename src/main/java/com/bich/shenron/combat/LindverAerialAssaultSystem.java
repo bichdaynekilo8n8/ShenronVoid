@@ -54,8 +54,9 @@ public final class LindverAerialAssaultSystem {
     public static int selectionWeight(ServerLevel level,LindverEntity caster,LivingEntity target) {
         if(!LindverCombatController.canBeginLateSkill(level,caster,12))return 0;
         ShenronBossEntity owner=ShenronPhase4Controller.findOwner(caster);
+        boolean shield=ShenronPhase4Controller.hasLinkedShield(caster);
         return LindverLateSkillRules.shieldAllowsAerial(LindverCombatController.isStandalone(caster),
-                owner!=null&&owner.isAlive(),owner!=null&&owner.hasShield())
+                owner!=null || shield,shield)
                 &&!isActive(caster)&&LindverTacticalAI.isEnemy(level,caster,target)
                 &&caster.distanceToSqr(target)<=36.0D*36.0D&&caster.hasLineOfSight(target)?SELECTION_WEIGHT:0;
     }
@@ -75,9 +76,10 @@ public final class LindverAerialAssaultSystem {
         if(f==null||f.caster!=caster||f.level!=level)return;
         long now=level.getGameTime();
         ShenronBossEntity owner=ShenronPhase4Controller.findOwner(caster);
+        boolean shield=ShenronPhase4Controller.hasLinkedShield(caster);
         if(!caster.isAlive()||caster.isRemoved()||ShenronStunHandler.isStunned(caster)
                 ||!LindverLateSkillRules.shieldAllowsAerial(LindverCombatController.isStandalone(caster),
-                        owner!=null&&owner.isAlive(),owner!=null&&owner.hasShield())
+                        owner!=null || shield,shield)
                 ||!LindverTacticalAI.isEnemy(level,caster,target)||LindverLateSkillRules.aerialExpired(now,f.start)) {
             finish(caster);return;
         }

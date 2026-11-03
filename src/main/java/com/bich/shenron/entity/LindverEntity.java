@@ -127,6 +127,15 @@ public final class LindverEntity extends Monster implements GeoEntity {
     private static final RawAnimation CLAW_FOUR = RawAnimation.begin().thenPlay("animation.lindver.claw_4");
     private static final RawAnimation DEATH = RawAnimation.begin().thenPlayAndHold("animation.lindver.death");
 
+    // Server-only runtime handle. UUIDs remain authoritative and are saved normally.
+    private ShenronBossEntity phaseFourOwner;
+
+    public ShenronBossEntity getPhaseFourOwnerHandle() { return phaseFourOwner; }
+
+    public void setPhaseFourOwnerHandle(ShenronBossEntity owner) {
+        if (!level().isClientSide) phaseFourOwner = owner;
+    }
+
     private final AnimatableInstanceCache geckoCache = GeckoLibUtil.createInstanceCache(this);
 
     public LindverEntity(
