@@ -4,6 +4,7 @@ import com.bich.shenron.client.model.LindverMagicSwordGeoModel;
 import com.bich.shenron.entity.LindverMagicSwordEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import net.minecraft.util.Mth;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -27,10 +28,10 @@ public final class LindverMagicSwordRenderer
                                   float partialTick, float nativeScale) {
         // The original blade points along local +Y, so tip first means -90 X.
         // Minecraft yaw=0 points +Z; negative pitch points upward.
-        stack.mulPose(Axis.YP.rotationDegrees(180.0F - sword.getFacingYaw()));
-        stack.mulPose(Axis.XP.rotationDegrees(-90.0F - sword.getFacingPitch()));
+        stack.mulPose(Axis.YP.rotationDegrees(180.0F - Mth.rotLerp(partialTick, sword.yRotO, sword.getFacingYaw())));
+        stack.mulPose(Axis.XP.rotationDegrees(-90.0F - Mth.lerp(partialTick, sword.xRotO, sword.getFacingPitch())));
         if (!sword.isLaunched())
-            stack.mulPose(Axis.YP.rotationDegrees(sword.tickCount * 8.0F + sword.getSlot() * 45.0F));
+            stack.mulPose(Axis.YP.rotationDegrees((sword.tickCount + partialTick) * 8.0F + sword.getSlot() * 45.0F));
     }
 
     @Override

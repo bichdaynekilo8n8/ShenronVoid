@@ -37,6 +37,7 @@ public final class LindverShadowTrapSystem {
     private static final double BLAST_RADIUS = 3.0D;
     private static final int EFFECT_TICKS = 60;
     private static final int EFFECT_AMPLIFIER = 9; // display level 10
+    private static final String TRAP_UUID = "ShenronVoidLindverShadowTrapUUID";
     private static final String ACTIVE = "ShenronVoidLindverShadowTrapCasting";
     private static final String CAST = "ShenronVoidLindverShadowTrapCast";
     private static final String HIT_CAST = "ShenronVoidLindverShadowTrapHitCast";
@@ -63,7 +64,8 @@ public final class LindverShadowTrapSystem {
 
     public static int selectionWeight(ServerLevel level, LindverEntity caster,
                                       LivingEntity target) {
-        if (!LindverTacticalAI.isEnemy(level, caster, target) || isActive(caster)
+        if (!LindverCombatController.canBeginLateSkill(level, caster, 9)
+                || !LindverTacticalAI.isEnemy(level, caster, target) || isActive(caster)
                 || caster.distanceToSqr(target) > 13.0D * 13.0D
                 || !caster.onGround()) return 0;
         // Only one untriggered shadow can remain active per Lindver.
@@ -86,12 +88,15 @@ public final class LindverShadowTrapSystem {
 
         data.putInt(CAST, cast);
         data.putInt(LAST_TRAP_ID, shade.getId());
+        data.putUUID(TRAP_UUID, shade.getUUID());
         putPoint(data, from, FROM_X, FROM_Y, FROM_Z);
         putPoint(data, to, TO_X, TO_Y, TO_Z);
         data.putBoolean(ACTIVE, true);
         caster.getNavigation().stop();
         caster.setDeltaMovement(Vec3.ZERO);
-        caster.setCombatAnimationActive(false);
+        caster.setCombatAnimationActive(true);
+        caster.setNoGravity(true);
+        caster.setLateSkillPose(LindverLateSkillRules.TRAP_STEP);
         LindverRageSystem.onSkillCast(caster);
         level.playSound(null, from.x, from.y, from.z,
                 SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 1.2F, 0.7F);
@@ -120,8 +125,10 @@ public final class LindverShadowTrapSystem {
                 return;
             }
         }
+        if (elapsed >= DASH_TICKS) caster.setNoGravity(false);
+        caster.fallDistance = 0.0F;
         caster.setDeltaMovement(Vec3.ZERO);
-        if (caster.tickCount % 2 == 0 && elapsed < DASH_TICKS) {
+        if (caster.tickCount % 3 == 0 && elapsed < DASH_TICKS) {
             Vec3 center = caster.position().add(0.0D, 1.2D, 0.0D);
             level.sendParticles(ParticleTypes.REVERSE_PORTAL,
                     center.x, center.y, center.z, 20,
@@ -136,7 +143,11 @@ public final class LindverShadowTrapSystem {
                                 LindverEntity caster) {
         if (shade.isRemoved() || !shade.isTrap()) return;
         Vec3 center = shade.position();
-        int age = shade.tickCount;
+        int age = (int)(level.getGameTime() - shade.getTrapBornTick());
+        if (age < 0 || !caster.isAlive() || caster.isRemoved() || caster.level() != level
+                || !LindverMidSkillSupport.loaded(level, shade.getBoundingBox().inflate(BLAST_RADIUS))) {
+            shade.discard(); return;
+        }
         if (age % 4 == 0) {
             level.sendParticles(DARK_VIOLET, center.x, center.y + 1.28D, center.z,
                     10, 0.45D, 0.92D, 0.45D, 0.02D);
@@ -153,8 +164,10 @@ public final class LindverShadowTrapSystem {
                 center.y + 2.85D, center.z + TRIGGER_RADIUS);
         boolean touched = !level.getEntitiesOfClass(LivingEntity.class, touch,
                 entity -> LindverTacticalAI.isEnemy(level, caster, entity)
-                        && entity.getBoundingBox().intersects(touch)).isEmpty();
-        if (touched || age >= TRAP_DURATION_TICKS) {
+                        && entity.getBoundingBox().intersects(touch)
+                        && level.clip(new ClipContext(center.add(0, 1.1D, 0), entity.getBoundingBox().getCenter(),
+                                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster)).getType() == HitResult.Type.MISS).isEmpty();
+        if (touched || LindverLateSkillRules.trapExpired(level.getGameTime(), shade.getTrapBornTick())) {
             // Discard before applying attributed damage: a death/mark event
             // cannot reenter this entity's tick and detonate a second time.
             shade.discard();
@@ -236,7 +249,8 @@ public final class LindverShadowTrapSystem {
                         ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster));
                 if (floor.getType() == HitResult.Type.MISS) continue;
                 Vec3 end = new Vec3(at.x, floor.getLocation().y + 0.035D, at.z);
-                if (Math.abs(end.y - from.y) > 1.25D
+                if (!LindverMidSkillSupport.safeFloor(level, caster, end)
+                        || Math.abs(end.y - from.y) > 1.25D
                         || end.distanceToSqr(target.position()) < from.distanceToSqr(target.position()))
                     continue;
                 int steps = Math.max(12, (int) Math.ceil(from.distanceTo(end) * 4.0D));
@@ -257,18 +271,7 @@ public final class LindverShadowTrapSystem {
     }
 
     private static boolean moveSafely(ServerLevel level, LindverEntity caster, Vec3 to) {
-        if (!finite(to)) return false;
-        Vec3 from = caster.position();
-        int count = Math.max(1, (int) Math.ceil(from.distanceTo(to) / 0.25D));
-        for (int i = 1; i <= count; i++) {
-            Vec3 p = from.lerp(to, i / (double) count);
-            if (!level.hasChunkAt(BlockPos.containing(p))
-                    || !level.noCollision(caster,
-                            caster.getBoundingBox().move(p.subtract(caster.position()))))
-                return false;
-            caster.setPos(p.x, p.y, p.z);
-        }
-        return true;
+        return LindverMidSkillSupport.move(level, caster, to);
     }
 
     private static boolean finite(Vec3 p) {
@@ -288,6 +291,10 @@ public final class LindverShadowTrapSystem {
     /** Only the short dash ends; the shadow keeps its six-second world timer. */
     public static void finish(LindverEntity caster) {
         CompoundTag data = caster.getPersistentData();
+        if (!data.getBoolean(ACTIVE)) return;
+        caster.setNoGravity(false);
+        caster.fallDistance = 0.0F;
+        caster.setLateSkillPose(LindverLateSkillRules.NONE);
         data.remove(ACTIVE);
         data.remove(FROM_X);
         data.remove(FROM_Y);
@@ -296,4 +303,12 @@ public final class LindverShadowTrapSystem {
         data.remove(TO_Y);
         data.remove(TO_Z);
     }
+    public static void cancel(ServerLevel level, LindverEntity caster) {
+        CompoundTag data = caster.getPersistentData();
+        Entity found = data.hasUUID(TRAP_UUID) ? level.getEntity(data.getUUID(TRAP_UUID)) : level.getEntity(data.getInt(LAST_TRAP_ID));
+        if (found instanceof LindverShadeEntity shade && shade.isTrapOwnedBy(caster)) shade.discard();
+        data.remove(TRAP_UUID);data.remove(LAST_TRAP_ID);
+        finish(caster);
+    }
+
 }

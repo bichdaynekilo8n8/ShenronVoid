@@ -1,12 +1,13 @@
 package com.bich.shenron.combat;
 
-import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverMagicSwordEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -15,9 +16,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import org.joml.Vector3f;
 
 /**
@@ -26,7 +24,6 @@ import org.joml.Vector3f;
  * position at release. Launched swords pierce enemies in a straight line.
  * Damage, hit-rate protection and cleanup are implemented by the server.
  */
-@EventBusSubscriber(modid = ShenronMod.MODID)
 public final class LindverSwordStormSystem {
     public static final int SELECTION_WEIGHT = 660;
     public static final double FINISH_TICK = 104.0D;
@@ -36,6 +33,7 @@ public final class LindverSwordStormSystem {
     private static final double FIRST_SHOT_TICK = 45.0D;
     private static final double SHOT_SPACING = 5.0D;
     private static final double ORBIT_RADIUS = 2.15D;
+    private static final String OWNED_SWORDS = "ShenronVoidLindverSwordStormOwnedUUIDs";
     private static final String ACTIVE = "ShenronVoidLindverSwordStormActive";
     private static final String SWORD_IDS = "ShenronVoidLindverSwordStormIds";
     private static final String BASE_Y = "ShenronVoidLindverSwordStormBaseY";
@@ -55,19 +53,27 @@ public final class LindverSwordStormSystem {
 
     public static int selectionWeight(ServerLevel level, LindverEntity caster,
                                       LivingEntity target) {
-        if (!LindverTacticalAI.isEnemy(level, caster, target) || isActive(caster)
+        if (!LindverCombatController.canBeginMidSkill(level, caster, 5)
+                || !LindverTacticalAI.isEnemy(level, caster, target) || isActive(caster)
                 || caster.distanceToSqr(target) > 36.0D * 36.0D
                 || !caster.hasLineOfSight(target)) return 0;
         Vec3 ceilingTest = caster.position().add(0.0D, RISE_HEIGHT, 0.0D);
         if (ceilingTest.y >= level.getMaxBuildHeight() - 3
                 || !level.hasChunkAt(BlockPos.containing(ceilingTest))) return 0;
-        AABB raisedBox = caster.getBoundingBox().move(0.0D, RISE_HEIGHT, 0.0D);
-        return level.noCollision(caster, raisedBox) ? SELECTION_WEIGHT : 0;
+        AABB raisedBox = caster.getBoundingBox().expandTowards(0.0D, RISE_HEIGHT, 0.0D);
+        return LindverMidSkillSupport.loaded(level, raisedBox) && level.noCollision(caster, raisedBox)
+                ? SELECTION_WEIGHT : 0;
     }
 
     public static boolean start(ServerLevel level, LindverEntity caster, LivingEntity target) {
         if (selectionWeight(level, caster, target) == 0) return false;
         CompoundTag data = caster.getPersistentData();
+        ListTag owned = new ListTag();
+        for (Tag tag : data.getList(OWNED_SWORDS, Tag.TAG_COMPOUND)) {
+            CompoundTag entry = (CompoundTag) tag;
+            if (entry.hasUUID("Id") && level.getEntity(entry.getUUID("Id")) instanceof LindverMagicSwordEntity sword
+                    && sword.isOwnedBy(caster)) owned.add(entry);
+        }
         int cast = data.getInt(CAST) + 1;
         int[] ids = new int[SWORD_COUNT];
         for (int i = 0; i < SWORD_COUNT; i++) {
@@ -81,7 +87,11 @@ public final class LindverSwordStormSystem {
                 return false;
             }
             ids[i] = sword.getId();
+            CompoundTag entry = new CompoundTag();
+            entry.putUUID("Id", sword.getUUID());
+            owned.add(entry);
         }
+        data.put(OWNED_SWORDS, owned);
         data.putInt(CAST, cast);
         data.putIntArray(SWORD_IDS, ids);
         data.putDouble(BASE_Y, caster.getY());
@@ -90,7 +100,8 @@ public final class LindverSwordStormSystem {
         caster.getNavigation().stop();
         caster.setNoGravity(true);
         caster.setDeltaMovement(Vec3.ZERO);
-        caster.setCombatAnimationActive(false);
+        caster.setCombatAnimationActive(true);
+        caster.setMidSkillPose(LindverMidSkillRules.STORM_RISE);
         LindverRageSystem.onSkillCast(caster);
         level.sendParticles(MAGIC, caster.getX(), caster.getY() + 1.9D, caster.getZ(),
                 64, 1.6D, 1.25D, 1.6D, 0.035D);
@@ -102,6 +113,9 @@ public final class LindverSwordStormSystem {
     public static void advance(ServerLevel level, LindverEntity caster, LivingEntity target,
                                double previous, double elapsed) {
         if (!isActive(caster)) return;
+        if (!LindverMidSkillSupport.validCaster(level, caster, target)) { finish(level, caster); return; }
+        caster.setMidSkillPose(elapsed < RISE_TICKS
+                ? LindverMidSkillRules.STORM_RISE : LindverMidSkillRules.STORM_HOVER);
         CompoundTag data = caster.getPersistentData();
         int[] ids = data.getIntArray(SWORD_IDS);
         int cast = data.getInt(CAST);
@@ -116,13 +130,15 @@ public final class LindverSwordStormSystem {
                 + RISE_HEIGHT * fraction * fraction * (3.0D - 2.0D * fraction);
         double dy = wantedY - caster.getY();
         if (dy > 0.001D) {
-            if (!level.noCollision(caster, caster.getBoundingBox().move(0.0D, dy, 0.0D))) {
+            if (!LindverMidSkillSupport.move(level, caster,
+                    new Vec3(caster.getX(), wantedY, caster.getZ()))) {
                 finish(level, caster);
                 return;
             }
-            caster.setPos(caster.getX(), caster.getY() + dy, caster.getZ());
         }
         caster.setNoGravity(true);
+        caster.setOnGround(false);
+        caster.fallDistance = 0.0F;
         caster.setDeltaMovement(Vec3.ZERO);
         caster.getNavigation().stop();
 
@@ -142,9 +158,13 @@ public final class LindverSwordStormSystem {
                         Math.sin(angle) * ORBIT_RADIUS);
                 Vec3 destination = center.add(orbit);
                 // Avoid showing an orbiting sword on the far side of a wall.
-                if (!level.noCollision(sword, new AABB(destination, destination)
-                        .inflate(0.25D))) {
+                // Only block collision matters for these harmless, non-colliding orbit visuals.
+                if (!LindverMidSkillSupport.blocksClear(level, new AABB(destination, destination).inflate(0.25D))) {
                     destination = center.add(orbit.scale(0.35D));
+                    if (!LindverMidSkillSupport.blocksClear(level, new AABB(destination, destination).inflate(0.25D))) {
+                        sword.discard();
+                        continue;
+                    }
                 }
                 sword.orbitAt(destination,
                         new Vec3(-Math.sin(angle), 0.14D, Math.cos(angle)));
@@ -155,15 +175,15 @@ public final class LindverSwordStormSystem {
             return;
         }
 
-        if (caster.tickCount % 2 == 0) {
+        if (caster.tickCount % 3 == 0) {
             Vec3 center = caster.position().add(0.0D, 1.5D, 0.0D);
             level.sendParticles(MAGIC, center.x, center.y, center.z,
-                    11, 1.7D, 0.62D, 1.7D, 0.015D);
+                    8, 1.7D, 0.62D, 1.7D, 0.015D);
             level.sendParticles(HALO, center.x, center.y, center.z,
-                    5, 1.5D, 0.55D, 1.5D, 0.009D);
+                    3, 1.5D, 0.55D, 1.5D, 0.009D);
             if (elapsed < FIRST_SHOT_TICK)
                 level.sendParticles(ParticleTypes.ENCHANT, center.x, center.y, center.z,
-                        7, 1.6D, 0.65D, 1.6D, 0.02D);
+                        4, 1.6D, 0.65D, 1.6D, 0.02D);
         }
 
         // Every blade locks its own firing vector at its release tick.
@@ -209,7 +229,9 @@ public final class LindverSwordStormSystem {
                     && sword.isOwnedBy(caster, data.getInt(CAST)) && !sword.isLaunched())
                 sword.discard();
         }
-        caster.setNoGravity(data.getBoolean(OLD_GRAVITY));
+        caster.setNoGravity(false);
+        caster.fallDistance = 0.0F;
+        caster.setMidSkillPose(LindverMidSkillRules.NONE);
         caster.setDeltaMovement(Vec3.ZERO);
         data.remove(ACTIVE);
         data.remove(SWORD_IDS);
@@ -217,10 +239,15 @@ public final class LindverSwordStormSystem {
         data.remove(OLD_GRAVITY);
     }
 
-    @SubscribeEvent
-    public static void onDeath(LivingDeathEvent event) {
-        if (event.getEntity() instanceof LindverEntity caster
-                && caster.level() instanceof ServerLevel level && isActive(caster))
-            finish(level, caster);
+    /** Unload/death also retire launched swords; ordinary completion lets finite flights finish. */
+    public static void cancel(ServerLevel level, LindverEntity caster) {
+        for (Tag tag : caster.getPersistentData().getList(OWNED_SWORDS, Tag.TAG_COMPOUND)) {
+            CompoundTag entry = (CompoundTag) tag;
+            if (entry.hasUUID("Id") && level.getEntity(entry.getUUID("Id")) instanceof LindverMagicSwordEntity sword
+                    && sword.isOwnedBy(caster)) sword.discard();
+        }
+        caster.getPersistentData().remove(OWNED_SWORDS);
+        finish(level, caster);
     }
+
 }

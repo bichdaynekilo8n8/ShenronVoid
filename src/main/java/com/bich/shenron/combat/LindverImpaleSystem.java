@@ -1,6 +1,5 @@
 package com.bich.shenron.combat;
 
-import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.registry.ModMobEffects;
@@ -34,7 +33,7 @@ import java.util.UUID;
  * happens after an actual obstruction collision, never at max travel range.
  * This skill is NOT homing; rush direction is locked before takeoff.
  */
-@EventBusSubscriber(modid = ShenronMod.MODID)
+@EventBusSubscriber(modid = "shenronvoid")
 public final class LindverImpaleSystem {
     public static final int SELECTION_WEIGHT = 200;
     public static final double RUSH_TICKS = 8.0D;
@@ -49,6 +48,12 @@ public final class LindverImpaleSystem {
     private static final double THROW_DISTANCE = 21.0D;
     private static final int THROW_MAX_TICKS = 43;
 
+    private static final String PIN_CAST = "ShenronVoidLindverImpalePinnedCast";
+    private static final String RELEASED = "ShenronVoidLindverImpaleReleased";
+    private static final String RELEASE_AT = "ShenronVoidLindverImpaleReleaseAt";
+    private static final String PREV_X = "ShenronVoidLindverImpaleThrowPreviousX";
+    private static final String PREV_Y = "ShenronVoidLindverImpaleThrowPreviousY";
+    private static final String PREV_Z = "ShenronVoidLindverImpaleThrowPreviousZ";
     private static final String ACTIVE = "ShenronVoidLindverImpaleActive";
     private static final String GRIPPED = "ShenronVoidLindverImpaleGripped";
     private static final String HOLD_START = "ShenronVoidLindverImpaleHoldStart";
@@ -91,11 +96,13 @@ public final class LindverImpaleSystem {
 
     public static int selectionWeight(ServerLevel level, LindverEntity boss,
                                       LivingEntity target) {
-        return computeRush(level, boss, target) == null ? 0 : SELECTION_WEIGHT;
+        return LindverCombatController.canBeginLateSkill(level, boss, 11)
+                && computeRush(level, boss, target) != null ? SELECTION_WEIGHT : 0;
     }
 
     public static boolean start(ServerLevel level, LindverEntity boss,
                                 LivingEntity target) {
+        if (!LindverCombatController.canBeginLateSkill(level, boss, 11)) return false;
         Rush rush = computeRush(level, boss, target);
         if (rush == null) return false;
         CompoundTag data = boss.getPersistentData();
@@ -106,15 +113,18 @@ public final class LindverImpaleSystem {
         data.putUUID(VICTIM, target.getUUID());
         data.putInt(CAST, data.getInt(CAST) + 1);
         data.putBoolean(GRIPPED, false);
+        data.putBoolean(RELEASED, false);
         data.putBoolean(HOLD_HIT, false);
         data.putBoolean(ACTIVE, true);
         boss.getNavigation().stop();
         boss.setDeltaMovement(Vec3.ZERO);
         boss.setCombatAnimationActive(true);
-        boss.animateImpale();
+        boss.setLateSkillPose(LindverLateSkillRules.IMPALE_RUSH);
+        boss.setNoGravity(true);
+        LindverCombatController.lockLateFacing(boss, rush.forward());
         LindverRageSystem.onSkillCast(boss);
         level.playSound(null, boss.getX(), boss.getY(), boss.getZ(),
-                SoundEvents.TRIDENT_RIPTIDE_2, SoundSource.HOSTILE, 1.2F, 1.12F);
+                SoundEvents.TRIDENT_RIPTIDE_2.value(), SoundSource.HOSTILE, 1.2F, 1.12F);
         level.sendParticles(ParticleTypes.CLOUD,
                 boss.getX(), boss.getY() + 1.0D, boss.getZ(),
                 32, 0.7D, 0.6D, 0.7D, 0.09D);
@@ -125,7 +135,12 @@ public final class LindverImpaleSystem {
     public static void advance(ServerLevel level, LindverEntity boss,
                                LivingEntity target, double previous, double elapsed) {
         if (!isActive(boss)) return;
+        if (!LindverMidSkillSupport.validCaster(level, boss, target)) { finish(boss); return; }
         CompoundTag data = boss.getPersistentData();
+        if (data.getBoolean(RELEASED)) {
+            if (level.getGameTime() - data.getLong(RELEASE_AT) >= 6L) finish(boss);
+            return;
+        }
         if (!data.getBoolean(GRIPPED)) {
             Vec3 start = read(data, START_X, START_Y, START_Z);
             Vec3 end = read(data, END_X, END_Y, END_Z);
@@ -155,18 +170,17 @@ public final class LindverImpaleSystem {
             return;
         }
 
-        if (!target.isAlive() || !data.hasUUID(VICTIM)
+        if (!target.isAlive() || !ownsPin(boss, target) || !data.hasUUID(VICTIM)
                 || !target.getUUID().equals(data.getUUID(VICTIM))
                 || target.level() != boss.level()) {
             finish(boss);
             return;
         }
         long held = level.getGameTime() - data.getLong(HOLD_START);
-        if (held < HOLD_WORLD_TICKS) {
+        if (held < 0) { finish(boss); return; }
+        if (!LindverLateSkillRules.holdFinished(held)) {
             Vec3 anchor = spearAnchor(boss, target, forward(data));
-            if (!valid(anchor) || !level.hasChunkAt(BlockPos.containing(anchor))
-                    || !level.noCollision(target,
-                            target.getBoundingBox().move(anchor.subtract(target.position())))) {
+            if (!victimPathClear(level, target, anchor)) {
                 // A newly constructed wall never forces the captive inside it.
                 finish(boss);
                 return;
@@ -175,7 +189,7 @@ public final class LindverImpaleSystem {
             target.fallDistance = 0.0F;
             boss.setDeltaMovement(Vec3.ZERO);
             boss.getNavigation().stop();
-            if (!data.getBoolean(HOLD_HIT) && held >= HOLD_DAMAGE_AT) {
+            if (LindverLateSkillRules.holdHit(held, data.getBoolean(HOLD_HIT))) {
                 data.putBoolean(HOLD_HIT, true);
                 float amount = (float) Math.min(Float.MAX_VALUE,
                         8.0D + 0.03D * Math.max(0.0D,
@@ -194,7 +208,9 @@ public final class LindverImpaleSystem {
         launchThrown(level, boss, target, forward(data));
         // Do not let finish() zero the freshly thrown victim's velocity.
         data.putBoolean(GRIPPED, false);
-        finish(boss);
+        data.putBoolean(RELEASED, true);
+        data.putLong(RELEASE_AT, level.getGameTime());
+        boss.setLateSkillPose(LindverLateSkillRules.IMPALE_THROW);
     }
 
     private static void thrust(ServerLevel level, LindverEntity boss,
@@ -209,9 +225,7 @@ public final class LindverImpaleSystem {
                 face.dot(new Vec3(forwardToVictim.x, 0.0D, forwardToVictim.z)
                         .normalize()) < 0.52D) return;
         Vec3 anchor = spearAnchor(boss, target, face);
-        if (!level.hasChunkAt(BlockPos.containing(anchor))
-                || !level.noCollision(target,
-                        target.getBoundingBox().move(anchor.subtract(target.position())))) return;
+        if (!victimPathClear(level, target, anchor)) return;
         float amount = (float) Math.min(Float.MAX_VALUE,
                 80.0D + 0.08D * Math.max(0.0D, target.getMaxHealth()));
         if (!hitPhysical(boss, target, amount)) return;
@@ -223,6 +237,10 @@ public final class LindverImpaleSystem {
         data.putLong(HOLD_START, level.getGameTime());
         data.putBoolean(HOLD_HIT, false);
         target.getPersistentData().putUUID(PINNED_BY, boss.getUUID());
+        target.getPersistentData().putInt(PIN_CAST, data.getInt(CAST));
+        boss.setNoGravity(false);
+        boss.fallDistance = 0;
+        boss.setLateSkillPose(LindverLateSkillRules.IMPALE_HOLD);
         target.addEffect(new MobEffectInstance(ModMobEffects.LINDVER_TRAUMA,
                 TRAUMA_WORLD_TICKS, 0, false, true, true));
         ShenronStunHandler.stun(target, HOLD_WORLD_TICKS + 2, 10);
@@ -246,16 +264,17 @@ public final class LindverImpaleSystem {
     private static void launchThrown(ServerLevel level, LindverEntity boss,
                                      LivingEntity victim, Vec3 direction) {
         if (!victim.isAlive() || direction.lengthSqr() < 0.99D) return;
-        ShenronStunHandler.release(victim);
         CompoundTag data = victim.getPersistentData();
-        if (data.hasUUID(PINNED_BY) && data.getUUID(PINNED_BY).equals(boss.getUUID()))
-            data.remove(PINNED_BY);
+        if (!ownsPin(boss, victim)) return;
+        ShenronStunHandler.release(victim);
+        data.remove(PINNED_BY);data.remove(PIN_CAST);
         // Cancel an older throw marker if this victim is impaled again.
         clearThrow(data);
         data.putUUID(THROWN_BY, boss.getUUID());
         data.putLong(THROW_START, level.getGameTime());
         data.putLong(THROW_EXPIRY, level.getGameTime() + THROW_MAX_TICKS);
         save(data, victim.position(), THROW_X, THROW_Y, THROW_Z);
+        save(data, victim.position(), PREV_X, PREV_Y, PREV_Z);
         data.putDouble(THROW_DIR_X, direction.x);
         data.putDouble(THROW_DIR_Z, direction.z);
         victim.setDeltaMovement(direction.x * THROW_SPEED, 0.23D,
@@ -264,7 +283,7 @@ public final class LindverImpaleSystem {
         victim.hurtMarked = true;
         victim.fallDistance = 0.0F;
         level.playSound(null, victim.getX(), victim.getY(), victim.getZ(),
-                SoundEvents.TRIDENT_RIPTIDE_1, SoundSource.HOSTILE, 1.4F, 0.86F);
+                SoundEvents.TRIDENT_RIPTIDE_1.value(), SoundSource.HOSTILE, 1.4F, 0.86F);
         level.sendParticles(ParticleTypes.CLOUD,
                 victim.getX(), victim.getY() + 0.9D, victim.getZ(),
                 18, 0.38D, 0.48D, 0.38D, 0.08D);
@@ -280,8 +299,8 @@ public final class LindverImpaleSystem {
         if (data.hasUUID(PINNED_BY)) {
             Entity pinOwner = level.getEntity(data.getUUID(PINNED_BY));
             if (!(pinOwner instanceof LindverEntity boss)
-                    || !boss.isAlive() || !isActive(boss)) {
-                data.remove(PINNED_BY);
+                    || !boss.isAlive() || !ownsPin(boss, victim)) {
+                data.remove(PINNED_BY);data.remove(PIN_CAST);
                 ShenronStunHandler.release(victim);
             }
         }
@@ -295,12 +314,23 @@ public final class LindverImpaleSystem {
         }
         long age = level.getGameTime() - data.getLong(THROW_START);
         Vec3 from = read(data, THROW_X, THROW_Y, THROW_Z);
+        if (age < 0 || !valid(from)) { clearThrow(data); return; }
         double traveled = Math.hypot(victim.getX() - from.x, victim.getZ() - from.z);
 
-        boolean collidedWithEntity = !level.getEntities(victim,
-                victim.getBoundingBox().inflate(0.08D), entity ->
-                        entity.isAlive() && entity != boss
-                        && !victim.isAlliedTo(entity)).isEmpty();
+        Vec3 previousPosition = read(data, PREV_X, PREV_Y, PREV_Z);
+        if (!valid(previousPosition)) { clearThrow(data); return; }
+        AABB swept = victim.getBoundingBox().expandTowards(previousPosition.subtract(victim.position())).inflate(0.08D);
+        if (!LindverMidSkillSupport.loaded(level, swept)) { clearThrow(data); return; }
+        Vec3 previousCenter = previousPosition.add(0, victim.getBbHeight() * .5D, 0);
+        Vec3 currentCenter = victim.getBoundingBox().getCenter();
+        boolean collidedWithEntity = !level.getEntities(victim, swept, entity -> {
+            if (!(entity instanceof LivingEntity) || !entity.isAlive() || entity == boss
+                    || victim.isAlliedTo(entity)) return false;
+            AABB collider = entity.getBoundingBox().inflate(victim.getBbWidth() * .5D + .08D,
+                    victim.getBbHeight() * .5D + .08D, victim.getBbWidth() * .5D + .08D);
+            return collider.contains(previousCenter) || collider.clip(previousCenter, currentCenter).isPresent();
+        }).isEmpty();
+        save(data, victim.position(), PREV_X, PREV_Y, PREV_Z);
         boolean obstructed = age >= 2 && (victim.horizontalCollision
                 || victim.verticalCollision || victim.onGround() || collidedWithEntity);
 
@@ -388,7 +418,7 @@ public final class LindverImpaleSystem {
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
         if (floor.getType() == HitResult.Type.MISS) return null;
         Vec3 end = new Vec3(proposed.x, floor.getLocation().y + 0.035D, proposed.z);
-        if (Math.abs(end.y - start.y) > 1.4D) return null;
+        if (Math.abs(end.y - start.y) > 1.4D || !LindverMidSkillSupport.safeFloor(level, boss, end)) return null;
         int steps = Math.max(16, (int) Math.ceil(start.distanceTo(end) * 5.0D));
         for (int i = 1; i <= steps; i++) {
             Vec3 point = start.lerp(end, i / (double) steps);
@@ -400,18 +430,9 @@ public final class LindverImpaleSystem {
     }
 
     private static boolean moveSafely(ServerLevel level, LindverEntity boss, Vec3 end) {
-        if (!valid(end)) return false;
-        Vec3 from = boss.position();
-        int steps = Math.max(1, (int) Math.ceil(from.distanceTo(end) * 5.0D));
-        for (int i = 1; i <= steps; i++) {
-            Vec3 next = from.lerp(end, i / (double) steps);
-            AABB box = boss.getBoundingBox().move(next.subtract(boss.position()));
-            if (!level.hasChunkAt(BlockPos.containing(next))
-                    || !level.noCollision(boss, box)) return false;
-            boss.setPos(next.x, next.y, next.z);
-        }
+        boolean moved = LindverMidSkillSupport.move(level, boss, end);
         boss.setDeltaMovement(Vec3.ZERO);
-        return true;
+        return moved;
     }
 
     private static Vec3 forward(CompoundTag data) {
@@ -442,27 +463,57 @@ public final class LindverImpaleSystem {
         if (data.getBoolean(GRIPPED) && data.hasUUID(VICTIM)
                 && boss.level() instanceof ServerLevel level
                 && level.getEntity(data.getUUID(VICTIM)) instanceof LivingEntity captive) {
-            if (captive.getPersistentData().hasUUID(PINNED_BY)
-                    && captive.getPersistentData().getUUID(PINNED_BY).equals(boss.getUUID()))
-                captive.getPersistentData().remove(PINNED_BY);
-            ShenronStunHandler.release(captive);
-            captive.setDeltaMovement(Vec3.ZERO);
+            if (ownsPin(boss, captive)) {
+                captive.getPersistentData().remove(PINNED_BY);captive.getPersistentData().remove(PIN_CAST);
+                ShenronStunHandler.release(captive);
+                captive.setDeltaMovement(Vec3.ZERO);
+            }
         }
         boss.setCombatAnimationActive(false);
+        boss.setLateSkillPose(LindverLateSkillRules.NONE);
+        boss.setNoGravity(false);boss.fallDistance = 0;
         boss.setDeltaMovement(Vec3.ZERO);
-        for (String key : new String[] {ACTIVE, GRIPPED, HOLD_START, HOLD_HIT,
+        for (String key : new String[] {ACTIVE, GRIPPED, HOLD_START, HOLD_HIT, RELEASED, RELEASE_AT,
                 START_X, START_Y, START_Z, END_X, END_Y, END_Z,
                 VICTIM, DIRECTION_X, DIRECTION_Z}) data.remove(key);
     }
 
     private static void clearThrow(CompoundTag data) {
         for (String key : new String[] {THROWN_BY, THROW_START, THROW_EXPIRY,
-                THROW_X, THROW_Y, THROW_Z, THROW_DIR_X, THROW_DIR_Z}) data.remove(key);
+                THROW_X, THROW_Y, THROW_Z, THROW_DIR_X, THROW_DIR_Z, PREV_X, PREV_Y, PREV_Z}) data.remove(key);
     }
 
-    @SubscribeEvent
-    public static void onLindverDeath(LivingDeathEvent event) {
-        if (event.getEntity() instanceof LindverEntity boss && isActive(boss))
-            finish(boss);
+    public static boolean isRushing(LindverEntity boss) {
+        return isActive(boss) && !boss.getPersistentData().getBoolean(GRIPPED)
+                && !boss.getPersistentData().getBoolean(RELEASED);
+    }
+    private static boolean ownsPin(LindverEntity boss, LivingEntity victim) {
+        CompoundTag data = boss.getPersistentData(), pin = victim.getPersistentData();
+        return isActive(boss) && data.getBoolean(GRIPPED) && data.hasUUID(VICTIM)
+                && data.getUUID(VICTIM).equals(victim.getUUID()) && pin.hasUUID(PINNED_BY)
+                && LindverLateSkillRules.samePin(boss.getUUID(), pin.getUUID(PINNED_BY), data.getInt(CAST), pin.getInt(PIN_CAST));
+    }
+    private static boolean victimPathClear(ServerLevel level, LivingEntity victim, Vec3 to) {
+        if (!valid(to)) return false;
+        Vec3 from = victim.position();AABB base = victim.getBoundingBox();
+        if (!LindverMidSkillSupport.loaded(level, base.expandTowards(to.subtract(from)))) return false;
+        int steps = Math.max(1, (int)Math.ceil(from.distanceTo(to) / .25D));
+        if (steps > 64) return false;
+        for (int i = 1; i <= steps; i++)
+            if (!level.noCollision(victim, base.move(from.lerp(to, i / (double)steps).subtract(from)))) return false;
+        return true;
+    }
+    public static void clearVictimOnLoad(LivingEntity victim) {
+        CompoundTag data = victim.getPersistentData();
+        if (data.hasUUID(PINNED_BY)) {
+            data.remove(PINNED_BY);data.remove(PIN_CAST);ShenronStunHandler.release(victim);
+        }
+        clearThrow(data);
+    }
+    public static void victimRemoved(ServerLevel level, LivingEntity victim) {
+        CompoundTag data = victim.getPersistentData();
+        if (data.hasUUID(PINNED_BY) && level.getEntity(data.getUUID(PINNED_BY)) instanceof LindverEntity boss
+                && ownsPin(boss, victim)) finish(boss);
+        data.remove(PINNED_BY);data.remove(PIN_CAST);clearThrow(data);
     }
 }

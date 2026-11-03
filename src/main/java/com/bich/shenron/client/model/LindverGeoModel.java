@@ -4,6 +4,9 @@ import com.bich.shenron.entity.LindverEntity;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.animation.AnimationState;
+import software.bernie.geckolib.constant.DataTickets;
+import software.bernie.geckolib.model.data.EntityModelData;
+import net.minecraft.util.Mth;
 
 /** The extracted, dedicated YSM body/polearm rig, with a GeckoLib controller. */
 public final class LindverGeoModel extends GeoModel<LindverEntity> {
@@ -33,12 +36,24 @@ public final class LindverGeoModel extends GeoModel<LindverEntity> {
     public void setCustomAnimations(LindverEntity entity, long instanceId,
                                     AnimationState<LindverEntity> animationState) {
         super.setCustomAnimations(entity, instanceId, animationState);
+        var head = getAnimationProcessor().getBone("Head_Molang");
+        if (head != null) {
+            EntityModelData data = animationState.getData(DataTickets.ENTITY_MODEL_DATA);
+            boolean freeLook = !entity.isDeadOrDying() && ((!entity.isCombatAnimationActive()
+                    && entity.getMovementState() != com.bich.shenron.combat.LindverMovementPolicy.State.SKILL)
+                    || entity.getLateSkillPose() == com.bich.shenron.combat.LindverLateSkillRules.AERIAL_ORBIT);
+            // Dedicated empty Molang bone: never overwrite authored Head keyframes.
+            head.setRotY(freeLook && data != null
+                    ? Mth.clamp(data.netHeadYaw(), -65.0F, 65.0F) * Mth.DEG_TO_RAD : 0.0F);
+            head.setRotX(freeLook && data != null
+                    ? Mth.clamp(data.headPitch(), -30.0F, 30.0F) * Mth.DEG_TO_RAD : 0.0F);
+        }
         var leftClaw = getAnimationProcessor().getBone("LeftClaw_Root");
         if (leftClaw == null) return;
-        int stage = entity.isDeadOrDying() ? 0 : entity.getClawStage();
         // Scale the ACTUAL claw mesh at the wrist. Reset every frame when the
         // skill ends so model state cannot stick across renders or reloads.
-        float enlargement = stage == 0 ? 1.0F : stage == 4 ? 2.05F : 1.8F;
+        float enlargement = entity.isDeadOrDying() ? 1.0F
+                : entity.getVisualClawScale((float) animationState.getPartialTick());
         leftClaw.setScaleX(enlargement);
         leftClaw.setScaleY(enlargement);
         leftClaw.setScaleZ(enlargement);

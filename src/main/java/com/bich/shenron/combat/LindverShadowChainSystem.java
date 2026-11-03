@@ -3,7 +3,6 @@ package com.bich.shenron.combat;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverShadeEntity;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -22,7 +21,6 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import org.joml.Vector3f;
 
@@ -44,6 +42,8 @@ public final class LindverShadowChainSystem {
     private static final String ACTIVE = "ShenronVoidLindverShadowChainActive";
     private static final String OLD_INVISIBLE = "ShenronVoidLindverShadowChainOldInvisible";
     private static final String OLD_NAME_VISIBLE = "ShenronVoidLindverShadowChainOldName";
+    private static final String VISUALS = "ShenronVoidLindverShadowChainVisuals";
+    private static final String IX = "ImpactX", IY = "ImpactY", IZ = "ImpactZ";
     private static final String LINES = "ShenronVoidLindverShadowChainLines";
     private static final String BLADES = "ShenronVoidLindverShadowChainBlades";
     private static final String SEQUENCE = "ShenronVoidLindverShadowChainSequence";
@@ -78,7 +78,8 @@ public final class LindverShadowChainSystem {
 
     public static int selectionWeight(ServerLevel level, LindverEntity caster,
                                       LivingEntity target) {
-        return LindverTacticalAI.isEnemy(level, caster, target)
+        return LindverCombatController.canBeginEarlySkill(level, caster, 4)
+                && LindverTacticalAI.isEnemy(level, caster, target)
                 && caster.distanceToSqr(target) <= 28.0D * 28.0D
                 && caster.hasLineOfSight(target)
                 && !caster.getPersistentData().getBoolean(ACTIVE)
@@ -98,7 +99,8 @@ public final class LindverShadowChainSystem {
         caster.getNavigation().stop();
         caster.setInvisible(true);
         caster.setCustomNameVisible(false);
-        caster.setCombatAnimationActive(false);
+        caster.setCombatAnimationActive(true);
+        caster.setEarlySkillPose(LindverEarlySkillRules.POSE_SHADOW_CHAIN);
         LindverRageSystem.onSkillCast(caster);
         portal(level, caster.position().add(0.0D, 1.1D, 0.0D), false);
         level.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
@@ -110,19 +112,19 @@ public final class LindverShadowChainSystem {
     public static void advance(ServerLevel level, LindverEntity caster, LivingEntity target,
                                double previous, double elapsed) {
         if (!caster.getPersistentData().getBoolean(ACTIVE)) return;
-        if (cross(previous, elapsed, 5.0D)) spawnStage(level, caster, target, 1);
-        if (cross(previous, elapsed, 11.0D)) damageStage(level, caster, target, 1);
-        if (cross(previous, elapsed, 22.0D)) spawnStage(level, caster, target, 2);
-        if (cross(previous, elapsed, 27.0D)) damageStage(level, caster, target, 2);
-        if (cross(previous, elapsed, 39.0D)) spawnStage(level, caster, target, 3);
-        if (cross(previous, elapsed, 44.0D)) damageStage(level, caster, target, 3);
-        if (cross(previous, elapsed, 57.0D)) spawnStage(level, caster, target, 4);
-        if (cross(previous, elapsed, 62.0D)) damageStage(level, caster, target, 4);
-        if (cross(previous, elapsed, 77.0D)) spawnStage(level, caster, target, 5);
-        if (cross(previous, elapsed, 86.0D)) {
-            Vec3 center = finisherPosition(caster, target);
-            damageStage(level, caster, target, 5);
-            if (center != null) launchBlades(level, caster, center);
+        if (!caster.isAlive() || caster.isRemoved() || ShenronStunHandler.isStunned(caster)
+                || !LindverTacticalAI.isEnemy(level, caster, target)) {
+            cancel(level, caster);
+            return;
+        }
+        for (int stage = 1; stage <= 5; stage++) {
+            if (cross(previous, elapsed, LindverEarlySkillRules.stageSpawn(stage)))
+                spawnStage(level, caster, target, stage);
+            if (cross(previous, elapsed, LindverEarlySkillRules.stageHit(stage))) {
+                Vec3 center = stage == 5 ? finisherPosition(caster, target) : null;
+                damageStage(level, caster, target, stage);
+                if (center != null) launchBlades(level, caster, center);
+            }
         }
     }
 
@@ -131,13 +133,11 @@ public final class LindverShadowChainSystem {
         ListTag lines = caster.getPersistentData().getList(LINES, Tag.TAG_COMPOUND);
         if (lines.isEmpty()) return null;
         CompoundTag line = lines.getCompound(0);
-        return new Vec3(line.getDouble(TX),
-                line.getDouble(TY) + target.getBbHeight() * 0.48D,
-                line.getDouble(TZ));
+        return new Vec3(line.getDouble(IX), line.getDouble(IY), line.getDouble(IZ));
     }
 
     private static boolean cross(double previous, double elapsed, double moment) {
-        return previous < moment && elapsed >= moment;
+        return LindverEarlySkillRules.crossed(previous, elapsed, moment);
     }
 
     private static void spawnStage(ServerLevel level, LindverEntity caster,
@@ -152,22 +152,22 @@ public final class LindverShadowChainSystem {
         ListTag lines = new ListTag();
         if (stage == 1) {
             addDash(level, caster, target, lines, origin.add(front.scale(8.0D)),
-                    origin.subtract(front.scale(7.0D)), 12, false);
+                    origin.subtract(front.scale(7.0D)), false, stage);
         } else if (stage == 2) {
             addDash(level, caster, target, lines, origin.subtract(front.scale(4.0D)),
-                    origin.add(front.scale(6.0D)), 10, false);
+                    origin.add(front.scale(6.0D)), false, stage);
         } else if (stage == 3) {
             for (int side : new int[] {-1, 1}) {
                 Vec3 along = right.scale(side);
                 addDash(level, caster, target, lines, origin.add(along.scale(8.0D)),
-                        origin.subtract(along.scale(7.0D)), 10, true);
+                        origin.subtract(along.scale(7.0D)), true, stage);
             }
         } else if (stage == 4) {
             for (int f : new int[] {-1, 1}) {
                 for (int s : new int[] {-1, 1}) {
                     Vec3 diagonal = front.scale(f).add(right.scale(s)).normalize();
                     addDash(level, caster, target, lines, origin.add(diagonal.scale(8.0D)),
-                            origin.subtract(diagonal.scale(7.0D)), 10, true);
+                            origin.subtract(diagonal.scale(7.0D)), true, stage);
                 }
             }
         } else if (stage == 5) {
@@ -176,7 +176,7 @@ public final class LindverShadowChainSystem {
             for (double height : new double[] {10.0D, 7.0D, 5.0D, 3.0D}) {
                 addDash(level, caster, target, lines,
                         origin.add(0.0D, height, 0.0D),
-                        origin.add(0.0D, 0.2D, 0.0D), 12, false);
+                        origin.add(0.0D, 0.2D, 0.0D), false, stage);
                 if (!lines.isEmpty()) break;
             }
         }
@@ -196,10 +196,9 @@ public final class LindverShadowChainSystem {
 
     private static void addDash(ServerLevel level, LindverEntity caster,
                                 LivingEntity target, ListTag lines,
-                                Vec3 from, Vec3 to, int duration, boolean shadow) {
+                                Vec3 from, Vec3 to, boolean shadow, int stage) {
         // A silhouette must not spawn inside blocks or attack through a wall.
-        if (!level.hasChunkAt(BlockPos.containing(from))
-                || !level.hasChunkAt(BlockPos.containing(to))) return;
+        if (!LindverEarlySkillLifecycle.loaded(level, from, to, 1.0D)) return;
         AABB spawnBox = new AABB(from.x - 0.48D, from.y, from.z - 0.48D,
                 from.x + 0.48D, from.y + 2.5D, from.z + 0.48D);
         if (!level.noCollision(caster, spawnBox)) return;
@@ -207,13 +206,15 @@ public final class LindverShadowChainSystem {
         HitResult wall = level.clip(new ClipContext(rayFrom, target.getEyePosition(),
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster));
         if (wall.getType() != HitResult.Type.MISS) return;
-        // The same HP-based acceleration drives both server hit timings and
-        // the visible dash, so low-HP Lindver cannot hit ahead of its mesh.
-        int visualTicks = Math.max(2,
-                (int) Math.ceil(duration / caster.getAccelerationMultiplier()));
-        LindverShadeEntity visual = LindverShadeEntity.dash(level, caster, from, to,
-                visualTicks, shadow);
+        Vec3 impactFeet = target.position().add(0.0D, stage == 5 ? 0.2D : 0.0D, 0.0D);
+        LindverShadeEntity visual = LindverShadeEntity.chainDash(level, caster, from, impactFeet, to,
+                stage, shadow);
         if (visual == null) return;
+        ListTag visuals = dataVisuals(caster);
+        CompoundTag visualId = new CompoundTag();
+        visualId.putUUID("Id", visual.getUUID());
+        visuals.add(visualId);
+        caster.getPersistentData().put(VISUALS, visuals);
         CompoundTag line = new CompoundTag();
         line.putDouble(X, from.x);
         line.putDouble(Y, from.y);
@@ -221,6 +222,9 @@ public final class LindverShadowChainSystem {
         line.putDouble(TX, to.x);
         line.putDouble(TY, to.y);
         line.putDouble(TZ, to.z);
+        line.putDouble(IX, impactFeet.x);
+        line.putDouble(IY, impactFeet.y + target.getBbHeight() * 0.48D);
+        line.putDouble(IZ, impactFeet.z);
         lines.add(line);
         portal(level, rayFrom, shadow);
     }
@@ -236,8 +240,9 @@ public final class LindverShadowChainSystem {
             Vec3 to = new Vec3(line.getDouble(TX), line.getDouble(TY), line.getDouble(TZ));
             Vec3 strikeStart = from.add(0.0D, stage == 5 ? 0.5D : 1.1D, 0.0D);
             Vec3 strikeEnd = to.add(0.0D, stage == 5 ? 0.5D : 1.1D, 0.0D);
-            if (target.getBoundingBox().inflate(0.58D).clip(strikeStart, strikeEnd).isEmpty())
-                continue;
+            AABB hitbox = target.getBoundingBox().inflate(0.58D);
+            if (!hitbox.contains(strikeStart) && hitbox.clip(strikeStart, strikeEnd).isEmpty()) continue;
+            if (!LindverEarlySkillLifecycle.loaded(level, strikeStart, strikeEnd, 0.6D)) continue;
             HitResult wall = level.clip(new ClipContext(strikeStart,
                     target.getBoundingBox().getCenter(),
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster));
@@ -285,23 +290,31 @@ public final class LindverShadowChainSystem {
         data.remove(OLD_INVISIBLE);
         data.remove(OLD_NAME_VISIBLE);
         data.remove(LINES);
-        portal(level, caster.position().add(0.0D, 1.1D, 0.0D), false);
+        removeVisuals(level, caster);
+        if (caster.isAlive() && !caster.isRemoved())
+            portal(level, caster.position().add(0.0D, 1.1D, 0.0D), false);
         if (LindverTacticalAI.isEnemy(level, caster, target))
             LindverTacticalAI.blinkNear(level, caster, target, true);
     }
 
-    @SubscribeEvent
-    public static void onLindverDeath(LivingDeathEvent event) {
-        if (!(event.getEntity() instanceof LindverEntity caster)) return;
-        CompoundTag data = caster.getPersistentData();
-        if (!data.getBoolean(ACTIVE)) return;
-        caster.setInvisible(data.getBoolean(OLD_INVISIBLE));
-        caster.setCustomNameVisible(data.getBoolean(OLD_NAME_VISIBLE));
-        data.remove(ACTIVE);
-        data.remove(OLD_INVISIBLE);
-        data.remove(OLD_NAME_VISIBLE);
-        data.remove(LINES);
-        data.remove(BLADES);
+    public static void cancel(ServerLevel level, LindverEntity caster) {
+        finish(level, caster, null);
+        caster.getPersistentData().remove(BLADES);
+        removeVisuals(level, caster);
+    }
+
+    private static ListTag dataVisuals(LindverEntity caster) {
+        return caster.getPersistentData().getList(VISUALS, Tag.TAG_COMPOUND);
+    }
+
+    private static void removeVisuals(ServerLevel level, LindverEntity caster) {
+        ListTag visuals = dataVisuals(caster);
+        for (int i = 0; i < visuals.size(); i++) {
+            CompoundTag entry = visuals.getCompound(i);
+            if (entry.hasUUID("Id") && level.getEntity(entry.getUUID("Id")) instanceof LindverShadeEntity shade
+                    && shade.isChainOwnedBy(caster)) shade.discard();
+        }
+        caster.getPersistentData().remove(VISUALS);
     }
 
     private static void portal(ServerLevel level, Vec3 at, boolean shadow) {
@@ -339,7 +352,7 @@ public final class LindverShadowChainSystem {
         level.sendParticles(EDGE, center.x, center.y, center.z,
                 56, 1.0D, 0.8D, 1.0D, 0.1D);
         level.playSound(null, center.x, center.y, center.z,
-                SoundEvents.TRIDENT_RIPTIDE_3, SoundSource.HOSTILE, 1.8F, 0.68F);
+                SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.HOSTILE, 1.8F, 0.68F);
     }
 
     @SubscribeEvent
@@ -369,6 +382,7 @@ public final class LindverShadowChainSystem {
                     BLADE_SPEED * caster.getAccelerationMultiplier());
             if (step <= 0.0D) continue;
             Vec3 to = from.add(direction.scale(step));
+            if (!LindverEarlySkillLifecycle.loaded(level, from, to, BLADE_WIDTH + 0.55D)) continue;
             HitResult wall = level.clip(new ClipContext(from, to,
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster));
             Vec3 stop = wall.getType() == HitResult.Type.MISS ? to : wall.getLocation();
@@ -379,9 +393,8 @@ public final class LindverShadowChainSystem {
             for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, path,
                     entity -> LindverTacticalAI.isEnemy(level, caster, entity))) {
                 String id = victim.getUUID().toString();
-                if (seen.contains(id)
-                        || victim.getBoundingBox().inflate(BLADE_WIDTH)
-                                .clip(from, stop).isEmpty()) continue;
+                AABB collider = victim.getBoundingBox().inflate(BLADE_WIDTH);
+                if (seen.contains(id) || (!collider.contains(from) && collider.clip(from, stop).isEmpty())) continue;
                 HitResult blocked = level.clip(new ClipContext(from,
                         victim.getBoundingBox().getCenter(),
                         ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster));

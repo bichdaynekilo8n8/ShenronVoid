@@ -54,7 +54,8 @@ public final class LindverAirSlashSystem {
 
     public static int selectionWeight(ServerLevel level, LindverEntity lindver,
                                       LivingEntity target) {
-        return LindverTacticalAI.isEnemy(level, lindver, target)
+        return LindverCombatController.canBeginEarlySkill(level, lindver, 2)
+                && LindverTacticalAI.isEnemy(level, lindver, target)
                 && lindver.distanceToSqr(target) <= TARGET_SELECTION_RANGE * TARGET_SELECTION_RANGE
                 && lindver.hasLineOfSight(target)
                 && !lindver.getPersistentData().contains(SHOT_KEY, Tag.TAG_COMPOUND)
@@ -82,9 +83,16 @@ public final class LindverAirSlashSystem {
 
     /** Server-authoritative projectile creation from an already locked vector. */
     public static void launch(ServerLevel level, LindverEntity lindver, Vec3 lockedDirection) {
-        if (!lindver.isAlive() || lockedDirection.lengthSqr() < 0.01D) return;
+        if (!lindver.isAlive() || lindver.level() != level || ShenronStunHandler.isStunned(lindver)
+                || !LindverEarlySkillRules.validVector(lockedDirection.x, lockedDirection.y, lockedDirection.z)
+                || lockedDirection.lengthSqr() < 0.01D
+                || lindver.getPersistentData().contains(SHOT_KEY, Tag.TAG_COMPOUND)) return;
         Vec3 direction = lockedDirection.normalize();
         Vec3 origin = launchOrigin(lindver, direction);
+        Vec3 chest = new Vec3(lindver.getX(), lindver.getY() + lindver.getBbHeight() * 0.60D, lindver.getZ());
+        if (!LindverEarlySkillLifecycle.loaded(level, chest, origin, BLADE_RADIUS)
+                || level.clip(new ClipContext(chest, origin, ClipContext.Block.COLLIDER,
+                        ClipContext.Fluid.NONE, lindver)).getType() != HitResult.Type.MISS) return;
         CompoundTag shot = new CompoundTag();
         shot.putDouble(X, origin.x);
         shot.putDouble(Y, origin.y);
@@ -102,6 +110,10 @@ public final class LindverAirSlashSystem {
                 0.25D, 0.25D, 0.25D, 0.025D);
         level.sendParticles(SILVER, origin.x, origin.y, origin.z, 24,
                 0.4D, 0.4D, 0.4D, 0.05D);
+    }
+
+    public static void clear(LindverEntity boss) {
+        boss.getPersistentData().remove(SHOT_KEY);
     }
 
     @SubscribeEvent
@@ -122,13 +134,18 @@ public final class LindverAirSlashSystem {
         }
         Vec3 from = new Vec3(shot.getDouble(X), shot.getDouble(Y), shot.getDouble(Z));
         Vec3 velocity = new Vec3(shot.getDouble(DX), shot.getDouble(DY), shot.getDouble(DZ));
-        if (!Double.isFinite(velocity.x) || !Double.isFinite(velocity.y)
-                || !Double.isFinite(velocity.z) || velocity.lengthSqr() < 0.8D) {
+        if (!LindverEarlySkillRules.validVector(from.x, from.y, from.z)
+                || !LindverEarlySkillRules.validDirection(velocity.x, velocity.y, velocity.z)
+                || age < 0) {
             data.remove(SHOT_KEY);
             return;
         }
         Vec3 to = from.add(velocity.scale(SPEED_PER_TICK * lindver.getAccelerationMultiplier()));
 
+        if (!LindverEarlySkillLifecycle.loaded(level, from, to, BLADE_RADIUS)) {
+            clear(lindver);
+            return;
+        }
         // Block collision first: do not damage a target standing behind walls.
         HitResult wall = level.clip(new ClipContext(from, to,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, lindver));
@@ -146,8 +163,8 @@ public final class LindverAirSlashSystem {
                     candidate.getBoundingBox().getCenter(),
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, lindver));
             if (occlusion.getType() != HitResult.Type.MISS) continue;
-            Vec3 point = candidate.getBoundingBox().inflate(BLADE_RADIUS)
-                    .clip(from, stop).orElse(null);
+            AABB collider = candidate.getBoundingBox().inflate(BLADE_RADIUS);
+            Vec3 point = collider.contains(from) ? from : collider.clip(from, stop).orElse(null);
             if (point == null) continue;
             double distanceSq = from.distanceToSqr(point);
             if (distanceSq < nearestSq) {

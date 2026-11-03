@@ -1,12 +1,13 @@
 package com.bich.shenron.combat;
 
-import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverHomingOrbEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -16,9 +17,6 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import org.joml.Vector3f;
 
 /**
@@ -27,7 +25,6 @@ import org.joml.Vector3f;
  * victim's position ONCE and perform a collision-safe physical dive.
  * Only the orbs are tagged "Truy sát"; the finishing dive never homes.
  */
-@EventBusSubscriber(modid = ShenronMod.MODID)
 public final class LindverHomingBarrageSystem {
     public static final int SELECTION_WEIGHT = 400;
     public static final double FINISH_TICK = 106.0D;
@@ -41,6 +38,7 @@ public final class LindverHomingBarrageSystem {
     private static final int VOLLEYS = 5;
     private static final int ORBS_PER_VOLLEY = 5;
 
+    private static final String OWNED_ORBS = "ShenronVoidLindverBarrageOwnedOrbs";
     private static final String ACTIVE = "ShenronVoidLindverHomingBarrageActive";
     private static final String OLD_GRAVITY = "ShenronVoidLindverHomingBarrageOldGravity";
     private static final String LANDED = "ShenronVoidLindverHomingBarrageLanded";
@@ -71,7 +69,8 @@ public final class LindverHomingBarrageSystem {
 
     public static int selectionWeight(ServerLevel level, LindverEntity caster,
                                       LivingEntity target) {
-        if (!LindverTacticalAI.isEnemy(level, caster, target) || isActive(caster)
+        if (!LindverCombatController.canBeginLateSkill(level, caster, 10)
+                || !LindverTacticalAI.isEnemy(level, caster, target) || isActive(caster)
                 || !caster.onGround() || !caster.hasLineOfSight(target)
                 || caster.distanceToSqr(target) > MAX_RANGE * MAX_RANGE
                 || caster.distanceToSqr(target) < 4.0D * 4.0D) return 0;
@@ -85,6 +84,13 @@ public final class LindverHomingBarrageSystem {
         Vec3 hover = findHover(level, caster);
         if (hover == null) return false;
         CompoundTag data = caster.getPersistentData();
+        ListTag live = new ListTag();
+        for (Tag tag : data.getList(OWNED_ORBS, Tag.TAG_COMPOUND)) {
+            CompoundTag entry = (CompoundTag)tag;
+            if (entry.hasUUID("Id") && level.getEntity(entry.getUUID("Id")) instanceof LindverHomingOrbEntity orb
+                    && orb.isOwnedBy(caster)) live.add(entry);
+        }
+        data.put(OWNED_ORBS, live);
         int cast = data.getInt(CAST) + 1;
         data.putInt(CAST, cast);
         data.putBoolean(OLD_GRAVITY, caster.isNoGravity());
@@ -93,14 +99,15 @@ public final class LindverHomingBarrageSystem {
         save(data, hover, HOVER_X, HOVER_Y, HOVER_Z);
         data.putBoolean(ACTIVE, true);
         caster.setEnergyBarrageHover(false);
-        caster.setCombatAnimationActive(false);
+        caster.setCombatAnimationActive(true);
+        caster.setLateSkillPose(LindverLateSkillRules.BARRAGE_RISE);
         caster.getNavigation().stop();
         caster.setNoGravity(true);
         caster.setOnGround(false);
         caster.setDeltaMovement(Vec3.ZERO);
         LindverRageSystem.onSkillCast(caster);
         level.playSound(null, start.x, start.y, start.z,
-                SoundEvents.TRIDENT_RIPTIDE_3, SoundSource.HOSTILE, 1.3F, 0.95F);
+                SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.HOSTILE, 1.3F, 0.95F);
         level.sendParticles(ParticleTypes.CLOUD, start.x, start.y + 0.2D, start.z,
                 38, 0.9D, 0.25D, 0.9D, 0.06D);
         return true;
@@ -110,6 +117,7 @@ public final class LindverHomingBarrageSystem {
     public static void advance(ServerLevel level, LindverEntity caster, LivingEntity target,
                                double previous, double elapsed) {
         if (!isActive(caster)) return;
+        if (!LindverMidSkillSupport.validCaster(level, caster, target)) { finish(caster); return; }
         CompoundTag data = caster.getPersistentData();
         Vec3 start = read(data, START_X, START_Y, START_Z);
         Vec3 hover = read(data, HOVER_X, HOVER_Y, HOVER_Z);
@@ -128,15 +136,19 @@ public final class LindverHomingBarrageSystem {
                 return;
             }
             caster.setEnergyBarrageHover(!stillRising);
+            caster.setLateSkillPose(stillRising ? LindverLateSkillRules.BARRAGE_RISE : LindverLateSkillRules.BARRAGE_HOVER);
         } else {
             caster.setEnergyBarrageHover(false);
             if (previous < DESCENT_START) {
                 // Snapshot the victim's CURRENT location exactly once after
                 // firing. The dive is NOT homing and can be dodged.
                 Vec3 land = findLanding(level, caster, target, hover);
-                save(data, land == null ? start : land, LAND_X, LAND_Y, LAND_Z);
+                Vec3 locked = land == null ? start : land;
+                save(data, locked, LAND_X, LAND_Y, LAND_Z);
+                LindverCombatController.lockLateFacing(caster, locked.subtract(hover));
+                caster.setLateSkillPose(LindverLateSkillRules.BARRAGE_DIVE);
                 level.playSound(null, hover.x, hover.y, hover.z,
-                        SoundEvents.TRIDENT_RIPTIDE_2, SoundSource.HOSTILE, 1.35F, 0.78F);
+                        SoundEvents.TRIDENT_RIPTIDE_2.value(), SoundSource.HOSTILE, 1.35F, 0.78F);
             }
             Vec3 landing = read(data, LAND_X, LAND_Y, LAND_Z);
             if (!valid(landing)) {
@@ -155,29 +167,32 @@ public final class LindverHomingBarrageSystem {
                 warning(level, landing);
             if (!data.getBoolean(LANDED) && elapsed >= IMPACT_TICK) {
                 data.putBoolean(LANDED, true);
-                caster.setOnGround(true);
+                caster.setNoGravity(false);
+                caster.fallDistance = 0;
+                caster.setLateSkillPose(LindverLateSkillRules.BARRAGE_LAND);
                 slam(level, caster, target, landing, data.getInt(CAST));
             }
         }
 
-        caster.setNoGravity(true);
+        caster.setNoGravity(!data.getBoolean(LANDED));
+        caster.fallDistance = 0;
         caster.setDeltaMovement(Vec3.ZERO);
         if (elapsed < IMPACT_TICK) caster.setOnGround(false);
-        if (caster.tickCount % 2 == 0 && elapsed < IMPACT_TICK) {
+        if (caster.tickCount % 3 == 0 && elapsed < IMPACT_TICK) {
             Vec3 p = caster.position().add(0.0D, 1.4D, 0.0D);
             level.sendParticles(VIOLET, p.x, p.y, p.z,
-                    14, 0.65D, 0.85D, 0.65D, 0.04D);
+                    9, 0.65D, 0.85D, 0.65D, 0.04D);
             level.sendParticles(AZURE, p.x, p.y, p.z,
-                    9, 0.75D, 0.55D, 0.75D, 0.03D);
+                    6, 0.75D, 0.55D, 0.75D, 0.03D);
             level.sendParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z,
-                    5, 0.6D, 0.75D, 0.6D, 0.08D);
+                    3, 0.6D, 0.75D, 0.6D, 0.08D);
         }
 
         // All five bullets of a wave spawn on the SAME server tick. Five
         // separate threshold crossings yield precisely five waves/25 orbs.
         for (int wave = 0; wave < VOLLEYS; wave++) {
             double fire = FIRST_VOLLEY + wave * WAVE_INTERVAL;
-            if (previous < fire && elapsed >= fire)
+            if (LindverLateSkillRules.crossed(previous, elapsed, fire))
                 launchWave(level, caster, target, data.getInt(CAST), wave);
         }
     }
@@ -282,7 +297,8 @@ public final class LindverHomingBarrageSystem {
                 Vec3 landing = new Vec3(planned.x, ground.getLocation().y + 0.04D, planned.z);
                 if (Math.abs(landing.y - hover.y) > 10.0D
                         || landing.y > hover.y - 2.0D) continue;
-                if (pathClear(level, caster, hover, landing)) return landing;
+                if (LindverMidSkillSupport.safeFloor(level, caster, landing)
+                        && pathClear(level, caster, hover, landing)) return landing;
             }
         }
         return null;
@@ -303,18 +319,7 @@ public final class LindverHomingBarrageSystem {
     }
 
     private static boolean moveSafely(ServerLevel level, LindverEntity caster, Vec3 to) {
-        if (!valid(to)) return false;
-        Vec3 from = caster.position();
-        int steps = Math.max(1, (int) Math.ceil(from.distanceTo(to) * 4.0D));
-        for (int i = 1; i <= steps; i++) {
-            Vec3 point = from.lerp(to, i / (double) steps);
-            if (!level.hasChunkAt(BlockPos.containing(point))
-                    || !level.noCollision(caster,
-                            caster.getBoundingBox().move(point.subtract(caster.position()))))
-                return false;
-            caster.setPos(point.x, point.y, point.z);
-        }
-        return true;
+        return LindverMidSkillSupport.move(level, caster, to);
     }
 
     private static void warning(ServerLevel level, Vec3 spot) {
@@ -346,7 +351,9 @@ public final class LindverHomingBarrageSystem {
         CompoundTag data = caster.getPersistentData();
         if (!data.getBoolean(ACTIVE)) return;
         caster.setEnergyBarrageHover(false);
-        caster.setNoGravity(data.getBoolean(OLD_GRAVITY));
+        caster.setNoGravity(false);
+        caster.fallDistance = 0;
+        caster.setLateSkillPose(LindverLateSkillRules.NONE);
         caster.setDeltaMovement(Vec3.ZERO);
         caster.setCombatAnimationActive(false);
         for (String key : new String[] {ACTIVE, OLD_GRAVITY, LANDED,
@@ -354,9 +361,18 @@ public final class LindverHomingBarrageSystem {
                 LAND_X, LAND_Y, LAND_Z}) data.remove(key);
     }
 
-    @SubscribeEvent
-    public static void onDeath(LivingDeathEvent event) {
-        if (event.getEntity() instanceof LindverEntity caster && isActive(caster))
-            finish(caster);
+    public static void trackOrb(LindverEntity caster, LindverHomingOrbEntity orb) {
+        ListTag list = caster.getPersistentData().getList(OWNED_ORBS, Tag.TAG_COMPOUND);
+        CompoundTag entry = new CompoundTag();entry.putUUID("Id", orb.getUUID());list.add(entry);
+        caster.getPersistentData().put(OWNED_ORBS, list);
+    }
+    public static void cancel(ServerLevel level, LindverEntity caster) {
+        for (Tag tag : caster.getPersistentData().getList(OWNED_ORBS, Tag.TAG_COMPOUND)) {
+            CompoundTag entry = (CompoundTag)tag;
+            if (entry.hasUUID("Id") && level.getEntity(entry.getUUID("Id")) instanceof LindverHomingOrbEntity orb
+                    && orb.isOwnedBy(caster)) orb.discard();
+        }
+        caster.getPersistentData().remove(OWNED_ORBS);
+        finish(caster);
     }
 }

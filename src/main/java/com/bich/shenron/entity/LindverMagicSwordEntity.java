@@ -2,6 +2,8 @@ package com.bich.shenron.entity;
 
 import com.bich.shenron.combat.LindverCombatController;
 import com.bich.shenron.combat.LindverSwordStormSystem;
+import com.bich.shenron.combat.LindverMidSkillSupport;
+import com.bich.shenron.combat.LindverMidSkillRules;
 import com.bich.shenron.combat.LindverTacticalAI;
 import com.bich.shenron.registry.ModEntities;
 import net.minecraft.core.BlockPos;
@@ -92,13 +94,15 @@ public final class LindverMagicSwordEntity extends Entity implements GeoEntity {
     public int getSlot() { return entityData.get(SLOT); }
     public float getFacingYaw() { return entityData.get(YAW); }
     public float getFacingPitch() { return entityData.get(PITCH); }
+    public boolean isOwnedBy(LindverEntity owner) { return caster == owner; }
     public boolean isOwnedBy(LindverEntity owner, int cast) {
         return caster == owner && castNumber == cast;
     }
 
     /** Update only while the weapon is still circulating around Lindver. */
     public void orbitAt(Vec3 position, Vec3 tangentialDirection) {
-        if (level().isClientSide || isRemoved() || isLaunched()) return;
+        if (level().isClientSide || isRemoved() || isLaunched()
+                || !LindverMidSkillRules.finite(position.x, position.y, position.z)) return;
         setPos(position.x, position.y, position.z);
         setFacing(tangentialDirection);
     }
@@ -135,7 +139,7 @@ public final class LindverMagicSwordEntity extends Entity implements GeoEntity {
         setDeltaMovement(Vec3.ZERO);
         if (level().isClientSide) return;
         if (!(level() instanceof ServerLevel level) || caster == null
-                || !caster.isAlive() || caster.isRemoved() || tickCount > 150) {
+                || !caster.isAlive() || caster.isRemoved() || caster.level() != level || tickCount > 150) {
             discard();
             return;
         }
@@ -152,7 +156,7 @@ public final class LindverMagicSwordEntity extends Entity implements GeoEntity {
                 PROJECTILE_SPEED * caster.getAccelerationMultiplier());
         Vec3 from = position();
         Vec3 desired = from.add(flightDirection.scale(step));
-        if (!level.hasChunkAt(BlockPos.containing(desired))) {
+        if (!LindverMidSkillSupport.loaded(level, new AABB(from, desired).inflate(HIT_RADIUS + 0.6D))) {
             discard();
             return;
         }
@@ -164,9 +168,13 @@ public final class LindverMagicSwordEntity extends Entity implements GeoEntity {
                 swept, entity -> LindverTacticalAI.isEnemy(level, caster, entity));
         potential.sort(Comparator.comparingDouble(entity -> entity.distanceToSqr(from)));
         for (LivingEntity target : potential) {
+            AABB collider = target.getBoundingBox().inflate(HIT_RADIUS);
             if (pierced.contains(target.getUUID())
-                    || target.getBoundingBox().inflate(HIT_RADIUS).clip(from, to).isEmpty())
-                continue;
+                    || (!collider.contains(from) && collider.clip(from, to).isEmpty())) continue;
+            // The widened blade collider must not leak through an adjacent wall.
+            if (level.clip(new ClipContext(from, target.getBoundingBox().getCenter(),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this)).getType()
+                    != HitResult.Type.MISS) continue;
             pierced.add(target.getUUID());
             double currentHealth = Math.max(0.0D, target.getHealth());
             float amount = (float) Math.min(Float.MAX_VALUE,
@@ -190,11 +198,13 @@ public final class LindverMagicSwordEntity extends Entity implements GeoEntity {
                         7, 0.28D, 0.35D, 0.28D, 0.04D);
             }
         }
+        if (flightTicks % 2 == 0) {
         Vec3 trail = from.lerp(to, 0.5D);
         level.sendParticles(ParticleTypes.END_ROD, trail.x, trail.y, trail.z,
                 5, 0.12D, 0.12D, 0.12D, 0.015D);
         level.sendParticles(ParticleTypes.REVERSE_PORTAL, trail.x, trail.y, trail.z,
                 3, 0.16D, 0.16D, 0.16D, 0.01D);
+        }
         if (wall.getType() != HitResult.Type.MISS) {
             level.sendParticles(ParticleTypes.ENCHANTED_HIT, to.x, to.y, to.z,
                     11, 0.22D, 0.22D, 0.22D, 0.06D);

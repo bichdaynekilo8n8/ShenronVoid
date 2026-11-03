@@ -3,7 +3,6 @@ package com.bich.shenron.combat;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.registry.ModDamageTypes;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -17,271 +16,245 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Skill 12, weight 234. Server-controlled flying orbit for 40 REAL seconds.
- * Every dash locks a world-space destination before moving; energy shots also
- * travel straight, never seek the player and never damage the terrain.
- */
+/** Skill 12: 800 world ticks, independent maneuver clock, locked dashes and straight energy balls. */
 public final class LindverAerialAssaultSystem {
     public static final int SELECTION_WEIGHT = 234;
     public static final double FINISH_TICK = 800.0D;
-    private static final DustParticleOptions AZURE =
-            new DustParticleOptions(new Vector3f(0.18F, 0.68F, 1.0F), 1.4F);
-    private static final DustParticleOptions PURPLE =
-            new DustParticleOptions(new Vector3f(0.77F, 0.22F, 0.98F), 1.65F);
-    private static final Map<UUID, Flight> FLIGHTS = new HashMap<>();
-
-    private LindverAerialAssaultSystem() { }
-
+    private static final DustParticleOptions AZURE = new DustParticleOptions(new Vector3f(0.18F,0.68F,1.0F),1.4F);
+    private static final DustParticleOptions PURPLE = new DustParticleOptions(new Vector3f(0.77F,0.22F,0.98F),1.65F);
+    private static final Map<UUID,Flight> FLIGHTS = new HashMap<>();
+    private LindverAerialAssaultSystem() {}
     private static final class Flight {
-        int ticks;
-        double maneuverTime;
-        double nextAction = 38.0D;
-        int dashTicks;
-        int blockedTicks;
-        int cast;
-        boolean scored;
-        double phase;
-        Vec3 dashDestination = Vec3.ZERO;
-        final ArrayList<Orb> orbs = new ArrayList<>();
+        final LindverEntity caster;
+        final ServerLevel level;
+        final long start;
+        long lastTick=Long.MIN_VALUE, shotPoseUntil;
+        int ticks, dashTicks, blockedTicks;
+        double maneuverTime, nextAction=38.0D, phase;
+        boolean scored, rageRewarded, landingAttempted;
+        Vec3 dashDestination=Vec3.ZERO, velocity=Vec3.ZERO, landing;
+        final ArrayList<Orb> orbs=new ArrayList<>();
+        Flight(LindverEntity caster,ServerLevel level) { this.caster=caster;this.level=level;this.start=level.getGameTime(); }
     }
-
     private static final class Orb {
-        Vec3 pos;
-        final Vec3 heading;
-        int ticks;
-        Orb(Vec3 pos, Vec3 heading) {
-            this.pos = pos;
-            this.heading = heading;
-        }
+        Vec3 pos; final Vec3 heading; int ticks;
+        Orb(Vec3 pos,Vec3 heading) { this.pos=pos;this.heading=heading; }
     }
-
-    public static int selectionWeight(ServerLevel level, LindverEntity caster,
-                                      LivingEntity target) {
-        ShenronBossEntity owner = ShenronPhase4Controller.findOwner(caster);
-        // A standalone Lindver has no shield at all: it may still fly for
-        // 40 seconds. Only linked Lindver must have an intact Shenron shield.
-        return (LindverCombatController.isStandalone(caster)
-                    || (owner != null && owner.isAlive() && owner.hasShield()))
-                && !FLIGHTS.containsKey(caster.getUUID())
-                && LindverTacticalAI.isEnemy(level, caster, target)
-                && caster.distanceToSqr(target) <= 36.0D * 36.0D
-                ? SELECTION_WEIGHT : 0;
+    public static boolean isActive(LindverEntity caster) {
+        if(caster==null)return false;
+        Flight f=FLIGHTS.get(caster.getUUID());
+        return f!=null&&f.caster==caster&&f.level==caster.level();
     }
-
-    public static boolean start(ServerLevel level, LindverEntity caster,
-                                LivingEntity target) {
-        if (selectionWeight(level, caster, target) == 0) return false;
-        Flight flight = new Flight();
-        flight.phase = caster.getRandom().nextDouble() * Math.PI * 2.0D;
-        FLIGHTS.put(caster.getUUID(), flight);
-        caster.getNavigation().stop();
-        caster.setCombatAnimationActive(false);
-        caster.setOnGround(false);
-        caster.setNoGravity(true);
-        caster.setDeltaMovement(Vec3.ZERO);
+    public static int selectionWeight(ServerLevel level,LindverEntity caster,LivingEntity target) {
+        if(!LindverCombatController.canBeginLateSkill(level,caster,12))return 0;
+        ShenronBossEntity owner=ShenronPhase4Controller.findOwner(caster);
+        return LindverLateSkillRules.shieldAllowsAerial(LindverCombatController.isStandalone(caster),
+                owner!=null&&owner.isAlive(),owner!=null&&owner.hasShield())
+                &&!isActive(caster)&&LindverTacticalAI.isEnemy(level,caster,target)
+                &&caster.distanceToSqr(target)<=36.0D*36.0D&&caster.hasLineOfSight(target)?SELECTION_WEIGHT:0;
+    }
+    public static boolean start(ServerLevel level,LindverEntity caster,LivingEntity target) {
+        if(selectionWeight(level,caster,target)==0)return false;
+        Flight f=new Flight(caster,level);f.phase=caster.getRandom().nextDouble()*Math.PI*2;
+        FLIGHTS.put(caster.getUUID(),f);
+        caster.getNavigation().stop();caster.setCombatAnimationActive(true);
+        caster.setLateSkillPose(LindverLateSkillRules.AERIAL_ORBIT);
+        caster.setOnGround(false);caster.setNoGravity(true);caster.setDeltaMovement(Vec3.ZERO);caster.fallDistance=0;
         LindverRageSystem.onSkillCast(caster);
-        level.playSound(null, caster.blockPosition(), SoundEvents.ENDER_DRAGON_FLAP,
-                SoundSource.HOSTILE, 1.5F, 1.2F);
+        level.playSound(null,caster.blockPosition(),SoundEvents.ENDER_DRAGON_FLAP,SoundSource.HOSTILE,1.5F,1.2F);
         return true;
     }
-
-    public static boolean isActive(LindverEntity caster) {
-        return FLIGHTS.containsKey(caster.getUUID());
-    }
-
-    /** This skill's clock is WORLD ticks (not sped up by the HP passive). */
-    public static void advance(ServerLevel level, LindverEntity caster,
-                               LivingEntity target) {
-        Flight flight = FLIGHTS.get(caster.getUUID());
-        if (flight == null) return;
-        ShenronBossEntity owner = ShenronPhase4Controller.findOwner(caster);
-        if ((!LindverCombatController.isStandalone(caster)
-                && (owner == null || !owner.isAlive() || !owner.hasShield()))
-                || !LindverTacticalAI.isEnemy(level, caster, target)
-                || ++flight.ticks >= (int) FINISH_TICK) {
-            finish(caster);
-            return;
+    public static void advance(ServerLevel level,LindverEntity caster,LivingEntity target) {
+        Flight f=FLIGHTS.get(caster.getUUID());
+        if(f==null||f.caster!=caster||f.level!=level)return;
+        long now=level.getGameTime();
+        ShenronBossEntity owner=ShenronPhase4Controller.findOwner(caster);
+        if(!caster.isAlive()||caster.isRemoved()||ShenronStunHandler.isStunned(caster)
+                ||!LindverLateSkillRules.shieldAllowsAerial(LindverCombatController.isStandalone(caster),
+                        owner!=null&&owner.isAlive(),owner!=null&&owner.hasShield())
+                ||!LindverTacticalAI.isEnemy(level,caster,target)||LindverLateSkillRules.aerialExpired(now,f.start)) {
+            finish(caster);return;
         }
-        double acceleration = caster.getAccelerationMultiplier();
-        flight.maneuverTime += acceleration;
-        Vec3 center = target.getBoundingBox().getCenter();
-        flight.phase += 0.065D * caster.getAccelerationMultiplier();
-        double radius = 7.5D + Math.sin(flight.ticks * 0.04D) * 2.1D;
-        double vertical = 4.2D + 1.7D * Math.sin(flight.ticks * 0.075D);
-        Vec3 goal = center.add(Math.cos(flight.phase) * radius, vertical,
-                Math.sin(flight.phase) * radius);
-
-        boolean dashing = flight.dashTicks > 0;
-        if (dashing) {
-            // No homing: the position is a snapshot from the instant of dash.
-            goal = flight.dashDestination;
-            flight.dashTicks--;
-        }
-        Vec3 from = caster.position();
-        Vec3 towards = goal.subtract(from);
-        double distance = towards.length();
-        double speed = (dashing ? 2.0D : 0.67D) * acceleration;
-        boolean teleported = false;
-        if (distance > 0.03D) {
-            Vec3 motion = towards.scale(Math.min(1.0D, speed / distance));
-            Vec3 candidate = from.add(motion);
-            if (level.hasChunkAt(BlockPos.containing(candidate))
-                    && level.noCollision(caster, caster.getBoundingBox().move(motion))) {
-                caster.setPos(candidate.x, candidate.y, candidate.z);
-                caster.setDeltaMovement(Vec3.ZERO);
-                flight.blockedTicks = 0;
-                if (motion.horizontalDistanceSqr() > 1.0E-4D) {
-                    float wantedYaw = (float) Math.toDegrees(Math.atan2(-motion.x, motion.z));
-                    float yaw = Mth.approachDegrees(caster.getYRot(), wantedYaw,
-                            (float) Math.min(42.0D, 18.0D * acceleration));
-                    caster.setYRot(yaw);
-                    caster.setYBodyRot(yaw);
-                    caster.setYHeadRot(yaw);
-                }
-            } else {
-                flight.blockedTicks++;
-                if (flight.dashTicks > 0) flight.dashTicks = 0;
+        if(f.lastTick!=Long.MIN_VALUE&&now<f.lastTick) { finish(caster);return; }
+        if(!LindverLateSkillRules.newWorldTick(now,f.lastTick))return;
+        f.lastTick=now;f.ticks=(int)(now-f.start);
+        double acceleration=caster.getAccelerationMultiplier();
+        f.maneuverTime+=acceleration;
+        Vec3 center=target.getBoundingBox().getCenter();
+        f.phase+=0.065D*acceleration;
+        double radius=7.5D+Math.sin(f.ticks*0.04D)*2.1D;
+        double vertical=4.2D+1.7D*Math.sin(f.ticks*0.075D);
+        Vec3 goal=center.add(Math.cos(f.phase)*radius,vertical,Math.sin(f.phase)*radius);
+        boolean landing=LindverLateSkillRules.landing(f.ticks);
+        if(landing) {
+            f.dashTicks=0;
+            if(!f.landingAttempted) {
+                f.landingAttempted=true;f.landing=findLanding(level,caster);
+                if(f.landing==null&&LindverTacticalAI.blinkNear(level,caster,target,false))
+                    f.landing=caster.position();
             }
+            if(f.landing!=null)goal=f.landing;
+            else goal=caster.position(); // End is still bounded at tick 800; never hover indefinitely.
         }
-        // A straight orbit vector cannot solve rooms, pillars or cliff lips.
-        // After a short visible stall, use the normal collision-checked blink
-        // and resume the aerial pattern instead of freezing for forty seconds.
-        if (flight.blockedTicks >= 8) {
-            teleported = LindverTacticalAI.blinkNear(level, caster, target, false);
-            flight.blockedTicks = 0;
-            flight.phase += Math.PI * 0.5D;
-        }
-        caster.setNoGravity(true);
-        caster.setOnGround(false);
-        caster.getNavigation().stop();
-        if (dashing && !teleported) {
-            if (!flight.scored && target.getBoundingBox().inflate(1.0D)
-                    .clip(from, caster.position()).isPresent()) {
-                flight.scored = true;
-                float damage = (float) Math.min(Float.MAX_VALUE,
-                        24.0D + target.getMaxHealth() * 0.06D);
-                if (LindverCombatController.dealAttributedPhysicalDamage(caster, target, damage)) {
-                    LindverRageSystem.onSkillHit(caster);
-                    level.sendParticles(ParticleTypes.CRIT, center.x, center.y, center.z,
-                            28, 0.65D, 0.65D, 0.65D, 0.16D);
-                }
-            }
-        }
-        if (flight.maneuverTime >= flight.nextAction) {
-            flight.maneuverTime = 0;
-            flight.nextAction = 24.0D + caster.getRandom().nextInt(22);
-            flight.scored = false;
-            if (caster.getRandom().nextBoolean()) {
-                // Charge at the CURRENT location only; the enemy may move.
-                flight.dashDestination = center;
-                flight.dashTicks = 12;
-                level.playSound(null, caster.blockPosition(), SoundEvents.TRIDENT_RIPTIDE_2.value(),
-                        SoundSource.HOSTILE, 1.3F, 1.25F);
-            } else {
-                Vec3 origin = caster.position().add(0.0D, caster.getBbHeight() * 0.6D, 0.0D);
-                Vec3 aim = center.subtract(origin);
-                if (aim.lengthSqr() > 1.0E-6D) {
-                    flight.orbs.add(new Orb(origin, aim.normalize()));
-                    level.playSound(null, caster.blockPosition(), SoundEvents.BEACON_POWER_SELECT,
-                            SoundSource.HOSTILE, 0.9F, 1.55F);
-                }
-            }
-        }
-        tickOrbs(level, caster, flight);
-        if (flight.ticks % 3 == 0) {
-            Vec3 trail = caster.position().add(0.0D, 1.0D, 0.0D);
-            level.sendParticles(PURPLE, trail.x, trail.y, trail.z,
-                    9, 0.55D, 0.4D, 0.55D, 0.03D);
-            level.sendParticles(ParticleTypes.CLOUD, trail.x, trail.y, trail.z,
-                    3, 0.3D, 0.25D, 0.3D, 0.03D);
-        }
-    }
-
-    private static void tickOrbs(ServerLevel level, LindverEntity caster, Flight flight) {
-        Iterator<Orb> iterator = flight.orbs.iterator();
-        while (iterator.hasNext()) {
-            Orb orb = iterator.next();
-            Vec3 start = orb.pos;
-            Vec3 end = start.add(orb.heading.scale(1.42D));
-            if (++orb.ticks > 58 || !level.hasChunkAt(BlockPos.containing(end))) {
-                iterator.remove();
-                continue;
-            }
-            HitResult wall = level.clip(new ClipContext(start, end,
-                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster));
-            Vec3 endVisible = wall.getType() == HitResult.Type.MISS ? end : wall.getLocation();
-            LivingEntity hit = null;
-            double nearest = Double.POSITIVE_INFINITY;
-            for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class,
-                    new AABB(start, endVisible).inflate(0.8D),
-                    entity -> LindverTacticalAI.isEnemy(level, caster, entity))) {
-                if (victim.getBoundingBox().inflate(0.55D).clip(start, endVisible).isPresent()) {
-                    double measure = victim.distanceToSqr(start);
-                    if (measure < nearest) {
-                        nearest = measure;
-                        hit = victim;
+        boolean dashing=!landing&&f.dashTicks>0;
+        if(dashing) { goal=f.dashDestination;f.dashTicks--; }
+        if(landing&&f.landing!=null&&caster.position().distanceToSqr(f.landing)<0.04D)goal=caster.position();
+        Vec3 from=caster.position(),towards=goal.subtract(from);
+        double speed=(dashing?2.0D:0.67D)*acceleration;
+        if(towards.lengthSqr()>0.0009D) {
+            Vec3 wanted=towards.normalize().scale(Math.min(speed,towards.length()));
+            f.velocity=dashing?wanted:f.velocity.lerp(wanted,landing?0.45D:0.28D);
+            if(f.velocity.length()>towards.length())f.velocity=towards;
+            if(LindverMidSkillSupport.move(level,caster,from.add(f.velocity)))f.blockedTicks=0;
+            else {
+                f.blockedTicks++;f.velocity=Vec3.ZERO;
+                if(dashing)f.dashTicks=0;
+                else if(!landing) {
+                    // Try lateral/upward detours before resorting to a blink.
+                    for(double side:new double[]{1,-1}) {
+                        Vec3 evade=new Vec3(-wanted.z*side,0.35D,wanted.x*side);
+                        if(LindverMidSkillSupport.move(level,caster,caster.position().add(evade)))break;
                     }
                 }
             }
-            level.sendParticles(AZURE, endVisible.x, endVisible.y, endVisible.z,
-                    5, 0.22D, 0.22D, 0.22D, 0.035D);
-            level.sendParticles(ParticleTypes.END_ROD, endVisible.x, endVisible.y,
-                    endVisible.z, 2, 0.12D, 0.12D, 0.12D, 0.015D);
-            if (hit != null || wall.getType() != HitResult.Type.MISS) {
-                explode(level, caster, endVisible);
-                iterator.remove();
-            } else orb.pos = end;
+        } else { f.velocity=Vec3.ZERO;if(dashing)f.dashTicks=0; }
+        boolean teleported=false;
+        if(!landing&&f.blockedTicks>=8) {
+            teleported=LindverTacticalAI.blinkNear(level,caster,target,false);
+            f.blockedTicks=0;f.phase+=Math.PI*.5D;f.velocity=Vec3.ZERO;
         }
-    }
-
-    private static void explode(ServerLevel level, LindverEntity caster, Vec3 center) {
-        // A magical spherical burst on contact, without block destruction.
-        level.sendParticles(ParticleTypes.EXPLOSION, center.x, center.y, center.z,
-                3, 0.48D, 0.48D, 0.48D, 0.03D);
-        level.sendParticles(PURPLE, center.x, center.y, center.z,
-                38, 1.2D, 1.2D, 1.2D, 0.06D);
-        level.playSound(null, center.x, center.y, center.z,
-                SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 0.85F, 1.45F);
-        for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class,
-                new AABB(center, center).inflate(2.35D),
-                entity -> LindverTacticalAI.isEnemy(level, caster, entity))) {
-            if (!victim.getBoundingBox().inflate(2.35D).contains(center)) continue;
-            float magic = (float) Math.min(Float.MAX_VALUE,
-                    36.0D + victim.getMaxHealth() * 0.02D);
-            boolean hit = LindverCombatController.dealAttributedDamage(caster, victim,
-                    caster.damageSources().source(DamageTypes.MAGIC, caster), magic);
-            // Separate void component: 2 true void points on top of magic damage.
-            int invulnerable = victim.invulnerableTime;
-            try {
-                victim.invulnerableTime = 0;
-                hit |= LindverCombatController.dealAttributedDamage(caster, victim,
-                        caster.damageSources().source(ModDamageTypes.SHENRON_VOID, caster), 2.0F);
-            } finally {
-                victim.invulnerableTime = Math.max(invulnerable, victim.invulnerableTime);
+        Vec3 actual=caster.position().subtract(from);
+        if(!teleported&&actual.horizontalDistanceSqr()>0.0001D) {
+            Vec3 facing = now < f.shotPoseUntil ? center.subtract(caster.position()) : actual;
+            float wanted=(float)Math.toDegrees(Math.atan2(-facing.x,facing.z));
+            float yaw=Mth.approachDegrees(caster.getYRot(),wanted,(float)Math.min(42,18*acceleration));
+            caster.setYRot(yaw);caster.setYBodyRot(yaw);
+        }
+        double hx=target.getX()-caster.getX(),hz=target.getZ()-caster.getZ();
+        float head=(float)Math.toDegrees(Math.atan2(-hx,hz));
+        caster.setYHeadRot(caster.yBodyRot+Mth.clamp(Mth.wrapDegrees(head-caster.yBodyRot),-65,65));
+        caster.setNoGravity(!(landing&&f.landing!=null&&caster.position().distanceToSqr(f.landing)<0.04D));
+        if(!landing||caster.isNoGravity())caster.setOnGround(false);
+        caster.setDeltaMovement(Vec3.ZERO);caster.fallDistance=0;caster.getNavigation().stop();
+        caster.setLateSkillPose(landing?LindverLateSkillRules.AERIAL_LAND:dashing?LindverLateSkillRules.AERIAL_DASH:
+                now<f.shotPoseUntil?LindverLateSkillRules.AERIAL_SHOT:LindverLateSkillRules.AERIAL_ORBIT);
+        if(dashing&&!teleported&&!f.scored) {
+            AABB collider=target.getBoundingBox().inflate(1.0D);
+            if((collider.contains(from)||collider.clip(from,caster.position()).isPresent())
+                    &&clearRay(level,caster,from.add(0,1,0),target.getBoundingBox().getCenter())) {
+                f.scored=true;f.dashTicks=0;
+                float damage=(float)Math.min(Float.MAX_VALUE,24.0D+target.getMaxHealth()*0.06D);
+                if(LindverCombatController.dealAttributedPhysicalDamage(caster,target,damage)) {
+                    reward(caster,f);
+                    level.sendParticles(ParticleTypes.CRIT,center.x,center.y,center.z,28,.65,.65,.65,.16);
+                }
             }
-            if (hit) LindverRageSystem.onSkillHit(caster);
+        }
+        if(!landing&&f.dashTicks==0&&f.maneuverTime>=f.nextAction) {
+            f.maneuverTime=0;f.nextAction=24.0D+caster.getRandom().nextInt(22);f.scored=false;
+            if(caster.getRandom().nextBoolean()) {
+                f.dashDestination=center;f.dashTicks=12;f.velocity=Vec3.ZERO;
+                caster.setLateSkillPose(LindverLateSkillRules.AERIAL_DASH);
+                level.playSound(null,caster.blockPosition(),SoundEvents.TRIDENT_RIPTIDE_2.value(),SoundSource.HOSTILE,1.3F,1.25F);
+            } else if(f.orbs.size()<8) {
+                Vec3 origin=caster.position().add(0,caster.getBbHeight()*.6D,0),aim=center.subtract(origin);
+                if(aim.lengthSqr()>1e-6D) {
+                    caster.setLateSkillPose(LindverLateSkillRules.AERIAL_SHOT);
+                    f.orbs.add(new Orb(origin,aim.normalize()));f.shotPoseUntil=now+8;
+                    float shotYaw=(float)Math.toDegrees(Math.atan2(-aim.x,aim.z));
+                    float yaw=Mth.approachDegrees(caster.getYRot(),shotYaw,(float)Math.min(42,18*acceleration));
+                    caster.setYRot(yaw);caster.setYBodyRot(yaw);caster.setYHeadRot(yaw);
+                    level.playSound(null,caster.blockPosition(),SoundEvents.BEACON_POWER_SELECT,SoundSource.HOSTILE,.9F,1.55F);
+                }
+            }
+        }
+        tickOrbs(level,caster,f);
+        if(f.ticks%4==0) {
+            Vec3 p=caster.position().add(0,1,0);
+            level.sendParticles(PURPLE,p.x,p.y,p.z,6,.55,.4,.55,.03);
+            level.sendParticles(ParticleTypes.CLOUD,p.x,p.y,p.z,2,.3,.25,.3,.03);
         }
     }
-
+    private static Vec3 findLanding(ServerLevel level,LindverEntity caster) {
+        for(double radius:new double[]{0,3,6})for(int i=0;i<(radius==0?1:8);i++) {
+            double a=i*Math.PI/4,x=caster.getX()+Math.cos(a)*radius,z=caster.getZ()+Math.sin(a)*radius;
+            Vec3 top=new Vec3(x,caster.getY()+.5D,z),bottom=new Vec3(x,Math.max(level.getMinBuildHeight()+1,caster.getY()-32),z);
+            if(!LindverMidSkillSupport.loaded(level,new AABB(top,bottom)))continue;
+            HitResult floor=level.clip(new ClipContext(top,bottom,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,caster));
+            if(floor.getType()==HitResult.Type.MISS)continue;
+            Vec3 feet=new Vec3(x,floor.getLocation().y+.035D,z);
+            if(LindverMidSkillSupport.safeFloor(level,caster,feet))return feet;
+        }
+        return null;
+    }
+    private static boolean clearRay(ServerLevel level,LindverEntity caster,Vec3 from,Vec3 to) {
+        return level.clip(new ClipContext(from,to,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,caster)).getType()==HitResult.Type.MISS;
+    }
+    private static void tickOrbs(ServerLevel level,LindverEntity caster,Flight f) {
+        Iterator<Orb> iterator=f.orbs.iterator();
+        while(iterator.hasNext()) {
+            if(!caster.isAlive()||caster.isRemoved()||!isActive(caster))return;
+            Orb orb=iterator.next();Vec3 start=orb.pos,end=start.add(orb.heading.scale(1.42D));
+            if(++orb.ticks>58||!LindverMidSkillSupport.loaded(level,new AABB(start,end).inflate(2.35D))) { iterator.remove();continue; }
+            HitResult wall=level.clip(new ClipContext(start,end,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,caster));
+            Vec3 stop=wall.getType()==HitResult.Type.MISS?end:wall.getLocation(),contact=null;
+            double nearest=start.distanceToSqr(stop)+1e-6D;
+            for(LivingEntity victim:level.getEntitiesOfClass(LivingEntity.class,new AABB(start,stop).inflate(.8D),
+                    entity->LindverTacticalAI.isEnemy(level,caster,entity))) {
+                AABB box=victim.getBoundingBox().inflate(.55D);
+                Vec3 hit=box.contains(start)?start:box.clip(start,stop).orElse(null);
+                if(hit!=null&&start.distanceToSqr(hit)<nearest&&clearRay(level,caster,start,victim.getBoundingBox().getCenter())) {
+                    nearest=start.distanceToSqr(hit);contact=hit;
+                }
+            }
+            Vec3 visible=contact==null?stop:contact;
+            if(orb.ticks%2==0) {
+                level.sendParticles(AZURE,visible.x,visible.y,visible.z,5,.22,.22,.22,.035);
+                level.sendParticles(ParticleTypes.END_ROD,visible.x,visible.y,visible.z,2,.12,.12,.12,.015);
+            }
+            if(contact!=null||wall.getType()!=HitResult.Type.MISS) {
+                explode(level,caster,f,visible.subtract(orb.heading.scale(.02D)));iterator.remove();
+            } else orb.pos=end;
+        }
+    }
+    private static void explode(ServerLevel level,LindverEntity caster,Flight f,Vec3 center) {
+        level.sendParticles(ParticleTypes.EXPLOSION,center.x,center.y,center.z,3,.48,.48,.48,.03);
+        level.sendParticles(PURPLE,center.x,center.y,center.z,38,1.2,1.2,1.2,.06);
+        level.playSound(null,center.x,center.y,center.z,SoundEvents.GENERIC_EXPLODE,SoundSource.HOSTILE,.85F,1.45F);
+        for(LivingEntity victim:level.getEntitiesOfClass(LivingEntity.class,new AABB(center,center).inflate(2.35D),
+                entity->LindverTacticalAI.isEnemy(level,caster,entity))) {
+            AABB b=victim.getBoundingBox();
+            Vec3 closest=new Vec3(Mth.clamp(center.x,b.minX,b.maxX),Mth.clamp(center.y,b.minY,b.maxY),Mth.clamp(center.z,b.minZ,b.maxZ));
+            if(closest.distanceToSqr(center)>2.35D*2.35D||!clearRay(level,caster,center,b.getCenter()))continue;
+            float magic=(float)Math.min(Float.MAX_VALUE,36.0D+victim.getMaxHealth()*0.02D);
+            int frames=victim.invulnerableTime;boolean hit;
+            try {
+                victim.invulnerableTime=0;
+                hit=LindverCombatController.dealAttributedDamage(caster,victim,caster.damageSources().source(DamageTypes.MAGIC,caster),magic);
+                victim.invulnerableTime=0;
+                hit|=LindverCombatController.dealAttributedDamage(caster,victim,caster.damageSources().source(ModDamageTypes.SHENRON_VOID,caster),2.0F);
+            } finally { victim.invulnerableTime=Math.max(frames,victim.invulnerableTime); }
+            if(hit)reward(caster,f);
+        }
+    }
+    private static void reward(LindverEntity caster,Flight f) {
+        if(!f.rageRewarded) { f.rageRewarded=true;LindverRageSystem.onSkillHit(caster); }
+    }
     public static void finish(LindverEntity caster) {
-        FLIGHTS.remove(caster.getUUID());
-
-        // Stop the skill's manually controlled flight.
-        caster.setDeltaMovement(Vec3.ZERO);
-
-        // Return to normal ground-based movement.
-        caster.setNoGravity(false);
-
-        caster.setCombatAnimationActive(false);
-
-        caster.getNavigation().stop();
+        Flight f=FLIGHTS.get(caster.getUUID());
+        boolean own=f!=null&&f.caster==caster;
+        if(!own&&LindverCombatController.getCurrentSkillId(caster)!=12)return;
+        if(own)FLIGHTS.remove(caster.getUUID());
+        caster.setDeltaMovement(Vec3.ZERO);caster.setNoGravity(false);caster.fallDistance=0;
+        caster.setCombatAnimationActive(false);caster.setLateSkillPose(LindverLateSkillRules.NONE);caster.getNavigation().stop();
+    }
+    public static void levelUnloaded(ServerLevel level) {
+        for(Flight flight:new ArrayList<>(FLIGHTS.values()))if(flight.level==level)finish(flight.caster);
     }
 }

@@ -3,6 +3,8 @@ package com.bich.shenron.entity;
 import com.bich.shenron.combat.LindverCombatController;
 import com.bich.shenron.combat.LindverHomingBarrageSystem;
 import com.bich.shenron.combat.LindverTacticalAI;
+import com.bich.shenron.combat.LindverMidSkillSupport;
+import com.bich.shenron.combat.LindverLateSkillRules;
 import com.bich.shenron.registry.ModEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -58,7 +60,14 @@ public final class LindverHomingOrbEntity extends Entity {
     public static boolean launch(ServerLevel level, LindverEntity owner,
                                  LivingEntity target, Vec3 position,
                                  Vec3 initialDirection, int cast) {
-        if (!owner.isAlive() || initialDirection.lengthSqr() < 1.0E-6D) return false;
+        if (!owner.isAlive() || owner.level() != level || !LindverTacticalAI.isEnemy(level, owner, target)
+                || !LindverLateSkillRules.finite(position.x, position.y, position.z)
+                || !LindverLateSkillRules.finite(initialDirection.x, initialDirection.y, initialDirection.z)
+                || initialDirection.lengthSqr() < 1.0E-6D) return false;
+        Vec3 eye = owner.position().add(0, owner.getBbHeight() * 0.72D, 0);
+        if (!LindverMidSkillSupport.loaded(level, new AABB(eye, position).inflate(HIT_RADIUS))) return false;
+        HitResult wall = level.clip(new ClipContext(eye, position, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
+        if (wall.getType() != HitResult.Type.MISS) position = wall.getLocation().subtract(initialDirection.normalize().scale(.02D));
         LindverHomingOrbEntity orb = ModEntities.LINDVER_HOMING_ORB.get().create(level);
         if (orb == null) return false;
         orb.caster = owner;
@@ -66,8 +75,12 @@ public final class LindverHomingOrbEntity extends Entity {
         orb.direction = initialDirection.normalize();
         orb.cast = cast;
         orb.setPos(position.x, position.y, position.z);
-        return level.addFreshEntity(orb);
+        if (!level.addFreshEntity(orb)) return false;
+        LindverHomingBarrageSystem.trackOrb(owner, orb);
+        return true;
     }
+
+    public boolean isOwnedBy(LindverEntity owner) { return caster == owner; }
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) { }
@@ -78,8 +91,8 @@ public final class LindverHomingOrbEntity extends Entity {
         if (level().isClientSide) {
             // The client renders a three-layer glowing orb plus moving tail;
             // server position and hit detection remain authoritative.
-            for (int i = 0; i < 4; i++) {
-                double theta = (tickCount * 0.56D + i * Math.PI / 2.0D);
+            for (int i = 0; i < 3; i++) {
+                double theta = (tickCount * 0.56D + i * Math.PI * 2.0D / 3.0D);
                 double radius = i % 2 == 0 ? 0.20D : 0.32D;
                 level().addParticle(i % 2 == 0 ? CORE : AURA,
                         getX() + Math.cos(theta) * radius,
@@ -87,19 +100,21 @@ public final class LindverHomingOrbEntity extends Entity {
                         getZ() + Math.sin(theta) * radius,
                         0.0D, 0.0D, 0.0D);
             }
-            level().addParticle(ParticleTypes.END_ROD,
+            if (tickCount % 2 == 0) level().addParticle(ParticleTypes.END_ROD,
                     getX(), getY(), getZ(), 0.0D, 0.0D, 0.0D);
             return;
         }
         if (!(level() instanceof ServerLevel server) || caster == null
-                || !caster.isAlive() || caster.isRemoved()
+                || !caster.isAlive() || caster.isRemoved() || caster.level() != server
                 || tickCount > MAX_LIFETIME || traveled >= MAX_DISTANCE) {
             discard();
             return;
         }
 
-        if (targetId != null && server.getEntity(targetId) instanceof LivingEntity target
-                && LindverTacticalAI.isEnemy(server, caster, target)) {
+        if (!(targetId != null && server.getEntity(targetId) instanceof LivingEntity trackedTarget
+                && LindverTacticalAI.isEnemy(server, caster, trackedTarget))) { discard(); return; }
+        {
+            LivingEntity target = trackedTarget;
             Vec3 desired = target.getBoundingBox().getCenter().subtract(position());
             if (desired.lengthSqr() > 1.0E-6D) {
                 // Smooth steering each server tick. This is intentionally the
@@ -115,7 +130,7 @@ public final class LindverHomingOrbEntity extends Entity {
         Vec3 from = position();
         Vec3 desiredEnd = from.add(direction.scale(Math.min(speed,
                 MAX_DISTANCE - traveled)));
-        if (!server.hasChunkAt(BlockPos.containing(desiredEnd))) {
+        if (!LindverMidSkillSupport.loaded(server, new AABB(from, desiredEnd).inflate(HIT_RADIUS + 0.6D))) {
             discard();
             return;
         }
@@ -125,11 +140,20 @@ public final class LindverHomingOrbEntity extends Entity {
         AABB sweep = new AABB(from, end).inflate(HIT_RADIUS + 0.6D);
         List<LivingEntity> targets = server.getEntitiesOfClass(LivingEntity.class, sweep,
                 entity -> LindverTacticalAI.isEnemy(server, caster, entity));
-        targets.sort(Comparator.comparingDouble(entity -> entity.distanceToSqr(from)));
+        LivingEntity nearestVictim = null;
+        Vec3 contact = null;
+        double nearest = from.distanceToSqr(end) + 1e-6D;
         for (LivingEntity victim : targets) {
-            if (victim.getBoundingBox().inflate(HIT_RADIUS).clip(from, end).isEmpty()) continue;
-            impact(server, victim, end);
-            discard();
+            AABB collider = victim.getBoundingBox().inflate(HIT_RADIUS);
+            Vec3 point = collider.contains(from) ? from : collider.clip(from, end).orElse(null);
+            if (point == null || from.distanceToSqr(point) >= nearest) continue;
+            if (server.clip(new ClipContext(from, victim.getBoundingBox().getCenter(),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this)).getType() != HitResult.Type.MISS) continue;
+            nearest = from.distanceToSqr(point); nearestVictim = victim; contact = point;
+        }
+        if (nearestVictim != null) {
+            discard(); // Retire before damage callbacks can reenter this projectile.
+            impact(server, nearestVictim, contact);
             return;
         }
         if (wall.getType() != HitResult.Type.MISS) {

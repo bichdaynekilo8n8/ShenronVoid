@@ -14,6 +14,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.tags.BlockTags;
+import com.bich.shenron.combat.LindverMovementPolicy.State;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -36,6 +39,9 @@ public final class LindverTacticalAI {
     private static final String LAST_Y_TAG = "ShenronVoidLindverLastY";
     private static final String LAST_Z_TAG = "ShenronVoidLindverLastZ";
     private static final String STUCK_TICKS_TAG = "ShenronVoidLindverStuckTicks";
+    private static final String DODGE_READY_TAG = "ShenronVoidLindverDodgeReady";
+    private static final String DODGE_UNTIL_TAG = "ShenronVoidLindverDodgeUntil";
+    private static final String ORBIT_REST_TAG = "ShenronVoidLindverOrbitRest";
     private static final double SCAN_RANGE = 128.0D;
     private static final double SPEAR_REACH = 5.0D;
     private static final double MAX_LEAD = 1.2D;
@@ -93,123 +99,112 @@ public final class LindverTacticalAI {
      * escape attempts are solved by the collision-checked blink.
      */
     public static void pursue(ServerLevel level, LindverEntity boss, LivingEntity target) {
+        if (!boss.isGroundMovementAllowed()) return;
         if (!isEnemy(level, boss, target)) {
             boss.getNavigation().stop();
+            boss.setMovementState(State.IDLE);
+            return;
+        }
+        if (!boss.onGround()) {
+            boss.getNavigation().stop();
+            boss.setMovementState(State.LANDING);
             return;
         }
         CompoundTag data = boss.getPersistentData();
-        boolean visible = boss.hasLineOfSight(target);
-        int lost = visible ? 0 : Math.min(80, data.getInt(LOST_SIGHT_TAG) + 1);
-        data.putInt(LOST_SIGHT_TAG, lost);
-
         long now = level.getGameTime();
-        double distanceSqr = boss.distanceToSqr(target);
-        if (!data.contains(LAST_X_TAG)) {
-            data.putDouble(LAST_X_TAG, boss.getX());
-            data.putDouble(LAST_Y_TAG, boss.getY());
-            data.putDouble(LAST_Z_TAG, boss.getZ());
-        }
-        if (boss.tickCount % 5 == 0) {
-            double dx = boss.getX() - data.getDouble(LAST_X_TAG);
-            double dy = boss.getY() - data.getDouble(LAST_Y_TAG);
-            double dz = boss.getZ() - data.getDouble(LAST_Z_TAG);
-            int stuck = data.getInt(STUCK_TICKS_TAG);
-            if (distanceSqr > 6.0D * 6.0D && !boss.getNavigation().isDone()
-                    && dx * dx + dy * dy + dz * dz < 0.035D) {
-                stuck = Math.min(60, stuck + 5);
-            } else {
-                stuck = Math.max(0, stuck - 7);
-            }
-            data.putInt(STUCK_TICKS_TAG, stuck);
-            data.putDouble(LAST_X_TAG, boss.getX());
-            data.putDouble(LAST_Y_TAG, boss.getY());
-            data.putDouble(LAST_Z_TAG, boss.getZ());
-        }
+        boolean visible = boss.hasLineOfSight(target);
+        int lost = visible ? 0 : Math.min(100, data.getInt(LOST_SIGHT_TAG) + 1);
+        data.putInt(LOST_SIGHT_TAG, lost);
+        double dx = target.getX() - boss.getX();
+        double dz = target.getZ() - boss.getZ();
+        double distance = Math.hypot(dx, dz);
 
-        boolean escaped = distanceSqr > 24.0D * 24.0D;
-        boolean obstructed = lost >= 12 && distanceSqr > 7.0D * 7.0D;
-        boolean stuck = data.getInt(STUCK_TICKS_TAG) >= 20;
-        if ((escaped || obstructed || stuck)
-                && now >= data.getLong(BLINK_READY_TAG)) {
-            // A failed teleport also gets a cooldown: no expensive per-tick retry storm.
-            data.putLong(BLINK_READY_TAG, now + 14 + boss.getRandom().nextInt(9));
+        // A short sidestep is a locomotion decision, never a damage immunity roll.
+        if (visible && distance < 7.0D && target.swinging
+                && now >= data.getLong(DODGE_READY_TAG)) {
+            data.putLong(DODGE_UNTIL_TAG, now + 10);
+            data.putLong(DODGE_READY_TAG, now + 55 + boss.getRandom().nextInt(26));
+        }
+        int side = data.getInt(ORBIT_SIDE_TAG);
+        if (side == 0 || now >= data.getLong(ORBIT_REST_TAG)) {
+            side = boss.getRandom().nextBoolean() ? 1 : -1;
+            data.putInt(ORBIT_SIDE_TAG, side);
+            data.putLong(ORBIT_UNTIL_TAG, now + 20 + boss.getRandom().nextInt(21));
+            data.putLong(ORBIT_REST_TAG, now + 55 + boss.getRandom().nextInt(31));
+        }
+        State previous = boss.getMovementState();
+        State next = LindverMovementPolicy.choose(previous, distance,
+                target.getY() - boss.getY(), visible,
+                now < data.getLong(DODGE_UNTIL_TAG), now < data.getLong(ORBIT_UNTIL_TAG));
+        boss.setMovementState(next);
+        // Only the head follows the enemy; MoveControl owns the walking direction.
+        boss.getLookControl().setLookAt(target, 20.0F, 25.0F);
+
+        if (!data.contains(LAST_X_TAG)) rememberPosition(data, boss);
+        if (boss.tickCount % 5 == 0) {
+            double movedX = boss.getX() - data.getDouble(LAST_X_TAG);
+            double movedZ = boss.getZ() - data.getDouble(LAST_Z_TAG);
+            boolean wantsPath = next != State.HOLD && next != State.IDLE;
+            int stalled = wantsPath && movedX * movedX + movedZ * movedZ < 0.025D
+                    ? Math.min(100, data.getInt(STUCK_TICKS_TAG) + 5)
+                    : Math.max(0, data.getInt(STUCK_TICKS_TAG) - 10);
+            // Failed/finished paths count too; otherwise an unreachable victim never triggers rescue.
+            data.putInt(STUCK_TICKS_TAG, stalled);
+            rememberPosition(data, boss);
+        }
+        boolean escaped = boss.distanceToSqr(target) > 28.0D * 28.0D;
+        boolean obstructed = lost >= 40;
+        boolean stuck = data.getInt(STUCK_TICKS_TAG) >= 35;
+        if ((escaped || obstructed || stuck) && now >= data.getLong(BLINK_READY_TAG)) {
+            data.putLong(BLINK_READY_TAG, now + 60 + boss.getRandom().nextInt(31));
             if (blinkNear(level, boss, target, false)) {
                 data.putInt(LOST_SIGHT_TAG, 0);
                 data.putInt(STUCK_TICKS_TAG, 0);
+                data.putLong(NEXT_PATH_TAG, now + 5);
+                rememberPosition(data, boss);
+                boss.setMovementState(State.HOLD);
+                return;
             }
         }
-
-        aimAt(boss, target, 1.5D, false);
-        if (now < data.getLong(NEXT_PATH_TAG) && !boss.getNavigation().isDone()) return;
-
-        Vec3 future = target.position().add(lead(target, 3.0D));
-        Vec3 away = boss.position().subtract(future);
-        double horizontal = Math.hypot(away.x, away.z);
-        if (horizontal < 0.01D) {
-            Vec3 look = target.getLookAngle();
-            away = new Vec3(-look.x, 0.0D, -look.z);
-            horizontal = Math.max(0.01D, Math.hypot(away.x, away.z));
+        if (next == State.HOLD || next == State.IDLE) {
+            boss.getNavigation().stop();
+            return;
         }
+        // Keep a path stable between decisions, even after a failed path request.
+        if (next == previous && now < data.getLong(NEXT_PATH_TAG)) return;
+        data.putLong(NEXT_PATH_TAG, now + (next == State.EVADE ? 8 : 10));
 
-        double radialX = away.x / horizontal;
-        double radialZ = away.z / horizontal;
-        int side = data.getInt(ORBIT_SIDE_TAG);
-        if (side == 0 || now >= data.getLong(ORBIT_UNTIL_TAG)) {
-            side = side == 0 ? (boss.getRandom().nextBoolean() ? 1 : -1) : -side;
-            data.putInt(ORBIT_SIDE_TAG, side);
-            data.putLong(ORBIT_UNTIL_TAG, now + 28 + boss.getRandom().nextInt(33));
+        Vec3 future = target.position().add(lead(target, 2.0D));
+        Vec3 radial = boss.position().subtract(future).multiply(1.0D, 0.0D, 1.0D);
+        if (radial.horizontalDistanceSqr() < 0.0025D)
+            radial = new Vec3(-target.getLookAngle().x, 0.0D, -target.getLookAngle().z);
+        if (radial.horizontalDistanceSqr() < 0.0025D) radial = new Vec3(1, 0, 0);
+        radial = radial.normalize();
+        // Ring destinations stay between 5 and 6 blocks; no unbounded strafing impulse.
+        double angle = next == State.EVADE ? 0.60D : next == State.ORBIT ? 0.32D : 0.0D;
+        double[] offsets = {angle * side, -angle * side, 0.0D, 0.55D * side, -0.55D * side};
+        for (double offset : offsets) {
+            double cos = Math.cos(offset), sin = Math.sin(offset);
+            double rx = radial.x * cos - radial.z * sin;
+            double rz = radial.x * sin + radial.z * cos;
+            double x = future.x + rx * 5.5D;
+            double z = future.z + rz * 5.5D;
+            double y = findStandingY(level, boss, x, z, target.getY());
+            if (!Double.isFinite(y)) continue;
+            var path = boss.getNavigation().createPath(BlockPos.containing(x, y, z), 0);
+            if (path == null || !path.canReach()) continue;
+            double speed = next == State.EVADE ? 1.10D
+                    : next == State.APPROACH && distance > 10.0D ? 1.04D : 0.72D;
+            if (boss.getNavigation().moveTo(path, speed)) return;
         }
-        double tangentX = -radialZ * side;
-        double tangentZ = radialX * side;
-        double separation = boss.distanceTo(target);
-        double destinationX;
-        double destinationZ;
-        if (separation < 3.4D) {
-            // Give the spear room while sliding off the target's attack line.
-            destinationX = boss.getX() + radialX * 2.8D + tangentX * 1.25D;
-            destinationZ = boss.getZ() + radialZ * 2.8D + tangentZ * 1.25D;
-        } else if (separation <= 6.4D
-                && Math.abs(boss.getY() - target.getY()) <= 1.6D) {
-            // Orbit in the 5-block threat band; never freeze like a turret.
-            destinationX = future.x + radialX * 5.15D + tangentX * 2.45D;
-            destinationZ = future.z + radialZ * 5.15D + tangentZ * 2.45D;
-        } else {
-            // Intercept the predicted route, with a small lateral approach.
-            destinationX = future.x + radialX * 5.0D + tangentX * 0.75D;
-            destinationZ = future.z + radialZ * 5.0D + tangentZ * 0.75D;
-        }
-        // Find a valid standing position near the desired destination.
-        double groundY = findStandingY(
-                level,
-                boss,
-                destinationX,
-                destinationZ,
-                target.getY()
-        );
+        // Stop a stale path instead of falling back to an unchecked cliff/liquid destination.
+        boss.getNavigation().stop();
+    }
 
-        double destinationY = Double.isFinite(groundY)
-                ? groundY
-                : target.getY();
-
-// Prefer tactical ground navigation.
-        boolean pathStarted = boss.getNavigation().moveTo(
-                destinationX,
-                destinationY,
-                destinationZ,
-                1.04D
-        );
-
-// If the tactical position cannot be reached,
-// fall back to a direct path toward the target.
-        if (!pathStarted && distanceSqr > 49.0D) {
-            boss.getNavigation().moveTo(target, 1.04D);
-        }
-
-        // Avoid continuously recalculating navigation every tick.
-        data.putLong(
-                NEXT_PATH_TAG,
-                now + 5 + boss.getRandom().nextInt(4)
-        );
+    private static void rememberPosition(CompoundTag data, LindverEntity boss) {
+        data.putDouble(LAST_X_TAG, boss.getX());
+        data.putDouble(LAST_Y_TAG, boss.getY());
+        data.putDouble(LAST_Z_TAG, boss.getZ());
     }
 
     /**
@@ -218,12 +213,15 @@ public final class LindverTacticalAI {
      */
     public static boolean blinkNear(ServerLevel level, LindverEntity boss,
                                     LivingEntity target, boolean attackBlink) {
+        if (!isEnemy(level, boss, target) || !boss.isAlive()
+                || boss.isSummoning() || ShenronStunHandler.isStunned(boss)) return false;
         Vec3 look = target.getLookAngle();
         double baseAngle = Math.atan2(-look.z, -look.x);
         double[] angleOffsets = {0.0D, Math.PI / 4, -Math.PI / 4,
                 Math.PI / 2, -Math.PI / 2, Math.PI * 3 / 4,
                 -Math.PI * 3 / 4, Math.PI};
-        double[] radii = {2.7D, 3.3D, 4.0D};
+        double[] radii = attackBlink ? new double[]{3.3D, 4.0D, 4.5D}
+                : new double[]{5.5D, 5.0D, 6.0D};
         Vec3 predicted = target.position().add(lead(target, attackBlink ? 1.5D : 2.0D));
         for (double radius : radii) {
             for (double offset : angleOffsets) {
@@ -231,10 +229,10 @@ public final class LindverTacticalAI {
                 double x = predicted.x + Math.cos(angle) * radius;
                 double z = predicted.z + Math.sin(angle) * radius;
                 double y = findStandingY(level, boss, x, z, target.getY());
-                // Airborne prey still can be chased: briefly teleport beside
-                // them, then let normal gravity pull Lindver down again.
-                if (!Double.isFinite(y))
-                    y = target.getY() + target.getBbHeight() * 0.12D;
+                // No airborne fallback: ground pursuit never teleports over an abyss.
+                if (!Double.isFinite(y)) continue;
+                if (Math.hypot(x - target.getX(), z - target.getZ())
+                        < (attackBlink ? 3.0D : 4.8D)) continue;
                 if (y <= level.getMinBuildHeight() + 1
                         || y >= level.getMaxBuildHeight() - 3) continue;
                 Vec3 shift = new Vec3(x - boss.getX(), y - boss.getY(), z - boss.getZ());
@@ -251,6 +249,9 @@ public final class LindverTacticalAI {
                 boss.getNavigation().stop();
                 boss.teleportTo(x, y, z);
                 boss.setDeltaMovement(Vec3.ZERO);
+                boss.setZza(0.0F);
+                boss.setXxa(0.0F);
+                boss.fallDistance = 0.0F;
                 level.sendParticles(ParticleTypes.PORTAL, x, y + 1.0D, z,
                         attackBlink ? 26 : 18, 0.4D, 0.8D, 0.4D, 0.09D);
                 if (attackBlink) {
@@ -268,18 +269,42 @@ public final class LindverTacticalAI {
     private static double findStandingY(ServerLevel level, LindverEntity boss,
                                         double x, double z, double desiredY) {
         int highest = Mth.floor(Math.min(level.getMaxBuildHeight() - 3, desiredY + 2.0D));
-        int lowest = Math.max(level.getMinBuildHeight() + 1, highest - 14);
+        int lowest = Math.max(level.getMinBuildHeight() + 1, Mth.floor(desiredY - 3.0D));
         for (int feetY = highest; feetY >= lowest; feetY--) {
-            BlockPos support = BlockPos.containing(x, feetY - 0.1D, z);
-            if (!level.hasChunkAt(support)
-                    || !level.getBlockState(support).isFaceSturdy(level, support, Direction.UP))
-                continue;
-            double standingY = support.getY() + 1.0D;
+            double standingY = feetY;
             AABB box = boss.getBoundingBox().move(x - boss.getX(),
                     standingY - boss.getY(), z - boss.getZ());
-            if (level.noCollision(boss, box)) return standingY;
+            if (!isSafeStandingBox(level, boss, box)) continue;
+            return standingY;
         }
         return Double.NaN;
+    }
+
+    /** Check the entire footprint, fluid/hazard clearance, loaded chunks and border. */
+    private static boolean isSafeStandingBox(ServerLevel level, LindverEntity boss, AABB box) {
+        BlockPos min = BlockPos.containing(box.minX + 0.001D, box.minY - 0.05D, box.minZ + 0.001D);
+        BlockPos max = BlockPos.containing(box.maxX - 0.001D, box.maxY, box.maxZ - 0.001D);
+        for (int x = min.getX(); x <= max.getX(); x++) {
+            for (int z = min.getZ(); z <= max.getZ(); z++) {
+                BlockPos floor = new BlockPos(x, min.getY(), z);
+                if (!level.hasChunkAt(floor) || !level.getWorldBorder().isWithinBounds(floor)) return false;
+                var support = level.getBlockState(floor);
+                if (!support.isFaceSturdy(level, floor, Direction.UP) || isHazard(level, floor)) return false;
+                for (int y = min.getY() + 1; y <= max.getY(); y++) {
+                    if (isHazard(level, new BlockPos(x, y, z))) return false;
+                }
+            }
+        }
+        return level.noCollision(boss, box);
+    }
+
+    private static boolean isHazard(ServerLevel level, BlockPos pos) {
+        var state = level.getBlockState(pos);
+        return !state.getFluidState().isEmpty() || state.is(BlockTags.FIRE)
+                || state.is(Blocks.MAGMA_BLOCK) || state.is(Blocks.CACTUS)
+                || state.is(Blocks.CAMPFIRE) || state.is(Blocks.SOUL_CAMPFIRE)
+                || state.is(Blocks.SWEET_BERRY_BUSH) || state.is(Blocks.WITHER_ROSE)
+                || state.is(Blocks.POWDER_SNOW);
     }
 
     /** Returns the same yaw used by Minecraft's body renderer and hit arc. */

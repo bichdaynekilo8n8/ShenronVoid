@@ -32,13 +32,13 @@ public final class LindverFallingSwordRenderer
     @Override
     public void render(LindverFallingSwordEntity sword, float yaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
-        float progress = sword.getChargeProgress();
+        float progress = sword.getChargeProgress(partialTick);
         float ease = progress * progress * (3.0F - 2.0F * progress);
         float scale = 0.14F + (LindverFallingSwordEntity.FULL_SCALE - 0.14F) * ease;
         float fade = 1.0F;
         if (sword.hasImpacted()) {
             // Tip remains embedded while the mesh shrinks into portal smoke.
-            fade = Math.max(0.01F, 1.0F - sword.getDissolveAge() / 18.0F);
+            fade = Math.max(0.01F, 1.0F - (sword.getDissolveAge() + partialTick) / 18.0F);
             scale *= fade;
         }
         poseStack.pushPose();

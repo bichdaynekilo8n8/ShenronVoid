@@ -1,6 +1,9 @@
 package com.bich.shenron.entity;
 
 import com.bich.shenron.combat.LindverFallingSwordSystem;
+import com.bich.shenron.combat.LindverMidSkillSupport;
+import com.bich.shenron.combat.LindverMidSkillRules;
+import net.minecraft.world.phys.AABB;
 import com.bich.shenron.registry.ModEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -46,6 +49,8 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
     private LindverEntity caster;
     private Vec3 aim = Vec3.ZERO;
     private double groundHeight;
+    private int castNumber;
+    private float previousCharge = 0.03F;
 
     public LindverFallingSwordEntity(EntityType<? extends LindverFallingSwordEntity> type,
                                      Level level) {
@@ -55,10 +60,13 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
     }
 
     public static LindverFallingSwordEntity summon(ServerLevel level, LindverEntity owner,
-                                                    Vec3 initialAim) {
+                                                    Vec3 initialAim, int castNumber) {
+        if (!owner.isAlive() || owner.level() != level
+                || !LindverMidSkillRules.finite(initialAim.x, initialAim.y, initialAim.z)) return null;
         LindverFallingSwordEntity sword = ModEntities.LINDVER_FALLING_SWORD.get().create(level);
         if (sword == null) return null;
         sword.caster = owner;
+        sword.castNumber = castNumber;
         sword.aim = initialAim;
         sword.setPos(initialAim.x, initialAim.y + ROOT_OFFSET, initialAim.z);
         return level.addFreshEntity(sword) ? sword : null;
@@ -75,6 +83,9 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
     public boolean isDropping() { return entityData.get(PHASE) == 1; }
     public boolean hasImpacted() { return entityData.get(PHASE) == 2; }
     public float getChargeProgress() { return entityData.get(PROGRESS); }
+    public float getChargeProgress(float partialTick) {
+        return Mth.lerp(partialTick, previousCharge, getChargeProgress());
+    }
     public int getDissolveAge() { return entityData.get(DISSOLVE_AGE); }
     public boolean isOwnedBy(LindverEntity owner) { return caster == owner; }
 
@@ -105,9 +116,9 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
     public void tick() {
         super.tick();
         setDeltaMovement(Vec3.ZERO);
-        if (level().isClientSide) return;
+        if (level().isClientSide) { previousCharge = getChargeProgress(); return; }
         if (!(level() instanceof ServerLevel server)
-                || caster == null || !caster.isAlive() || caster.isRemoved()
+                || caster == null || !caster.isAlive() || caster.isRemoved() || caster.level() != server
                 || tickCount > 210) {
             discard();
             return;
@@ -122,6 +133,7 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
             if (age >= AFTERMATH_TICKS) discard();
             return;
         }
+        if (!LindverFallingSwordSystem.isActive(caster)) { discard(); return; }
         if (!isDropping()) {
             if (!LindverFallingSwordSystem.isActive(caster)) discard();
             return;
@@ -129,7 +141,7 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
         double step = DROP_SPEED * caster.getAccelerationMultiplier();
         Vec3 tipFrom = position().add(0.0D, -BLADE_LENGTH, 0.0D);
         Vec3 tipTo = tipFrom.add(0.0D, -step, 0.0D);
-        if (!server.hasChunkAt(BlockPos.containing(tipTo))) {
+        if (!LindverMidSkillSupport.loaded(server, new AABB(tipFrom, tipTo).inflate(0.5D))) {
             discard();
             return;
         }
@@ -142,11 +154,11 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
         setPos(getX(), tipHeight + BLADE_LENGTH, getZ());
         server.sendParticles(ParticleTypes.END_ROD,
                 getX(), tipHeight + 2.1D, getZ(),
-                20, 0.5D, 2.6D, 0.5D, 0.06D);
+                12, 0.5D, 2.6D, 0.5D, 0.06D);
         if (madeContact) {
             entityData.set(PHASE, 2); // Mutate BEFORE attributed damage.
             Vec3 impact = new Vec3(getX(), tipHeight, getZ());
-            LindverFallingSwordSystem.impact(server, caster, impact);
+            LindverFallingSwordSystem.impact(server, caster, impact, castNumber, getUUID());
         }
     }
 

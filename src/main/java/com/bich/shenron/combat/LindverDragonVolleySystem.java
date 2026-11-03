@@ -51,6 +51,8 @@ public final class LindverDragonVolleySystem {
     private static final String ORBS_KEY = "ShenronVoidLindverDragonOrbs";
     private static final String CLOUDS_KEY = "ShenronVoidLindverDragonClouds";
     private static final String VOLLEY_SEQUENCE = "ShenronVoidLindverDragonVolleySequence";
+    private static final String REWARDED_VOLLEYS = "ShenronVoidLindverDragonRewardedVolleys";
+    private static final String CLOUD_HITS = "ShenronVoidLindverDragonCloudLastHits";
     private static final String RAGE_REWARDED = "ShenronVoidLindverDragonRageVolley";
     private static final String X = "X";
     private static final String Y = "Y";
@@ -71,7 +73,8 @@ public final class LindverDragonVolleySystem {
 
     public static int selectionWeight(ServerLevel level, LindverEntity boss,
                                       LivingEntity target) {
-        return LindverTacticalAI.isEnemy(level, boss, target)
+        return LindverCombatController.canBeginEarlySkill(level, boss, 3)
+                && LindverTacticalAI.isEnemy(level, boss, target)
                 && boss.distanceToSqr(target) <= SELECTION_RANGE * SELECTION_RANGE
                 && boss.hasLineOfSight(target)
                 && !boss.getPersistentData().contains(ORBS_KEY, Tag.TAG_LIST)
@@ -109,7 +112,9 @@ public final class LindverDragonVolleySystem {
 
     /** Six projectiles are created in one invocation and one server tick. */
     public static void launchVolley(ServerLevel level, LindverEntity boss, Vec3 locked) {
-        if (!boss.isAlive() || !Double.isFinite(locked.x)
+        if (!boss.isAlive() || boss.level() != level || ShenronStunHandler.isStunned(boss)
+                || boss.getPersistentData().contains(ORBS_KEY, Tag.TAG_LIST)
+                || !Double.isFinite(locked.x)
                 || !Double.isFinite(locked.y) || !Double.isFinite(locked.z)
                 || locked.lengthSqr() < 0.01D) return;
 
@@ -126,6 +131,7 @@ public final class LindverDragonVolleySystem {
                 boss.getY() + boss.getBbHeight() * 0.65D, boss.getZ())
                 .add(forward.scale(Math.max(0.9D, boss.getBbWidth() * 0.65D)));
 
+        Vec3 chest = new Vec3(boss.getX(), boss.getY() + boss.getBbHeight() * 0.65D, boss.getZ());
         ListTag orbs = new ListTag();
         for (int i = 0; i < VOLLEY_COUNT; i++) {
             double azimuth = boss.getRandom().nextDouble() * Math.PI * 2.0D;
@@ -137,6 +143,12 @@ public final class LindverDragonVolleySystem {
                     .add(upward.scale(sinAngle * Math.sin(azimuth))).normalize();
             Vec3 start = origin.add(sideways.scale((i - 2.5D) * 0.21D))
                     .add(upward.scale(i % 2 == 0 ? 0.14D : -0.14D));
+            if (!LindverEarlySkillLifecycle.loaded(level, chest, start, ORB_COLLISION_RADIUS)) continue;
+            HitResult muzzleWall = level.clip(new ClipContext(chest, start,
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
+            // Keep all six balls, but begin before a nearby wall instead of beyond it.
+            if (muzzleWall.getType() != HitResult.Type.MISS)
+                start = muzzleWall.getLocation().subtract(direction.scale(0.02D));
             CompoundTag orb = new CompoundTag();
             orb.putDouble(X, start.x);
             orb.putDouble(Y, start.y);
@@ -159,18 +171,39 @@ public final class LindverDragonVolleySystem {
                 SoundEvents.BLAZE_SHOOT, SoundSource.HOSTILE, 1.65F, 0.62F);
     }
 
+    public static void clear(LindverEntity boss) {
+        CompoundTag data = boss.getPersistentData();
+        data.remove(ORBS_KEY);
+        data.remove(CLOUDS_KEY);
+        data.remove(CLOUD_HITS);
+        data.remove(REWARDED_VOLLEYS);
+        data.remove(RAGE_REWARDED);
+    }
+
     @SubscribeEvent
     public static void tick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof LindverEntity boss)
                 || !(boss.level() instanceof ServerLevel level)) return;
         CompoundTag data = boss.getPersistentData();
         if (!boss.isAlive()) {
-            data.remove(ORBS_KEY);
-            data.remove(CLOUDS_KEY);
+            clear(boss);
             return;
         }
         advanceOrbs(level, boss, data);
         advanceBreathClouds(level, boss, data);
+        // Retain rewards only for casts with live balls/clouds (including command-driven overlaps).
+        Set<String> liveVolleys = new HashSet<>();
+        for (String key : new String[]{ORBS_KEY, CLOUDS_KEY}) {
+            ListTag entries = data.getList(key, Tag.TAG_COMPOUND);
+            for (int i = 0; i < entries.size(); i++)
+                liveVolleys.add(Integer.toString(entries.getCompound(i).getInt(VOLLEY)));
+        }
+        CompoundTag rewards = data.getCompound(REWARDED_VOLLEYS);
+        for (String key : new HashSet<>(rewards.getAllKeys()))
+            if (!liveVolleys.contains(key)) rewards.remove(key);
+        if (rewards.isEmpty()) data.remove(REWARDED_VOLLEYS);
+        else data.put(REWARDED_VOLLEYS, rewards);
+        if (!data.contains(CLOUDS_KEY)) data.remove(CLOUD_HITS);
     }
 
     private static void advanceOrbs(ServerLevel level, LindverEntity boss, CompoundTag data) {
@@ -183,10 +216,11 @@ public final class LindverDragonVolleySystem {
             if (age >= PROJECTILE_LIFETIME) continue;
             Vec3 from = new Vec3(orb.getDouble(X), orb.getDouble(Y), orb.getDouble(Z));
             Vec3 direction = new Vec3(orb.getDouble(DX), orb.getDouble(DY), orb.getDouble(DZ));
-            if (!Double.isFinite(direction.x) || !Double.isFinite(direction.y)
-                    || !Double.isFinite(direction.z) || direction.lengthSqr() < 0.8D)
+            if (age < 0 || !LindverEarlySkillRules.validVector(from.x, from.y, from.z)
+                    || !LindverEarlySkillRules.validDirection(direction.x, direction.y, direction.z))
                 continue;
             Vec3 to = from.add(direction.scale(SPEED * boss.getAccelerationMultiplier()));
+            if (!LindverEarlySkillLifecycle.loaded(level, from, to, HALF_EXPLOSION)) continue;
             HitResult wall = level.clip(new ClipContext(from, to,
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
             Vec3 stop = wall.getType() == HitResult.Type.MISS ? to : wall.getLocation();
@@ -200,8 +234,8 @@ public final class LindverDragonVolleySystem {
                         candidate.getBoundingBox().getCenter(),
                         ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
                 if (blocked.getType() != HitResult.Type.MISS) continue;
-                Vec3 hit = candidate.getBoundingBox().inflate(ORB_COLLISION_RADIUS)
-                        .clip(from, stop).orElse(null);
+                AABB collider = candidate.getBoundingBox().inflate(ORB_COLLISION_RADIUS);
+                Vec3 hit = collider.contains(from) ? from : collider.clip(from, stop).orElse(null);
                 if (hit != null && from.distanceToSqr(hit) < nearest) {
                     nearest = from.distanceToSqr(hit);
                     contact = hit;
@@ -209,7 +243,7 @@ public final class LindverDragonVolleySystem {
             }
             drawOrb(level, from, contact != null ? contact : to);
             if (contact != null) {
-                detonate(level, boss, data, contact, orb.getInt(VOLLEY));
+                detonate(level, boss, data, contact.subtract(direction.scale(0.02D)), orb.getInt(VOLLEY));
                 continue;
             }
             orb.putDouble(X, to.x);
@@ -254,6 +288,9 @@ public final class LindverDragonVolleySystem {
                 point.y + HALF_EXPLOSION, point.z + HALF_EXPLOSION);
         for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, area,
                 target -> LindverTacticalAI.isEnemy(level, boss, target))) {
+            if (level.clip(new ClipContext(point, victim.getBoundingBox().getCenter(),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss)).getType()
+                    != HitResult.Type.MISS) continue;
             // Each ball deals its own magic impact, even in one server tick.
             double currentHp = Math.max(0.0D, victim.getHealth());
             float amount = (float) Math.min(Float.MAX_VALUE, 24.0D + 0.02D * currentHp);
@@ -282,11 +319,15 @@ public final class LindverDragonVolleySystem {
         ListTag next = new ListTag();
         Set<UUID> cloudVictims = new HashSet<>();
         long now = level.getGameTime();
-        boolean damageTick = now % ZONE_HIT_INTERVAL == 0;
+        CompoundTag lastHits = data.getCompound(CLOUD_HITS);
+        // Expire old per-victim gates while retaining cooldowns shared across overlapping clouds.
+        for (String key : new HashSet<>(lastHits.getAllKeys()))
+            if (now - lastHits.getLong(key) > BREATH_ZONE_TICKS) lastHits.remove(key);
         for (int i = 0; i < saved.size(); i++) {
             CompoundTag cloud = saved.getCompound(i);
-            if (now >= cloud.getLong(END)) continue;
+            if (now > cloud.getLong(END) || now < cloud.getLong(START)) continue;
             Vec3 at = new Vec3(cloud.getDouble(X), cloud.getDouble(Y), cloud.getDouble(Z));
+            if (!LindverEarlySkillLifecycle.loaded(level, at, at, HALF_EXPLOSION)) continue;
             next.add(cloud);
             if (boss.tickCount % 3 == 0) {
                 level.sendParticles(ParticleTypes.DRAGON_BREATH,
@@ -297,16 +338,22 @@ public final class LindverDragonVolleySystem {
                         HALF_EXPLOSION * 0.76D, 0.32D,
                         HALF_EXPLOSION * 0.76D, 0.01D);
             }
-            // Globally aligned hits + shared UUID set: six overlapping clouds
-            // can NEVER damage the same entity more often than once per 0.5s.
-            if (!damageTick || now < cloud.getLong(START) + ZONE_HIT_INTERVAL)
-                continue;
+            // A five-second zone gets ten 0.5-second opportunities, including tick 100.
+            if (now < cloud.getLong(START) + ZONE_HIT_INTERVAL) continue;
             AABB area = new AABB(at.x - HALF_EXPLOSION, at.y - 1.15D,
                     at.z - HALF_EXPLOSION, at.x + HALF_EXPLOSION,
                     at.y + 1.85D, at.z + HALF_EXPLOSION);
             for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, area,
                     entity -> LindverTacticalAI.isEnemy(level, boss, entity))) {
-                if (!cloudVictims.add(victim.getUUID())) continue;
+                String id = victim.getUUID().toString();
+                if (cloudVictims.contains(victim.getUUID())
+                        || !LindverEarlySkillRules.cloudHitReady(now, cloud.getLong(START), cloud.getLong(END),
+                                lastHits.contains(id), lastHits.getLong(id))) continue;
+                if (level.clip(new ClipContext(at.add(0, 0.1D, 0), victim.getBoundingBox().getCenter(),
+                        ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss)).getType()
+                        != HitResult.Type.MISS) continue;
+                cloudVictims.add(victim.getUUID());
+                lastHits.putLong(id, now);
                 double maxHp = Math.max(0.0D, victim.getMaxHealth());
                 float amount = (float) Math.min(Float.MAX_VALUE, 2.0D + 0.01D * maxHp);
                 if (dealVolleyDamage(boss, victim,
@@ -315,8 +362,13 @@ public final class LindverDragonVolleySystem {
                 }
             }
         }
-        if (next.isEmpty()) data.remove(CLOUDS_KEY);
-        else data.put(CLOUDS_KEY, next);
+        if (next.isEmpty()) {
+            data.remove(CLOUDS_KEY);
+            data.remove(CLOUD_HITS);
+        } else {
+            data.put(CLOUDS_KEY, next);
+            data.put(CLOUD_HITS, lastHits);
+        }
     }
 
     /**
@@ -336,8 +388,11 @@ public final class LindverDragonVolleySystem {
     }
 
     private static void rewardFirstHit(LindverEntity boss, CompoundTag data, int volley) {
-        if (volley > 0 && data.getInt(RAGE_REWARDED) != volley) {
-            data.putInt(RAGE_REWARDED, volley);
+        CompoundTag rewarded = data.getCompound(REWARDED_VOLLEYS);
+        String key = Integer.toString(volley);
+        if (volley > 0 && !rewarded.contains(key)) {
+            rewarded.putBoolean(key, true);
+            data.put(REWARDED_VOLLEYS, rewarded);
             LindverRageSystem.onSkillHit(boss);
         }
     }

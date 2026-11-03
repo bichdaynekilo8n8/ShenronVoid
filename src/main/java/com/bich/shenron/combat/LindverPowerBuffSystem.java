@@ -31,6 +31,7 @@ public final class LindverPowerBuffSystem {
     public static final int BUFF_DURATION_TICKS = 200;
     public static final double TOTAL_DAMAGE_MULTIPLIER = 4.0D;
 
+    private static final String POSE_END_TAG = "ShenronVoidLindverPowerPoseUntil";
     private static final String BUFF_END_TAG = "ShenronVoidLindverPowerBuffUntil";
     private static final String BUFF_START_TAG = "ShenronVoidLindverPowerBuffStart";
     private static final DustParticleOptions PURPLE_POWER =
@@ -41,7 +42,7 @@ public final class LindverPowerBuffSystem {
     private LindverPowerBuffSystem() {}
 
     public static boolean isActive(LindverEntity lindver) {
-        if (lindver == null || !lindver.isAlive()) return false;
+        if (lindver == null || !lindver.isAlive() || lindver.isRemoved()) return false;
         CompoundTag data = lindver.getPersistentData();
         long until = data.getLong(BUFF_END_TAG);
         long now = lindver.level().getGameTime();
@@ -51,7 +52,8 @@ public final class LindverPowerBuffSystem {
     /** Ready weight for Lindver's special-skill selector (not the Rage bar). */
     public static int selectionWeight(ServerLevel level, LindverEntity lindver,
                                       LivingEntity target) {
-        return LindverTacticalAI.isEnemy(level, lindver, target) && !isActive(lindver)
+        return LindverCombatController.canBeginEarlySkill(level, lindver, 1)
+                && LindverTacticalAI.isEnemy(level, lindver, target) && !isActive(lindver)
                 ? SKILL_ONE_WEIGHT : 0;
     }
 
@@ -63,6 +65,9 @@ public final class LindverPowerBuffSystem {
         CompoundTag data = lindver.getPersistentData();
         data.putLong(BUFF_START_TAG, now);
         data.putLong(BUFF_END_TAG, now + BUFF_DURATION_TICKS);
+        data.putLong(POSE_END_TAG, now + 12L);
+        // Upper-body-only pose: the instant buff does not cancel ground locomotion.
+        lindver.setEarlySkillPose(LindverEarlySkillRules.POSE_POWER);
         LindverRageSystem.onSkillCast(lindver); // Every skill cast earns +2 Rage.
 
         double y = lindver.getY() + lindver.getBbHeight() * 0.55D;
@@ -98,13 +103,31 @@ public final class LindverPowerBuffSystem {
                 (double) amount * TOTAL_DAMAGE_MULTIPLIER));
     }
 
+    public static void clear(LindverEntity boss) {
+        boss.getPersistentData().remove(BUFF_START_TAG);
+        boss.getPersistentData().remove(BUFF_END_TAG);
+        boss.getPersistentData().remove(POSE_END_TAG);
+        if (boss.getEarlySkillPose() == LindverEarlySkillRules.POSE_POWER)
+            boss.setEarlySkillPose(LindverEarlySkillRules.POSE_NONE);
+    }
+
     /** Quiet, clearly visible violet-gold charge; no HUD or Rage bar added. */
     @SubscribeEvent
     public static void onLindverTick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof LindverEntity lindver)
-                || !(lindver.level() instanceof ServerLevel level) || !isActive(lindver)
-                || lindver.tickCount % 5 != 0) return;
-
+                || !(lindver.level() instanceof ServerLevel level)) return;
+        CompoundTag data = lindver.getPersistentData();
+        if (lindver.getEarlySkillPose() == LindverEarlySkillRules.POSE_POWER
+                && (level.getGameTime() >= data.getLong(POSE_END_TAG)
+                    || !lindver.isAlive() || ShenronStunHandler.isStunned(lindver))) {
+            lindver.setEarlySkillPose(LindverEarlySkillRules.POSE_NONE);
+            data.remove(POSE_END_TAG);
+        }
+        if (!isActive(lindver)) {
+            clear(lindver);
+            return;
+        }
+        if (lindver.tickCount % 5 != 0) return;
         long age = level.getGameTime() - lindver.getPersistentData().getLong(BUFF_START_TAG);
         double baseY = lindver.getY() + lindver.getBbHeight() * 0.2D;
         double radius = Math.max(0.65D, lindver.getBbWidth() * 0.85D);

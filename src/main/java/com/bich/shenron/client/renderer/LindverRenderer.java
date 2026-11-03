@@ -10,7 +10,6 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 import software.bernie.geckolib.util.Color;
-import com.mojang.math.Axis;
 
 /** Render only Lindver as the winged Ender-themed figure, never vanilla Wardens. */
 public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
@@ -58,9 +57,9 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
 
         poseStack.scale(scale, scale, scale);
 
-        // Correct the imported YSM model's reversed forward axis.
-        // This changes only the visual orientation, not combat yaw.
-        poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
+        // Rig audit: face/eyes point toward model -Z; Root has no Y rotation.
+        // GeckoLib already applies (180 - bodyYaw). A second 180 here reverses
+        // both the face and forward locomotion relative to the server's hit arc.
 
         super.render(
                 entity,

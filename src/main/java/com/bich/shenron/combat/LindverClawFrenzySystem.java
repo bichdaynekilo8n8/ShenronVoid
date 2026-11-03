@@ -1,6 +1,5 @@
 package com.bich.shenron.combat;
 
-import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.registry.ModDamageTypes;
@@ -17,9 +16,6 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import org.joml.Vector3f;
 
 /**
@@ -28,7 +24,6 @@ import org.joml.Vector3f;
  * victim is locked on cast; none of the four hits retargets or homes.
  * Damage is attributed to Lindver's Void type and may stack Death Mark.
  */
-@EventBusSubscriber(modid = ShenronMod.MODID)
 public final class LindverClawFrenzySystem {
     public static final int SELECTION_WEIGHT = 300;
     public static final double FINISH_TICK = 65.0D;
@@ -63,6 +58,8 @@ public final class LindverClawFrenzySystem {
 
     private LindverClawFrenzySystem() { }
 
+    private record Prepared(long tick, java.util.UUID target, Vec3 start, Vec3 targetAt, AttackPlan plan) { }
+    private static final java.util.Map<LindverEntity, Prepared> PLANS = new java.util.WeakHashMap<>();
     private record AttackPlan(Vec3 from, Vec3 land, double leapHeight) { }
 
     public static boolean isActive(LindverEntity caster) {
@@ -83,14 +80,19 @@ public final class LindverClawFrenzySystem {
 
     public static int selectionWeight(ServerLevel level, LindverEntity caster,
                                       LivingEntity target) {
-        if (!isBelowThirtyPercent(caster) || isActive(caster)) return 0;
-        return makePlan(level, caster, target) == null ? 0 : SELECTION_WEIGHT;
+        if (!LindverCombatController.canBeginMidSkill(level, caster, 8)
+                || !isBelowThirtyPercent(caster) || isActive(caster)
+                || !LindverTacticalAI.isEnemy(level, caster, target)) return 0;
+        return prepare(level, caster, target) == null ? 0 : SELECTION_WEIGHT;
     }
 
     public static boolean start(ServerLevel level, LindverEntity caster,
                                 LivingEntity target) {
-        if (!isBelowThirtyPercent(caster) || isActive(caster)) return false;
-        AttackPlan plan = makePlan(level, caster, target);
+        if (!LindverCombatController.canBeginMidSkill(level, caster, 8)
+                || !isBelowThirtyPercent(caster) || isActive(caster)
+                || !LindverTacticalAI.isEnemy(level, caster, target)) return false;
+        AttackPlan plan = prepare(level, caster, target);
+        PLANS.remove(caster);
         if (plan == null) return false;
         CompoundTag data = caster.getPersistentData();
         putPosition(data, plan.from, START_X, START_Y, START_Z);
@@ -102,9 +104,16 @@ public final class LindverClawFrenzySystem {
         data.putBoolean(ACTIVE, true);
         caster.getNavigation().stop();
         caster.setDeltaMovement(Vec3.ZERO);
-        caster.setCombatAnimationActive(false);
+        caster.setCombatAnimationActive(true);
+        caster.setNoGravity(true);
         caster.setClawStage(1);
-        caster.animateClawStrike(1);
+        caster.setMidSkillPose(LindverMidSkillRules.CLAW_ONE);
+        Vec3 heading = target.position().subtract(plan.from);
+        float yaw = (float) LindverMidSkillRules.yaw(heading.x, heading.z);
+        caster.setYRot(yaw);
+        caster.setYBodyRot(yaw);
+        caster.setYHeadRot(yaw);
+        caster.fallDistance = 0.0F;
         LindverRageSystem.onSkillCast(caster);
         level.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
                 SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 1.0F, 1.25F);
@@ -115,6 +124,7 @@ public final class LindverClawFrenzySystem {
     public static void advance(ServerLevel level, LindverEntity caster, LivingEntity target,
                                double previous, double elapsed) {
         if (!isActive(caster)) return;
+        if (!LindverMidSkillSupport.validCaster(level, caster, target)) { finish(caster); return; }
         CompoundTag data = caster.getPersistentData();
         Vec3 start = getPosition(data, START_X, START_Y, START_Z);
         Vec3 land = getPosition(data, LAND_X, LAND_Y, LAND_Z);
@@ -139,25 +149,25 @@ public final class LindverClawFrenzySystem {
 
         if (crossed(previous, elapsed, SECOND_START)) {
             caster.setClawStage(2);
-            caster.animateClawStrike(2);
+            caster.setMidSkillPose(LindverMidSkillRules.CLAW_TWO);
         }
         if (crossed(previous, elapsed, SECOND_HIT))
             clawHit(level, caster, target, 2, 8.0D, 0.0D);
 
         if (crossed(previous, elapsed, THIRD_START)) {
             caster.setClawStage(3);
-            caster.animateClawStrike(3);
+            caster.setMidSkillPose(LindverMidSkillRules.CLAW_THREE);
         }
         if (crossed(previous, elapsed, THIRD_HIT))
             clawHit(level, caster, target, 3, 12.0D, 0.0D);
 
         if (crossed(previous, elapsed, POUNCE_START)) {
             caster.setClawStage(4);
-            caster.animateClawStrike(4);
+            caster.setMidSkillPose(LindverMidSkillRules.CLAW_POUNCE);
             caster.setNoGravity(true);
             caster.setOnGround(false);
             level.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                    SoundEvents.TRIDENT_RIPTIDE_3, SoundSource.HOSTILE, 1.25F, 0.95F);
+                    SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.HOSTILE, 1.25F, 0.95F);
         }
         if (elapsed >= POUNCE_START && !data.getBoolean(IMPACTED)) {
             double progress = Mth.clamp((elapsed - POUNCE_START)
@@ -173,7 +183,9 @@ public final class LindverClawFrenzySystem {
         }
         if (crossed(previous, elapsed, POUNCE_IMPACT) && !data.getBoolean(IMPACTED)) {
             data.putBoolean(IMPACTED, true);
-            caster.setOnGround(true);
+            caster.setNoGravity(false);
+            caster.fallDistance = 0.0F;
+            caster.setMidSkillPose(LindverMidSkillRules.CLAW_LAND);
             clawHit(level, caster, target, 4, 24.0D, 0.05D);
             level.sendParticles(ParticleTypes.EXPLOSION, land.x, land.y + 0.15D,
                     land.z, 6, 0.7D, 0.18D, 0.7D, 0.01D);
@@ -186,11 +198,11 @@ public final class LindverClawFrenzySystem {
         }
 
         caster.setDeltaMovement(Vec3.ZERO);
-        if (caster.tickCount % 2 == 0) emitClawAura(level, caster, elapsed);
+        if (caster.tickCount % 3 == 0) emitClawAura(level, caster, elapsed);
     }
 
     private static boolean crossed(double previous, double elapsed, double threshold) {
-        return previous < threshold && elapsed >= threshold;
+        return LindverMidSkillRules.crossed(previous, elapsed, threshold);
     }
 
     /** Every strike has its own real hit test and separate Void damage event. */
@@ -259,11 +271,20 @@ public final class LindverClawFrenzySystem {
                 .add(forward.scale(0.25D)).add(0.0D, 1.6D, 0.0D);
         double spread = elapsed >= POUNCE_START ? 0.65D : 0.44D;
         level.sendParticles(VOID_CLAW, wrist.x, wrist.y, wrist.z,
-                12, spread, 0.40D, spread, 0.028D);
+                8, spread, 0.40D, spread, 0.028D);
         level.sendParticles(ParticleTypes.REVERSE_PORTAL, wrist.x, wrist.y, wrist.z,
-                5, spread, 0.34D, spread, 0.015D);
+                3, spread, 0.34D, spread, 0.015D);
         level.sendParticles(CLAW_EDGE, wrist.x, wrist.y, wrist.z,
-                4, spread * 0.65D, 0.30D, spread * 0.65D, 0.01D);
+                3, spread * 0.65D, 0.30D, spread * 0.65D, 0.01D);
+    }
+
+    private static AttackPlan prepare(ServerLevel level, LindverEntity caster, LivingEntity target) {
+        Prepared saved = PLANS.get(caster);
+        if (saved != null && saved.tick == level.getGameTime() && saved.target.equals(target.getUUID())
+                && saved.start.equals(caster.position()) && saved.targetAt.equals(target.position())) return saved.plan;
+        AttackPlan plan = makePlan(level, caster, target);
+        PLANS.put(caster, new Prepared(level.getGameTime(), target.getUUID(), caster.position(), target.position(), plan));
+        return plan;
     }
 
     /** Verify the entire straight dash and enough headroom for the last pounce. */
@@ -276,7 +297,9 @@ public final class LindverClawFrenzySystem {
         Vec3 difference = target.position().subtract(from);
         Vec3 horizontal = new Vec3(difference.x, 0.0D, difference.z);
         if (horizontal.lengthSqr() < 1.0E-4D) return null;
-        Vec3 plan = target.position().subtract(horizontal.normalize().scale(2.05D));
+        // Do not reverse the lunge when an enemy is already inside the stand-off distance.
+        Vec3 plan = LindverMidSkillRules.canLunge(horizontal.length())
+                ? target.position().subtract(horizontal.normalize().scale(2.05D)) : from;
         Vec3 scanStart = plan.add(0.0D, 0.30D, 0.0D);
         Vec3 scanEnd = plan.add(0.0D, -7.0D, 0.0D);
         if (!level.hasChunkAt(BlockPos.containing(scanStart))
@@ -285,47 +308,29 @@ public final class LindverClawFrenzySystem {
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster));
         if (floor.getType() == HitResult.Type.MISS) return null;
         Vec3 landing = new Vec3(plan.x, floor.getLocation().y + 0.035D, plan.z);
-        if (!finite(landing) || Math.abs(landing.y - from.y) > 2.5D) return null;
+        if (!finite(landing) || Math.abs(landing.y - from.y) > 2.5D
+                || !LindverMidSkillSupport.safeFloor(level, caster, landing)) return null;
 
-        int segments = Math.max(8, (int) Math.ceil(from.distanceTo(landing) * 4.0D));
-        for (int i = 1; i <= segments; i++) {
-            Vec3 point = from.lerp(landing, i / (double) segments);
-            if (!level.hasChunkAt(BlockPos.containing(point))
-                    || !level.noCollision(caster,
-                            caster.getBoundingBox().move(point.subtract(from)))) return null;
-        }
-
-        for (double height : new double[] {4.0D, 3.0D, 2.4D}) {
-            boolean free = true;
-            for (int i = 1; i <= 14; i++) {
-                double lifted = height * i / 14.0D;
-                Vec3 point = landing.add(0.0D, lifted, 0.0D);
-                if (!level.hasChunkAt(BlockPos.containing(point))
-                        || !level.noCollision(caster,
-                                caster.getBoundingBox().move(point.subtract(from)))) {
-                    free = false;
-                    break;
-                }
+        AABB dash = caster.getBoundingBox().expandTowards(landing.subtract(from));
+        if (!LindverMidSkillSupport.loaded(level, dash)) return null;
+        int segments = Math.max(1, (int) Math.ceil(from.distanceTo(landing) / 0.26D));
+        if (!level.noCollision(caster, dash)) {
+            for (int i = 1; i <= segments; i++) {
+                Vec3 point = from.lerp(landing, i / (double) segments);
+                if (!level.noCollision(caster, caster.getBoundingBox().move(point.subtract(from)))) return null;
             }
-            if (free) return new AttackPlan(from, landing, height);
+        }
+        AABB landed = caster.getBoundingBox().move(landing.subtract(from));
+        for (double height : new double[] {4.0D, 3.0D, 2.4D}) {
+            AABB column = landed.expandTowards(0, height, 0);
+            if (LindverMidSkillSupport.loaded(level, column) && level.noCollision(caster, column))
+                return new AttackPlan(from, landing, height);
         }
         return null;
     }
 
     private static boolean moveSafely(ServerLevel level, LindverEntity caster, Vec3 to) {
-        if (!finite(to)) return false;
-        Vec3 from = caster.position();
-        Vec3 delta = to.subtract(from);
-        int samples = Math.max(1, (int) Math.ceil(delta.length() / 0.26D));
-        for (int i = 1; i <= samples; i++) {
-            Vec3 next = from.lerp(to, i / (double) samples);
-            if (!level.hasChunkAt(BlockPos.containing(next))
-                    || !level.noCollision(caster,
-                            caster.getBoundingBox().move(next.subtract(caster.position()))))
-                return false;
-            caster.setPos(next.x, next.y, next.z);
-        }
-        return true;
+        return LindverMidSkillSupport.move(level, caster, to);
     }
 
     private static void putPosition(CompoundTag tag, Vec3 pos,
@@ -345,9 +350,13 @@ public final class LindverClawFrenzySystem {
     }
 
     public static void finish(LindverEntity caster) {
+        PLANS.remove(caster);
         CompoundTag data = caster.getPersistentData();
         if (!data.getBoolean(ACTIVE)) return;
-        caster.setNoGravity(data.getBoolean(OLD_NO_GRAVITY));
+        caster.setNoGravity(false);
+        caster.fallDistance = 0.0F;
+        caster.setCombatAnimationActive(false);
+        caster.setMidSkillPose(LindverMidSkillRules.NONE);
         caster.setClawStage(0);
         caster.setDeltaMovement(Vec3.ZERO);
         data.remove(ACTIVE);
@@ -363,9 +372,4 @@ public final class LindverClawFrenzySystem {
         data.remove(POUNCE_HEIGHT);
     }
 
-    @SubscribeEvent
-    public static void onDeath(LivingDeathEvent event) {
-        if (event.getEntity() instanceof LindverEntity caster && isActive(caster))
-            finish(caster);
-    }
 }

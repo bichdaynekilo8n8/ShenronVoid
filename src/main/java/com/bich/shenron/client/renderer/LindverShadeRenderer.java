@@ -1,6 +1,8 @@
 package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.client.model.LindverShadeGeoModel;
+import com.mojang.blaze3d.vertex.PoseStack;
+import software.bernie.geckolib.util.Color;
 import com.bich.shenron.entity.LindverShadeEntity;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -21,6 +23,27 @@ public final class LindverShadeRenderer extends GeoEntityRenderer<LindverShadeEn
                                     MultiBufferSource buffers, float partialTick) {
         return entity.isShadow() ? RenderType.entityTranslucent(texture)
                 : RenderType.entityCutoutNoCull(texture);
+    }
+
+    @Override
+    public Color getRenderColor(LindverShadeEntity entity, float partialTick, int packedLight) {
+        if (entity.isTrap()) {
+            int alpha = 155 + (int)(25 * Math.sin((entity.tickCount + partialTick) * 0.25D));
+            return entity.getTrapRemainingTicks() <= 20 ? Color.ofRGBA(235, 85, 150, alpha + 30)
+                    : Color.ofRGBA(160, 105, 230, alpha);
+        }
+        return entity.isShadow() ? Color.ofRGBA(162, 110, 225, 155)
+                : Color.ofRGBA(220, 200, 255, 255);
+    }
+
+    @Override
+    public void render(LindverShadeEntity entity, float yaw, float partialTick,
+                       PoseStack poses, MultiBufferSource buffers, int light) {
+        poses.pushPose();
+        float scale = entity.getChainScale();
+        poses.scale(scale, scale, scale);
+        super.render(entity, yaw, partialTick, poses, buffers, light);
+        poses.popPose();
     }
 
     @Override

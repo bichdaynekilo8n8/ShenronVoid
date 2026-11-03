@@ -1,6 +1,5 @@
 package com.bich.shenron.combat;
 
-import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.LindverEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -15,9 +14,6 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import org.joml.Vector3f;
 
 /**
@@ -25,7 +21,6 @@ import org.joml.Vector3f;
  * and smash into a LOCKED landing spot. No homing, midair teleport or block
  * destruction. Only the original victim can be damaged, once at contact.
  */
-@EventBusSubscriber(modid = ShenronMod.MODID)
 public final class LindverDiveSlamSystem {
     public static final int SELECTION_WEIGHT = 1000;
     public static final double FINISH_TICK = 36.0D;
@@ -51,6 +46,8 @@ public final class LindverDiveSlamSystem {
 
     private LindverDiveSlamSystem() { }
 
+    private record Prepared(long tick, java.util.UUID target, Vec3 start, Vec3 targetAt, JumpPlan plan) { }
+    private static final java.util.Map<LindverEntity, Prepared> PLANS = new java.util.WeakHashMap<>();
     private record JumpPlan(Vec3 start, Vec3 land, double height) { }
 
     public static boolean isActive(LindverEntity caster) {
@@ -59,12 +56,17 @@ public final class LindverDiveSlamSystem {
 
     public static int selectionWeight(ServerLevel level, LindverEntity caster,
                                       LivingEntity target) {
-        return calculateJump(level, caster, target) == null ? 0 : SELECTION_WEIGHT;
+        if (!LindverCombatController.canBeginMidSkill(level, caster, 7)
+                || !LindverTacticalAI.isEnemy(level, caster, target)) return 0;
+        return prepare(level, caster, target) == null ? 0 : SELECTION_WEIGHT;
     }
 
     public static boolean start(ServerLevel level, LindverEntity caster,
                                 LivingEntity target) {
-        JumpPlan plan = calculateJump(level, caster, target);
+        if (!LindverCombatController.canBeginMidSkill(level, caster, 7)
+                || !LindverTacticalAI.isEnemy(level, caster, target)) return false;
+        JumpPlan plan = prepare(level, caster, target);
+        PLANS.remove(caster);
         if (plan == null) return false;
         CompoundTag data = caster.getPersistentData();
         data.putDouble(START_X, plan.start.x);
@@ -81,7 +83,13 @@ public final class LindverDiveSlamSystem {
         caster.setNoGravity(true);
         caster.setOnGround(false);
         caster.setDeltaMovement(Vec3.ZERO);
-        caster.setCombatAnimationActive(false);
+        caster.setCombatAnimationActive(true);
+        caster.setMidSkillPose(LindverMidSkillRules.DIVE_FLIGHT);
+        float yaw = (float) LindverMidSkillRules.yaw(plan.land.x - plan.start.x, plan.land.z - plan.start.z);
+        caster.setYRot(yaw);
+        caster.setYBodyRot(yaw);
+        caster.setYHeadRot(yaw);
+        caster.fallDistance = 0.0F;
         LindverRageSystem.onSkillCast(caster);
 
         level.sendParticles(ParticleTypes.CLOUD, caster.getX(), caster.getY() + 0.15D,
@@ -89,7 +97,7 @@ public final class LindverDiveSlamSystem {
         level.sendParticles(VIOLET, caster.getX(), caster.getY() + 1.0D,
                 caster.getZ(), 26, 0.7D, 1.05D, 0.7D, 0.05D);
         level.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
-                SoundEvents.TRIDENT_RIPTIDE_3, SoundSource.HOSTILE, 1.25F, 0.78F);
+                SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.HOSTILE, 1.25F, 0.78F);
         return true;
     }
 
@@ -97,6 +105,7 @@ public final class LindverDiveSlamSystem {
     public static void advance(ServerLevel level, LindverEntity caster, LivingEntity target,
                                double previous, double elapsed) {
         if (!isActive(caster)) return;
+        if (!LindverMidSkillSupport.validCaster(level, caster, target)) { finish(caster); return; }
         CompoundTag data = caster.getPersistentData();
         if (data.getBoolean(IMPACTED)) return;
         Vec3 start = readPoint(data, START_X, START_Y, START_Z);
@@ -111,35 +120,32 @@ public final class LindverDiveSlamSystem {
         // tunneling through an edge when low HP accelerates the action clock.
         double fromT = Mth.clamp(previous / LAND_TICK, 0.0D, 1.0D);
         double toT = Mth.clamp(elapsed / LAND_TICK, 0.0D, 1.0D);
-        int substeps = Math.max(1, (int) Math.ceil((toT - fromT) * 96.0D));
+        int substeps = Math.max(1, (int) Math.ceil((toT - fromT) / 0.035D));
         for (int i = 1; i <= substeps && toT > fromT; i++) {
             double t = fromT + (toT - fromT) * i / substeps;
             Vec3 next = arc(start, landing, height, t);
-            Vec3 movement = next.subtract(caster.position());
-            AABB moved = caster.getBoundingBox().move(movement);
-            if (!level.hasChunkAt(BlockPos.containing(next))
-                    || !level.noCollision(caster, moved)) {
+            if (!LindverMidSkillSupport.move(level, caster, next)) {
                 finish(caster);
                 return;
             }
-            caster.setPos(next.x, next.y, next.z);
         }
+
         caster.setNoGravity(true);
         caster.setDeltaMovement(Vec3.ZERO);
         if (elapsed < LAND_TICK) caster.setOnGround(false);
 
         if (previous < SPEAR_TICK && elapsed >= SPEAR_TICK) {
             caster.setCombatAnimationActive(true);
-            caster.animateSpearStrike();
+            caster.setMidSkillPose(LindverMidSkillRules.DIVE_STRIKE);
             level.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
                     SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 1.5F, 0.65F);
         }
-        if (caster.tickCount % 2 == 0 && elapsed < LAND_TICK) {
+        if (caster.tickCount % 3 == 0 && elapsed < LAND_TICK) {
             Vec3 aura = caster.position().add(0.0D, 1.1D, 0.0D);
             level.sendParticles(VIOLET, aura.x, aura.y, aura.z,
-                    12, 0.5D, 0.65D, 0.5D, 0.025D);
+                    8, 0.5D, 0.65D, 0.5D, 0.025D);
             level.sendParticles(ParticleTypes.END_ROD, aura.x, aura.y, aura.z,
-                    4, 0.34D, 0.35D, 0.34D, 0.02D);
+                    3, 0.34D, 0.35D, 0.34D, 0.02D);
         }
         // A stationary warning ring makes the locked impact location readable
         // to players. Its center never follows the moving target.
@@ -156,7 +162,9 @@ public final class LindverDiveSlamSystem {
         }
         if (previous < LAND_TICK && elapsed >= LAND_TICK) {
             data.putBoolean(IMPACTED, true); // Exactly one hit, even across save/reload.
-            caster.setOnGround(true);
+            caster.setNoGravity(false);
+            caster.fallDistance = 0.0F;
+            caster.setMidSkillPose(LindverMidSkillRules.DIVE_LAND);
             impact(level, caster, target, landing);
         }
     }
@@ -206,6 +214,15 @@ public final class LindverDiveSlamSystem {
         }
     }
 
+    private static JumpPlan prepare(ServerLevel level, LindverEntity caster, LivingEntity target) {
+        Prepared saved = PLANS.get(caster);
+        if (saved != null && saved.tick == level.getGameTime() && saved.target.equals(target.getUUID())
+                && saved.start.equals(caster.position()) && saved.targetAt.equals(target.position())) return saved.plan;
+        JumpPlan plan = calculateJump(level, caster, target);
+        PLANS.put(caster, new Prepared(level.getGameTime(), target.getUUID(), caster.position(), target.position(), plan));
+        return plan;
+    }
+
     /** The launch and landing points are computed exactly once, at cast time. */
     private static JumpPlan calculateJump(ServerLevel level, LindverEntity caster,
                                           LivingEntity target) {
@@ -227,7 +244,8 @@ public final class LindverDiveSlamSystem {
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster));
         if (floor.getType() == HitResult.Type.MISS) return null;
         Vec3 landing = new Vec3(planned.x, floor.getLocation().y + 0.03D, planned.z);
-        if (!valid(landing) || Math.abs(landing.y - start.y) > 4.0D) return null;
+        if (!valid(landing) || Math.abs(landing.y - start.y) > 4.0D
+                || !LindverMidSkillSupport.safeFloor(level, caster, landing)) return null;
         for (double height : new double[] {5.3D, 4.1D, 3.0D}) {
             if (arcIsClear(level, caster, start, landing, height))
                 return new JumpPlan(start, landing, height);
@@ -237,10 +255,11 @@ public final class LindverDiveSlamSystem {
 
     private static boolean arcIsClear(ServerLevel level, LindverEntity caster,
                                       Vec3 start, Vec3 landing, double height) {
-        // 80 samples also cover long 22-block jumps; no new chunk is loaded.
-        for (int i = 1; i <= 80; i++) {
-            Vec3 at = arc(start, landing, height, i / 80.0D);
-            if (!level.hasChunkAt(BlockPos.containing(at))) return false;
+        AABB volume = caster.getBoundingBox().expandTowards(landing.subtract(start)).expandTowards(0, height, 0);
+        if (!LindverMidSkillSupport.loaded(level, volume)) return false;
+        int samples = LindverMidSkillRules.arcSamples(start.distanceTo(landing), height);
+        for (int i = 1; i <= samples; i++) {
+            Vec3 at = arc(start, landing, height, i / (double) samples);
             AABB atBox = caster.getBoundingBox().move(at.subtract(start));
             if (!level.noCollision(caster, atBox)) return false;
         }
@@ -248,10 +267,10 @@ public final class LindverDiveSlamSystem {
     }
 
     private static Vec3 arc(Vec3 start, Vec3 landing, double height, double t) {
-        double eased = t * t * (3.0D - 2.0D * t);
+        double eased = LindverMidSkillRules.smooth(t);
         // Rising and landing smoothly, with the peak close to the midpoint.
         return start.lerp(landing, eased).add(0.0D,
-                height * 4.0D * t * (1.0D - t), 0.0D);
+                LindverMidSkillRules.arcHeight(height, t), 0.0D);
     }
 
     private static Vec3 readPoint(CompoundTag data, String x, String y, String z) {
@@ -265,9 +284,12 @@ public final class LindverDiveSlamSystem {
 
     /** Called on completion, interruption, loss of target and death. */
     public static void finish(LindverEntity caster) {
+        PLANS.remove(caster);
         CompoundTag data = caster.getPersistentData();
         if (!data.getBoolean(ACTIVE)) return;
-        caster.setNoGravity(data.getBoolean(OLD_GRAVITY));
+        caster.setNoGravity(false);
+        caster.fallDistance = 0.0F;
+        caster.setMidSkillPose(LindverMidSkillRules.NONE);
         caster.setDeltaMovement(Vec3.ZERO);
         caster.setCombatAnimationActive(false);
         data.remove(ACTIVE);
@@ -282,9 +304,4 @@ public final class LindverDiveSlamSystem {
         data.remove(HEIGHT);
     }
 
-    @SubscribeEvent
-    public static void onDeath(LivingDeathEvent event) {
-        if (event.getEntity() instanceof LindverEntity caster && isActive(caster))
-            finish(caster);
-    }
 }
