@@ -178,8 +178,38 @@ public final class LindverTacticalAI {
             destinationX = future.x + radialX * 5.0D + tangentX * 0.75D;
             destinationZ = future.z + radialZ * 5.0D + tangentZ * 0.75D;
         }
-        boss.getNavigation().moveTo(destinationX, target.getY(), destinationZ, 1.04D);
-        data.putLong(NEXT_PATH_TAG, now + 5 + boss.getRandom().nextInt(4));
+        // Find a valid standing position near the desired destination.
+        double groundY = findStandingY(
+                level,
+                boss,
+                destinationX,
+                destinationZ,
+                target.getY()
+        );
+
+        double destinationY = Double.isFinite(groundY)
+                ? groundY
+                : target.getY();
+
+// Prefer tactical ground navigation.
+        boolean pathStarted = boss.getNavigation().moveTo(
+                destinationX,
+                destinationY,
+                destinationZ,
+                1.04D
+        );
+
+// If the tactical position cannot be reached,
+// fall back to a direct path toward the target.
+        if (!pathStarted && distanceSqr > 49.0D) {
+            boss.getNavigation().moveTo(target, 1.04D);
+        }
+
+        // Avoid continuously recalculating navigation every tick.
+        data.putLong(
+                NEXT_PATH_TAG,
+                now + 5 + boss.getRandom().nextInt(4)
+        );
     }
 
     /**

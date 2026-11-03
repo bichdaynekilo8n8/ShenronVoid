@@ -19,8 +19,12 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
-import net.minecraft.world.entity.ai.control.FlyingMoveControl;
-import net.minecraft.world.entity.ai.navigation.FlyingPathNavigation;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import com.bich.shenron.combat.LindverAerialAssaultSystem;
+import com.bich.shenron.combat.LindverClawFrenzySystem;
+import com.bich.shenron.combat.LindverDiveSlamSystem;
+import com.bich.shenron.combat.LindverHomingBarrageSystem;
+import com.bich.shenron.combat.LindverSwordStormSystem;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.Level;
 import software.bernie.geckolib.animatable.GeoEntity;
@@ -63,10 +67,15 @@ public final class LindverEntity extends Monster implements GeoEntity {
 
     private final AnimatableInstanceCache geckoCache = GeckoLibUtil.createInstanceCache(this);
 
-    public LindverEntity(EntityType<? extends LindverEntity> type, Level level) {
+    public LindverEntity(
+            EntityType<? extends LindverEntity> type,
+            Level level
+    ) {
         super(type, level);
-        this.moveControl = new FlyingMoveControl(this, 20, true);
-        this.setNoGravity(true);
+
+        // Normal combat uses Minecraft's ground movement controller.
+        // Airborne skills temporarily control flight themselves.
+        this.setNoGravity(false);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -84,9 +93,12 @@ public final class LindverEntity extends Monster implements GeoEntity {
 
     @Override
     protected PathNavigation createNavigation(Level level) {
-        FlyingPathNavigation path = new FlyingPathNavigation(this, level);
-        path.setCanOpenDoors(false);
-        return path;
+        GroundPathNavigation navigation =
+                new GroundPathNavigation(this, level);
+
+        navigation.setCanOpenDoors(false);
+
+        return navigation;
     }
 
     @Override
@@ -184,6 +196,14 @@ public final class LindverEntity extends Monster implements GeoEntity {
         return this.entityData.get(DATA_COMBAT_ANIMATING);
     }
 
+    private boolean isAirborneSkillActive() {
+        return LindverAerialAssaultSystem.isActive(this)
+                || LindverClawFrenzySystem.isActive(this)
+                || LindverDiveSlamSystem.isActive(this)
+                || LindverHomingBarrageSystem.isActive(this)
+                || LindverSwordStormSystem.isActive(this);
+    }
+
     /** Phase-4 materialization: visible, stationary and immune until fully formed. */
     public void beginSummoning(int ticks) {
         if (this.level().isClientSide) return;
@@ -258,7 +278,11 @@ public final class LindverEntity extends Monster implements GeoEntity {
     public void tick() {
         if (!this.level().isClientSide && this.isAlive()) {
             // Old world saves may contain a vanilla NoGravity=false tag.
-            if (!this.isNoGravity()) this.setNoGravity(true);
+            // Restore normal gravity outside airborne skills.
+            // Also repairs the persistent NoGravity state from older saves.
+            if (!isAirborneSkillActive() && this.isNoGravity()) {
+                this.setNoGravity(false);
+            }
             refreshAcceleration();
             if (isSummoning()) {
                 this.getNavigation().stop();

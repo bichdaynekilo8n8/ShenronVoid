@@ -35,6 +35,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
 /** OP-only development and fight-management commands under /sv. */
 @EventBusSubscriber(modid = ShenronMod.MODID)
@@ -324,7 +325,9 @@ public final class ShenronVoidCommands {
         return fail(source, "Không tìm thấy boss.");
     }
 
-    private static int aiTarget(CommandContext<CommandSourceStack> context, Entity explicit) {
+
+    private static int aiTarget(CommandContext<CommandSourceStack> context, Entity explicit)
+            throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
         ServerPlayer player = EntityArgument.getPlayer(context, "player");
         Entity boss = resolveCombatBoss(source, explicit);

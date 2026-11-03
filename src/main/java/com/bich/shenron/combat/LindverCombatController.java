@@ -551,6 +551,7 @@ public final class LindverCombatController {
                 && actionMode != ATTACK_IMPALE
                 && actionMode != ATTACK_AERIAL_ASSAULT
                 && actionMode != ATTACK_ULTIMATE_LASER
+                && actionMode != ATTACK_ENDER_DRAGON_SHADOW
                 && (actionMode != ATTACK_DRAGON_VOLLEY
                         || clock.getDouble(ATTACK_TIME_TAG) >= DRAGON_ANIMATION_START)
                 && (actionMode != ATTACK_FALLING_SWORD
@@ -1114,17 +1115,7 @@ public final class LindverCombatController {
             Entity found = level.getEntity(data.getUUID(ATTACK_VICTIM_TAG));
             if (found instanceof LivingEntity living) target = living;
         }
-        if (target == null || !target.isAlive() || !target.level().equals(level)) {
-            finishAttack(lindver, data);
-            return;
-        }
-
-        if (mode == ATTACK_AERIAL_ASSAULT) {
-            LindverAerialAssaultSystem.advance(level, lindver, target);
-            if (!LindverAerialAssaultSystem.isActive(lindver)) finishAttack(lindver, data);
-            return;
-        }
-
+        // A launched Skill 13 belongs to its locked flight, not the original victim.
         if (mode == ATTACK_ENDER_DRAGON_SHADOW) {
             double previous = data.getDouble(ATTACK_TIME_TAG);
             double elapsed = previous + Math.max(1.0D, Math.min(1.99D, speed));
@@ -1133,6 +1124,17 @@ public final class LindverCombatController {
                     level, lindver, target, previous, elapsed);
             if (!LindverEnderDragonShadowSystem.isActive(lindver))
                 finishAttack(lindver, data);
+            return;
+        }
+
+        if (target == null || !target.isAlive() || !target.level().equals(level)) {
+            finishAttack(lindver, data);
+            return;
+        }
+
+        if (mode == ATTACK_AERIAL_ASSAULT) {
+            LindverAerialAssaultSystem.advance(level, lindver, target);
+            if (!LindverAerialAssaultSystem.isActive(lindver)) finishAttack(lindver, data);
             return;
         }
 
@@ -1250,6 +1252,27 @@ public final class LindverCombatController {
             if (elapsed >= COMBO_FINISH_TICK) finishAttack(lindver, data);
         } else {
             finishAttack(lindver, data);
+        }
+    }
+
+    /** Only Skill 13 is reset here; saved non-persistent projectiles cannot resume on world load. */
+    public static void cancelEnderDragonShadow(LindverEntity lindver) {
+        if (lindver == null || !(lindver.level() instanceof ServerLevel level)) return;
+        if (getCurrentSkillId(lindver) == 13) finishAttack(lindver, lindver.getPersistentData());
+        else LindverEnderDragonShadowSystem.finish(level, lindver);
+    }
+
+    /** Skill 13's raw 30 + 2% Max HP formula, with the existing synchronous reflection guard. */
+    public static boolean dealDragonShadowPhysicalDamage(LindverEntity lindver,
+                                                          LivingEntity victim, float damage) {
+        if (!Float.isFinite(damage) || damage <= 0.0F || !victim.isAlive()) return false;
+        UUID previous = ATTACKER_IN_PROGRESS.get();
+        ATTACKER_IN_PROGRESS.set(lindver.getUUID());
+        try {
+            return victim.hurt(lindver.damageSources().mobAttack(lindver), damage);
+        } finally {
+            if (previous == null) ATTACKER_IN_PROGRESS.remove();
+            else ATTACKER_IN_PROGRESS.set(previous);
         }
     }
 

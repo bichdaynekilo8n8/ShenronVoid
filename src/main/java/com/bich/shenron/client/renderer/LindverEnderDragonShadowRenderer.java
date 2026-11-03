@@ -1,27 +1,55 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.client.model.LindverEnderDragonShadowModel;
 import com.bich.shenron.entity.LindverEnderDragonShadowEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.entity.EnderDragonRenderer;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.resources.ResourceLocation;
 
-/** Vanilla Ender Dragon renderer with Skill 13's explicit 1.2 visual scale. */
-public final class LindverEnderDragonShadowRenderer extends EnderDragonRenderer {
+/** Translucent violet/black dragon energy. Does not delegate to EnderDragonRenderer. */
+public final class LindverEnderDragonShadowRenderer extends EntityRenderer<LindverEnderDragonShadowEntity> {
+    private static final ResourceLocation DRAGON = ResourceLocation.fromNamespaceAndPath(
+            "minecraft", "textures/entity/enderdragon/dragon.png");
+    private static final ResourceLocation EYES = ResourceLocation.fromNamespaceAndPath(
+            "minecraft", "textures/entity/enderdragon/dragon_eyes.png");
+    private final LindverEnderDragonShadowModel model;
+
     public LindverEnderDragonShadowRenderer(EntityRendererProvider.Context context) {
         super(context);
-        this.shadowRadius = 0.0F;
+        model = new LindverEnderDragonShadowModel(context.bakeLayer(ModelLayers.ENDER_DRAGON));
+        shadowRadius = 0.0F;
     }
 
     @Override
-    public void render(EnderDragon dragon, float yaw, float partialTick,
-                       PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
-        poseStack.pushPose();
-        poseStack.scale(LindverEnderDragonShadowEntity.VISUAL_SCALE,
-                LindverEnderDragonShadowEntity.VISUAL_SCALE,
-                LindverEnderDragonShadowEntity.VISUAL_SCALE);
-        super.render(dragon, yaw, partialTick, poseStack, buffers, packedLight);
-        poseStack.popPose();
+    public void render(LindverEnderDragonShadowEntity shadow, float yaw, float partialTick,
+                       PoseStack poses, MultiBufferSource buffers, int packedLight) {
+        float opacity = shadow.getOpacity(partialTick);
+        if (opacity <= 0.0F) return;
+        poses.pushPose();
+        // The baked model faces -Z; these rotations align it with the server's fixed flight vector.
+        poses.mulPose(Axis.YP.rotationDegrees(180.0F - shadow.getYRot()));
+        poses.mulPose(Axis.XP.rotationDegrees(-shadow.getXRot()));
+        float scale = LindverEnderDragonShadowEntity.VISUAL_SCALE;
+        poses.scale(-scale, -scale, scale);
+        poses.translate(0.0D, -1.0D, -1.5D);
+        float age = shadow.getVisualAge(partialTick);
+        int alpha = (int) (opacity * 255.0F);
+        model.render(poses, buffers.getBuffer(RenderType.entityTranslucent(DRAGON)),
+                LightTexture.FULL_BRIGHT, (alpha << 24) | 0x9A42E8, age);
+        // Use a translucent emissive pass so eyes fade with the body instead of remaining opaque.
+        model.render(poses, buffers.getBuffer(RenderType.entityTranslucentEmissive(EYES)),
+                LightTexture.FULL_BRIGHT, (alpha << 24) | 0xD79AFF, age);
+        poses.popPose();
+    }
+
+    @Override
+    public ResourceLocation getTextureLocation(LindverEnderDragonShadowEntity shadow) {
+        return DRAGON;
     }
 }

@@ -15,7 +15,6 @@ import com.bich.shenron.entity.LindverEnderDragonShadowEntity;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.util.function.Supplier;
@@ -93,11 +92,11 @@ public class ModEntities {
                     .updateInterval(1)
                     .build("lindver_homing_orb"));
 
-    /** Skill 13: exact vanilla Ender Dragon model, controlled as a no-save shadow. */
-    public static final Supplier<EntityType<EnderDragon>> LINDVER_ENDER_DRAGON_SHADOW =
+    /** Skill 13: independent, unsaved energy visual; no vanilla dragon entity or multipart state. */
+    public static final Supplier<EntityType<LindverEnderDragonShadowEntity>> LINDVER_ENDER_DRAGON_SHADOW =
             ENTITY_TYPES.register("lindver_ender_dragon_shadow", () -> EntityType.Builder
-                    .<EnderDragon>of(LindverEnderDragonShadowEntity::new, MobCategory.MISC)
-                    .sized(16.0F, 8.0F)
+                    .<LindverEnderDragonShadowEntity>of(LindverEnderDragonShadowEntity::new, MobCategory.MISC)
+                    .sized(0.5F, 0.5F)
                     .fireImmune()
                     .noSave()
                     .clientTrackingRange(16)

@@ -9,7 +9,6 @@ import com.bich.shenron.registry.ModEntities;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
-import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 
 @EventBusSubscriber(
         modid = ShenronMod.MODID,
@@ -26,7 +25,5 @@ public class ModEntityEvents {
                 ShenronBossEntity.createAttributes().build()
         );
         event.put(ModEntities.LINDVER.get(), LindverEntity.createAttributes().build());
-        event.put(ModEntities.LINDVER_ENDER_DRAGON_SHADOW.get(),
-                EnderDragon.createAttributes().build());
     }
 }

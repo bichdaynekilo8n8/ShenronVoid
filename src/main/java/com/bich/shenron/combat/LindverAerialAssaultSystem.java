@@ -273,8 +273,15 @@ public final class LindverAerialAssaultSystem {
 
     public static void finish(LindverEntity caster) {
         FLIGHTS.remove(caster.getUUID());
+
+        // Stop the skill's manually controlled flight.
         caster.setDeltaMovement(Vec3.ZERO);
-        caster.setNoGravity(true); // Lindver's native flying movement default.
+
+        // Return to normal ground-based movement.
+        caster.setNoGravity(false);
+
         caster.setCombatAnimationActive(false);
+
+        caster.getNavigation().stop();
     }
 }
