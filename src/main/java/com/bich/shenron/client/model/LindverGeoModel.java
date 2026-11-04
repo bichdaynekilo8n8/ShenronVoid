@@ -48,6 +48,13 @@ public final class LindverGeoModel extends GeoModel<LindverEntity> {
             head.setRotX(freeLook && data != null
                     ? Mth.clamp(data.headPitch(), -30.0F, 30.0F) * Mth.DEG_TO_RAD : 0.0F);
         }
+        // Aim the complete authored firing stance along the fixed server elevation.
+        var root = getAnimationProcessor().getBone("Root_Molang");
+        if (root != null) {
+            var direction = entity.getUltimateLaserDirection();
+            root.setRotX(entity.getUltimateLaserPhase() != 0 && !entity.isDeadOrDying()
+                    ? (float) -Math.asin(Mth.clamp(direction.y, -1.0F, 1.0F)) : 0.0F);
+        }
         var leftClaw = getAnimationProcessor().getBone("LeftClaw_Root");
         if (leftClaw == null) return;
         // Scale the ACTUAL claw mesh at the wrist. Reset every frame when the

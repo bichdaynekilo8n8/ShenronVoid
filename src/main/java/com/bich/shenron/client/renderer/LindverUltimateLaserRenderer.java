@@ -1,0 +1,79 @@
+package com.bich.shenron.client.renderer;
+
+import com.bich.shenron.combat.LindverUltimateLaserRules;
+import com.bich.shenron.entity.LindverEntity;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+/** Bounded client geometry; no server particle lines, textures, entity spawning or GL state leaks. */
+public final class LindverUltimateLaserRenderer {
+    private LindverUltimateLaserRenderer() { }
+    public static AABB bounds(LindverEntity entity) {
+        Vec3 origin = entity.position().add(0, entity.getUltimateLaserHeight(), 0);
+        var d = entity.getUltimateLaserDirection();
+        return new AABB(origin, origin.add(new Vec3(d.x, d.y, d.z)
+                .scale(entity.getUltimateLaserLength())))
+                .inflate(LindverUltimateLaserRules.RADIUS * Math.sqrt(2));
+    }
+    public static void render(LindverEntity entity, float partialTick,
+                               PoseStack stack, MultiBufferSource buffers) {
+        if (!entity.isAlive() || entity.getUltimateLaserPhase() == 0) return;
+        long age = entity.level().getGameTime() - entity.getUltimateLaserStart();
+        // Also retire stale visuals if a removal packet is delayed.
+        if (age < 0 || age >= LindverUltimateLaserRules.TOTAL_TICKS) return;
+        var direction = entity.getUltimateLaserDirection();
+        Vec3 forward = new Vec3(direction.x, direction.y, direction.z).normalize();
+        Vec3 side = forward.cross(Math.abs(forward.y) > .99 ? new Vec3(1,0,0) : new Vec3(0,1,0)).normalize();
+        Vec3 up = side.cross(forward).normalize();
+        Vec3 origin = new Vec3(0, entity.getUltimateLaserHeight(), 0);
+        double length = entity.getUltimateLaserLength();
+        if (length <= 0) return;
+        double time = age + partialTick;
+        boolean fire = entity.getUltimateLaserPhase() == 2;
+        VertexConsumer out = buffers.getBuffer(RenderType.dragonRays());
+        double radius = LindverUltimateLaserRules.RADIUS;
+        // The OUTER four-sided prism is the exact server hit volume, including flat end caps.
+        tube(out, stack, origin, forward, side, up, length, radius, 4,
+                fire ? 0x666D16EE : 0x20FF2948, Math.PI / 4);
+        // Four bright warning rails expose the entire dodging envelope even with particles disabled.
+        for (int i = 0; i < 4; i++) {
+            double angle = Math.PI/4 + i*Math.PI/2;
+            Vec3 rail = origin.add(side.scale(Math.cos(angle)*radius*Math.sqrt(2)))
+                    .add(up.scale(Math.sin(angle)*radius*Math.sqrt(2)));
+            tube(out, stack, rail, forward, side, up, length, .025, 4, 0xA0FF486B, Math.PI/4);
+        }
+        if (fire) {
+            tube(out, stack, origin, forward, side, up, length, radius*.72, 12, 0xBCAE52FF, 0);
+            tube(out, stack, origin, forward, side, up, length, radius*.36, 12, 0xEEFFF0FF, 0);
+        } else {
+            double charge = Math.min(1, time / LindverUltimateLaserRules.CHARGE_TICKS);
+            tube(out, stack, origin, forward, side, up, .75, .12 + .58*charge,
+                    12, 0xC0E560FF, time*.06);
+            tube(out, stack, origin, forward, side, up, length, .018, 4, 0xA0FF7384, 0);
+        }
+    }
+    private static void tube(VertexConsumer out, PoseStack stack, Vec3 origin, Vec3 forward,
+                              Vec3 side, Vec3 up, double length, double radius, int sides,
+                              int color, double rotation) {
+        double cornerRadius = sides == 4 ? radius*Math.sqrt(2) : radius;
+        Vec3 end = origin.add(forward.scale(length));
+        for (int i = 0; i < sides; i++) {
+            double a = rotation + i*Math.PI*2/sides, b = rotation + (i+1)*Math.PI*2/sides;
+            Vec3 offsetA = side.scale(Math.cos(a)*cornerRadius).add(up.scale(Math.sin(a)*cornerRadius));
+            Vec3 offsetB = side.scale(Math.cos(b)*cornerRadius).add(up.scale(Math.sin(b)*cornerRadius));
+            Vec3 p = origin.add(offsetA), q = origin.add(offsetB);
+            Vec3 r = end.add(offsetA), s = end.add(offsetB);
+            triangle(out, stack, p,q,r,color); triangle(out, stack,q,s,r,color);
+            triangle(out, stack,origin,q,p,color); triangle(out, stack,end,r,s,color);
+        }
+    }
+    private static void triangle(VertexConsumer out, PoseStack stack, Vec3 a, Vec3 b, Vec3 c, int color) {
+        out.addVertex(stack.last(), (float)a.x,(float)a.y,(float)a.z).setColor(color);
+        out.addVertex(stack.last(), (float)b.x,(float)b.y,(float)b.z).setColor(color);
+        out.addVertex(stack.last(), (float)c.x,(float)c.y,(float)c.z).setColor(color);
+    }
+}

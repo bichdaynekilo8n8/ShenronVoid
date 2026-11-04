@@ -25,16 +25,12 @@ class LindverCombatRulesTest {
     }
 
     @Test
-    void onlyCurrentPhaseFourAvatarSurvivesReconciliation() {
+    void phaseFiveRequiresConfirmedDeathOfTheExactBoss() {
         UUID expected = UUID.randomUUID();
-        assertFalse(LindverCombatRules.shouldRetireLinkedAvatar(
-                true, expected, expected));
-        assertTrue(LindverCombatRules.shouldRetireLinkedAvatar(
-                true, expected, UUID.randomUUID()));
-        assertTrue(LindverCombatRules.shouldRetireLinkedAvatar(
-                false, expected, expected));
-        assertTrue(LindverCombatRules.shouldRetireLinkedAvatar(
-                true, null, expected));
+        assertFalse(LindverPhaseFourRules.canAdvance(true, expected, expected, false));
+        assertFalse(LindverPhaseFourRules.canAdvance(true, expected, UUID.randomUUID(), true));
+        assertFalse(LindverPhaseFourRules.canAdvance(false, expected, expected, true));
+        assertTrue(LindverPhaseFourRules.canAdvance(true, expected, expected, true));
     }
 
     @Test

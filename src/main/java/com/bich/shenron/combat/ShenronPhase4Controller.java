@@ -14,23 +14,19 @@ import net.minecraft.world.entity.LivingEntity;
 import com.bich.shenron.entity.LindverEntity;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 
 import java.util.List;
 import java.util.UUID;
 
-/** Server-side Phase 4 link: the temporary LindverEntity is Lindver's attack body. */
+/** Encounter bookkeeping only. Lindver owns its complete combat lifecycle. */
 @EventBusSubscriber(modid = ShenronMod.MODID)
 public final class ShenronPhase4Controller {
     public static final String OWNER_TAG = "ShenronVoidPhase4Owner";
-    private static final String SHIELD_PRESENT_TAG = "ShenronVoidPhase4ShieldPresent";
     public static final String OWNER_POS_TAG = "ShenronVoidPhase4OwnerPos";
     public static final double HALF_AURA_WIDTH = 32.0D;
 
@@ -55,82 +51,46 @@ public final class ShenronPhase4Controller {
         return owner;
     }
 
-    /** A short owner-loading gap does not turn an active aerial cast into a shield break. */
-    public static boolean hasLinkedShield(LindverEntity body) {
-        ShenronBossEntity owner = findOwner(body);
-        return owner != null ? owner.hasShield()
-                : body.getPersistentData().getBoolean(SHIELD_PRESENT_TAG);
-    }
-
-    /** This is a data mirror only: it must never write targeting, navigation or poses. */
-    public static void syncHealth(ShenronBossEntity owner, LindverEntity body) {
-        if (!owner.isPhase4() || !owner.isAlive() || !body.isAlive()
-                || !body.getUUID().equals(owner.getPhaseFourLindverUUID())
-                || !body.getPersistentData().hasUUID(OWNER_TAG)
-                || !owner.getUUID().equals(body.getPersistentData().getUUID(OWNER_TAG))) return;
-        var data = body.getPersistentData();
-        data.putBoolean(SHIELD_PRESENT_TAG, owner.hasShield());
-        long at = owner.blockPosition().asLong();
-        if (!data.contains(OWNER_POS_TAG) || data.getLong(OWNER_POS_TAG) != at)
-            data.putLong(OWNER_POS_TAG, at);
-        var max = body.getAttribute(Attributes.MAX_HEALTH);
-        if (max != null && max.getBaseValue() != owner.getMaxHealth())
-            max.setBaseValue(owner.getMaxHealth());
-        float health = LindverPhaseFourRules.mirroredHealth(owner.getHealth(), body.getMaxHealth());
-        if (body.getHealth() != health) body.setHealth(health);
-    }
-
-    /** Normalize a loaded linked body once, without resetting its combat memory. */
+    /** One-time legacy migration; ordinary loads preserve HP, shield and cooldowns. */
     @SubscribeEvent
     public static void onBodyJoined(EntityJoinLevelEvent event) {
         if (event.getLevel() instanceof ServerLevel
                 && event.getEntity() instanceof LindverEntity body
-                && body.getPersistentData().hasUUID(OWNER_TAG))
-            LindverCombatController.configureLinked(body);
+                && body.getPersistentData().hasUUID(OWNER_TAG)) {
+            LindverCombatController.configurePhaseFourBoss(body);
+        }
     }
 
-    /**
-     * Owner loading must NEVER cancel EntityTickEvent.Pre. Native entity ticking
-     * advances materialization, locomotion and the Post combat/skill controllers.
-     * Damage is fail-closed separately while an authoritative owner is unavailable.
-     */
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void beforeBodyTick(EntityTickEvent.Pre event) {
+    /** No Pre cancellation, AI gate, HP mirror, target or movement writes. */
+    @SubscribeEvent
+    public static void afterBodyTick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof LindverEntity body)
                 || !(body.level() instanceof ServerLevel level)
-                || !body.isAlive() || !body.getPersistentData().hasUUID(OWNER_TAG)) return;
-        var data = body.getPersistentData();
+                || !body.getPersistentData().hasUUID(OWNER_TAG)) return;
+        // Post observes the outcome after all cancellable death handlers have returned.
+        if (body.isDeadOrDying() && body.deathTime > 0) {
+            recordDeath(level, body);
+            return;
+        }
+        if (!body.isAlive()) return;
         ShenronBossEntity owner = findOwner(body);
-        Entity candidate = owner != null ? owner : level.getEntity(data.getUUID(OWNER_TAG));
-        if (owner == null && candidate instanceof ShenronBossEntity boss
-                && boss.bindPhaseFourBody(body)) owner = findOwner(body);
-        int missing = owner == null ? Math.min(1000000,
-                data.getInt(LindverCombatController.OWNER_MISSING_TICKS_TAG) + 1) : 0;
-        BlockPos at = data.contains(OWNER_POS_TAG)
-                ? BlockPos.of(data.getLong(OWNER_POS_TAG)) : body.blockPosition();
-        boolean regionLoaded = level.areEntitiesLoaded(new ChunkPos(at).toLong());
-        boolean confirmedInvalid = candidate != null && (!(candidate instanceof ShenronBossEntity boss)
-                || !boss.isAlive() || !boss.isPhase4()
-                || (boss.getPhaseFourLindver() != null
-                    && boss.getPhaseFourLindver() != body));
-        var action = LindverPhaseFourRules.linkAction(owner != null || confirmedInvalid, owner != null,
-                regionLoaded, missing);
-        if (action == LindverPhaseFourRules.LinkAction.RUN_SHARED_AI) {
-            data.remove(LindverCombatController.OWNER_MISSING_TICKS_TAG);
-            syncHealth(owner, body);
-            return;
-        }
-        data.putInt(LindverCombatController.OWNER_MISSING_TICKS_TAG, missing);
-        if (action == LindverPhaseFourRules.LinkAction.RETIRE) {
-            LindverCombatController.suspendLinkedBody(level, body);
-            body.discard();
-            event.setCanceled(true); // Only a permanently retired body stops ticking.
-            return;
-        }
-        // Keep the same native brain/animation running during asynchronous loading.
-        // No target/path/pose/cooldown writes are allowed on this branch.
-        if (missing % 20 == 1)
+        if (owner == null && level.getEntity(body.getPersistentData().getUUID(OWNER_TAG))
+                instanceof ShenronBossEntity boss && boss.bindPhaseFourBody(body))
+            owner = findOwner(body);
+        if (owner != null) {
+            owner.trackPhaseFourBody(body);
+            body.getPersistentData().putLong(OWNER_POS_TAG, owner.blockPosition().asLong());
+        } else if (level.getGameTime() % 20 == 0 && body.getPersistentData().contains(OWNER_POS_TAG)) {
+            BlockPos at = BlockPos.of(body.getPersistentData().getLong(OWNER_POS_TAG));
             level.getChunkSource().addRegionTicket(TicketType.PORTAL, new ChunkPos(at), 2, at);
+        }
+    }
+
+    private static void recordDeath(ServerLevel level, LindverEntity body) {
+        UUID ownerId = body.getPersistentData().getUUID(OWNER_TAG);
+        PhaseFourEncounterData.get(level).recordDeath(body.getUUID(), ownerId);
+        ShenronBossEntity owner = findOwner(body);
+        if (owner != null) owner.onLindverKilled(body.getUUID());
     }
 
     /** Bounded ground search; never materialize inside blocks or over the void. */
@@ -188,23 +148,15 @@ public final class ShenronPhase4Controller {
         }
     }
 
-    /** Real death (including /kill) advances Phase 5; unloading does not. */
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onLindverDeath(LivingDeathEvent event) {
-        if (event.isCanceled() || !(event.getEntity() instanceof LindverEntity lindver)) return;
-        ShenronBossEntity owner = findOwner(lindver);
-        if (owner != null) owner.onLindverKilled(lindver.getUUID());
-    }
-
+    /** Unload/discard is never interpreted as victory. */
     @SubscribeEvent
     public static void onLindverRemoved(EntityLeaveLevelEvent event) {
-        if (!(event.getEntity() instanceof LindverEntity lindver)) return;
-        ShenronBossEntity owner = findOwner(lindver);
-        if (owner == null) return;
-        owner.trackPhaseFourBody(lindver);
-        if (lindver.getRemovalReason() == Entity.RemovalReason.KILLED)
-            owner.onLindverKilled(lindver.getUUID());
-        else if (lindver.getRemovalReason() == Entity.RemovalReason.DISCARDED)
-            owner.onPhaseFourBodyDiscarded(lindver.getUUID());
+        if (!(event.getEntity() instanceof LindverEntity body)
+                || !(event.getLevel() instanceof ServerLevel level)
+                || !body.getPersistentData().hasUUID(OWNER_TAG)) return;
+        ShenronBossEntity owner = findOwner(body);
+        if (owner != null) owner.trackPhaseFourBody(body);
+        if (body.getRemovalReason() == Entity.RemovalReason.KILLED && body.isDeadOrDying())
+            recordDeath(level, body);
     }
 }

@@ -11,9 +11,6 @@ public final class LindverLateSkillRules {
     public static boolean aerialExpired(long now,long start) { return now<start||now-start>=AERIAL_WORLD_TICKS; }
     public static boolean trapExpired(long now,long start) { return now<start||now-start>=120L; }
     public static boolean newWorldTick(long now,long previous) { return now>previous; }
-    public static boolean shieldAllowsAerial(boolean standalone,boolean ownerAlive,boolean shield) {
-        return standalone || (ownerAlive && shield);
-    }
     public static boolean samePin(java.util.UUID caster,java.util.UUID pinOwner,int cast,int pinCast) {
         return caster != null && caster.equals(pinOwner) && cast == pinCast;
     }

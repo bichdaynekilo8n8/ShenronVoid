@@ -49,8 +49,8 @@ import java.util.UUID;
 /**
  * Native Lindver-only combat foundation, with no vanilla boss AI.
  *
- * Linked avatar: the Shenron owner is the only HP/shield authority.
- * Command avatar: independent 1000 HP, no shield, its own HP boss bar.
+ * All Lindvers own their HP, shield and combat state.
+ * Command summon: 1000 HP. Phase 4 summon: its own 3000 HP / 2500 shield.
  */
 @EventBusSubscriber(modid = ShenronMod.MODID)
 public final class LindverCombatController {
@@ -131,12 +131,13 @@ public final class LindverCombatController {
     private static final double HALF_AURA = 32.0D;
     private static final ThreadLocal<UUID> ATTACKER_IN_PROGRESS = new ThreadLocal<>();
     private static final Map<UUID, ServerBossEvent> SOLO_BARS = new HashMap<>();
+    private static final Map<UUID, ServerBossEvent> SOLO_SHIELD_BARS = new HashMap<>();
     private static final Map<UUID, Set<UUID>> SOLO_VIEWERS = new HashMap<>();
 
     private LindverCombatController() {}
 
     public static boolean isStandalone(LindverEntity lindver) {
-        return !lindver.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG);
+        return lindver != null;
     }
 
     public static boolean isLindver(LindverEntity lindver) {
@@ -292,6 +293,7 @@ public final class LindverCombatController {
         CompoundTag data = lindver.getPersistentData();
         for (int mode = 1; mode <= ATTACK_ENDER_DRAGON_SHADOW; mode++)
             data.remove(MODE_COOLDOWN_PREFIX + mode);
+        LindverUltimateLaserSystem.resetCooldownForCommand(lindver);
         data.putDouble(RECOVERY_TARGET_TAG, GROUP_RECOVERY_TICKS);
         data.putDouble(SPEAR_CHARGE_TAG, GROUP_RECOVERY_TICKS);
     }
@@ -472,20 +474,23 @@ public final class LindverCombatController {
     }
 
     /** Called from Shenron's Phase 4 spawn path, never for arbitrary Lindvers. */
-    public static void configureLinked(LindverEntity lindver) {
-        lindver.getPersistentData().remove(SOLO_TAG);
+    public static void configurePhaseFourBoss(LindverEntity lindver) {
+        lindver.getPersistentData().putBoolean(SOLO_TAG, true);
+        lindver.initializePhaseFourBoss();
+        lindver.getPersistentData().remove("ShenronVoidPhase4ShieldPresent");
+        lindver.getPersistentData().remove(OWNER_MISSING_TICKS_TAG);
         configureAppearance(lindver);
         // Repair legacy saved NoAI/physics flags without changing the current skill.
         lindver.setNoAi(false);
         lindver.noPhysics = false;
         lindver.setInvulnerable(false);
-        resetLinkedAttribute(lindver, Attributes.ARMOR, 14.0D);
-        resetLinkedAttribute(lindver, Attributes.KNOCKBACK_RESISTANCE, 0.8D);
-        resetLinkedAttribute(lindver, Attributes.MOVEMENT_SPEED, 0.32D);
-        resetLinkedAttribute(lindver, Attributes.ATTACK_DAMAGE, 36.0D);
+        resetNativeAttribute(lindver, Attributes.ARMOR, 14.0D);
+        resetNativeAttribute(lindver, Attributes.KNOCKBACK_RESISTANCE, 0.8D);
+        resetNativeAttribute(lindver, Attributes.MOVEMENT_SPEED, 0.32D);
+        resetNativeAttribute(lindver, Attributes.ATTACK_DAMAGE, 36.0D);
     }
 
-    private static void resetLinkedAttribute(LindverEntity body,
+    private static void resetNativeAttribute(LindverEntity body,
             net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> type,
             double value) {
         AttributeInstance attribute = body.getAttribute(type);
@@ -494,6 +499,7 @@ public final class LindverCombatController {
 
     public static void configureStandalone(LindverEntity lindver) {
         configureAppearance(lindver);
+        lindver.setBossMaximumHealth(0.0F);
         lindver.getPersistentData().putBoolean(SOLO_TAG, true);
         AttributeInstance maxHealth = lindver.getAttribute(Attributes.MAX_HEALTH);
         if (maxHealth != null) maxHealth.setBaseValue(SOLO_HEALTH);
@@ -563,11 +569,6 @@ public final class LindverCombatController {
         if (attacker instanceof LivingEntity && attacker != lindver) {
             data.putUUID(LAST_ATTACKER_TAG, attacker.getUUID());
         }
-        ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
-        if (owner != null && ShenronDamageRules.isImmuneDamage(event.getSource())) {
-            event.setCanceled(true);
-            return;
-        }
         long now = lindver.level().getGameTime();
         if (LindverCombatRules.damageGateActive(data.contains(LAST_DAMAGE_TICK_TAG),
                 now, data.getLong(LAST_DAMAGE_TICK_TAG), DAMAGE_INTERVAL_TICKS)) {
@@ -587,8 +588,27 @@ public final class LindverCombatController {
             event.setCanceled(true);
             return;
         }
-        if (isStandalone(lindver)) data.putLong(LAST_DAMAGE_TICK_TAG, now);
+
         event.setAmount(Math.min(incoming, MAX_DAMAGE_PER_HIT));
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onFinalIncoming(LivingIncomingDamageEvent event) {
+        if (!(event.getEntity() instanceof LindverEntity boss) || boss.level().isClientSide
+                || event.isCanceled() || event.getSource().is(DamageTypes.GENERIC_KILL)) return;
+        float amount = event.getAmount();
+        if (!Float.isFinite(amount) || amount <= 0.0F) { event.setCanceled(true); return; }
+        event.setAmount(Math.min(amount, MAX_DAMAGE_PER_HIT));
+        if (boss.absorbBossShield(event.getAmount())) {
+            recordSuccessfulIncomingDamage(boss);
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onHealthDamaged(LivingDamageEvent.Post event) {
+        if (event.getEntity() instanceof LindverEntity boss && event.getNewDamage() > 0.0F)
+            recordSuccessfulIncomingDamage(boss);
     }
 
     /** Detect synchronous reflection (including modded reflect damage) and thorns. */
@@ -596,9 +616,6 @@ public final class LindverCombatController {
         if (ShenronDamageRules.isSelfInflicted(source, lindver)
                 || source.is(DamageTypes.THORNS)
                 || lindver.getUUID().equals(ATTACKER_IN_PROGRESS.get())) return true;
-        ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
-        if (owner != null && ShenronDamageRules.isSelfInflicted(source, owner))
-            return true;
         ResourceLocation key = source.typeHolder().unwrapKey()
                 .map(value -> value.location()).orElse(null);
         if (key == null) return false;
@@ -624,16 +641,6 @@ public final class LindverCombatController {
         event.setNewDamage(Mth.clamp(event.getNewDamage(), 0.0F, MAX_DAMAGE_PER_HIT));
     }
 
-    @SubscribeEvent
-    public static void onEffects(MobEffectEvent.Applicable event) {
-        if (event.getEntity() instanceof LindverEntity lindver
-                && ShenronPhase4Controller.findOwner(lindver) != null
-                && event.getEffectInstance().getEffect().value().getCategory()
-                == MobEffectCategory.HARMFUL) {
-            event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
-        }
-    }
-
     /** The movement arbiter reads the same authoritative action state as combat. */
     public static boolean hasActiveAttack(LindverEntity lindver) {
         return lindver.getPersistentData().getInt(ATTACK_MODE_TAG) != 0;
@@ -646,12 +653,10 @@ public final class LindverCombatController {
                 || !lindver.isAlive()) return;
         // /summon shenronvoid:lindver also creates a standalone boss,
         // even without the dedicated /shenronvoid lindver command.
-        if (!lindver.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG)
-                && !lindver.getPersistentData().getBoolean(SOLO_TAG)) {
+        if (!lindver.getPersistentData().getBoolean(SOLO_TAG)) {
             configureStandalone(lindver);
         }
-        // The linked avatar exists during the two-second materialization so
-        // both models can cross-fade, but it cannot target, move or cast yet.
+        // Both creation paths use the same materialization and combat pipeline.
         if (lindver.isSummoning()) {
             lindver.getNavigation().stop();
             lindver.setTarget(null);
@@ -659,8 +664,7 @@ public final class LindverCombatController {
             return;
         }
         CompoundTag clock = lindver.getPersistentData();
-        // Link lookups do not own this clock. Both forms run exactly this brain;
-        // the shield/HP damage handlers retain authority during owner loading.
+        // All action clocks belong to this Lindver, including during owner loading.
         if (LindverCombatRules.shouldAbortAttackForStun(
                 ShenronStunHandler.isStunned(lindver), clock.getInt(ATTACK_MODE_TAG))) {
             finishAttack(lindver, clock);
@@ -718,21 +722,29 @@ public final class LindverCombatController {
         lindver.refreshMovementOwnership();
         if ((lindver.tickCount % 20) == 0) {
             applyWeakeningAura(level, lindver);
-            ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
-            if (owner != null) {
-                // Preserve Lindver's own movement, armor and attack baseline.
-                // Shared HP/shield passives belong to the owner, never a second AI.
-                ShenronPhase4Controller.syncHealth(owner, lindver);
-                // The owner already owns shield and the HP-based damage reduction.
-                for (MobEffectInstance effect : java.util.List.copyOf(lindver.getActiveEffects())) {
-                    if (effect.getEffect().value().getCategory() == MobEffectCategory.HARMFUL)
-                        lindver.removeEffect(effect.getEffect());
-                }
-            }
         }
-        ShenronBossEntity linkedOwner = ShenronPhase4Controller.findOwner(lindver);
-        if (linkedOwner != null) linkedOwner.trackPhaseFourBody(lindver);
         if (isStandalone(lindver)) updateSoloBossBar(level, lindver);
+    }
+
+    /** Read-only operator snapshot of all gates shared by linked and solo combat. */
+    public static String describeCombatState(LindverEntity body) {
+        CompoundTag data = body.getPersistentData();
+        ShenronBossEntity owner = ShenronPhase4Controller.findOwner(body);
+        UUID ownerId = data.hasUUID(ShenronPhase4Controller.OWNER_TAG)
+                ? data.getUUID(ShenronPhase4Controller.OWNER_TAG) : null;
+        Entity candidate = body.level() instanceof ServerLevel level && ownerId != null
+                ? level.getEntity(ownerId) : null;
+        LivingEntity target = body.getTarget();
+        return String.format(Locale.ROOT,
+                " | owner=%s resolved=%s reciprocal=%s missingLoadedTicks=%d NoAI=%s summon=%d stun=%s movement=%s onGround=%s pathDone=%s animating=%s mode=%d time=%.2f recovery=%.2f choices=%d targetUUID=%s LoS=%s",
+                ownerId, owner != null,
+                candidate instanceof ShenronBossEntity boss ? boss.getPhaseFourLindverUUID() : null,
+                data.getInt(OWNER_MISSING_TICKS_TAG), body.isNoAi(), body.getSummonTicksRemaining(),
+                ShenronStunHandler.isStunned(body), body.getMovementState(), body.onGround(),
+                body.getNavigation().isDone(), body.isCombatAnimationActive(), data.getInt(ATTACK_MODE_TAG),
+                data.getDouble(ATTACK_TIME_TAG), data.getDouble(SPEAR_CHARGE_TAG),
+                getAttackChoiceCounter(body), target == null ? null : target.getUUID(),
+                target != null && body.hasLineOfSight(target));
     }
 
     public static void inheritFocus(ServerLevel level, LindverEntity body, LivingEntity target) {
@@ -1155,7 +1167,7 @@ public final class LindverCombatController {
         lindver.setCombatAnimationActive(true);
     }
 
-    /** Skill 8: four Void claw hits, available only under 30% owner HP. */
+    /** Skill 8: four Void claw hits, available only under 30% Lindver HP. */
     private static void startClawFrenzy(ServerLevel level, LindverEntity lindver,
                                         LivingEntity target, CompoundTag data) {
         if (!LindverClawFrenzySystem.start(level, lindver, target)) return;
@@ -1461,8 +1473,6 @@ public final class LindverCombatController {
     public static boolean dealDragonShadowPhysicalDamage(LindverEntity lindver,
                                                           LivingEntity victim, float damage) {
         if (!Float.isFinite(damage) || damage <= 0.0F || !victim.isAlive()) return false;
-        if (lindver.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG)
-                && ShenronPhase4Controller.findOwner(lindver) == null) return false;
         UUID previous = ATTACKER_IN_PROGRESS.get();
         ATTACKER_IN_PROGRESS.set(lindver.getUUID());
         try {
@@ -1485,13 +1495,9 @@ public final class LindverCombatController {
                                                LivingEntity victim,
                                                DamageSource source, float damage) {
         if (!Float.isFinite(damage) || damage <= 0.0F || !victim.isAlive()) return false;
-        ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
-        if (lindver.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG)
-                && owner == null) return false;
         float scaledDamage = (float) Math.min(Float.MAX_VALUE,
                 LindverCombatRules.scaleMeleeBase(damage,
-                        lindver.getAttributeValue(Attributes.ATTACK_DAMAGE))
-                        * (owner == null ? 1.0D : owner.getAttackGrowthMultiplier()));
+                        lindver.getAttributeValue(Attributes.ATTACK_DAMAGE)));
         if (!Float.isFinite(scaledDamage) || scaledDamage <= 0.0F) return false;
         UUID previous = ATTACKER_IN_PROGRESS.get();
         ATTACKER_IN_PROGRESS.set(lindver.getUUID());
@@ -1501,6 +1507,44 @@ public final class LindverCombatController {
             if (previous == null) ATTACKER_IN_PROGRESS.remove();
             else ATTACKER_IN_PROGRESS.set(previous);
         }
+    }
+
+    /** Ultimate's explicit cap bypass: one raw Void budget, never melee/power scaling.
+     * Direct health/absorption mutation intentionally skips hurt reducers, caps, i-frames,
+     * shield/parry and totem hooks. Combat attribution/death still use the Void source.
+     * Keep the reflection guard active through setHealth, combat tracking AND death callbacks.
+     */
+    public static boolean dealUltimateVoidDamage(LindverEntity caster, LivingEntity victim,
+                                                  DamageSource source, float amount) {
+        if (caster.level().isClientSide || !Float.isFinite(amount) || amount <= 0
+                || !victim.isAlive()) return false;
+        UUID previous = ATTACKER_IN_PROGRESS.get();
+        ATTACKER_IN_PROGRESS.set(caster.getUUID());
+        try {
+            float before = victim.getHealth();
+            float absorption = Math.max(0, victim.getAbsorptionAmount());
+            float after = LindverUltimateLaserRules.healthAfter(before, absorption, amount);
+            victim.setAbsorptionAmount(Math.max(0, absorption - amount));
+            victim.setLastHurtByMob(caster);
+            if (before > after) {
+                victim.getCombatTracker().recordDamage(source, before - after);
+                victim.setHealth(after);
+                victim.hurtMarked = true;
+                if (after == 0) victim.die(source);
+            }
+            return before > after || absorption > victim.getAbsorptionAmount();
+        } finally {
+            if (previous == null) ATTACKER_IN_PROGRESS.remove();
+            else ATTACKER_IN_PROGRESS.set(previous);
+        }
+    }
+
+    /** Idempotent cleanup also clears a mode saved without its runtime channel. */
+    public static void cancelUltimate(LindverEntity caster) {
+        if (caster.level().isClientSide) return;
+        if (caster.getPersistentData().getInt(ATTACK_MODE_TAG) == ATTACK_ULTIMATE_LASER)
+            finishAttack(caster, caster.getPersistentData());
+        else LindverUltimateLaserSystem.finish(caster);
     }
 
     /** Starts the hit-rate cooldown only after shield/HP handling accepted a hit. */
@@ -1678,19 +1722,33 @@ public final class LindverCombatController {
         ServerBossEvent bar = SOLO_BARS.computeIfAbsent(id,
                 ignored -> new ServerBossEvent(Component.literal("Lindver"),
                         BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS));
-        bar.setProgress(Mth.clamp(lindver.getHealth() / SOLO_HEALTH, 0.0F, 1.0F));
+        bar.setProgress(Mth.clamp(lindver.getHealth() / lindver.getMaxHealth(), 0.0F, 1.0F));
+        bar.setName(Component.literal("Lindver [" + Mth.ceil(lindver.getHealth()) + "/"
+                + Mth.ceil(lindver.getMaxHealth()) + " HP]"));
+        ServerBossEvent shieldBar = SOLO_SHIELD_BARS.computeIfAbsent(id,
+                ignored -> new ServerBossEvent(Component.literal("Lindver Armor"),
+                        BossEvent.BossBarColor.WHITE, BossEvent.BossBarOverlay.PROGRESS));
+        shieldBar.setVisible(lindver.getBossMaxShield() > 0.0F);
+        shieldBar.setName(Component.literal("Lindver Armor [" + Mth.ceil(lindver.getBossShield())
+                + "/" + Mth.ceil(lindver.getBossMaxShield()) + "]"));
+        shieldBar.setProgress(lindver.getBossMaxShield() > 0.0F
+                ? lindver.getBossShield() / lindver.getBossMaxShield() : 0.0F);
         Set<UUID> viewers = SOLO_VIEWERS.computeIfAbsent(id, ignored -> new HashSet<>());
         for (ServerPlayer player : level.players()) {
             if (player.distanceToSqr(lindver) <= 96.0D * 96.0D) {
-                if (viewers.add(player.getUUID())) bar.addPlayer(player);
+                if (viewers.add(player.getUUID())) {
+                    bar.addPlayer(player);
+                    shieldBar.addPlayer(player);
+                }
             } else if (viewers.remove(player.getUUID())) {
                 bar.removePlayer(player);
+                shieldBar.removePlayer(player);
             }
         }
         for (UUID old : Set.copyOf(viewers)) {
             ServerPlayer online = level.getServer().getPlayerList().getPlayer(old);
             if (online == null || online.level() != level) {
-                if (online != null) bar.removePlayer(online);
+                if (online != null) { bar.removePlayer(online); shieldBar.removePlayer(online); }
                 viewers.remove(old);
             }
         }
@@ -1706,5 +1764,7 @@ public final class LindverCombatController {
         ServerBossEvent bar = SOLO_BARS.remove(id);
         SOLO_VIEWERS.remove(id);
         if (bar != null) bar.removeAllPlayers();
+        ServerBossEvent shieldBar = SOLO_SHIELD_BARS.remove(id);
+        if (shieldBar != null) shieldBar.removeAllPlayers();
     }
 }

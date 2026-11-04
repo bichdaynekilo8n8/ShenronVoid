@@ -222,21 +222,25 @@ public final class ShenronVoidCommands {
                     "Shenron %s | Phase %d | HP %.1f/%.1f | Khiên %.1f/%.1f | Target %s | Skill %s",
                     shenron.getUUID(), shenron.getCombatPhase(), shenron.getHealth(),
                     shenron.getMaxHealth(), shenron.getShield(), shenron.getMaxShield(),
-                    target, skill));
+                    target, skill)
+                    + (shenron.isPhase4()
+                        ? shenron.getPhaseFourLindver() == null ? " | Lindver chưa tải"
+                            : LindverCombatController.describeCombatState(shenron.getPhaseFourLindver())
+                        : ""));
         }
         if (boss instanceof LindverEntity lindver) {
             String target = lindver.getTarget() == null ? "không có"
                     : lindver.getTarget().getName().getString();
-            ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
-            float hp = owner == null ? lindver.getHealth() : owner.getHealth();
-            float max = owner == null ? lindver.getMaxHealth() : owner.getMaxHealth();
-            float shield = owner == null ? 0.0F : owner.getShield();
-            float maxShield = owner == null ? 0.0F : owner.getMaxShield();
+            float hp = lindver.getHealth();
+            float max = lindver.getMaxHealth();
+            float shield = lindver.getBossShield();
+            float maxShield = lindver.getBossMaxShield();
             return success(source, String.format(Locale.ROOT,
                     "Lindver %s | %s | HP %.1f/%.1f | Khiên %.1f/%.1f | Rage %d | Target %s | Skill %s",
-                    lindver.getUUID(), owner == null ? "độc lập" : "liên kết Phase 4",
+                    lindver.getUUID(), lindver.isPhaseFourBoss() ? "độc lập — triệu hồi Phase 4" : "độc lập",
                     hp, max, shield, maxShield, LindverRageSystem.getRage(lindver), target,
-                    LindverCombatController.getCurrentSkillName(lindver)));
+                    LindverCombatController.getCurrentSkillName(lindver))
+                    + LindverCombatController.describeCombatState(lindver));
         }
         return fail(source, "Không tìm thấy Shenron/Lindver hợp lệ trong phạm vi.");
     }

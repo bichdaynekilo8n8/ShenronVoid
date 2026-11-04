@@ -71,13 +71,16 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
         );
 
         poseStack.popPose();
+        LindverUltimateLaserRenderer.render(entity, partialTick, poseStack, buffers);
     }
 
     @Override
     public boolean shouldRender(LindverEntity entity, Frustum frustum,
                                 double cameraX, double cameraY, double cameraZ) {
         // Large wings may extend beyond the narrow humanoid collision box.
-        return super.shouldRender(entity, frustum, cameraX, cameraY, cameraZ)
+        return (entity.getUltimateLaserPhase() != 0
+                && frustum.isVisible(LindverUltimateLaserRenderer.bounds(entity)))
+                || super.shouldRender(entity, frustum, cameraX, cameraY, cameraZ)
                 || frustum.isVisible(entity.getBoundingBox().inflate(4.0D, 2.0D, 4.0D));
     }
 }

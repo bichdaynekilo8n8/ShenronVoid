@@ -1,7 +1,6 @@
 package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.LindverEntity;
-import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.registry.ModDamageTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -66,13 +65,11 @@ public final class LindverClawFrenzySystem {
         return caster != null && caster.getPersistentData().getBoolean(ACTIVE);
     }
 
-    /** Linked Lindver must use Shenron's HP, not its unused avatar HP. */
+    /** Threshold always reads the attacking Lindver's own HP. */
     public static boolean isBelowThirtyPercent(LindverEntity caster) {
         if (caster == null || !caster.isAlive()) return false;
-        ShenronBossEntity owner = ShenronPhase4Controller.findOwner(caster);
-        LivingEntity healthAuthority = owner == null ? caster : owner;
-        float maxHealth = healthAuthority.getMaxHealth();
-        float health = healthAuthority.getHealth();
+        float maxHealth = caster.getMaxHealth();
+        float health = caster.getHealth();
         return Float.isFinite(maxHealth) && Float.isFinite(health)
                 && maxHealth > 0.0F && health > 0.0F
                 && (double) health < (double) maxHealth * 0.30D;

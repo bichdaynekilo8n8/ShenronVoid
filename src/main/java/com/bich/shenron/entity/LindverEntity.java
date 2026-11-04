@@ -1,8 +1,8 @@
 package com.bich.shenron.entity;
 
-import com.bich.shenron.combat.ShenronPhase4Controller;
 import com.bich.shenron.combat.LindverCombatController;
 import com.bich.shenron.combat.LindverMovementPolicy;
+import com.bich.shenron.combat.LindverWingFlightRules;
 import com.bich.shenron.combat.LindverEarlySkillRules;
 import com.bich.shenron.combat.LindverMidSkillRules;
 import com.bich.shenron.combat.LindverLateSkillRules;
@@ -52,6 +52,8 @@ import software.bernie.geckolib.util.GeckoLibUtil;
  * darkness pulse or sonic attack behavior is ever constructed.
  */
 public final class LindverEntity extends Monster implements GeoEntity {
+    private static final EntityDataAccessor<Float> DATA_BOSS_MAX_HEALTH =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Integer> DATA_ACCELERATION_PERCENT =
             SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_COMBAT_ANIMATING =
@@ -107,6 +109,45 @@ public final class LindverEntity extends Monster implements GeoEntity {
         RawAnimation.begin().thenLoop("animation.lindver.aerial_shot"),
         RawAnimation.begin().thenPlayAndHold("animation.lindver.aerial_land")
     };
+    private static final EntityDataAccessor<Integer> DATA_LASER_PHASE =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<org.joml.Vector3f> DATA_LASER_DIRECTION =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.VECTOR3);
+    private static final EntityDataAccessor<Float> DATA_LASER_HEIGHT =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_LASER_LENGTH =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Long> DATA_LASER_START =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.LONG);
+    private static final RawAnimation LASER_CHARGE = RawAnimation.begin().thenPlayAndHold("animation.lindver.ultimate_charge");
+    private static final RawAnimation LASER_FIRE = RawAnimation.begin().thenLoop("animation.lindver.ultimate_fire");
+
+    public int getUltimateLaserPhase() { return entityData.get(DATA_LASER_PHASE); }
+    public org.joml.Vector3f getUltimateLaserDirection() { return new org.joml.Vector3f(entityData.get(DATA_LASER_DIRECTION)); }
+    public float getUltimateLaserHeight() { return entityData.get(DATA_LASER_HEIGHT); }
+    public float getUltimateLaserLength() { return entityData.get(DATA_LASER_LENGTH); }
+    public long getUltimateLaserStart() { return entityData.get(DATA_LASER_START); }
+    public void beginUltimateLaser(net.minecraft.world.phys.Vec3 direction, float height, float length, long started) {
+        if (level().isClientSide) return;
+        entityData.set(DATA_LASER_DIRECTION, new org.joml.Vector3f((float) direction.x, (float) direction.y, (float) direction.z));
+        entityData.set(DATA_LASER_HEIGHT, height);
+        entityData.set(DATA_LASER_LENGTH, length);
+        entityData.set(DATA_LASER_START, started);
+        entityData.set(DATA_LASER_PHASE, 1);
+        setCombatAnimationActive(true);
+    }
+    public void updateUltimateLaser(int phase, float length) {
+        if (level().isClientSide) return;
+        entityData.set(DATA_LASER_LENGTH, length);
+        entityData.set(DATA_LASER_PHASE, phase);
+    }
+    public void endUltimateLaser() {
+        if (level().isClientSide || getUltimateLaserPhase() == 0) return;
+        entityData.set(DATA_LASER_PHASE, 0);
+        entityData.set(DATA_LASER_LENGTH, 0.0F);
+        setCombatAnimationActive(false);
+    }
+
     private float visualClawScale = 1.0F;
     private float previousClawScale = 1.0F;
     private double visualGroundSpeed;
@@ -126,14 +167,112 @@ public final class LindverEntity extends Monster implements GeoEntity {
     private static final RawAnimation CLAW_THREE = RawAnimation.begin().thenPlay("animation.lindver.claw_3");
     private static final RawAnimation CLAW_FOUR = RawAnimation.begin().thenPlay("animation.lindver.claw_4");
     private static final RawAnimation DEATH = RawAnimation.begin().thenPlayAndHold("animation.lindver.death");
+    private static final EntityDataAccessor<Integer> DATA_WING_FLIGHT_MODE =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.INT);
+    private static final RawAnimation[] WING_FLIGHT_ANIMATIONS = {
+        null,
+        RawAnimation.begin().thenPlay("animation.lindver.wings_takeoff").thenLoop("animation.lindver.wings_climb"),
+        RawAnimation.begin().thenLoop("animation.lindver.wings_climb"),
+        RawAnimation.begin().thenLoop("animation.lindver.wings_hover"),
+        RawAnimation.begin().thenLoop("animation.lindver.wings_cruise"),
+        RawAnimation.begin().thenLoop("animation.lindver.wings_dive"),
+        RawAnimation.begin().thenLoop("animation.lindver.wings_brake"),
+        RawAnimation.begin().thenPlayAndHold("animation.lindver.wings_land"),
+        RawAnimation.begin().thenLoop("animation.lindver.wings_glide")
+    };
+    private final LindverWingFlightRules.Tracker wingFlight = new LindverWingFlightRules.Tracker();
+    private double wingPreviousX, wingPreviousY, wingPreviousZ;
+    private long wingPreviousTick = Long.MIN_VALUE;
+
+    public LindverWingFlightRules.Mode getWingFlightMode() {
+        return LindverWingFlightRules.Mode.fromId(entityData.get(DATA_WING_FLIGHT_MODE));
+    }
+
+    public void resetWingAnimation() {
+        if (level().isClientSide) return;
+        wingFlight.reset(); wingPreviousTick = Long.MIN_VALUE;
+        entityData.set(DATA_WING_FLIGHT_MODE, LindverWingFlightRules.Mode.FOLDED.ordinal());
+    }
+
+    /** Cosmetic sampling only; actual displacement includes skills which use setPos + ZERO velocity. */
+    public void refreshWingAnimation() {
+        if (level().isClientSide) return;
+        long now = level().getGameTime();
+        if (now == wingPreviousTick) return;
+        boolean initial = wingPreviousTick == Long.MIN_VALUE;
+        double dx = initial ? 0 : getX() - wingPreviousX;
+        double dy = initial ? 0 : getY() - wingPreviousY;
+        double dz = initial ? 0 : getZ() - wingPreviousZ;
+        boolean teleported = !initial && (dx*dx + dy*dy + dz*dz > 16.0D
+                || now - wingPreviousTick != 1);
+        wingPreviousX = getX(); wingPreviousY = getY(); wingPreviousZ = getZ(); wingPreviousTick = now;
+        // onGround can remain stale after skill-owned setPos. Test a thin slab under the feet.
+        var box = getBoundingBox();
+        var feet = new net.minecraft.world.phys.AABB(box.minX + 0.02D, box.minY - 0.10D,
+                box.minZ + 0.02D, box.maxX - 0.02D, box.minY + 0.001D, box.maxZ - 0.02D);
+        boolean hidden = isDeadOrDying() || isRemoved() || isSummoning()
+                || isInWaterOrBubble() || isInLava() || isPassenger();
+        boolean supported = !hidden && level().getBlockCollisions(this, feet).iterator().hasNext();
+        int mid = getMidSkillPose(), late = getLateSkillPose();
+        var mode = wingFlight.update(now, new LindverWingFlightRules.Sample(supported,
+                isAirborneSkillActive() || isNoGravity(),
+                LindverWingFlightRules.liftIntent(mid, late),
+                LindverWingFlightRules.diveIntent(mid, late),
+                LindverWingFlightRules.landingIntent(mid, late),
+                isNoAi() || ShenronStunHandler.isStunned(this), hidden, teleported,
+                dy, Math.hypot(dx, dz)));
+        entityData.set(DATA_WING_FLIGHT_MODE, mode.ordinal());
+    }
+
 
     // Server-only runtime handle. UUIDs remain authoritative and are saved normally.
     private ShenronBossEntity phaseFourOwner;
+    /** Local HP ceiling, synchronized independently of Shenron. */
+    public float getBossMaximumHealth() { return this.entityData.get(DATA_BOSS_MAX_HEALTH); }
+
+    public void setBossMaximumHealth(float maximum) {
+        if (!level().isClientSide)
+            this.entityData.set(DATA_BOSS_MAX_HEALTH,
+                    Float.isFinite(maximum) && maximum > 0.0F ? maximum : 0.0F);
+    }
 
     public ShenronBossEntity getPhaseFourOwnerHandle() { return phaseFourOwner; }
 
     public void setPhaseFourOwnerHandle(ShenronBossEntity owner) {
         if (!level().isClientSide) phaseFourOwner = owner;
+    }
+
+    public static final float PHASE_FOUR_HEALTH = 3000.0F;
+    public static final float PHASE_FOUR_SHIELD = 2500.0F;
+    private float bossShield;
+    private int shieldRegenTicks;
+
+    public boolean isPhaseFourBoss() { return getBossMaximumHealth() > 0.0F; }
+    public float getBossShield() { return bossShield; }
+    public float getBossMaxShield() { return isPhaseFourBoss() ? PHASE_FOUR_SHIELD : 0.0F; }
+
+    /** Used once at creation, or once to migrate an old avatar save. */
+    public void initializePhaseFourBoss() {
+        if (isPhaseFourBoss() && getPersistentData().getBoolean("ShenronVoidIndependentLindver")) return;
+        float ratio = getHealth() / Math.max(1.0F, getMaxHealth());
+        boolean migrating = isPhaseFourBoss();
+        setBossMaximumHealth(PHASE_FOUR_HEALTH);
+        var maximum = getAttribute(Attributes.MAX_HEALTH);
+        if (maximum != null) maximum.setBaseValue(PHASE_FOUR_HEALTH);
+        setHealth(migrating ? Mth.clamp(ratio, 0.0F, 1.0F) * PHASE_FOUR_HEALTH : PHASE_FOUR_HEALTH);
+        bossShield = PHASE_FOUR_SHIELD;
+        shieldRegenTicks = 0;
+        getPersistentData().putBoolean("ShenronVoidIndependentLindver", true);
+    }
+
+    /** Shield damage never spills into HP. No owner state is consulted. */
+    public boolean absorbBossShield(float amount) {
+        if (level().isClientSide || bossShield <= 0.0F || !Float.isFinite(amount) || amount <= 0.0F)
+            return false;
+        bossShield = Math.max(0.0F, bossShield - Math.min(amount, PHASE_FOUR_SHIELD * 0.10F));
+        if (bossShield == 0.0F)
+            shieldRegenTicks = com.bich.shenron.combat.ShenronShieldSystem.REGEN_DELAY_TICKS;
+        return true;
     }
 
     private final AnimatableInstanceCache geckoCache = GeckoLibUtil.createInstanceCache(this);
@@ -237,7 +376,7 @@ public final class LindverEntity extends Monster implements GeoEntity {
     }
 
     public boolean isGroundMovementAllowed() {
-        return isAlive() && !isNoAi() && !isSummoning()
+        return isAlive() && !isNoAi() && !isSummoning() && getUltimateLaserPhase() == 0
                 && !ShenronStunHandler.isStunned(this)
                 && !LindverCombatController.hasActiveAttack(this);
     }
@@ -256,7 +395,8 @@ public final class LindverEntity extends Monster implements GeoEntity {
         if (level().isClientSide) return;
         boolean flight = isAirborneSkillActive();
         this.entityData.set(DATA_SKILL_FLIGHT, flight);
-        if (!flight && !LindverShadowTrapSystem.isActive(this) && !LindverImpaleSystem.isRushing(this))
+        if (!flight && !com.bich.shenron.combat.LindverUltimateLaserSystem.isActive(this)
+                && !LindverShadowTrapSystem.isActive(this) && !LindverImpaleSystem.isRushing(this))
             setNoGravity(false);
         if (!isGroundMovementAllowed()) {
             getNavigation().stop();
@@ -292,16 +432,16 @@ public final class LindverEntity extends Monster implements GeoEntity {
             if (this.isDeadOrDying()) return state.setAndContinue(DEATH);
             // The sourced animation moves the whole YSM skeleton: suppress
             // idle and flight when the hit/combo clip owns those bones.
-            if (this.entityData.get(DATA_COMBAT_ANIMATING))
+            if (getUltimateLaserPhase() != 0 || this.entityData.get(DATA_COMBAT_ANIMATING))
                 return software.bernie.geckolib.animation.PlayState.STOP;
+            if (getWingFlightMode().airborne()) return state.setAndContinue(FLY);
             if (this.entityData.get(DATA_ENERGY_HOVER)) return state.setAndContinue(IDLE);
-            if (this.entityData.get(DATA_SKILL_FLIGHT)) return state.setAndContinue(FLY);
             if (this.onGround() && visualGroundSpeed > 0.015D)
                 return state.setAndContinue(runningAnimation ? RUN : WALK);
             return state.setAndContinue(IDLE);
         }).setAnimationSpeedHandler(state -> {
-            if (this.entityData.get(DATA_SKILL_FLIGHT) || !this.onGround()
-                    || visualGroundSpeed <= 0.015D) return getAccelerationMultiplier();
+            if (getWingFlightMode().airborne()) return 1.0D;
+            if (!this.onGround() || visualGroundSpeed <= 0.015D) return getAccelerationMultiplier();
             // Actual displacement already includes the HP speed passive: do not multiply twice.
             double strideSpeed = (runningAnimation ? 0.30D : 0.18D) * this.getScale();
             return Mth.clamp(visualGroundSpeed / strideSpeed, 0.25D, 2.75D);
@@ -342,6 +482,13 @@ public final class LindverEntity extends Monster implements GeoEntity {
         }).setAnimationSpeedHandler(state -> getLateSkillPose() >= LindverLateSkillRules.AERIAL_ORBIT
                 || getLateSkillPose() == LindverLateSkillRules.IMPALE_HOLD
                 || getLateSkillPose() == LindverLateSkillRules.IMPALE_THROW ? 1.0D : getAccelerationMultiplier()));
+        controllers.add(new AnimationController<>(this, "lindver_ultimate", 0, state -> {
+            if (getUltimateLaserPhase() == 0 || isDeadOrDying()) {
+                state.getController().forceAnimationReset();
+                return software.bernie.geckolib.animation.PlayState.STOP;
+            }
+            return state.setAndContinue(getUltimateLaserPhase() == 1 ? LASER_CHARGE : LASER_FIRE);
+        }).setAnimationSpeedHandler(state -> 1.0D));
         controllers.add(new AnimationController<>(this, "lindver_attack", 0,
                 state -> software.bernie.geckolib.animation.PlayState.STOP)
                 .triggerableAnim("spear_strike", ATTACK)
@@ -362,6 +509,16 @@ public final class LindverEntity extends Monster implements GeoEntity {
                 .triggerableAnim("claw_3", CLAW_THREE)
                 .triggerableAnim("claw_4", CLAW_FOUR)
                 .setAnimationSpeedHandler(state -> getAccelerationMultiplier()));
+        // Register LAST: only wing bones override body/attack/parry clips while airborne.
+        // Ground attacks retain their original authored wings, including the wing parry.
+        controllers.add(new AnimationController<>(this, "lindver_flight_wings", 2, state -> {
+            int mode = getWingFlightMode().ordinal();
+            if (mode == 0 || isDeadOrDying() || isSummoning()) {
+                state.getController().forceAnimationReset();
+                return software.bernie.geckolib.animation.PlayState.STOP;
+            }
+            return state.setAndContinue(WING_FLIGHT_ANIMATIONS[mode]);
+        }).setAnimationSpeedHandler(state -> 1.0D));
     }
 
     /** Synced explicitly; client-side persistent NBT is not the server action clock. */
@@ -398,6 +555,7 @@ public final class LindverEntity extends Monster implements GeoEntity {
     }
 
     public void animateWingParry() {
+        if (getUltimateLaserPhase() != 0) return;
         if (!this.level().isClientSide && this.isAlive())
             this.triggerAnim("lindver_parry", "wing_parry");
     }
@@ -480,14 +638,10 @@ public final class LindverEntity extends Monster implements GeoEntity {
     }
 
 
-    /**
-     * +1% action speed per FULL 1% of HP missing. Linked Lindver uses the
-     * invisible Shenron owner's HP, never its Shield; solo Lindver uses its own.
-     */
+    /** +1% action speed per full 1% of this Lindver's own missing HP. */
     private int calculateMissingHealthPercent() {
-        ShenronBossEntity owner = ShenronPhase4Controller.findOwner(this);
-        float max = owner == null ? this.getMaxHealth() : owner.getMaxHealth();
-        float hp = owner == null ? this.getHealth() : owner.getHealth();
+        float max = this.getMaxHealth();
+        float hp = this.getHealth();
         if (!Float.isFinite(max) || !Float.isFinite(hp) || max <= 0.0F) return 0;
         double missing = 100.0D * (1.0D - Mth.clamp(hp / max, 0.0F, 1.0F));
         return Mth.clamp((int) Math.floor(missing + 1.0E-6D), 0, 99);
@@ -510,6 +664,7 @@ public final class LindverEntity extends Monster implements GeoEntity {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
+        builder.define(DATA_BOSS_MAX_HEALTH, 0.0F);
         builder.define(DATA_ACCELERATION_PERCENT, 0);
         builder.define(DATA_COMBAT_ANIMATING, false);
         builder.define(DATA_CLAW_STAGE, 0);
@@ -520,6 +675,12 @@ public final class LindverEntity extends Monster implements GeoEntity {
         builder.define(DATA_EARLY_SKILL_POSE, LindverEarlySkillRules.POSE_NONE);
         builder.define(DATA_MID_SKILL_POSE, LindverMidSkillRules.NONE);
         builder.define(DATA_LATE_SKILL_POSE, LindverLateSkillRules.NONE);
+        builder.define(DATA_LASER_PHASE, 0);
+        builder.define(DATA_LASER_DIRECTION, new org.joml.Vector3f(0, 0, 1));
+        builder.define(DATA_LASER_HEIGHT, 0.0F);
+        builder.define(DATA_LASER_LENGTH, 0.0F);
+        builder.define(DATA_LASER_START, 0L);
+        builder.define(DATA_WING_FLIGHT_MODE, LindverWingFlightRules.Mode.FOLDED.ordinal());
     }
 
     @Override
@@ -527,6 +688,8 @@ public final class LindverEntity extends Monster implements GeoEntity {
         if (!this.level().isClientSide && this.isAlive()) {
             refreshMovementOwnership();
             refreshAcceleration();
+            if (shieldRegenTicks > 0 && --shieldRegenTicks == 0 && isPhaseFourBoss())
+                bossShield = PHASE_FOUR_SHIELD;
             if (isSummoning()) {
                 this.getNavigation().stop();
                 this.setTarget(null);
@@ -570,11 +733,24 @@ public final class LindverEntity extends Monster implements GeoEntity {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putInt("ShenronVoidLindverSummonTicks", getSummonTicksRemaining());
+        tag.putFloat("ShenronVoidLindverBossMaxHealth", getBossMaximumHealth());
+        tag.putFloat("ShenronVoidLindverBossShield", bossShield);
+        tag.putInt("ShenronVoidLindverShieldRegen", shieldRegenTicks);
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
+        // Restore the HP ceiling before vanilla reads/clamps the saved health.
+        float maximum = tag.contains("ShenronVoidLindverBossMaxHealth")
+                ? tag.getFloat("ShenronVoidLindverBossMaxHealth")
+                : tag.getFloat("ShenronVoidLindverLinkedMaxHealth");
+        setBossMaximumHealth(maximum);
+        phaseFourOwner = null;
         super.readAdditionalSaveData(tag);
+        float savedShield = tag.getFloat("ShenronVoidLindverBossShield");
+        bossShield = Float.isFinite(savedShield) ? Mth.clamp(savedShield, 0.0F, getBossMaxShield()) : 0.0F;
+        shieldRegenTicks = Mth.clamp(tag.getInt("ShenronVoidLindverShieldRegen"), 0,
+                com.bich.shenron.combat.ShenronShieldSystem.REGEN_DELAY_TICKS);
         this.entityData.set(DATA_SUMMON_TICKS, Mth.clamp(
                 tag.getInt("ShenronVoidLindverSummonTicks"),
                 0, SUMMON_DURATION_TICKS));

@@ -1,7 +1,5 @@
 package com.bich.shenron.combat;
 
-import java.util.UUID;
-
 /** Pure combat decisions shared by event handlers and unit tests. */
 final class LindverCombatRules {
     private static final double NATIVE_ATTACK_DAMAGE = 36.0D;
@@ -16,12 +14,6 @@ final class LindverCombatRules {
                                     long interval) {
         long elapsed = now - lastHit;
         return hasLastHit && elapsed >= 0L && elapsed < interval;
-    }
-
-    static boolean shouldRetireLinkedAvatar(boolean ownerInPhaseFour,
-                                            UUID expectedAvatar, UUID actualAvatar) {
-        return !ownerInPhaseFour || expectedAvatar == null
-                || !expectedAvatar.equals(actualAvatar);
     }
 
     static boolean shouldAbortAttackForStun(boolean stunned, int attackMode) {

@@ -3,209 +3,188 @@ package com.bich.shenron.combat;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.registry.ModDamageTypes;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Private-Rage-only ultimate. 5s visible windup, 36-block locked beam,
- * 3s sustained firing with exactly one damage check every 10 world ticks.
- * The predicted line NEVER tracks its target after casting begins.
- */
+/** Server-owned channel. No target tracking, accelerated clock or catch-up damage. */
 public final class LindverUltimateLaserSystem {
-    public static final int CHARGE_TICKS = 100;
-    public static final int FIRE_TICKS = 60;
-    public static final int TOTAL_TICKS = CHARGE_TICKS + FIRE_TICKS;
-    private static final double RANGE = 36.0D;
-    private static final double BEAM_RADIUS = 1.35D;
-    private static final DustParticleOptions CHARGE =
-            new DustParticleOptions(new Vector3f(1.0F, 0.18F, 0.28F), 1.45F);
-    private static final DustParticleOptions CORE =
-            new DustParticleOptions(new Vector3f(0.99F, 0.78F, 0.96F), 2.8F);
-    private static final DustParticleOptions EDGE =
-            new DustParticleOptions(new Vector3f(0.64F, 0.025F, 0.98F), 2.0F);
+    public static final int CHARGE_TICKS = LindverUltimateLaserRules.CHARGE_TICKS;
+    public static final int FIRE_TICKS = LindverUltimateLaserRules.FIRE_TICKS;
+    public static final int TOTAL_TICKS = LindverUltimateLaserRules.TOTAL_TICKS;
+    private static final String COOLDOWN = "ShenronVoidLindverUltimateReadyAt";
     private static final Map<UUID, Beam> CHANNELS = new HashMap<>();
-
     private LindverUltimateLaserSystem() { }
 
     private static final class Beam {
-        final Vec3 anchor;
-        final Vec3 origin;
-        final Vec3 direction;
-        int ticks;
-        Beam(Vec3 anchor, Vec3 origin, Vec3 direction) {
-            this.anchor = anchor;
-            this.origin = origin;
-            this.direction = direction;
+        final LindverEntity caster;
+        final ServerLevel level;
+        final UUID victim;
+        final Vec3 anchor, origin, direction;
+        final double[][] axes;
+        final long started;
+        final boolean previousNoGravity;
+        long lastTick;
+        Beam(ServerLevel level, LindverEntity caster, LivingEntity target, Vec3 origin, Vec3 direction) {
+            this.caster = caster; this.level = level; this.victim = target.getUUID();
+            this.anchor = caster.position(); this.origin = origin; this.direction = direction;
+            this.started = level.getGameTime(); this.lastTick = started;
+            this.previousNoGravity = caster.isNoGravity();
+            Vec3 side = direction.cross(Math.abs(direction.y) > 0.99D
+                    ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0)).normalize();
+            Vec3 up = side.cross(direction).normalize();
+            axes = new double[][]{{side.x, side.y, side.z}, {up.x, up.y, up.z},
+                    {direction.x, direction.y, direction.z}};
         }
     }
 
-    public static boolean canStart(ServerLevel level, LindverEntity caster,
-                                   LivingEntity target) {
-        return LindverRageSystem.getRage(caster) >= 100
+    public static boolean canStart(ServerLevel level, LindverEntity caster, LivingEntity target) {
+        return level != null && caster != null && caster.level() == level && caster.isAlive()
+                && !caster.isRemoved() && !caster.isNoAi() && !caster.isSummoning()
+                && !ShenronStunHandler.isStunned(caster)
+                && !LindverCombatController.hasActiveAttack(caster)
+                && LindverRageSystem.getRage(caster) == 100
+                && level.getGameTime() >= caster.getPersistentData().getLong(COOLDOWN)
                 && !CHANNELS.containsKey(caster.getUUID())
                 && LindverTacticalAI.isEnemy(level, caster, target)
                 && caster.distanceToSqr(target) <= 36.0D * 36.0D
                 && caster.hasLineOfSight(target);
     }
 
-    public static boolean start(ServerLevel level, LindverEntity caster,
-                                LivingEntity target) {
+    public static boolean start(ServerLevel level, LindverEntity caster, LivingEntity target) {
         if (!canStart(level, caster, target)) return false;
-        // Lead by at most 12 ticks: a visible 5-second lock lets players dodge.
-        Vec3 origin = caster.position().add(0.0D, caster.getBbHeight() * 0.65D, 0.0D);
-        Vec3 targetCenter = target.getBoundingBox().getCenter();
-        Vec3 velocity = target.getDeltaMovement();
-        Vec3 predicted = targetCenter.add(velocity.scale(12.0D));
-        Vec3 aim = predicted.subtract(origin);
-        if (aim.lengthSqr() < 1.0E-5D) return false;
+        Vec3 origin = caster.position().add(0, caster.getBbHeight() * 0.65D, 0);
+        Vec3 aim = target.getBoundingBox().getCenter().subtract(origin);
+        if (!Double.isFinite(aim.lengthSqr()) || aim.lengthSqr() < 1.0E-5D) return false;
         if (!LindverRageSystem.consumeUltimate(caster)) return false;
-        CHANNELS.put(caster.getUUID(), new Beam(caster.position(), origin, aim.normalize()));
-        caster.getNavigation().stop();
-        caster.setDeltaMovement(Vec3.ZERO);
-        caster.setCombatAnimationActive(false);
+        Beam beam = new Beam(level, caster, target, origin, aim.normalize());
+        CHANNELS.put(caster.getUUID(), beam);
+        // Persist at acceptance: unloading/reloading cannot refund Rage or bypass recovery.
+        caster.getPersistentData().putLong(COOLDOWN,
+                beam.started + TOTAL_TICKS + LindverUltimateLaserRules.COOLDOWN_TICKS);
+        caster.beginUltimateLaser(beam.direction, (float) (origin.y - beam.anchor.y),
+                (float) origin.distanceTo(visibleEnd(beam)), beam.started);
+        hold(caster, beam);
         level.playSound(null, caster.blockPosition(), SoundEvents.BEACON_ACTIVATE,
                 SoundSource.HOSTILE, 1.8F, 0.55F);
         return true;
     }
 
+    /** Existing operator cooldown reset also covers the dedicated Ultimate gate. */
+    public static void resetCooldownForCommand(LindverEntity caster) {
+        if (!caster.level().isClientSide && !isActive(caster))
+            caster.getPersistentData().putLong(COOLDOWN, 0L);
+    }
+
     public static boolean isActive(LindverEntity caster) {
-        return CHANNELS.containsKey(caster.getUUID());
+        Beam beam = CHANNELS.get(caster.getUUID());
+        return beam != null && beam.caster == caster;
+    }
+
+    /** Called before vanilla movement as well as by the combat action. */
+    public static void validate(ServerLevel level, LindverEntity caster) {
+        Beam beam = CHANNELS.get(caster.getUUID());
+        if (beam == null || beam.caster != caster) return;
+        long age = level.getGameTime() - beam.started;
+        boolean invalidTarget = age < CHARGE_TICKS
+                && (!(level.getEntity(beam.victim) instanceof LivingEntity target)
+                    || !LindverTacticalAI.isEnemy(level, caster, target));
+        if (level != beam.level || !caster.isAlive() || caster.isRemoved() || caster.isNoAi()
+                || caster.isSummoning() || ShenronStunHandler.isStunned(caster)
+                || LindverCombatController.getCurrentSkillId(caster) != 14
+                || age < 0 || age >= TOTAL_TICKS || invalidTarget
+                // External teleport interrupts instead of snapping back across terrain/dimensions.
+                || caster.position().distanceToSqr(beam.anchor) > 0.25D) {
+            LindverCombatController.cancelUltimate(caster);
+            return;
+        }
+        hold(caster, beam);
+    }
+
+    private static void hold(LindverEntity caster, Beam beam) {
+        caster.getNavigation().stop(); caster.setNoGravity(true);
+        caster.setDeltaMovement(Vec3.ZERO); caster.setPos(beam.anchor.x, beam.anchor.y, beam.anchor.z);
+        caster.setSpeed(0); caster.setZza(0); caster.setXxa(0); caster.fallDistance = 0;
+        float yaw = (float) Math.toDegrees(Math.atan2(-beam.direction.x, beam.direction.z));
+        caster.setYRot(yaw); caster.setYBodyRot(yaw); caster.setYHeadRot(yaw);
+        caster.setXRot((float) -Math.toDegrees(Math.asin(beam.direction.y)));
     }
 
     public static void advance(ServerLevel level, LindverEntity caster) {
+        validate(level, caster);
         Beam beam = CHANNELS.get(caster.getUUID());
-        if (beam == null) return;
-        if (++beam.ticks > TOTAL_TICKS || !caster.isAlive()) {
-            finish(caster);
-            return;
-        }
-        // A stationary channel throughout both charging AND firing.
-        caster.getNavigation().stop();
-        caster.setDeltaMovement(Vec3.ZERO);
-        caster.setPos(beam.anchor.x, beam.anchor.y, beam.anchor.z);
-        double yaw = Math.toDegrees(Math.atan2(-beam.direction.x, beam.direction.z));
-        caster.setYRot((float) yaw);
-        caster.setYBodyRot((float) yaw);
-        caster.setYHeadRot((float) yaw);
-        Vec3 end = visibleEnd(level, caster, beam);
-        boolean firing = beam.ticks > CHARGE_TICKS;
-        if (!firing) {
-            // Permanent warning ray along the exact final trajectory. There is
-            // no surprise late aim correction, tracking or guaranteed impact.
-            if (beam.ticks % 2 == 0) drawLine(level, beam.origin, end, CHARGE, 1);
-            if (beam.ticks % 10 == 0) {
-                level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
-                        beam.origin.x, beam.origin.y, beam.origin.z,
-                        18, 0.8D, 0.8D, 0.8D, 0.09D);
-            }
-            if (beam.ticks == CHARGE_TICKS) {
-                level.playSound(null, caster.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL,
-                        SoundSource.HOSTILE, 2.0F, 0.65F);
-            }
-        } else {
-            // Visible at 10 Hz with particle lifetime overlap, without
-            // spamming the server with hundreds of packets every tick.
-            if (beam.ticks % 2 == 0) {
-                drawLine(level, beam.origin, end, CORE, 1);
-                drawLine(level, beam.origin, end, EDGE, 1);
-                level.sendParticles(ParticleTypes.ELECTRIC_SPARK, end.x, end.y, end.z,
-                        19, 1.1D, 1.1D, 1.1D, 0.13D);
-            }
-            // Six pulses: firing ticks 1,11,21,31,41,51.
-            if ((beam.ticks - CHARGE_TICKS - 1) % 10 == 0)
-                pulse(level, caster, beam.origin, end);
-            if (beam.ticks == TOTAL_TICKS) finish(caster);
-        }
+        if (beam == null || beam.caster != caster) return;
+        long now = level.getGameTime();
+        if (now <= beam.lastTick) return;
+        // Claim this world tick BEFORE any damage callback can reenter the channel.
+        beam.lastTick = now;
+        long age = now - beam.started;
+        Vec3 end = visibleEnd(beam);
+        caster.updateUltimateLaser(LindverUltimateLaserRules.firing(age) ? 2 : 1,
+                (float) beam.origin.distanceTo(end));
+        if (age == CHARGE_TICKS)
+            level.playSound(null, caster.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL,
+                    SoundSource.HOSTILE, 2.0F, 0.65F);
+        // Only six possible world ages: 100,110,120,130,140,150. No catch-up bursts.
+        if (LindverUltimateLaserRules.pulse(age)) pulse(level, caster, beam, end);
+        if (age % 10 == 0)
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, beam.origin.x, beam.origin.y, beam.origin.z,
+                    8, 0.55D, 0.55D, 0.55D, 0.04D);
     }
 
-    private static Vec3 visibleEnd(ServerLevel level, LindverEntity caster, Beam beam) {
-        Vec3 destination = beam.origin.add(beam.direction.scale(RANGE));
-        // Never force-load chunks; the ray stays within loaded terrain.
-        if (!level.hasChunkAt(BlockPos.containing(destination))) {
-            double distance = RANGE;
-            while (distance > 0.0D) {
-                destination = beam.origin.add(beam.direction.scale(distance));
-                if (level.hasChunkAt(BlockPos.containing(destination))) break;
-                distance -= 2.0D;
-            }
+    private static Vec3 visibleEnd(Beam beam) {
+        double length = 0;
+        // Check the WHOLE path, not just the destination. Never load an intervening chunk.
+        for (double d = 0; d <= LindverUltimateLaserRules.RANGE; d += 1.0D) {
+            if (!beam.level.hasChunkAt(BlockPos.containing(beam.origin.add(beam.direction.scale(d))))) break;
+            length = d;
         }
-        HitResult wall = level.clip(new ClipContext(beam.origin, destination,
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster));
+        Vec3 destination = beam.origin.add(beam.direction.scale(length));
+        HitResult wall = beam.level.clip(new ClipContext(beam.origin, destination,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, beam.caster));
         return wall.getType() == HitResult.Type.MISS ? destination : wall.getLocation();
     }
 
-    private static void drawLine(ServerLevel level, Vec3 from, Vec3 to,
-                                 DustParticleOptions color, int density) {
-        double length = from.distanceTo(to);
-        int samples = Math.max(1, (int) (length * density));
-        for (int i = 0; i <= samples; i++) {
-            Vec3 position = from.lerp(to, (double) i / samples);
-            level.sendParticles(color, position.x, position.y, position.z,
-                    1, 0.035D, 0.035D, 0.035D, 0.0D);
-        }
-    }
-
-    private static void pulse(ServerLevel level, LindverEntity caster,
-                              Vec3 start, Vec3 end) {
-        DamageSource voidSource = caster.damageSources().source(
-                ModDamageTypes.SHENRON_VOID, caster);
-        AABB line = new AABB(start, end).inflate(BEAM_RADIUS + 1.0D);
-        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, line,
+    private static void pulse(ServerLevel level, LindverEntity caster, Beam beam, Vec3 end) {
+        DamageSource source = caster.damageSources().source(ModDamageTypes.SHENRON_VOID, caster);
+        double length = beam.origin.distanceTo(end);
+        Vec3 center = beam.origin.lerp(end, 0.5D);
+        AABB broad = new AABB(beam.origin, end).inflate(LindverUltimateLaserRules.RADIUS * Math.sqrt(2));
+        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, broad,
                 entity -> LindverTacticalAI.isEnemy(level, caster, entity))) {
-            if (target.getBoundingBox().inflate(BEAM_RADIUS).clip(start, end).isEmpty())
-                continue;
-            float hpBefore = target.getHealth();
-            float amount = (float) Math.min(1.0E9D,
-                    99.0D + 0.99D * Math.max(0.0D, target.getMaxHealth()));
-            // In contrast to Lindver's 100-damage *incoming* gate, the beam
-            // applies its complete void value on each pulse. Normal vanilla
-            // invulnerability frames are deliberately bypassed here.
-            int frames = target.invulnerableTime;
-            boolean hit;
-            try {
-                target.invulnerableTime = 0;
-                hit = LindverCombatController.dealAttributedDamage(caster, target,
-                        voidSource, amount);
-            } finally {
-                target.invulnerableTime = Math.max(frames, target.invulnerableTime);
-            }
-            // Honor the user's explicit 'ignore damage cap' rule even for
-            // targets whose own boss pre-damage handler caps individual hits.
-            // This follow-up drains only any shortfall from the same pulse.
-            if (target.isAlive() && hpBefore > 0.0F) {
-                float desired = Math.max(0.0F, hpBefore - amount);
-                if (target.getHealth() > desired) {
-                    target.setHealth(desired);
-                    if (desired == 0.0F) target.die(voidSource);
-                    hit = true;
-                }
-            }
-            if (hit) {
-                level.sendParticles(ParticleTypes.REVERSE_PORTAL,
-                        target.getX(), target.getY() + target.getBbHeight() * 0.5D,
-                        target.getZ(), 35, 0.65D, 0.8D, 0.65D, 0.2D);
-            }
+            if (!isActive(caster)) break; // Death/removal during a hit cancels the remaining batch.
+            AABB box = target.getBoundingBox();
+            if (!LindverUltimateLaserRules.intersects(new double[]{center.x, center.y, center.z},
+                    beam.axes, length, new double[]{box.minX, box.minY, box.minZ},
+                    new double[]{box.maxX, box.maxY, box.maxZ})) continue;
+            LindverCombatController.dealUltimateVoidDamage(caster, target, source,
+                    LindverUltimateLaserRules.damage(target.getMaxHealth()));
         }
     }
 
     public static void finish(LindverEntity caster) {
-        CHANNELS.remove(caster.getUUID());
-        caster.setDeltaMovement(Vec3.ZERO);
-        caster.setCombatAnimationActive(false);
+        Beam beam = CHANNELS.get(caster.getUUID());
+        if (beam != null && beam.caster == caster) {
+            CHANNELS.remove(caster.getUUID());
+            caster.setNoGravity(beam.previousNoGravity);
+            caster.setDeltaMovement(Vec3.ZERO); caster.setXRot(0); caster.fallDistance = 0;
+        }
+        caster.endUltimateLaser();
+    }
+
+    public static void levelUnloaded(ServerLevel level) {
+        for (Beam beam : java.util.List.copyOf(CHANNELS.values()))
+            if (beam.level == level) LindverCombatController.cancelUltimate(beam.caster);
     }
 }

@@ -1,6 +1,7 @@
 package com.bich.shenron.mixin;
 
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.entity.LindverEntity;
 import net.minecraft.core.Holder;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -18,6 +19,8 @@ public abstract class LivingEntityMaxHealthMixin {
         if ((Object) this instanceof ShenronBossEntity boss
                 && boss.isMaximumHealthLockActive()) {
             callback.setReturnValue(boss.getLockedMaximumHealth());
+        } else if ((Object) this instanceof LindverEntity body && body.getBossMaximumHealth() > 0.0F) {
+            callback.setReturnValue(body.getBossMaximumHealth());
         }
     }
 
@@ -28,6 +31,9 @@ public abstract class LivingEntityMaxHealthMixin {
                 && (Object) this instanceof ShenronBossEntity boss
                 && boss.isMaximumHealthLockActive()) {
             callback.setReturnValue((double) boss.getLockedMaximumHealth());
+        } else if (attribute.equals(Attributes.MAX_HEALTH)
+                && (Object) this instanceof LindverEntity body && body.getBossMaximumHealth() > 0.0F) {
+            callback.setReturnValue((double) body.getBossMaximumHealth());
         }
     }
 
@@ -38,6 +44,9 @@ public abstract class LivingEntityMaxHealthMixin {
                 && (Object) this instanceof ShenronBossEntity boss
                 && boss.isMaximumHealthLockActive()) {
             callback.setReturnValue((double) boss.getLockedMaximumHealth());
+        } else if (attribute.equals(Attributes.MAX_HEALTH)
+                && (Object) this instanceof LindverEntity body && body.getBossMaximumHealth() > 0.0F) {
+            callback.setReturnValue((double) body.getBossMaximumHealth());
         }
     }
 }

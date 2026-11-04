@@ -27,8 +27,6 @@ public final class LindverLateSkillRegression {
         check(!LindverLateSkillRules.newWorldTick(21,21),"duplicate callbacks do not advance flight");
         check(!LindverLateSkillRules.newWorldTick(20,21),"old callbacks do not advance flight");
         check(LindverLateSkillRules.newWorldTick(22,21),"new tick advances flight");
-        for(boolean solo:new boolean[]{false,true})for(boolean owner:new boolean[]{false,true})for(boolean shield:new boolean[]{false,true})
-            check(LindverLateSkillRules.shieldAllowsAerial(solo,owner,shield)==(solo||(owner&&shield)),"linked shield gate and standalone exception");
         for(int offset=0;offset<20;offset++) {
             int holdHits=0;boolean already=false;
             for(long held=0;held<=65;held++) {
