@@ -71,8 +71,7 @@ public final class ShenronShieldDamageHandler {
         }
 
         if (boss.hasShield()) {
-            float actualShieldDamage = ShenronShieldSystem.calculateShieldDamage(
-                    incomingDamage, boss.getMaxShield());
+            float actualShieldDamage = boss.calculateIncomingShieldDamage(incomingDamage);
             boss.recordIncomingAttack(event.getSource(), actualShieldDamage);
             boss.tryAbsorbIncomingDamage(incomingDamage);
             // Shield du chi 1 diem cung hap thu tron don danh, khong tran sang HP.
@@ -103,7 +102,7 @@ public final class ShenronShieldDamageHandler {
             return;
         }
         // Lop chan cuoi: khong cho bat ky damage pipeline nao tru HP khi con giap.
-        if (boss.hasShield() || boss.isHpDamageLocked()
+        if (boss.isAwakening() || boss.isPhase4() || boss.hasShield() || boss.isHpDamageLocked()
                 || boss.hasSpecialHpProtection()) {
             event.setNewDamage(0.0F);
             return;

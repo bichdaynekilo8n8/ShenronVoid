@@ -1,0 +1,30 @@
+package com.bich.shenron.client.renderer.layer;
+
+import com.bich.shenron.client.renderer.ShenronSovereignRenderer;
+import com.bich.shenron.entity.ShenronBossEntity;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import software.bernie.geckolib.cache.object.GeoBone;
+import software.bernie.geckolib.renderer.GeoRenderer;
+import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
+import software.bernie.geckolib.util.RenderUtil;
+
+/** Follows the real core joint through the authored full-body animation. */
+public final class ShenronSovereignCoreLayer extends GeoRenderLayer<ShenronBossEntity> {
+    public ShenronSovereignCoreLayer(GeoRenderer<ShenronBossEntity> renderer) { super(renderer); }
+    @Override
+    public void renderForBone(PoseStack stack, ShenronBossEntity boss, GeoBone bone,
+                              RenderType type, MultiBufferSource buffers, VertexConsumer consumer,
+                              float partial, int light, int overlay) {
+        if (!"sovereign_core".equals(bone.getName()) || bone.isHidden()
+                || !boss.isPhase5() || boss.isShadowClone() || boss.isDeathCinematic() || boss.isDeathLanding()) return;
+        stack.pushPose();
+        RenderUtil.translateToPivotPoint(stack, bone);
+        ShenronSovereignRenderer.core(stack,buffers,boss.isPhaseFiveAwakening()
+                ? boss.getPhaseFiveAwakeningTicks()+partial : boss.tickCount+partial,
+                boss.isPhaseFiveAwakening());
+        stack.popPose();
+    }
+}

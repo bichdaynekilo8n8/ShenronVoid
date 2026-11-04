@@ -1,6 +1,7 @@
 package com.bich.shenron.combat;
 
 import com.bich.shenron.ShenronMod;
+import com.bich.shenron.hud.LindverHudPackets;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.registry.ModEntities;
 import net.minecraft.resources.ResourceLocation;
@@ -649,13 +650,18 @@ public final class LindverCombatController {
     @SubscribeEvent
     public static void onTick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof LindverEntity lindver)
-                || !(lindver.level() instanceof ServerLevel level) || !isLindver(lindver)
-                || !lindver.isAlive()) return;
+                || !(lindver.level() instanceof ServerLevel level) || !isLindver(lindver)) return;
+        if (!lindver.isAlive()) {
+            clearBossBars(lindver);
+            return;
+        }
         // /summon shenronvoid:lindver also creates a standalone boss,
         // even without the dedicated /shenronvoid lindver command.
         if (!lindver.getPersistentData().getBoolean(SOLO_TAG)) {
             configureStandalone(lindver);
         }
+        // HUD lifecycle also runs during summoning and stun. Combat gates do not freeze it.
+        updateSoloBossBar(level, lindver);
         // Both creation paths use the same materialization and combat pipeline.
         if (lindver.isSummoning()) {
             lindver.getNavigation().stop();
@@ -723,7 +729,6 @@ public final class LindverCombatController {
         if ((lindver.tickCount % 20) == 0) {
             applyWeakeningAura(level, lindver);
         }
-        if (isStandalone(lindver)) updateSoloBossBar(level, lindver);
     }
 
     /** Read-only operator snapshot of all gates shared by linked and solo combat. */
@@ -1719,16 +1724,21 @@ public final class LindverCombatController {
 
     private static void updateSoloBossBar(ServerLevel level, LindverEntity lindver) {
         UUID id = lindver.getUUID();
+        boolean phaseFourHud = lindver.isPhaseFourBoss()
+                && lindver.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG);
         ServerBossEvent bar = SOLO_BARS.computeIfAbsent(id,
                 ignored -> new ServerBossEvent(Component.literal("Lindver"),
                         BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS));
         bar.setProgress(Mth.clamp(lindver.getHealth() / lindver.getMaxHealth(), 0.0F, 1.0F));
-        bar.setName(Component.literal("Lindver [" + Mth.ceil(lindver.getHealth()) + "/"
+        Component title = phaseFourHud
+                ? Component.translatable(LindverHudPackets.PHASE_FOUR_MARKER)
+                : Component.literal("Lindver");
+        bar.setName(title.copy().append(" [" + Mth.ceil(lindver.getHealth()) + "/"
                 + Mth.ceil(lindver.getMaxHealth()) + " HP]"));
         ServerBossEvent shieldBar = SOLO_SHIELD_BARS.computeIfAbsent(id,
                 ignored -> new ServerBossEvent(Component.literal("Lindver Armor"),
                         BossEvent.BossBarColor.WHITE, BossEvent.BossBarOverlay.PROGRESS));
-        shieldBar.setVisible(lindver.getBossMaxShield() > 0.0F);
+        shieldBar.setVisible(!phaseFourHud && lindver.getBossMaxShield() > 0.0F);
         shieldBar.setName(Component.literal("Lindver Armor [" + Mth.ceil(lindver.getBossShield())
                 + "/" + Mth.ceil(lindver.getBossMaxShield()) + "]"));
         shieldBar.setProgress(lindver.getBossMaxShield() > 0.0F
@@ -1736,11 +1746,17 @@ public final class LindverCombatController {
         Set<UUID> viewers = SOLO_VIEWERS.computeIfAbsent(id, ignored -> new HashSet<>());
         for (ServerPlayer player : level.players()) {
             if (player.distanceToSqr(lindver) <= 96.0D * 96.0D) {
-                if (viewers.add(player.getUUID())) {
+                boolean joined = viewers.add(player.getUUID());
+                if (joined) {
                     bar.addPlayer(player);
                     shieldBar.addPlayer(player);
                 }
+                if (phaseFourHud && (joined || lindver.tickCount % 5 == 0)) {
+                    LindverHudPackets.send(player, bar, lindver.getBossShield(),
+                            lindver.getBossMaxShield(), lindver.getUltimateLaserPhase());
+                }
             } else if (viewers.remove(player.getUUID())) {
+                if (phaseFourHud) LindverHudPackets.stop(player, bar);
                 bar.removePlayer(player);
                 shieldBar.removePlayer(player);
             }
@@ -1748,7 +1764,10 @@ public final class LindverCombatController {
         for (UUID old : Set.copyOf(viewers)) {
             ServerPlayer online = level.getServer().getPlayerList().getPlayer(old);
             if (online == null || online.level() != level) {
-                if (online != null) { bar.removePlayer(online); shieldBar.removePlayer(online); }
+                if (online != null) {
+                    if (phaseFourHud) LindverHudPackets.stop(online, bar);
+                    bar.removePlayer(online); shieldBar.removePlayer(online);
+                }
                 viewers.remove(old);
             }
         }
@@ -1760,10 +1779,18 @@ public final class LindverCombatController {
         LindverAerialAssaultSystem.finish(lindver);
         LindverUltimateLaserSystem.finish(lindver);
         if (!isStandalone(lindver)) return;
+        if (!event.getLevel().isClientSide()) clearBossBars(lindver);
+    }
+
+    private static void clearBossBars(LindverEntity lindver) {
         UUID id = lindver.getUUID();
         ServerBossEvent bar = SOLO_BARS.remove(id);
         SOLO_VIEWERS.remove(id);
-        if (bar != null) bar.removeAllPlayers();
+        if (bar != null) {
+            for (ServerPlayer viewer : Set.copyOf(bar.getPlayers()))
+                LindverHudPackets.stop(viewer, bar);
+            bar.removeAllPlayers();
+        }
         ServerBossEvent shieldBar = SOLO_SHIELD_BARS.remove(id);
         if (shieldBar != null) shieldBar.removeAllPlayers();
     }

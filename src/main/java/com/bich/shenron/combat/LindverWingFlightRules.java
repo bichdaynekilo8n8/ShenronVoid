@@ -21,11 +21,13 @@ public final class LindverWingFlightRules {
     public static final class Tracker {
         private long lastTick = Long.MIN_VALUE;
         private Mode mode = Mode.FOLDED;
-        private int airborneTicks, groundedTicks;
+        private int airborneTicks, groundedTicks, pendingTicks;
+        private Mode pendingMode = Mode.FOLDED;
         public Mode mode() { return mode; }
         public void reset() {
             lastTick = Long.MIN_VALUE; mode = Mode.FOLDED;
-            airborneTicks = groundedTicks = 0;
+            airborneTicks = groundedTicks = pendingTicks = 0;
+            pendingMode = Mode.FOLDED;
         }
         public Mode update(long now, Sample sample) {
             if (lastTick == now) return mode;
@@ -34,16 +36,20 @@ public final class LindverWingFlightRules {
             lastTick = now;
             if (sample.hidden || !Double.isFinite(sample.vertical)
                     || !Double.isFinite(sample.horizontal)) {
-                mode = Mode.FOLDED; airborneTicks = groundedTicks = 0; return mode;
+                mode = Mode.FOLDED; airborneTicks = groundedTicks = pendingTicks = 0;
+                pendingMode = Mode.FOLDED; return mode;
             }
             double dy = sample.teleported ? 0 : sample.vertical;
             double horizontal = sample.teleported ? 0 : Math.max(0, sample.horizontal);
             boolean powered = sample.powered && !sample.disabled;
             boolean lifting = powered && sample.liftIntent && !sample.teleported && dy >= -0.01;
             if (sample.supported && !lifting) {
-                groundedTicks = Math.min(LAND_TICKS + 1, groundedTicks + delta);
+                groundedTicks = Math.min(LAND_TICKS + 3, groundedTicks + delta);
+                // One collision sample is often a stair lip or stale landing contact.
+                if (mode.airborne() && groundedTicks < 2) return mode;
+                pendingTicks = 0;
                 airborneTicks = 0;
-                mode = mode.airborne() || (mode == Mode.LAND && groundedTicks <= LAND_TICKS)
+                mode = mode.airborne() || (mode == Mode.LAND && groundedTicks <= LAND_TICKS + 1)
                         ? Mode.LAND : Mode.FOLDED;
                 return mode;
             }
@@ -55,12 +61,22 @@ public final class LindverWingFlightRules {
                 else mode = Mode.FOLDED;
                 return mode;
             }
-            if (sample.landingIntent) mode = Mode.BRAKE;
-            else if (sample.diveIntent || dy < (mode == Mode.DIVE ? -0.035 : -0.10)) mode = Mode.DIVE;
-            else if (airborneTicks <= TAKEOFF_TICKS) mode = Mode.TAKEOFF;
-            else if (dy > (mode == Mode.CLIMB ? 0.012 : 0.035)) mode = Mode.CLIMB;
-            else if (horizontal > (mode == Mode.CRUISE ? 0.035 : 0.065)) mode = Mode.CRUISE;
-            else mode = Mode.HOVER;
+            Mode wanted;
+            if (sample.landingIntent) wanted = Mode.BRAKE;
+            else if (sample.diveIntent || dy < (mode == Mode.DIVE ? -0.035 : -0.10)) wanted = Mode.DIVE;
+            else if (airborneTicks <= TAKEOFF_TICKS) wanted = Mode.TAKEOFF;
+            else if (dy > (mode == Mode.CLIMB ? 0.012 : 0.035)) wanted = Mode.CLIMB;
+            else if (horizontal > (mode == Mode.CRUISE ? 0.035 : 0.065)) wanted = Mode.CRUISE;
+            else wanted = Mode.HOVER;
+            // Urgent dive/braking and the first powered stroke remain immediate.
+            if (wanted == mode || wanted == Mode.DIVE || wanted == Mode.BRAKE
+                    || wanted == Mode.TAKEOFF || mode == Mode.TAKEOFF || !mode.airborne()) {
+                mode = wanted; pendingTicks = 0; pendingMode = wanted;
+            } else {
+                if (pendingMode != wanted) { pendingMode = wanted; pendingTicks = 0; }
+                pendingTicks += delta;
+                if (pendingTicks >= 3) { mode = wanted; pendingTicks = 0; }
+            }
             return mode;
         }
     }

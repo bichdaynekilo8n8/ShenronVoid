@@ -6,6 +6,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityInvulnerabilityCheckEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
 /**
@@ -39,5 +40,11 @@ public final class ShenronIntegrityHandler {
                 && !event.getLevel().isClientSide) {
             boss.enforceCombatIntegrity();
         }
+    }
+
+    @SubscribeEvent
+    public static void onBossLeaveLevel(EntityLeaveLevelEvent event) {
+        if (event.getEntity() instanceof ShenronBossEntity boss
+                && !event.getLevel().isClientSide) boss.releaseChunkTicketsOnUnload();
     }
 }

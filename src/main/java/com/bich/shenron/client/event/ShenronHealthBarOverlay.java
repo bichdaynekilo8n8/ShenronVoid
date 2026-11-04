@@ -54,6 +54,7 @@ public final class ShenronHealthBarOverlay {
     private static boolean previousPhaseThree;
     private static boolean pendingPhaseFour;
     private static boolean previousPhaseFour;
+    private static boolean pendingPhaseFive, previousPhaseFive;
 
     private static final Map<UUID, ShieldAnimationState> SHIELD_STATES = new HashMap<>();
     private static int cleanupCounter;
@@ -80,6 +81,8 @@ public final class ShenronHealthBarOverlay {
         previousPhaseThree = pendingPhaseThree;
         pendingPhaseFour = boss.getOverlay() == BossEvent.BossBarOverlay.NOTCHED_12;
         previousPhaseFour = pendingPhaseFour;
+        pendingPhaseFive = boss.getOverlay() == BossEvent.BossBarOverlay.NOTCHED_10;
+        previousPhaseFive = pendingPhaseFive;
         healthEventPending = true;
         event.setIncrement(0);
     }
@@ -90,6 +93,7 @@ public final class ShenronHealthBarOverlay {
         float progress = healthEventPending ? pendingHealth : previousHealth;
         boolean phaseThree = healthEventPending ? pendingPhaseThree : previousPhaseThree;
         boolean phaseFour = healthEventPending ? pendingPhaseFour : previousPhaseFour;
+        boolean phaseFive = healthEventPending ? pendingPhaseFive : previousPhaseFive;
         healthEventPending = false;
         float shield = sanitize(shieldProgress);
         long now = System.nanoTime();
@@ -142,6 +146,8 @@ public final class ShenronHealthBarOverlay {
             renderShieldTrack(graphics, x, y, width, height, shield,
                     shieldState, now, seconds);
 
+            if (phaseFive) renderSovereign(graphics, event.getBossEvent().getId(),
+                    left, right, top, bottom, seconds);
             if (phaseThree) {
                 int shieldLeft = x + Math.round(SHIELD_SOURCE_LEFT * width / (float) TEXTURE_WIDTH);
                 int shieldRight = x + Math.round(SHIELD_SOURCE_RIGHT * width / (float) TEXTURE_WIDTH);
@@ -166,6 +172,33 @@ public final class ShenronHealthBarOverlay {
         }
     }
 
+    private static void renderSovereign(GuiGraphics g, UUID shieldBar,
+                                        int left, int right, int top, int bottom, double seconds) {
+        Minecraft mc=Minecraft.getInstance();
+        if(mc.level==null || mc.player==null)return;
+        var boss=mc.level.getEntitiesOfClass(com.bich.shenron.entity.ShenronBossEntity.class,
+                mc.player.getBoundingBox().inflate(96),
+                e->e.isPhase5() && e.getShieldHudId().filter(shieldBar::equals).isPresent())
+                .stream().findFirst().orElse(null);
+        if(boss==null)return;
+        boolean ritual=boss.isPhaseFiveAwakening();
+        float t=ritual?boss.getPhaseFiveAwakeningTicks():400;
+        float pulse=ritual?com.bich.shenron.combat.ShenronPhase5Rules.corePulse(t)
+                :.5F+.5F*(float)Math.sin(seconds*2.0);
+        int alpha=Math.round((ritual?60:30)+70*pulse);
+        // The rail remains empty during awakening: traveling light is an effect, never fake HP.
+        int width=Math.max(1,right-left);
+        for(int i=0;i<3;i++) {
+            double f=(seconds*.24+i/3.0)%1;
+            int x=left+(int)(width*f);
+            g.fill(x,top-1,Math.min(right,x+3),top,(alpha<<24)|0xD4C4FF);
+        }
+        if(ritual && t>=380) {
+            int a=Math.round(120*(1-com.bich.shenron.combat.ShenronPhase5Rules.between(t,380,400)));
+            g.fill(left,top-1,right,bottom+1,(a<<24)|0xEBE5FF);
+        }
+    }
+
     private static float sanitize(float value) {
         return Float.isFinite(value) ? Mth.clamp(value, 0.0F, 1.0F) : 0.0F;
     }
@@ -178,6 +211,16 @@ public final class ShenronHealthBarOverlay {
         int left = x + Math.round(SHIELD_SOURCE_LEFT * width / (float) TEXTURE_WIDTH);
         int right = x + Math.round(SHIELD_SOURCE_RIGHT * width / (float) TEXTURE_WIDTH);
         int trackY = y + Math.round(SHIELD_SOURCE_Y * height / (float) TEXTURE_HEIGHT);
+        int runeX = left - Math.max(3, Math.round(width * 0.045F));
+        renderShieldTrackAt(graphics, left, right, trackY, runeX, shield,
+                state, now, seconds, true);
+    }
+
+    /** Shared with Lindver: identical 1px rail, sweep, break and recharge effects. */
+    public static void renderShieldTrackAt(GuiGraphics graphics, int left, int right,
+                                           int trackY, int runeX, float shield,
+                                           ShieldAnimationState state, long now,
+                                           double seconds, boolean renderRune) {
         // One GUI pixel is enough at the normal HUD scale and keeps the strip
         // clear of the dangling magenta details directly below the frame.
         int thickness = 1;
@@ -224,9 +267,10 @@ public final class ShenronHealthBarOverlay {
             }
         }
 
+        if (!renderRune) return;
+
         // A restrained four-point Void Armor rune replaces the giant sci-fi
         // orb of the separate armor HUD; no new texture is required.
-        int runeX = left - Math.max(3, Math.round(width * 0.045F));
         int runeY = trackY + thickness / 2;
         float breakAge = state.breakAge(now);
         float pulse = (float) (0.5D + 0.5D * Math.sin(seconds * 4.8D));
@@ -257,17 +301,17 @@ public final class ShenronHealthBarOverlay {
         graphics.fill(x, y + 1, x + 1, y + 3, edge);
     }
 
-    private static final class ShieldAnimationState {
+    public static final class ShieldAnimationState {
         private float previous;
         private long breakAt = -1L;
         private long rechargeAt = -1L;
         private long lastSeenNanos;
 
-        private ShieldAnimationState(float initial) {
+        public ShieldAnimationState(float initial) {
             previous = initial;
         }
 
-        private void observe(float next, long now) {
+        public void observe(float next, long now) {
             if (previous > 0.0F && next <= 0.0F) {
                 breakAt = now;
             }
@@ -293,7 +337,7 @@ public final class ShenronHealthBarOverlay {
     }
 
     /** White-pink sheen and independently fading pixel-stars, clipped to HP. */
-    private static void renderHealthSparkles(GuiGraphics graphics, int left,
+    public static void renderHealthSparkles(GuiGraphics graphics, int left,
                                              int top, int filled, int bottom,
                                              double seconds) {
         if (filled <= 0 || bottom <= top) {
@@ -329,6 +373,11 @@ public final class ShenronHealthBarOverlay {
             int sparkleY = top + (bottom - top) / 2;
             drawPixelStar(graphics, sparkleX, sparkleY, alpha);
         }
+    }
+
+    /** Lindver uses exactly Shenron's font, size, outline and title animation. */
+    public static void renderLindverTitle(GuiGraphics graphics, int bossBarY, double seconds) {
+        renderGothicTitle(graphics, bossBarY, seconds, true);
     }
 
     /** Small outlined Gothic pixel lettering, centered above the intact bar. */

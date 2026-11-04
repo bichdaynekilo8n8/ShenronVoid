@@ -14,9 +14,11 @@ import net.minecraft.world.entity.ai.control.BodyRotationControl;
 import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.entity.ai.control.LookControl;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -166,6 +168,8 @@ public final class LindverEntity extends Monster implements GeoEntity {
     private static final RawAnimation CLAW_TWO = RawAnimation.begin().thenPlay("animation.lindver.claw_2");
     private static final RawAnimation CLAW_THREE = RawAnimation.begin().thenPlay("animation.lindver.claw_3");
     private static final RawAnimation CLAW_FOUR = RawAnimation.begin().thenPlay("animation.lindver.claw_4");
+    private static final RawAnimation PHASE4_FAREWELL = RawAnimation.begin()
+            .thenPlayAndHold("animation.lindver.phase4_farewell");
     private static final RawAnimation DEATH = RawAnimation.begin().thenPlayAndHold("animation.lindver.death");
     private static final EntityDataAccessor<Integer> DATA_WING_FLIGHT_MODE =
             SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.INT);
@@ -180,6 +184,11 @@ public final class LindverEntity extends Monster implements GeoEntity {
         RawAnimation.begin().thenPlayAndHold("animation.lindver.wings_land"),
         RawAnimation.begin().thenLoop("animation.lindver.wings_glide")
     };
+    private final com.bich.shenron.combat.LindverSecondaryMotion secondaryMotion =
+            new com.bich.shenron.combat.LindverSecondaryMotion();
+
+    public com.bich.shenron.combat.LindverSecondaryMotion getSecondaryMotion() { return secondaryMotion; }
+
     private final LindverWingFlightRules.Tracker wingFlight = new LindverWingFlightRules.Tracker();
     private double wingPreviousX, wingPreviousY, wingPreviousZ;
     private long wingPreviousTick = Long.MIN_VALUE;
@@ -429,7 +438,8 @@ public final class LindverEntity extends Monster implements GeoEntity {
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new AnimationController<>(this, "lindver_movement", 4, state -> {
-            if (this.isDeadOrDying()) return state.setAndContinue(DEATH);
+            if (this.isDeadOrDying()) return state.setAndContinue(
+                    isPhaseFourFarewell() ? PHASE4_FAREWELL : DEATH);
             // The sourced animation moves the whole YSM skeleton: suppress
             // idle and flight when the hit/combo clip owns those bones.
             if (getUltimateLaserPhase() != 0 || this.entityData.get(DATA_COMBAT_ANIMATING))
@@ -440,6 +450,7 @@ public final class LindverEntity extends Monster implements GeoEntity {
                 return state.setAndContinue(runningAnimation ? RUN : WALK);
             return state.setAndContinue(IDLE);
         }).setAnimationSpeedHandler(state -> {
+            if (isDeadOrDying()) return 1.0D;
             if (getWingFlightMode().airborne()) return 1.0D;
             if (!this.onGround() || visualGroundSpeed <= 0.015D) return getAccelerationMultiplier();
             // Actual displacement already includes the HP speed passive: do not multiply twice.
@@ -681,6 +692,69 @@ public final class LindverEntity extends Monster implements GeoEntity {
         builder.define(DATA_LASER_LENGTH, 0.0F);
         builder.define(DATA_LASER_START, 0L);
         builder.define(DATA_WING_FLIGHT_MODE, LindverWingFlightRules.Mode.FOLDED.ordinal());
+        builder.define(DATA_FAREWELL_TICKS, 0);
+    }
+
+    private static final EntityDataAccessor<Integer> DATA_FAREWELL_TICKS =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.INT);
+
+    private Vec3 farewellStart, farewellAnchor;
+
+    /** Stable ritual origin even when Lindver dies while flying. */
+    public Vec3 getFarewellAnchor() { return farewellAnchor == null ? this.position() : farewellAnchor; }
+
+    public int getFarewellTicks() { return this.entityData.get(DATA_FAREWELL_TICKS); }
+
+    public boolean isPhaseFourFarewell() {
+        return this.isDeadOrDying() && this.getBossMaximumHealth() > 0.0F;
+    }
+
+    @Override
+    protected void tickDeath() {
+        if (!isPhaseFourFarewell()) {
+            super.tickDeath();
+            return;
+        }
+        this.setDeltaMovement(Vec3.ZERO);
+        this.getNavigation().stop();
+        this.setNoGravity(true);
+        this.fallDistance = 0.0F;
+        // Prevent super.tick's movement/body rotation from changing the farewell pose.
+        this.setNoAi(true);
+        if (!this.level().isClientSide && this.level() instanceof ServerLevel level) {
+            int tick = getFarewellTicks();
+            if (farewellStart == null && this.getPersistentData().hasUUID(
+                    com.bich.shenron.combat.ShenronPhase4Controller.OWNER_TAG)) {
+                Vec3 ground = com.bich.shenron.combat.ShenronPhase4Controller.findGround(
+                        level, this, this.position());
+                farewellStart = this.position();
+                farewellAnchor = ground == null ? farewellStart : ground;
+            }
+            if (this.getPersistentData().hasUUID(com.bich.shenron.combat.ShenronPhase4Controller.OWNER_TAG)
+                    && level.getEntity(this.getPersistentData().getUUID(
+                            com.bich.shenron.combat.ShenronPhase4Controller.OWNER_TAG))
+                            instanceof ShenronBossEntity owner && owner.isPhase5()) {
+                // Reconcile a body chunk loaded after the owner's ritual already advanced.
+                tick = owner.isPhaseFiveAwakening()
+                        ? Math.max(tick, owner.getPhaseFiveAwakeningTicks()) : 60;
+            }
+            tick = Math.min(60, tick + 1);
+            this.entityData.set(DATA_FAREWELL_TICKS, tick);
+            if (farewellStart != null && farewellAnchor != null) {
+                Vec3 at = farewellStart.lerp(farewellAnchor,
+                        com.bich.shenron.combat.ShenronPhase5Rules.between(tick, 0, 24));
+                this.setPos(at.x, at.y, at.z);
+            }
+            this.deathTime = tick;
+            // Invoke vanilla once for its normal experience/removal, never duplicate rewards.
+            if (tick >= 60) {
+                this.deathTime = 19;
+                super.tickDeath();
+            }
+        } else {
+            // Vanilla's local timer is not the cinematic clock (late-tracking clients differ).
+            this.deathTime = Math.max(1, getFarewellTicks());
+        }
     }
 
     @Override
@@ -698,6 +772,10 @@ public final class LindverEntity extends Monster implements GeoEntity {
                 this.entityData.set(DATA_SUMMON_TICKS,
                         Math.max(0, getSummonTicksRemaining() - 1));
             }
+        }
+        if (isDeadOrDying() && deathTime <= 1) {
+            for (String controller : new String[]{"lindver_attack", "lindver_impale", "lindver_parry", "lindver_claw"})
+                this.stopTriggeredAnim(controller, null);
         }
         super.tick();
         if (level().isClientSide) {
@@ -733,6 +811,15 @@ public final class LindverEntity extends Monster implements GeoEntity {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putInt("ShenronVoidLindverSummonTicks", getSummonTicksRemaining());
+        tag.putInt("ShenronVoidLindverFarewellTicks", getFarewellTicks());
+        if (farewellStart != null && farewellAnchor != null) {
+            tag.putDouble("ShenronFarewellStartX", farewellStart.x);
+            tag.putDouble("ShenronFarewellStartY", farewellStart.y);
+            tag.putDouble("ShenronFarewellStartZ", farewellStart.z);
+            tag.putDouble("ShenronFarewellAnchorX", farewellAnchor.x);
+            tag.putDouble("ShenronFarewellAnchorY", farewellAnchor.y);
+            tag.putDouble("ShenronFarewellAnchorZ", farewellAnchor.z);
+        }
         tag.putFloat("ShenronVoidLindverBossMaxHealth", getBossMaximumHealth());
         tag.putFloat("ShenronVoidLindverBossShield", bossShield);
         tag.putInt("ShenronVoidLindverShieldRegen", shieldRegenTicks);
@@ -747,6 +834,15 @@ public final class LindverEntity extends Monster implements GeoEntity {
         setBossMaximumHealth(maximum);
         phaseFourOwner = null;
         super.readAdditionalSaveData(tag);
+        this.entityData.set(DATA_FAREWELL_TICKS, Mth.clamp(
+                tag.getInt("ShenronVoidLindverFarewellTicks"), 0, 59));
+        if (tag.contains("ShenronFarewellStartX")) {
+            farewellStart = new Vec3(tag.getDouble("ShenronFarewellStartX"),
+                    tag.getDouble("ShenronFarewellStartY"), tag.getDouble("ShenronFarewellStartZ"));
+            farewellAnchor = new Vec3(tag.getDouble("ShenronFarewellAnchorX"),
+                    tag.getDouble("ShenronFarewellAnchorY"), tag.getDouble("ShenronFarewellAnchorZ"));
+        } else { farewellStart = null; farewellAnchor = null; }
+        if (isPhaseFourFarewell()) this.deathTime = Math.max(1, getFarewellTicks());
         float savedShield = tag.getFloat("ShenronVoidLindverBossShield");
         bossShield = Float.isFinite(savedShield) ? Mth.clamp(savedShield, 0.0F, getBossMaxShield()) : 0.0F;
         shieldRegenTicks = Mth.clamp(tag.getInt("ShenronVoidLindverShieldRegen"), 0,

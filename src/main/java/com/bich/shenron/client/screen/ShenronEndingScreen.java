@@ -280,7 +280,7 @@ public final class ShenronEndingScreen {
         private int playingTicks;
 
         private EndingTrack() {
-            super(ModSounds.SHENRON_ENDING_MUSIC.get(), SoundSource.MUSIC,
+            super(ModSounds.SHENRON_ENDING_MUSIC.get(), SoundSource.RECORDS,
                     RandomSource.create());
             this.relative = true;
             this.looping = true;

@@ -68,6 +68,8 @@ public class ModClientEvents {
 
     @SubscribeEvent
     public static void registerParticles(RegisterParticleProvidersEvent event) {
+        event.registerSpriteSet(ModParticles.SOVEREIGN_SOUL.get(),
+                com.bich.shenron.client.particle.SovereignSoulParticle.Factory::new);
         event.registerSpriteSet(ModParticles.STORM_TRAIL.get(), StormParticle.Factory::new);
         event.registerSpriteSet(ModParticles.SANDSTORM_MIST.get(), SandStormParticle.Factory::new);
         event.registerSpriteSet(ModParticles.VOID_SLASH_SWING.get(), VoidSlashSwingParticle.Factory::new);

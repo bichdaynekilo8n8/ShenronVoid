@@ -23,7 +23,6 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -133,11 +132,12 @@ public final class ShenronPhase1ProjectileSystem {
             return;
         }
 
-        Iterator<Shot> iterator = shots.iterator();
-        while (iterator.hasNext()) {
-            Shot shot = iterator.next();
+        // hurt()/destroyBlock() dispatch mod callbacks. A reflected hit can
+        // transition the caster's phase and call clear() before it returns.
+        for (Shot shot : List.copyOf(shots)) {
+            if (!shots.contains(shot)) continue;
             if (--shot.ticksLeft <= 0) {
-                iterator.remove();
+                shots.remove(shot);
                 continue;
             }
 
@@ -164,6 +164,7 @@ public final class ShenronPhase1ProjectileSystem {
                 break;
             }
             double radius = shot.slash ? 1.10D : 0.40D;
+            if (!shots.contains(shot)) return;
 
             AABB corridor = new AABB(from, end).inflate(radius);
             List<LivingEntity> victims = level.getEntitiesOfClass(
@@ -182,6 +183,7 @@ public final class ShenronPhase1ProjectileSystem {
                         ? ShenronCombatDamage.hitPhase1Mixed(
                         boss, victim, 12.0D, 0.10D, 12.0D, 0.05D)
                         : ShenronCombatDamage.hitPhase1Magic(boss, victim, 4.0D, 0.02D);
+                if (!shots.contains(shot)) return;
                 if (shot.slash) shot.hitEntities.add(victim.getUUID());
                 if (landed) boss.markSilverAfterglow(victim,
                         shot.slash ? 48 : 36, shot.slash ? 0.8F : 0.6F);
@@ -203,7 +205,7 @@ public final class ShenronPhase1ProjectileSystem {
                 if (!shot.slash) { removeShot = true; break; }
             }
             if (removeShot) {
-                iterator.remove();
+                shots.remove(shot);
                 continue;
             }
 
@@ -213,7 +215,7 @@ public final class ShenronPhase1ProjectileSystem {
                 emitVoidPulseVisual(level, shot, end, blocked);
             }
 
-            if (blocked) iterator.remove();
+            if (blocked) shots.remove(shot);
             else shot.position = next;
         }
     }

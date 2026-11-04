@@ -66,6 +66,7 @@ public final class VoidEnergyShaderLayer
         if (baseBuffer == null
                 || !boss.isAlive()
                 || boss.isPhase4()
+                || boss.isPhase5()
                 || boss.isDeathCinematic()
                 || (!boss.hasShield() && !boss.isDeathLanding())
                 || boss.isInvisible()) {

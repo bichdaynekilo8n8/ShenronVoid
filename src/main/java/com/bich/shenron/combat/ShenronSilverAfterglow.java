@@ -10,7 +10,7 @@ import net.minecraft.world.entity.LivingEntity;
 import org.joml.Vector3f;
 
 import java.util.HashMap;
-import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -59,14 +59,14 @@ public final class ShenronSilverAfterglow {
             marks.clear();
             return;
         }
-        Iterator<Map.Entry<UUID, Mark>> entries = marks.entrySet().iterator();
-        while (entries.hasNext()) {
-            Map.Entry<UUID, Mark> entry = entries.next();
+        // Damage callbacks can apply another mark; new marks wait one tick.
+        for (Map.Entry<UUID, Mark> entry : List.copyOf(marks.entrySet())) {
             Mark mark = entry.getValue();
+            if (marks.get(entry.getKey()) != mark) continue;
             Entity found = level.getEntity(entry.getKey());
             if (boss.tickCount > mark.expiresAt || !(found instanceof LivingEntity victim)
                     || !boss.isValidCombatTarget(victim)) {
-                entries.remove();
+                marks.remove(entry.getKey(), mark);
                 continue;
             }
             if (boss.tickCount < mark.nextPulse) continue;

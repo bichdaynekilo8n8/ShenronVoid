@@ -3,12 +3,12 @@ package com.bich.shenron.client.event;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.registry.ModSounds;
-
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
-
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -16,176 +16,155 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 import java.util.Comparator;
 
-@EventBusSubscriber(
-        modid = ShenronMod.MODID,
-        value = Dist.CLIENT
-)
+/** One local, streamed soundtrack for the nearby Shenron encounter. */
+@EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 public final class ShenronBossMusicHandler {
-
-    // Phạm vi phát nhạc: 48 block
     private static final double MUSIC_RANGE = 48.0D;
-    // The slow collapse/ascent/light sequence lasts 400 ticks; the final XP
-    // wave appears at 454. Fade out before the ending credits start.
     private static final int DEATH_MUSIC_FADE_END_TICK = 500;
-
-    // Bản nhạc đang phát
     private static BossTrack currentTrack;
+    private static BossTrack outgoingTrack;
+    private static long clientTicks;
+
+    private ShenronBossMusicHandler() { }
+
+    private static boolean isOutro(ShenronBossEntity boss) {
+        return boss.isDeathCharging() || boss.isDeathLanding()
+                || (boss.isDeathCinematic()
+                && boss.getDeathCinematicTicks() < DEATH_MUSIC_FADE_END_TICK);
+    }
+
+    private static boolean canHear(Minecraft mc, ShenronBossEntity boss) {
+        return boss.level() == mc.level && !boss.isRemoved() && boss.isAlive()
+                && !boss.isShadowClone()
+                && (!boss.isDeathCinematic()
+                    || boss.getDeathCinematicTicks() < DEATH_MUSIC_FADE_END_TICK)
+                && (boss.isBossMusicActive() || isOutro(boss))
+                && boss.distanceToSqr(mc.player) <= MUSIC_RANGE * MUSIC_RANGE;
+    }
+
+    private static int availableGroup(Minecraft mc, int phase) {
+        int group = ShenronMusicRules.trackGroup(phase);
+        String file = group == 4 ? ModSounds.PHASE4_MUSIC_ID
+                : group == 5 ? ModSounds.PHASE5_MUSIC_ID : "shenron_boss_music";
+        ResourceLocation resource = ResourceLocation.fromNamespaceAndPath(
+                ShenronMod.MODID, "sounds/music/" + file + ".ogg");
+        // Optional phase files fall back to the working base soundtrack.
+        return group != 1 && mc.getResourceManager().getResource(resource).isEmpty() ? 1 : group;
+    }
+
+    private static SoundEvent soundFor(int group) {
+        return group == 4 ? ModSounds.LINDVER_PHASE4_MUSIC.get()
+                : group == 5 ? ModSounds.SHENRON_PHASE5_MUSIC.get()
+                : ModSounds.SHENRON_BOSS_MUSIC.get();
+    }
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
-
         Minecraft mc = Minecraft.getInstance();
-
-        // Không phát nếu chưa vào thế giới
-        // hoặc người chơi đã chết
-        if (mc.level == null
-                || mc.player == null
-                || !mc.player.isAlive()
-                || mc.player.isSpectator()) {
-
+        ++clientTicks;
+        if (mc.level == null || mc.player == null || !mc.player.isAlive()
+                || mc.player.isSpectator()
+                || mc.options.getSoundSourceVolume(SoundSource.MASTER) <= 0.0F
+                || mc.options.getSoundSourceVolume(SoundSource.RECORDS) <= 0.0F) {
             stopTrack();
             return;
         }
-
-        // Tìm boss chính đang chiến đấu gần nhất
-        ShenronBossEntity boss =
-                mc.level.getEntitiesOfClass(
-                                ShenronBossEntity.class,
-
-                                mc.player.getBoundingBox()
-                                        .inflate(MUSIC_RANGE),
-
-                                entity -> entity.isAlive()
-                                        && !entity.isShadowClone()
-                                        && entity.isBossMusicActive()
-                                        && entity.distanceToSqr(mc.player)
-                                        <= MUSIC_RANGE * MUSIC_RANGE
-
-                        ).stream()
-                        .min(Comparator.comparingDouble(
-                                entity -> entity.distanceToSqr(mc.player)
-                        ))
-                        .orElse(null);
-
-        // Không tìm thấy boss đang chiến đấu
+        ShenronBossEntity boss = mc.level.getEntitiesOfClass(ShenronBossEntity.class,
+                mc.player.getBoundingBox().inflate(MUSIC_RANGE), entity -> canHear(mc, entity))
+                .stream().min(Comparator.comparingDouble(entity -> entity.distanceToSqr(mc.player)))
+                .orElse(null);
+        // Keep the existing death outro if the final ascent leaves the search box.
+        if (boss == null && currentTrack != null && currentTrack.boss.level() == mc.level
+                && !currentTrack.boss.isRemoved() && isOutro(currentTrack.boss))
+            boss = currentTrack.boss;
         if (boss == null) {
-            // Do not cut off the music at the lethal blow. Keep the same track
-            // active until the very last experience wave, then release it.
-            if (currentTrack != null
-                    && !currentTrack.boss.isRemoved()
-                    && (currentTrack.boss.isDeathLanding()
-                    || (currentTrack.boss.isDeathCinematic()
-                    && currentTrack.boss.getDeathCinematicTicks()
-                            < DEATH_MUSIC_FADE_END_TICK))) {
-                // Keep vanilla background music from overlapping the outro.
-                if (mc.level.getGameTime() % 100L == 0L) {
-                    mc.getMusicManager().stopPlaying();
-                }
-                return;
-            }
             stopTrack();
             return;
         }
 
-        // Chỉ phát nhạc một lần, tránh âm thanh chồng nhau
-        if (currentTrack == null
-                || currentTrack.boss != boss) {
-
-            stopTrack();
-
-            currentTrack = new BossTrack(boss);
-
+        // Retain the Phase-4 bed until the release; do not announce Phase 5 at tick zero.
+        int audiblePhase = boss.isPhaseFiveAwakening()
+                && boss.getPhaseFiveAwakeningTicks() < 380 ? 4 : boss.getCombatPhase();
+        int group = availableGroup(mc, audiblePhase);
+        if (currentTrack == null || ShenronMusicRules.shouldRestart(
+                currentTrack.boss == boss, currentTrack.group == group,
+                currentTrack.isStopped(), mc.getSoundManager().isActive(currentTrack),
+                (int) Math.min(Integer.MAX_VALUE, clientTicks - currentTrack.startedAt))) {
+            if (outgoingTrack != null) mc.getSoundManager().stop(outgoingTrack);
+            outgoingTrack = currentTrack;
+            if (outgoingTrack != null) outgoingTrack.fadeOutTicks = 30;
+            currentTrack = new BossTrack(boss, group, clientTicks);
+            mc.getMusicManager().stopPlaying();
             mc.getSoundManager().play(currentTrack);
         }
-
-        // Dừng nhạc nền Minecraft mặc định
-        if (mc.level.getGameTime() % 100L == 0L) {
-
-            mc.getMusicManager().stopPlaying();
-        }
+        if (clientTicks % 100L == 0L) mc.getMusicManager().stopPlaying();
     }
 
-    // Dừng bản nhạc hiện tại
     private static void stopTrack() {
-
-        if (currentTrack != null) {
-
-            Minecraft.getInstance()
-                    .getSoundManager()
-                    .stop(currentTrack);
-
-            currentTrack = null;
-        }
+        if (currentTrack != null) Minecraft.getInstance().getSoundManager().stop(currentTrack);
+        if (outgoingTrack != null) Minecraft.getInstance().getSoundManager().stop(outgoingTrack);
+        currentTrack = null;
+        outgoingTrack = null;
     }
 
-    // Class quản lý nhạc của một boss
-    private static final class BossTrack
-            extends AbstractTickableSoundInstance {
-
+    private static final class BossTrack extends AbstractTickableSoundInstance {
         private final ShenronBossEntity boss;
+        private final int group;
+        private final long startedAt;
+        private int age;
+        private int fadeOutTicks = -1;
+        private float retireVolume;
 
-        private BossTrack(ShenronBossEntity boss) {
-
-            super(
-                    ModSounds.SHENRON_BOSS_MUSIC.get(),
-                    SoundSource.MUSIC,
-                    RandomSource.create()
-            );
-
+        private BossTrack(ShenronBossEntity boss, int group, long startedAt) {
+            super(soundFor(group), SoundSource.RECORDS, RandomSource.create());
             this.boss = boss;
-
-            // Tự động lặp nhạc
+            this.group = group;
+            this.startedAt = startedAt;
             this.looping = true;
-
-            // Nhạc không giảm âm lượng theo khoảng cách
             this.attenuation = Attenuation.NONE;
             this.relative = true;
-
-            // Âm lượng
-            this.volume = 0.85F;
-
-            // Tốc độ phát
+            this.volume = 0.0F;
             this.pitch = 1.0F;
         }
 
         @Override
-        public void tick() {
-
-            Minecraft mc = Minecraft.getInstance();
-
-            if (boss.isDeathLanding()) {
-                // Backward compatibility for older saves in landing state.
-                this.volume = 0.85F;
-                return;
-            }
-
-            if (boss.isDeathCinematic()) {
-                int deathTick = boss.getDeathCinematicTicks();
-                double progress = Math.min(1.0D,
-                        Math.max(0.0D,
-                                deathTick / (double) DEATH_MUSIC_FADE_END_TICK));
-                // Cosine fade: no abrupt dip at the beginning or end.
-                this.volume = 0.85F * (float) (0.5D
-                        + 0.5D * Math.cos(Math.PI * progress));
-                if (deathTick >= DEATH_MUSIC_FADE_END_TICK) this.stop();
-                return;
-            }
-
-            // Dừng nhạc khi boss chết,
-            // hết chiến đấu hoặc người chơi đi quá xa
-            if (mc.player == null
-                    || !mc.player.isAlive()
-                    || boss.isRemoved()
-                    || !boss.isAlive()
-                    || !boss.isBossMusicActive()
-                    || boss.distanceToSqr(mc.player)
-                    > MUSIC_RANGE * MUSIC_RANGE) {
-
-                this.stop();
-            }
+        public boolean canStartSilent() {
+            return true;
         }
-    }
 
-    private ShenronBossMusicHandler() {
+        @Override
+        public void tick() {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.level == null || mc.player == null || !mc.player.isAlive()
+                    || mc.player.isSpectator() || boss.level() != mc.level
+                    || boss.isRemoved() || !boss.isAlive()) {
+                this.stop();
+                return;
+            }
+            if (fadeOutTicks >= 0) {
+                if (fadeOutTicks == 30) retireVolume = this.volume;
+                this.volume = retireVolume * fadeOutTicks-- / 30.0F;
+                if (fadeOutTicks <= 0) this.stop();
+                return;
+            }
+            this.volume = .85F * Math.min(1.0F, ++age / 40.0F);
+            if (boss.isPhaseFiveAwakening()) {
+                float t = boss.getPhaseFiveAwakeningTicks();
+                float duck = 1.0F - .78F * com.bich.shenron.combat.ShenronPhase5Rules.between(t, 0, 60);
+                if (t < 380) duck *= 1.0F - com.bich.shenron.combat.ShenronPhase5Rules.between(t, 300, 380);
+                else duck = .3F + .7F * com.bich.shenron.combat.ShenronPhase5Rules.between(t, 380, 400);
+                this.volume *= duck;
+            }
+            if (boss.isDeathCinematic()) {
+                int tick = boss.getDeathCinematicTicks();
+                double progress = Math.min(1.0D, Math.max(0.0D,
+                        tick / (double) DEATH_MUSIC_FADE_END_TICK));
+                this.volume = 0.85F * (float) (0.5D + 0.5D * Math.cos(Math.PI * progress));
+                if (tick >= DEATH_MUSIC_FADE_END_TICK) this.stop();
+                return;
+            }
+            if (boss.isDeathCharging() || boss.isDeathLanding()) return;
+            if (!canHear(mc, boss)) this.stop();
+        }
     }
 }

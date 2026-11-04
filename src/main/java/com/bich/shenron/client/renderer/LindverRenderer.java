@@ -16,18 +16,34 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
     public LindverRenderer(EntityRendererProvider.Context context) {
         super(context, new LindverGeoModel());
         this.shadowRadius = 0.8F;
+        this.addRenderLayer(new com.bich.shenron.client.renderer.layer.LindverFarewellLayer(this));
+    }
+
+    @Override
+    protected void applyRotations(LindverEntity entity, PoseStack poseStack,
+                                  float ageInTicks, float yaw, float partialTick, float scale) {
+        if (entity.isPhaseFourFarewell()) {
+            poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(180.0F - yaw));
+            return;
+        }
+        super.applyRotations(entity, poseStack, ageInTicks, yaw, partialTick, scale);
     }
 
     @Override
     public RenderType getRenderType(LindverEntity entity, ResourceLocation texture,
                                     MultiBufferSource buffers, float partialTick) {
         // Materialization needs real alpha; normal combat keeps crisp cutout edges.
-        return entity.isSummoning() ? RenderType.entityTranslucent(texture)
+        return (entity.isSummoning() || entity.isPhaseFourFarewell()) ? RenderType.entityTranslucent(texture)
                 : RenderType.entityCutoutNoCull(texture);
     }
 
     @Override
     public Color getRenderColor(LindverEntity entity, float partialTick, int packedLight) {
+        if (entity.isPhaseFourFarewell()) {
+            float opacity = com.bich.shenron.combat.ShenronPhase5Rules.farewellOpacity(
+                    entity.getFarewellTicks() + partialTick);
+            return Color.ofRGBA(218, 222, 255, Math.round(opacity * 255.0F));
+        }
         if (!entity.isSummoning())
             return super.getRenderColor(entity, partialTick, packedLight);
         float progress = entity.getSummonProgress(partialTick);
@@ -72,6 +88,8 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
 
         poseStack.popPose();
         LindverUltimateLaserRenderer.render(entity, partialTick, poseStack, buffers);
+        if (entity.isPhaseFourFarewell())
+            ShenronSovereignRenderer.renderFarewell(entity, partialTick, poseStack, buffers);
     }
 
     @Override

@@ -132,11 +132,11 @@ with tempfile.TemporaryDirectory(prefix='lindver-wings-') as temporary:
   for(int i=0;i<9;i++){e.y+=.2;tick(e);}
   check(e.getWingFlightMode()==CLIMB,"setPos ascent detected despite zero velocity and stale onGround");
   check(e.world.tested.maxY<=e.y+.002&&e.world.tested.minY>=e.y-.101,"thin real foot support test");
-  e.mid=LindverMidSkillRules.STORM_HOVER;tick(e);check(e.getWingFlightMode()==HOVER,"stationary hover");
-  e.x+=.25;tick(e);check(e.getWingFlightMode()==CRUISE,"horizontal displacement");
+  e.mid=LindverMidSkillRules.STORM_HOVER;for(int i=0;i<3;i++)tick(e);check(e.getWingFlightMode()==HOVER,"stationary hover");
+  for(int i=0;i<3;i++){e.x+=.25;tick(e);}check(e.getWingFlightMode()==CRUISE,"horizontal displacement");
   e.mid=LindverMidSkillRules.DIVE_STRIKE;e.y-=.3;tick(e);check(e.getWingFlightMode()==DIVE,"spear dive keeps wings open");
   e.mid=0;e.late=LindverLateSkillRules.AERIAL_LAND;e.y-=.1;tick(e);check(e.getWingFlightMode()==BRAKE,"airborne landing brake");
-  e.world.supported=true;e.ground=false;tick(e);check(e.getWingFlightMode()==LAND,"real support beats stale airborne flag");
+  e.world.supported=true;e.ground=false;tick(e);check(e.getWingFlightMode()==BRAKE,"one collision cannot fold");tick(e);check(e.getWingFlightMode()==LAND,"real support beats stale airborne flag");
   for(int i=0;i<8;i++)tick(e);check(e.getWingFlightMode()==FOLDED,"fold completes");
   e.late=0;e.mid=0;e.y+=80;e.x+=80;tick(e);check(e.getWingFlightMode()==FOLDED,"teleport to grounded position does not flap");
   e.powered=false;e.gravity=false;e.world.supported=false;
@@ -145,9 +145,9 @@ with tempfile.TemporaryDirectory(prefix='lindver-wings-') as temporary:
   e.world.isClientSide=true;e.powered=true;e.mid=1;tick(e);check(e.getWingFlightMode()==FOLDED,"client cannot set authoritative mode");e.world.isClientSide=false;
   // Actual registerControllers method: last layer must own wings even while body combat is STOPped.
   var r=new software.bernie.geckolib.animation.AnimatableManager.ControllerRegistrar();e.registerControllers(r);
-  var last=r.controllers.getLast();check(last.name.equals("lindver_flight_wings"),"wing layer registered LAST after triggerable parry/claw");
+  var last=r.controllers.get(r.controllers.size()-1);check(last.name.equals("lindver_flight_wings"),"wing layer registered LAST after triggerable parry/claw");
   e.resetWingAnimation();e.setCombat(true);e.world.supported=false;e.mid=1;e.powered=true;tick(e);
-  check(r.controllers.getFirst().evaluate().chosen==null,"body movement suppressed during skill");
+  check(r.controllers.get(0).evaluate().chosen==null,"body movement suppressed during skill");
   check(last.evaluate().chosen.equals("animation.lindver.wings_takeoff"),"wings still play during combat");
   e.acceleration=1.99;check(last.speed.apply((software.bernie.geckolib.animation.AnimationState)last.evaluate())==1.0,"wing speed not doubled by low HP");
   e.dead=true;check(last.evaluate().chosen==null,"death stops wing layer immediately");
@@ -165,33 +165,57 @@ with tempfile.TemporaryDirectory(prefix='lindver-wings-') as temporary:
   System.out.println("PASS: "+checks+" production entity/controller integration assertions (API doubles).");
  }
  }''')
+ write('com.bich.shenron.combat.LindverSecondaryMotion',(MAIN/'com/bich/shenron/combat/LindverSecondaryMotion.java').read_text())
+ write('com.bich.shenron.client.model.LindverGeoModel',(MAIN/'com/bich/shenron/client/model/LindverGeoModel.java').read_text())
+ entityfile=root/'com/bich/shenron/entity/LindverEntity.java'
+ body=entityfile.read_text().replace('public int mid,late,early;', 'public int mid,late,early,tickCount;public double xo,yo,zo;public float yBodyRotO,yBodyRot;')
+ body=body.replace('public int getUltimateLaserPhase()', 'public boolean isCombatAnimationActive(){return combat;}public LindverSecondaryMotion motion=new LindverSecondaryMotion();public LindverSecondaryMotion getSecondaryMotion(){return motion;}public State getMovementState(){return combat?State.SKILL:State.IDLE;}public float getVisualClawScale(float t){return 1;}public net.minecraft.world.phys.Vec3 getUltimateLaserDirection(){return new net.minecraft.world.phys.Vec3(0,0,1); }public int getUltimateLaserPhase()')
+ entityfile.write_text(body)
+ stub('net.minecraft.world.phys','Vec3','public class Vec3{public final double x,y,z;public Vec3(double x,double y,double z){this.x=x;this.y=y;this.z=z;}}')
+ stub('net.minecraft.resources','ResourceLocation','public record ResourceLocation(String namespace,String path){public static ResourceLocation fromNamespaceAndPath(String n,String p){return new ResourceLocation(n,p);}}')
+ stub('software.bernie.geckolib.cache.object','GeoBone','''public class GeoBone {
+  public float rx,ry,rz,sx=1,sy=1,sz=1;
+  public void setRotX(float v){rx=v;}public void setRotY(float v){ry=v;}public void setRotZ(float v){rz=v;}
+  public void setScaleX(float v){sx=v;}public void setScaleY(float v){sy=v;}public void setScaleZ(float v){sz=v;}
+ }''')
+ stub('software.bernie.geckolib.model','GeoModel','''public abstract class GeoModel<T> {
+  public abstract net.minecraft.resources.ResourceLocation getModelResource(T e);
+  public abstract net.minecraft.resources.ResourceLocation getTextureResource(T e);
+  public abstract net.minecraft.resources.ResourceLocation getAnimationResource(T e);
+  public void setCustomAnimations(T e,long id,software.bernie.geckolib.animation.AnimationState<T> s){}
+  public Processor processor=new Processor();public Processor getAnimationProcessor(){return processor;}
+  public static class Processor {public java.util.Map<String,software.bernie.geckolib.cache.object.GeoBone> bones=new java.util.HashMap<>();
+   public software.bernie.geckolib.cache.object.GeoBone getBone(String n){return bones.computeIfAbsent(n,k->new software.bernie.geckolib.cache.object.GeoBone());}}
+ }''')
+ stub('software.bernie.geckolib.model.data','EntityModelData','public record EntityModelData(float netHeadYaw,float headPitch){}')
+ stub('software.bernie.geckolib.constant','DataTickets','public class DataTickets {public static final Object ENTITY_MODEL_DATA=new Object();}')
+ statefile=root/'software/bernie/geckolib/animation/AnimationState.java'
+ statefile.write_text(statefile.read_text().replace('public T entity;', 'public float partial;public software.bernie.geckolib.model.data.EntityModelData data=new software.bernie.geckolib.model.data.EntityModelData(20,10);public double getPartialTick(){return partial;}public software.bernie.geckolib.model.data.EntityModelData getData(Object ticket){return data;}public T entity;'))
+ mthfile=root/'net/minecraft/util/Mth.java'
+ mthfile.write_text(mthfile.read_text().replace('public static double clamp', 'public static float rotLerp(float t,float a,float b){float d=(b-a)%360;if(d>180)d-=360;if(d< -180)d+=360;return a+t*d;}public static final float DEG_TO_RAD=(float)(Math.PI/180);public static double clamp'))
+ write('SecondaryModelHarness','''
+ import com.bich.shenron.entity.LindverEntity;import com.bich.shenron.client.model.LindverGeoModel;import software.bernie.geckolib.animation.AnimationState;
+ public class SecondaryModelHarness {
+  static void check(boolean b,String m){if(!b)throw new AssertionError(m);}
+  public static void main(String[]args){
+   var model=new LindverGeoModel();var a=new LindverEntity();var b=new LindverEntity();var state=new AnimationState<LindverEntity>();
+   for(int i=0;i<100;i++){a.tickCount=i;a.yBodyRot=i*2;state.partial=.5f;model.setCustomAnimations(a,1,state);}
+   float[] original=new float[11];
+   for(int i=0;i<11;i++){var bone=model.processor.getBone((i==0?"Tail":"Tail"+(i+1))+"_Dynamics");original[i]=bone.ry;check(Float.isFinite(bone.rx)&&Float.isFinite(bone.ry),"valid tail joint");}
+   model.setCustomAnimations(a,1,state);
+   for(int i=0;i<11;i++)check(original[i]==model.processor.getBone((i==0?"Tail":"Tail"+(i+1))+"_Dynamics").ry,"duplicate frame accumulates rotation");
+   b.tickCount=100;model.setCustomAnimations(b,2,state);model.setCustomAnimations(a,1,state);
+   for(int i=0;i<11;i++)check(original[i]==model.processor.getBone((i==0?"Tail":"Tail"+(i+1))+"_Dynamics").ry,"another entity leaks into tail pose");
+   check(model.processor.getBone("LeftClaw_Root").sx==1,"claw mesh scaling preserved");
+   check(model.processor.getBone("Root_Molang").rx==0,"non-laser root not changed");
+   System.out.println("PASS: actual GeoModel compiles; 11 finite tail joints, no repeated-pass accumulation or entity leakage, claw/root preserved.");
+  }
+ }''')
  files=[str(f) for f in root.rglob('*.java')]
  subprocess.run(['javac','-nowarn','-d',str(root/'classes'),*files],check=True)
- for name in ['com.bich.shenron.combat.LindverWingFlightRegression','WingEntityHarness']:
+ for name in ['com.bich.shenron.combat.LindverWingFlightRegression','WingEntityHarness','SecondaryModelHarness']:
   subprocess.run(['java','-cp',str(root/'classes'),name],check=True)
 
-# Asset correctness is checked from the shipped JSON, not duplicated expected implementation code.
-animations=json.loads((ROOT/'src/main/resources/assets/shenronvoid/animations/entity/lindver.animation.json').read_text())['animations']
-rig={b['name'] for b in json.loads((ROOT/'src/main/resources/assets/shenronvoid/geo/entity/lindver.geo.json').read_text())['minecraft:geometry'][0]['bones']}
-clips={n:a for n,a in animations.items() if n.startswith('animation.lindver.wings_')}
-assert len(clips)==8
-count=0
-for name,clip in clips.items():
- assert len(clip['bones'])==54
- assert set(clip['bones'])<=rig
- assert all(n.startswith(('Left_Wing','Right_Wing')) for n in clip['bones']),name+' overwrites non-wing body'
- for bone,transform in clip['bones'].items():
-  for channel,track in transform.items():
-   keys=sorted((float(k),v) for k,v in track.items())
-   assert abs(keys[0][0])<1e-6 and abs(keys[-1][0]-clip['animation_length'])<1e-6
-   if clip['loop']:assert keys[0][1]==keys[-1][1],name+' loop seam'
-   for time,vector in keys:
-    assert len(vector)==3 and all(math.isfinite(v) for v in vector)
-    if channel=='scale':assert all(v>0 for v in vector),name+' singular scale'
-    count+=1
-  if bone.startswith('Left_Wing') and not name.endswith(('takeoff','land')):
-   mirror=clip['bones'][bone.replace('Left_Wing','Right_Wing',1)]
-   for key,rotation in transform['rotation'].items():
-    assert mirror['rotation'][key]==[rotation[0],-rotation[1],-rotation[2]],name+' asymmetric wing'
-# No surprise attack/body asset replacement in the patch.
-print(f'PASS: 8 wing-only clips, 54 valid bones/clip, {count} finite transforms, loop seams, symmetry and positive scales.')
+# Full numeric/Molang, rig and gameplay-boundary validation lives in the companion check.
+import runpy
+runpy.run_path(str(ROOT/'src/test/python/lindver_animation_assets.py'),run_name='__main__')

@@ -6,6 +6,8 @@ import software.bernie.geckolib.animation.AnimationState;
 import software.bernie.geckolib.model.GeoModel;
 
 import java.util.Locale;
+import com.bich.shenron.combat.ShenronPhase5Rules;
+import com.bich.shenron.client.animation.ShenronPhase5Pose;
 
 /**
  * Void Armor Geometry & flowing UV-atlas for GeckoLib 4.x.
@@ -40,6 +42,15 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
             MODID, "geo/entity/shenron_death_body_phase2.geo.json");
     private static final ResourceLocation ORIGINAL_SKIN = ResourceLocation.fromNamespaceAndPath(
             MODID, "textures/entity/shenron_phase1.png");
+
+    private static final ResourceLocation SOVEREIGN_MODEL = ResourceLocation.fromNamespaceAndPath(
+            MODID, "geo/entity/shenron_sovereign.geo.json");
+    private static final ResourceLocation SOVEREIGN_DORMANT = ResourceLocation.fromNamespaceAndPath(
+            MODID, "textures/entity/shenron_sovereign_dormant.png");
+    private static final ResourceLocation SOVEREIGN_FRACTURED = ResourceLocation.fromNamespaceAndPath(
+            MODID, "textures/entity/shenron_sovereign_fractured.png");
+    private static final ResourceLocation SOVEREIGN_TEXTURE = ResourceLocation.fromNamespaceAndPath(
+            MODID, "textures/entity/shenron_sovereign.png");
 
     private static final ResourceLocation ANIMATIONS = ResourceLocation.fromNamespaceAndPath(
             MODID, "animations/entity/shenron_phase1.animation.json");
@@ -88,6 +99,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         if (entity.isDeathCinematic() || entity.isDeathLanding()) {
             return entity.isPhase2() ? DEATH_BODY_PHASE2 : DEATH_BODY_PHASE1;
         }
+        if (entity.isPhase5() && !entity.isShadowClone()) return SOVEREIGN_MODEL;
         // Phase 4 is normally invisible, but its seven-second invocation must
         // retain the Phase-3/Phase-2 armored rig instead of snapping to Phase 1.
         return entity.isPhase2() || entity.isPhase4() ? MODEL_PHASE2 : MODEL_PHASE1;
@@ -99,6 +111,12 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
             // Original Shenron player skin, not any armor/flowing-shield atlas.
             return ORIGINAL_SKIN;
         }
+        if (entity.isPhaseFiveAwakening() && entity.getPhaseFiveAwakeningTicks() < 100)
+            return SOVEREIGN_FRACTURED;
+        if (entity.isPhaseFiveAwakening() && entity.getPhaseFiveAwakeningTicks() < 380)
+            return SOVEREIGN_DORMANT;
+        if (entity.isPhase5() && (entity.hasShield() || entity.isPhaseFiveAwakening()))
+            return SOVEREIGN_TEXTURE;
         if (entity.isDeathCharging()) {
             // Keep the fractured armor visible until the damaging implosion.
             return CRACK_FRAMES[Math.floorMod(entity.tickCount, FLOW_FRAMES)];
@@ -197,6 +215,81 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
                 && !entity.isDeathCharging()) stabilizeHumanoidRig();
         if (entity.isDeathCharging()) applyDeathChargePose(entity, partial);
         if (entity.isDeathCinematic()) applyLyingDeathPose(entity, partial);
+        if (entity.isPhaseFiveAwakening()) {
+            float ritualTick = Math.min(400.0F, entity.getPhaseFiveAwakeningTicks() + partial);
+            for (int i = 0; i < ShenronPhase5Pose.BONES.length; i++) {
+                var bone = getAnimationProcessor().getBone(ShenronPhase5Pose.BONES[i]);
+                if (bone == null) continue;
+                bone.setRotX(ShenronPhase5Pose.rotation(i, 0, ritualTick));
+                bone.setRotY(ShenronPhase5Pose.rotation(i, 1, ritualTick));
+                bone.setRotZ(ShenronPhase5Pose.rotation(i, 2, ritualTick));
+                // Preserve the authored root lowering; zeroing every position erased the kneel.
+                bone.setPosX(ShenronPhase5Pose.position(i, 0, ritualTick));
+                bone.setPosY(ShenronPhase5Pose.position(i, 1, ritualTick));
+                bone.setPosZ(ShenronPhase5Pose.position(i, 2, ritualTick));
+            }
+        }
+        if (entity.isPhase5() && !entity.isShadowClone()) applySovereignArmor(entity, partial);
+    }
+
+    private void applySovereignArmor(ShenronBossEntity entity, float partial) {
+        boolean ritual = entity.isPhaseFiveAwakening();
+        float t = ritual ? Math.min(400.0F, entity.getPhaseFiveAwakeningTicks() + partial) : 400;
+        boolean armored = !entity.isDeathCinematic() && !entity.isDeathLanding()
+                && (ritual || entity.hasShield() || entity.isDeathCharging());
+        for (String name : ARMOR_BONES) {
+            var bone = getAnimationProcessor().getBone(name);
+            if (bone == null) continue;
+            int order = ShenronPhase5Rules.armorOrder(name);
+            float lock = ShenronPhase5Rules.armorAssembly(name, t);
+            boolean broken = ritual && t < 100;
+            boolean arriving = ritual && t >= 160 + order * 4 && lock < 1;
+            bone.setHidden(!armored || (ritual && !broken && !arriving && lock <= 0));
+            float distance = broken ? 1.5F + 7 * ShenronPhase5Rules.between(t, 62, 100)
+                    : 30 * (1-lock);
+            float side = name.contains("left") ? 1 : name.contains("right") ? -1
+                    : (order % 2 == 0 ? 1 : -1);
+            bone.setPosX(side * distance);
+            bone.setPosY(broken ? distance * .18F : distance * (.25F + order * .08F));
+            bone.setPosZ((order % 2 == 0 ? 1 : -1) * distance * .55F);
+            bone.setRotX((1-lock) * .22F);
+            bone.setRotY(side * (1-lock) * .50F);
+            bone.setRotZ(side * (1-lock) * .18F);
+            float size = broken ? 1 - .65F * ShenronPhase5Rules.between(t, 62, 100)
+                    : arriving ? .35F + .65F * lock : 1;
+            bone.setScaleX(size); bone.setScaleY(size); bone.setScaleZ(size);
+        }
+        // Reuse the original eight orbit blades, emerging smoothly once armor is assembled.
+        for (int i = 0; i < 8; i++) {
+            var bone = getAnimationProcessor().getBone(String.format(Locale.ROOT, "void_armor_orbit_%02d", i));
+            if (bone == null) continue;
+            float appear = ShenronPhase5Rules.between(t, 208, 240);
+            bone.setHidden(!armored || appear <= 0);
+            float angle = (ritual ? t : entity.tickCount + partial) * .055F + i * (float)Math.PI / 4;
+            bone.setPosX((float)Math.cos(angle) * 12);
+            bone.setPosZ((float)Math.sin(angle) * 12);
+            bone.setPosY((float)Math.sin(angle * 2) * 2);
+            bone.setRotX(.16F); bone.setRotY(-angle); bone.setRotZ(.25F);
+            bone.setScaleX(appear); bone.setScaleY(appear); bone.setScaleZ(appear);
+        }
+        for (String name : new String[]{"sovereign_horn_left", "sovereign_horn_right"}) {
+            var horn = getAnimationProcessor().getBone(name);
+            if (horn != null) horn.setHidden(!armored || (ritual && t >= 100 && t < 196));
+        }
+        var core = getAnimationProcessor().getBone("sovereign_core");
+        if (core != null) {
+            core.setHidden(entity.isDeathCinematic() || entity.isDeathLanding() || t < 98);
+            float scale = ritual ? .75F + .40F * ShenronPhase5Rules.corePulse(t)
+                    + .25F * ShenronPhase5Rules.compression(t) : 1;
+            core.setScaleX(scale); core.setScaleY(scale); core.setScaleZ(scale);
+        }
+        for (String name : new String[]{"sovereign_eye_left", "sovereign_eye_right"}) {
+            var eye = getAnimationProcessor().getBone(name);
+            if (eye != null) {
+                eye.setHidden(!armored || t < 380);
+                eye.setScaleY(ritual ? ShenronPhase5Rules.between(t, 380, 384) : 1);
+            }
+        }
     }
 
     /**

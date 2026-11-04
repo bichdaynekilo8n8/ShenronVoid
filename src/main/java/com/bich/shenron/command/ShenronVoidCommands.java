@@ -108,7 +108,7 @@ public final class ShenronVoidCommands {
                                         EntityArgument.getEntity(context, "boss"))))));
 
         root.then(Commands.literal("phase")
-                .then(Commands.argument("phase", IntegerArgumentType.integer(1, 4))
+                .then(Commands.argument("phase", IntegerArgumentType.integer(1, 5))
                         .executes(context -> phase(context, null))
                         .then(Commands.argument("boss", EntityArgument.entity())
                                 .executes(context -> phase(context,
@@ -276,19 +276,29 @@ public final class ShenronVoidCommands {
         int requested = IntegerArgumentType.getInteger(context, "phase");
         ShenronBossEntity boss = resolveShenron(source, explicit);
         if (boss == null) return fail(source, "Không tìm thấy Shenron.");
-        if (requested == boss.getCombatPhase() && !boss.isAwakening())
+        if (boss.isDeathCharging() || boss.isDeathLanding() || boss.isDeathCinematic())
+            return fail(source, "Không thể chuyển Phase trong chuỗi chết của Shenron.");
+        if (requested == boss.getCombatPhase() && !boss.isAwakening()
+                && !boss.isPhaseFourSummoning())
             return fail(source, "Shenron đã ở Phase " + requested + ".");
-        if (requested <= boss.getCombatPhase()) {
-            boss = replaceWithPhaseOne(boss);
-            if (boss == null) return fail(source, "Không thể tạo lại Shenron Phase 1.");
-            if (requested == 1)
-                return success(source, "Đã đưa Shenron về Phase 1 bằng một phiên boss mới.");
+        ServerLevel level = (ServerLevel) boss.level();
+        LivingEntity focus = boss.getTarget();
+        LindverEntity linked = boss.getPhaseFourLindver();
+        if (linked != null && linked.getTarget() != null) focus = linked.getTarget();
+        ShenronBossEntity replacement = ModEntities.SHENRON.get().create(level);
+        if (replacement == null) return fail(source, "Không thể tạo Shenron cho Phase mới.");
+        replacement.moveTo(boss.getX(), boss.getY(), boss.getZ(), boss.getYRot(), 0);
+        if (boss.hasCustomName()) replacement.setCustomName(boss.getCustomName());
+        if (!level.addFreshEntity(replacement))
+            return fail(source, "Không thể thêm Shenron vào thế giới.");
+        if (!replacement.configurePhaseForCommand(requested, focus)) {
+            replacement.discard();
+            return fail(source, "Không thể chuyển Phase (Phase 4 cần chỗ đứng an toàn cho Lindver).");
         }
-        if (requested == 1) return success(source, "Shenron đang ở Phase 1.");
-        if (!boss.requestPhaseForCommand(requested))
-            return fail(source, "Không thể chuyển Phase khi boss đang thi triển/chết/stun.");
-        return success(source, "Đã bắt đầu chuỗi chuyển Phase hợp lệ đến Phase "
-                + requested + " (giữ đầy đủ animation, HP, khiên và nghi thức Lindver).");
+        // Validate the replacement first. Failure above leaves the original encounter untouched.
+        // A fresh combat instance prevents an old skill/awakening controller leaking into the new phase.
+        despawnShenron(boss);
+        return success(source, "Đã vào thẳng Phase " + requested + " — bỏ qua animation thức tỉnh.");
     }
 
     private static int shenronSkill(CommandContext<CommandSourceStack> context, Entity explicit) {

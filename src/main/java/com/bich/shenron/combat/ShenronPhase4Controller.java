@@ -82,7 +82,11 @@ public final class ShenronPhase4Controller {
             body.getPersistentData().putLong(OWNER_POS_TAG, owner.blockPosition().asLong());
         } else if (level.getGameTime() % 20 == 0 && body.getPersistentData().contains(OWNER_POS_TAG)) {
             BlockPos at = BlockPos.of(body.getPersistentData().getLong(OWNER_POS_TAG));
-            level.getChunkSource().addRegionTicket(TicketType.PORTAL, new ChunkPos(at), 2, at);
+            ServerWorldTasks.enqueue(level, () -> {
+                if (!body.isRemoved() && body.isAlive() && body.level() == level
+                        && findOwner(body) == null)
+                    level.getChunkSource().addRegionTicket(TicketType.PORTAL, new ChunkPos(at), 2, at);
+            });
         }
     }
 
@@ -154,9 +158,13 @@ public final class ShenronPhase4Controller {
         if (!(event.getEntity() instanceof LindverEntity body)
                 || !(event.getLevel() instanceof ServerLevel level)
                 || !body.getPersistentData().hasUUID(OWNER_TAG)) return;
-        ShenronBossEntity owner = findOwner(body);
-        if (owner != null) owner.trackPhaseFourBody(body);
-        if (body.getRemovalReason() == Entity.RemovalReason.KILLED && body.isDeadOrDying())
-            recordDeath(level, body);
+        boolean killed = body.getRemovalReason() == Entity.RemovalReason.KILLED && body.isDeadOrDying();
+        // Removal may run inside DistanceManager's chunk-holder iteration.
+        // Owner tracking moves an entity, and victory changes phase/world state.
+        ServerWorldTasks.enqueue(level, () -> {
+            ShenronBossEntity owner = findOwner(body);
+            if (owner != null) owner.trackPhaseFourBody(body);
+            if (killed) recordDeath(level, body);
+        });
     }
 }

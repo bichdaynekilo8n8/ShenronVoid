@@ -23,5 +23,69 @@
         "stream": true
       }
     ]
+  },
+  "lindver_phase4_music": {
+    "sounds": [
+      {
+        "name": "shenronvoid:music/lindver_phase4_music",
+        "stream": true
+      }
+    ]
+  },
+  "shenron_phase5_music": {
+    "sounds": [
+      {
+        "name": "shenronvoid:music/shenron_phase5_music",
+        "stream": true
+      }
+    ]
+  },
+  "sovereign_fracture": {
+    "sounds": [
+      {
+        "name": "shenronvoid:ritual/sovereign_fracture",
+        "stream": false
+      }
+    ]
+  },
+  "sovereign_rebirth": {
+    "sounds": [
+      {
+        "name": "shenronvoid:ritual/sovereign_rebirth",
+        "stream": false
+      }
+    ]
+  },
+  "sovereign_heartbeat": {
+    "sounds": [
+      {
+        "name": "shenronvoid:ritual/sovereign_heartbeat",
+        "stream": false
+      }
+    ]
+  },
+  "sovereign_armor_lock": {
+    "sounds": [
+      {
+        "name": "shenronvoid:ritual/sovereign_armor_lock",
+        "stream": false
+      }
+    ]
+  },
+  "sovereign_charge": {
+    "sounds": [
+      {
+        "name": "shenronvoid:ritual/sovereign_charge",
+        "stream": false
+      }
+    ]
+  },
+  "sovereign_release": {
+    "sounds": [
+      {
+        "name": "shenronvoid:ritual/sovereign_release",
+        "stream": false
+      }
+    ]
   }
 }

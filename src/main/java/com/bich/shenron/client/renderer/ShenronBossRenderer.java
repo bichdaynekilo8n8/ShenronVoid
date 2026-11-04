@@ -26,6 +26,8 @@ public class ShenronBossRenderer
     public boolean shouldRender(ShenronBossEntity entity, Frustum frustum,
                                 double cameraX, double cameraY, double cameraZ) {
         if (entity.isPhase4() && !entity.isPhaseFourSummoning()) return false;
+        if (entity.isPhaseFiveAwakening())
+            return frustum.isVisible(entity.getBoundingBox().inflate(34, 18, 34));
         // The lying model spans horizontally and then floats 10 blocks above
         // the original hitbox. Vanilla frustum culling can otherwise remove
         // the whole actor while its body is still on screen.
@@ -53,7 +55,7 @@ public class ShenronBossRenderer
                                     MultiBufferSource bufferSource, float partialTick) {
         // Shenron cross-fades out while Lindver materializes. Render selection
         // belongs here; applyRotations() is void and must only transform poses.
-        if (entity.isPhaseFourSummoning()) {
+        if (entity.isPhaseFourSummoning() || entity.isPhaseFiveAwakening()) {
             return RenderType.entityTranslucent(texture);
         }
         if (entity.isDeathCinematic()) {
@@ -71,6 +73,11 @@ public class ShenronBossRenderer
 
     @Override
     public Color getRenderColor(ShenronBossEntity entity, float partialTick, int packedLight) {
+        if (entity.isPhaseFiveAwakening()) {
+            float opacity = com.bich.shenron.combat.ShenronPhase5Rules.materializationOpacity(
+                    entity.getPhaseFiveAwakeningTicks() + partialTick);
+            return Color.ofRGBA(236, 235, 255, Math.round(255.0F * opacity));
+        }
         if (entity.isPhaseFourSummoning()) {
             float fade = Math.max(0.0F, Math.min(1.0F,
                     (entity.getPhaseFourSummonTicks() + partialTick - 100.0F) / 40.0F));
@@ -125,14 +132,17 @@ public class ShenronBossRenderer
     public void render(ShenronBossEntity entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
         if (entity.isPhase4() && !entity.isPhaseFourSummoning()) return;
+
         // A boss defeated in the dark End can otherwise look completely black
         // after we turn off the bright armor. Full-bright affects lighting,
         // not the actual skin colors or transparent portions of the texture.
         int bodyLight = entity.isDeathCharging() || entity.isDeathCinematic()
-                || entity.isPhaseFourSummoning()
+                || entity.isPhaseFourSummoning() || entity.isPhaseFiveAwakening()
                 || entity.isShadowClone()
                 ? 0xF000F0 : packedLight;
-        super.render(entity, entityYaw, partialTick, poseStack, buffers, bodyLight);
+        if (!entity.isPhaseFiveAwakening() || entity.getPhaseFiveAwakeningTicks() >= 60)
+            super.render(entity, entityYaw, partialTick, poseStack, buffers, bodyLight);
+        ShenronSovereignRenderer.render(entity, partialTick, poseStack, buffers);
         if (entity.isDeathCinematic()) {
             ShenronDragonDeathRays.render(poseStack, buffers,
                     entity.getDeathCinematicTicks() + partialTick);
@@ -153,8 +163,9 @@ public class ShenronBossRenderer
             protected RenderType getRenderType(
                     ShenronBossEntity boss, MultiBufferSource bufferSource) {
                 if (boss.isPhase4()
-                        || (!boss.hasShield() && !boss.isDeathCharging())
-                        || boss.isDeathCinematic()) {
+                        || (!boss.hasShield() && !boss.isDeathCharging() && !boss.isPhaseFiveAwakening())
+                        || boss.isDeathCinematic()
+                        || (boss.isPhaseFiveAwakening() && boss.getPhaseFiveAwakeningTicks() < 100)) {
                     return null;
                 }
                 return super.getRenderType(boss, bufferSource);
@@ -169,5 +180,6 @@ public class ShenronBossRenderer
         // never drift or launch out of Shenron's grip during the vertical cleave.
         this.addRenderLayer(new ShenronHeldSwordLayer(this));
         this.addRenderLayer(new ShenronDragonDeathLayer(this));
+        this.addRenderLayer(new com.bich.shenron.client.renderer.layer.ShenronSovereignCoreLayer(this));
     }
 }

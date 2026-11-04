@@ -11,6 +11,9 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 public final class ModSounds {
 
+    public static final String PHASE4_MUSIC_ID = "lindver_phase4_music";
+    public static final String PHASE5_MUSIC_ID = "shenron_phase5_music";
+
     public static final DeferredRegister<SoundEvent> SOUND_EVENTS =
             DeferredRegister.create(
                     BuiltInRegistries.SOUND_EVENT,
@@ -51,6 +54,26 @@ public final class ModSounds {
                     )
             )
     );
+
+    public static final DeferredHolder<SoundEvent, SoundEvent> LINDVER_PHASE4_MUSIC =
+            SOUND_EVENTS.register(PHASE4_MUSIC_ID, () -> SoundEvent.createVariableRangeEvent(
+                    ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, PHASE4_MUSIC_ID)));
+
+    public static final DeferredHolder<SoundEvent, SoundEvent> SHENRON_PHASE5_MUSIC =
+            SOUND_EVENTS.register(PHASE5_MUSIC_ID, () -> SoundEvent.createVariableRangeEvent(
+                    ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, PHASE5_MUSIC_ID)));
+
+    public static final DeferredHolder<SoundEvent, SoundEvent> SOVEREIGN_FRACTURE = ritual("sovereign_fracture");
+    public static final DeferredHolder<SoundEvent, SoundEvent> SOVEREIGN_REBIRTH = ritual("sovereign_rebirth");
+    public static final DeferredHolder<SoundEvent, SoundEvent> SOVEREIGN_HEARTBEAT = ritual("sovereign_heartbeat");
+    public static final DeferredHolder<SoundEvent, SoundEvent> SOVEREIGN_ARMOR_LOCK = ritual("sovereign_armor_lock");
+    public static final DeferredHolder<SoundEvent, SoundEvent> SOVEREIGN_CHARGE = ritual("sovereign_charge");
+    public static final DeferredHolder<SoundEvent, SoundEvent> SOVEREIGN_RELEASE = ritual("sovereign_release");
+
+    private static DeferredHolder<SoundEvent, SoundEvent> ritual(String name) {
+        return SOUND_EVENTS.register(name, () -> SoundEvent.createVariableRangeEvent(
+                ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, name)));
+    }
 
     private ModSounds() {
     }

@@ -1,0 +1,97 @@
+package com.bich.shenron.combat;
+
+/** Numbered Phase-5 inheritance. Points are base selection weights, never damage. */
+public final class ShenronPhase5Rules {
+    private ShenronPhase5Rules() {}
+
+    public static final int DURATION = 400;
+    public static final int FAREWELL_END = 60;
+    public static final int MATERIALIZE_END = 100;
+    public static final int CORE_END = 160;
+    public static final int ARMOR_END = 220;
+    public static final int ASCENT_END = 300;
+    public static final int RELEASE = 380;
+    public static final double ASCENT_HEIGHT = 3.6D;
+    // Diameter 64 blocks: this is a visual envelope, never an attack radius.
+    public static final double WAVE_RADIUS = 32.0D;
+
+    /** C2 continuous easing: zero velocity AND acceleration at both ends. */
+    public static float smooth(float value) {
+        float x = Math.max(0.0F, Math.min(1.0F, value));
+        return x * x * x * (x * (x * 6.0F - 15.0F) + 10.0F);
+    }
+
+    public static float between(float tick, float start, float end) {
+        return smooth((tick - start) / (end - start));
+    }
+
+    public static double elevation(float tick) {
+        // Stand up before ascending. Horizontal position remains anchored.
+        return ASCENT_HEIGHT * between(tick, 244, ASCENT_END);
+    }
+
+    public static float compression(float tick) {
+        return between(tick, ASCENT_END, RELEASE);
+    }
+
+    public static float corePulse(float tick) {
+        double beat = (tick - MATERIALIZE_END) * Math.PI * 2.0D / 26.0D;
+        double main = Math.pow(Math.max(0.0D, Math.sin(beat)), 10.0D);
+        double echo = .42D * Math.pow(Math.max(0.0D, Math.sin(beat - .9D)), 16.0D);
+        return between(tick, 96, 112) * (float) (.35D + .45D * main + .20D * echo);
+    }
+
+    /** Lock order uses real armor bones already present on the existing rig. */
+    public static int armorOrder(String bone) {
+        return switch (bone) {
+            case "void_armor_right_greave" -> 0;
+            case "void_armor_left_greave" -> 1;
+            case "void_armor_waist" -> 2;
+            case "void_armor_chest" -> 3;
+            case "void_armor_back" -> 4;
+            case "void_armor_right_gauntlet" -> 5;
+            case "void_armor_left_gauntlet" -> 6;
+            case "void_armor_right_pauldron" -> 7;
+            case "void_armor_left_pauldron" -> 8;
+            case "void_armor_crown" -> 9;
+            case "void_armor_crest" -> 10;
+            default -> -1;
+        };
+    }
+
+    public static float armorAssembly(String bone, float tick) {
+        int order = armorOrder(bone);
+        return order < 0 ? 1.0F : between(tick, 160 + order * 4, 178 + order * 4);
+    }
+
+    public static int skillWeight(String skill) {
+        return switch (skill) {
+            case "INHERITED_SLASH" -> 3000;       // 1
+            case "INHERITED_HEAL" -> 70;          // 2
+            case "SKY_LASERS" -> 400;             // 3
+            // 4: original Phase-2 shadows intentionally not inherited.
+            case "GIANT_SWORD" -> 180;            // 5
+            case "AREA_CURSE" -> 200;             // 6
+            case "THROAT_GRAB" -> 600;            // 7
+            case "PHASE3_CLONES" -> 400;          // 8
+            case "TORNADO_FIELD" -> 300;          // 9
+            case "BLACK_HOLE" -> 200;             // 10
+            case "AIR_SLASH_BARRAGE" -> 1000;     // 11
+            case "GIANT_ARROW" -> 500;            // 12
+            case "RADIAL_SLASH" -> 600;           // 13
+            case "REFLECT_SHIELD" -> 780;         // 14
+            case "PHASE3_BEAM" -> 200;            // 15
+            case "ABSORPTION_PUNISH" -> 800;      // 16
+            case "VOID_ORB" -> 500;               // 17
+            default -> 0;
+        };
+    }
+
+    public static float materializationOpacity(float tick) {
+        return between(tick, FAREWELL_END, MATERIALIZE_END);
+    }
+
+    public static float farewellOpacity(float tick) {
+        return 1.0F - between(tick, 32, FAREWELL_END);
+    }
+}

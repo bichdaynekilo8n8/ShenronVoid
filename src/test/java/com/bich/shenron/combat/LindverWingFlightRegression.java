@@ -27,13 +27,17 @@ public final class LindverWingFlightRegression {
             }
             check(t.update(start+69,sample(false,true,true,false,false,false,false,false,.2,0))==CLIMB,"ascent from setPos displacement");
             check(t.update(start+70,sample(false,true,true,false,false,false,false,false,.02,0))==CLIMB,"climb hysteresis");
-            check(t.update(start+71,sample(false,true,false,false,false,false,false,false,0,0))==HOVER,"hover flaps even at zero velocity");
-            check(t.update(start+72,sample(false,true,false,false,false,false,false,false,0,.2))==CRUISE,"horizontal flight");
-            check(t.update(start+73,sample(false,true,false,false,false,false,false,false,0,.04))==CRUISE,"cruise hysteresis");
-            check(t.update(start+74,sample(false,true,false,true,false,false,false,false,-.3,.2))==DIVE,"open aerodynamic dive");
-            check(t.update(start+75,sample(false,true,false,false,true,false,false,false,-.3,.1))==BRAKE,"planned landing brakes before ground");
-            for(int i=0;i<8;i++)check(t.update(start+76+i,sample(true,true,false,false,true,false,false,false,0,0))==LAND,"eight ticks including transition to fold on actual support");
-            check(t.update(start+84,sample(true,true,false,false,true,false,false,false,0,0))==FOLDED,"fully folded after landing");
+            for (int i=0;i<3;i++) t.update(start+71+i,sample(false,true,false,false,false,false,false,false,0,0));
+            check(t.mode()==HOVER,"stable hover flaps even at zero velocity");
+            check(t.update(start+74,sample(false,true,false,false,false,false,false,false,0,.2))==HOVER,"single horizontal sample does not restart the wing loop");
+            t.update(start+75,sample(false,true,false,false,false,false,false,false,0,.2));
+            check(t.update(start+76,sample(false,true,false,false,false,false,false,false,0,.2))==CRUISE,"confirmed horizontal flight");
+            check(t.update(start+77,sample(false,true,false,false,false,false,false,false,0,.04))==CRUISE,"cruise hysteresis");
+            check(t.update(start+78,sample(false,true,false,true,false,false,false,false,-.3,.2))==DIVE,"open aerodynamic dive");
+            check(t.update(start+79,sample(false,true,false,false,true,false,false,false,-.3,.1))==BRAKE,"planned landing brakes before ground");
+            check(t.update(start+80,sample(true,true,false,false,true,false,false,false,0,0))==BRAKE,"one ground contact does not fold wings");
+            for(int i=0;i<8;i++)check(t.update(start+81+i,sample(true,true,false,false,true,false,false,false,0,0))==LAND,"eight ticks including transition to fold on actual support");
+            check(t.update(start+89,sample(true,true,false,false,true,false,false,false,0,0))==FOLDED,"fully folded after landing");
             t.reset();
             check(t.update(start,sample(true,false,false,false,false,false,false,false,0,0))==FOLDED,"start grounded");
             for(int i=1;i<=2;i++)check(t.update(start+i,sample(false,false,false,false,false,false,false,false,-.01,.05))==FOLDED,"stair gap debounce");

@@ -59,6 +59,7 @@ public final class ShenronUltimateGoal extends Goal {
 
     @Override
     public boolean canUse() {
+        if (boss.isPhase5()) return false;
         int phase = boss.getCombatPhase();
         if (phase != observedCombatPhase) {
             observedCombatPhase = phase;

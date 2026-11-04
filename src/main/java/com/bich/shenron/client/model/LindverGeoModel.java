@@ -36,17 +36,37 @@ public final class LindverGeoModel extends GeoModel<LindverEntity> {
     public void setCustomAnimations(LindverEntity entity, long instanceId,
                                     AnimationState<LindverEntity> animationState) {
         super.setCustomAnimations(entity, instanceId, animationState);
+        EntityModelData data = animationState.getData(DataTickets.ENTITY_MODEL_DATA);
+        boolean freeLook = !entity.isDeadOrDying() && ((!entity.isCombatAnimationActive()
+                && entity.getMovementState() != com.bich.shenron.combat.LindverMovementPolicy.State.SKILL)
+                || entity.getLateSkillPose() == com.bich.shenron.combat.LindverLateSkillRules.AERIAL_ORBIT);
+        float partial = (float) animationState.getPartialTick();
+        double dx = entity.getX() - entity.xo, dy = entity.getY() - entity.yo, dz = entity.getZ() - entity.zo;
+        double speed = Math.hypot(dx, dz);
+        var motion = entity.getSecondaryMotion();
+        motion.update(entity.tickCount + animationState.getPartialTick(),
+                new com.bich.shenron.combat.LindverSecondaryMotion.Sample(
+                        entity.getWingFlightMode().airborne(),
+                        entity.isDeadOrDying() || entity.isRemoved() || entity.isSummoning()
+                                || entity.isInWaterOrBubble() || entity.isInLava() || entity.isPassenger(),
+                        dx*dx + dy*dy + dz*dz > 16,
+                        speed, dy, Mth.rotLerp(partial, entity.yBodyRotO, entity.yBodyRot),
+                        freeLook && data != null ? Mth.clamp(data.netHeadYaw(), -65, 65) : 0,
+                        freeLook && data != null ? Mth.clamp(data.headPitch(), -30, 30) : 0));
         var head = getAnimationProcessor().getBone("Head_Molang");
         if (head != null) {
-            EntityModelData data = animationState.getData(DataTickets.ENTITY_MODEL_DATA);
-            boolean freeLook = !entity.isDeadOrDying() && ((!entity.isCombatAnimationActive()
-                    && entity.getMovementState() != com.bich.shenron.combat.LindverMovementPolicy.State.SKILL)
-                    || entity.getLateSkillPose() == com.bich.shenron.combat.LindverLateSkillRules.AERIAL_ORBIT);
-            // Dedicated empty Molang bone: never overwrite authored Head keyframes.
-            head.setRotY(freeLook && data != null
-                    ? Mth.clamp(data.netHeadYaw(), -65.0F, 65.0F) * Mth.DEG_TO_RAD : 0.0F);
-            head.setRotX(freeLook && data != null
-                    ? Mth.clamp(data.headPitch(), -30.0F, 30.0F) * Mth.DEG_TO_RAD : 0.0F);
+            head.setRotY(motion.headYaw());
+            head.setRotX(motion.headPitch());
+        }
+        // Empty correction joints leave every authored Tail keyframe intact.
+        // Set absolute local angles every render: never accumulate pose or share it across entities.
+        for (int i = 0; i < 11; i++) {
+            var tail = getAnimationProcessor().getBone((i == 0 ? "Tail" : "Tail" + (i + 1)) + "_Dynamics");
+            if (tail != null) {
+                tail.setRotX(entity.isPhaseFourFarewell() ? 0 : motion.tailPitch(i));
+                tail.setRotY(entity.isPhaseFourFarewell() ? 0 : motion.tailYaw(i));
+                tail.setRotZ(0);
+            }
         }
         // Aim the complete authored firing stance along the fixed server elevation.
         var root = getAnimationProcessor().getBone("Root_Molang");
@@ -54,6 +74,23 @@ public final class LindverGeoModel extends GeoModel<LindverEntity> {
             var direction = entity.getUltimateLaserDirection();
             root.setRotX(entity.getUltimateLaserPhase() != 0 && !entity.isDeadOrDying()
                     ? (float) -Math.asin(Mth.clamp(direction.y, -1.0F, 1.0F)) : 0.0F);
+        }
+        if (entity.isPhaseFourFarewell()) {
+            float farewell = Math.min(60.0F, entity.getFarewellTicks() + partial);
+            for (int i = 0; i < com.bich.shenron.client.animation.LindverFarewellPose.BONES.length; i++) {
+                var bone = getAnimationProcessor().getBone(
+                        com.bich.shenron.client.animation.LindverFarewellPose.BONES[i]);
+                if (bone == null) continue;
+                bone.setRotX(com.bich.shenron.client.animation.LindverFarewellPose.rotation(i, 0, farewell));
+                bone.setRotY(com.bich.shenron.client.animation.LindverFarewellPose.rotation(i, 1, farewell));
+                bone.setRotZ(com.bich.shenron.client.animation.LindverFarewellPose.rotation(i, 2, farewell));
+                bone.setPosX(com.bich.shenron.client.animation.LindverFarewellPose.position(i, 0, farewell));
+                bone.setPosY(com.bich.shenron.client.animation.LindverFarewellPose.position(i, 1, farewell));
+                bone.setPosZ(com.bich.shenron.client.animation.LindverFarewellPose.position(i, 2, farewell));
+                bone.setScaleX(com.bich.shenron.client.animation.LindverFarewellPose.scale(i, 0, farewell));
+                bone.setScaleY(com.bich.shenron.client.animation.LindverFarewellPose.scale(i, 1, farewell));
+                bone.setScaleZ(com.bich.shenron.client.animation.LindverFarewellPose.scale(i, 2, farewell));
+            }
         }
         var leftClaw = getAnimationProcessor().getBone("LeftClaw_Root");
         if (leftClaw == null) return;

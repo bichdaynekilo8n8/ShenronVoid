@@ -42,7 +42,6 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.EnumSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -226,6 +225,8 @@ public class ShenronPhase2CombatGoal extends Goal {
         } catch (IllegalArgumentException exception) {
             return false;
         }
+        if (boss.isPhase5() && com.bich.shenron.combat.ShenronPhase5Rules.skillWeight(skill.name()) == 0
+                && skill != Skill.VOID_TELEPORT) return false;
         int phase = boss.getCombatPhase();
         boolean phaseAllowed = phase == 1 ? skill == Skill.VOID_TELEPORT
                 : phase == 2 ? switch (skill) {
@@ -275,6 +276,11 @@ public class ShenronPhase2CombatGoal extends Goal {
             if (!boss.isPhase2GlobalSkillReady() || !isReady(forced)) return false;
             pendingSkill = forced;
             return true;
+        }
+
+        if (boss.isPhase5() && !boss.isShadowClone()) {
+            pendingSkill = choosePhaseFiveSkill(currentTarget);
+            return pendingSkill != null;
         }
 
         double distance = boss.distanceTo(currentTarget);
@@ -483,6 +489,44 @@ public class ShenronPhase2CombatGoal extends Goal {
         return true;
     }
 
+    /** Exact numbered inheritance: no old Phase-2 shadow summon (skill 4). */
+    private Skill choosePhaseFiveSkill(LivingEntity focus) {
+        List<Skill> skills = new ArrayList<>();
+        List<Integer> weights = new ArrayList<>();
+        double distance = boss.distanceTo(focus);
+        boolean sight = boss.hasLineOfSight(focus);
+        for (Skill skill : Skill.values()) {
+            int points = com.bich.shenron.combat.ShenronPhase5Rules.skillWeight(skill.name());
+            if (points == 0 || !isReady(skill)) continue;
+            boolean eligible = switch (skill) {
+                case INHERITED_SLASH -> sight && distance <= 28.0D;
+                case INHERITED_HEAL -> boss.canCastInheritedPhase2Heal();
+                case SKY_LASERS -> distance <= 32.0D;
+                case GIANT_SWORD -> boss.getShield() >= boss.getMaxShield() * 0.45F && distance <= 24.0D;
+                case AREA_CURSE -> distance <= 30.0D;
+                case THROAT_GRAB -> distance <= 28.0D;
+                case PHASE3_CLONES -> countLivingPhase3Clones() == 0;
+                case TORNADO_FIELD -> distance <= 36.0D
+                        && ShenronPhase3SkillSystem.canSpawnCloneTornadoField(boss);
+                case BLACK_HOLE -> distance <= 36.0D
+                        && ShenronPhase3SkillSystem.canSpawnCloneBlackHole(boss);
+                case AIR_SLASH_BARRAGE -> sight && distance <= 42.0D;
+                case GIANT_ARROW -> boss.getShield() >= boss.getMaxShield() * 0.45F
+                        && sight && distance <= 48.0D;
+                case RADIAL_SLASH -> distance <= 18.0D;
+                case REFLECT_SHIELD -> true;
+                case PHASE3_BEAM -> sight && distance <= 36.0D;
+                case ABSORPTION_PUNISH -> targetHasAbsorption(focus);
+                case VOID_ORB -> sight && distance <= 28.0D;
+                default -> false;
+            };
+            if (eligible) { skills.add(skill); weights.add(points); }
+        }
+        // Slash is the always-ready connector; blink only when no attack can reach.
+        if (skills.isEmpty()) return Skill.VOID_TELEPORT;
+        return selectTacticalSkill(skills, weights);
+    }
+
     private Skill selectTacticalSkill(List<Skill> skills, List<Integer> weights) {
         LivingEntity focus = boss.getTarget();
         double distance = focus == null ? 0.0D : boss.distanceTo(focus);
@@ -499,9 +543,26 @@ public class ShenronPhase2CombatGoal extends Goal {
         for (int i = 0; i < skills.size(); i++) {
             int weight = weights.get(i);
 
+            if (boss.isPhase5()) {
+                double utility = 1.0D;
+                Skill candidate = skills.get(i);
+                if (lastSkill == Skill.AREA_CURSE
+                        && (candidate == Skill.BLACK_HOLE || candidate == Skill.AIR_SLASH_BARRAGE)) utility *= 1.35D;
+                if (lastSkill == Skill.BLACK_HOLE
+                        && (candidate == Skill.SKY_LASERS || candidate == Skill.GIANT_ARROW)) utility *= 1.35D;
+                if (lastSkill == Skill.THROAT_GRAB
+                        && (candidate == Skill.AIR_SLASH_BARRAGE || candidate == Skill.GIANT_ARROW)) utility *= 1.35D;
+                if ((targetAirborne || lastSkill == Skill.TORNADO_FIELD)
+                        && (candidate == Skill.PHASE3_BEAM || candidate == Skill.GIANT_ARROW)) utility *= 1.25D;
+                if (candidate == Skill.RADIAL_SLASH && distance < 8.0D) utility *= 1.30D;
+                if (candidate == Skill.INHERITED_HEAL
+                        && boss.getHealth() < boss.getMaxHealth() * 0.50F) utility *= 2.0D;
+                weight = Math.max(1, (int) Math.round(weight * utility));
+            }
+
             // Raw "points" remain the designer's priorities; tactical modifiers
             // express when a skill is useful rather than guaranteeing a pick.
-            switch (skills.get(i)) {
+            if (!boss.isPhase5()) switch (skills.get(i)) {
                 case SKY_LASERS -> {
                     if (evasive || distance > 13.0D || targetAirborne) weight += 95;
                     if (lowShield) weight += 45;
@@ -567,7 +628,8 @@ public class ShenronPhase2CombatGoal extends Goal {
 
             // Compress very large raw scores so the 3000-point slash is favored,
             // but does not drown out every other available Phase 3 skill.
-            weight = 80 + (int) Math.round(14.0D * Math.sqrt(Math.max(1, weight)));
+            if (!boss.isPhase5())
+                weight = 80 + (int) Math.round(14.0D * Math.sqrt(Math.max(1, weight)));
 
             // Phase 2 has fewer skills than Phase 3. Prevent inherited slash
             // from monopolizing its shorter available list.
@@ -633,7 +695,8 @@ public class ShenronPhase2CombatGoal extends Goal {
     }
 
     private boolean isReady(Skill skill) {
-        return boss.isPhase2SkillReady(skill.ordinal());
+        return (boss.isPhase5() && !boss.isShadowClone() && skill == Skill.INHERITED_SLASH)
+                || boss.isPhase2SkillReady(skill.ordinal());
     }
 
     /**
@@ -758,7 +821,7 @@ public class ShenronPhase2CombatGoal extends Goal {
         boss.setPhase2SkillCooldown(skill.ordinal(), cooldown);
         // Also persist a recovery window from cast start. If the chunk unloads
         // mid-animation, the fresh Goal cannot immediately choose another skill.
-        boss.setPhase2GlobalSkillCooldown(skill.duration + 20);
+        boss.setPhase2GlobalSkillCooldown(boss.isPhase5() ? 0 : skill.duration + 20);
 
         boss.getNavigation().stop();
         boss.triggerAnim("attack_controller", skill.triggerName);
@@ -1198,6 +1261,33 @@ public class ShenronPhase2CombatGoal extends Goal {
 
         remainingTicks--;
 
+        if (remainingTicks <= 0 && boss.isPhase5() && !boss.isShadowClone()
+                && boss.isAlive() && !boss.isAwakening() && !ShenronStunHandler.isStunned(boss)) {
+            LivingEntity nextTarget = boss.getTarget();
+            if (boss.isValidCombatTarget(nextTarget)) {
+                Skill finished = activeSkill;
+                // Complete cast-owned cleanup without dropping combat ownership.
+                releaseGrabVictim();
+                clearUnfinishedGiantSword();
+                pendingLasers.clear();
+                grabbedVictim = null;
+                grabbed = false;
+                activeCounterattack = false;
+                activeAntiCheese = false;
+                queuedSynergySkill = null;
+                target = nextTarget;
+                lastSkill = finished;
+                Skill next = choosePhaseFiveSkill(nextTarget);
+                if (next != null) {
+                    rememberOfferedSelection(next);
+                    // Repeated connector casts must restart their trigger timeline.
+                    boss.stopTriggeredAnim("attack_controller", null);
+                    activateSkill(next, false);
+                    return;
+                }
+            }
+        }
+
         if (remainingTicks <= 0 && queuedSynergySkill != null) {
             Skill followUp = queuedSynergySkill;
             queuedSynergySkill = null;
@@ -1226,7 +1316,9 @@ public class ShenronPhase2CombatGoal extends Goal {
         if (activeSkill != null) {
 
             // Khoang nghi chung giua cac tuyet ky
-            if (activeCounterattack) {
+            if (boss.isPhase5()) {
+                boss.setPhase2GlobalSkillCooldown(0);
+            } else if (activeCounterattack) {
                 boss.setPhase2GlobalSkillCooldown(12);
             } else if (activeSkill == Skill.VOID_TELEPORT) {
                 // Cho phep nhay lien tiep nhieu chuoi, van co nhip nghi nhe.
@@ -1243,7 +1335,7 @@ public class ShenronPhase2CombatGoal extends Goal {
 
             // Consecutive ranged specials can hold Shenron at 20-40 blocks.
             // Give normal pursuit a movement window to re-enter close range.
-            if (rangedSkillStreak >= 2 && !boss.isShadowClone()
+            if (!boss.isPhase5() && rangedSkillStreak >= 2 && !boss.isShadowClone()
                     && target != null && target.isAlive()
                     && boss.distanceTo(target) > 9.5D) {
                 tacticalApproachUntilTick = boss.tickCount + 45;
@@ -1961,12 +2053,12 @@ public class ShenronPhase2CombatGoal extends Goal {
     }
 
     private void tickPendingSkyLasers(ServerLevel level) {
-        Iterator<PendingLaser> iterator = pendingLasers.iterator();
-        while (iterator.hasNext()) {
-            PendingLaser pending = iterator.next();
+        // A hit may synchronously stop this Goal and clear pendingLasers.
+        for (PendingLaser pending : List.copyOf(pendingLasers)) {
+            if (!pendingLasers.contains(pending)) continue;
             if (boss.tickCount >= pending.impactTick) {
+                pendingLasers.remove(pending);
                 fireSkyLaser(level, pending.position);
-                iterator.remove();
             } else if ((pending.impactTick - boss.tickCount) % 2 == 0) {
                 spawnLaserWarning(level, pending, false);
             }

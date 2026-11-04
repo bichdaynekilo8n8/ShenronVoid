@@ -230,7 +230,7 @@ public final class ShenronEndPoemScreen extends Screen {
 
         private EndPoemTrack() {
             super(ModSounds.SHENRON_END_POEM_MUSIC.get(),
-                    SoundSource.MUSIC, RandomSource.create());
+                    SoundSource.RECORDS, RandomSource.create());
             this.relative = true;
             this.attenuation = Attenuation.NONE;
             this.looping = false;
