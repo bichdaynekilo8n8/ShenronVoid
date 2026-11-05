@@ -4,8 +4,11 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "LivingEntityMaxHealthMixin",
+    "CelestialLightAccess",
+    "ShenronSummonedWardenMixin",
     "ServerTemporalEntitiesMixin",
     "TemporalPlayerMixin",
+    "TemporalDomainPacketsMixin",
     "TemporalBlockEntitiesMixin",
     "TemporalChunkTicksAccessor",
     "TemporalScheduledTicksMixin",

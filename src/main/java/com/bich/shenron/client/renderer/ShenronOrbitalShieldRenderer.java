@@ -23,6 +23,8 @@ public final class ShenronOrbitalShieldRenderer {
         if (!boss.hasOrbitalShields() || !ShenronOrbitalShields.valid(boss)) return;
         long tick = boss.level().getGameTime();
         double time = tick + partial;
+        double orbitTime = com.bich.shenron.temporal.TemporalEntityTime.time(boss)
+                + com.bich.shenron.temporal.TemporalDominion.partial(boss, partial);
         float entry = (float) Math.max(0.0D, Math.min(1.0D, (time - boss.getOrbitalShieldBorn()) / 12.0D));
         boolean motes = tick % 8 == 0 && !Long.valueOf(tick).equals(MOTES.get(boss));
         if (motes) MOTES.put(boss, tick);
@@ -30,7 +32,7 @@ public final class ShenronOrbitalShieldRenderer {
         for (int i = 0; i < ShenronOrbitalShieldRules.COUNT; i++) {
             float health = boss.getOrbitalShieldDurability(i);
             if (health <= 0) continue;
-            double angle = ShenronOrbitalShieldRules.angle(time, i);
+            double angle = ShenronOrbitalShieldRules.angle(orbitTime, i);
             double r = ShenronOrbitalShields.radius(boss);
             double x = Math.cos(angle) * r, z = Math.sin(angle) * r;
             double y = boss.getBbHeight() * .55D + Math.sin(angle * 2) * .12D;
@@ -54,7 +56,7 @@ public final class ShenronOrbitalShieldRenderer {
             }
             // Rotating diamond seal, plus a jagged fracture when the ward is badly damaged.
             stack.pushPose();
-            stack.mulPose(Axis.ZP.rotation((float)(time * .035 + i)));
+            stack.mulPose(Axis.ZP.rotation((float)(orbitTime * .035 + i)));
             for (int k=0;k<4;k++) {
                 stack.mulPose(Axis.ZP.rotationDegrees(90));
                 tri(out, stack, 0,.43, -.12,0, .12,0, edge);

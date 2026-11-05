@@ -14,6 +14,6 @@ public abstract class TemporalViewBobMixin {
     private float shenron$bob(float partial) {
         var player=Minecraft.getInstance().player;
         if(player==null||!TemporalDominion.slowed(player))return partial;
-        return (TemporalClock.advances(player.level().getGameTime()-1)?0:.5F)+partial*.5F;
+        return TemporalDominion.partial(player,partial);
     }
 }

@@ -30,7 +30,7 @@ public final class ShenronOrbitalShields {
             boss.setOrbitalShieldDurability(i, ShenronOrbitalShieldRules.MAX_DURABILITY);
         boss.setOrbitalShieldBorn(level.getGameTime());
         for (int i = 0; i < ShenronOrbitalShieldRules.COUNT; i++) {
-            Vec3 p = position(boss, level.getGameTime(), i);
+            Vec3 p = position(boss, com.bich.shenron.temporal.TemporalEntityTime.time(boss), i);
             level.sendParticles(ParticleTypes.END_ROD, p.x, p.y, p.z,
                     10, 0.45D, 0.8D, 0.45D, 0.045D);
         }
@@ -70,7 +70,7 @@ public final class ShenronOrbitalShields {
         double closest = Double.MAX_VALUE;
         for (int i = 0; i < ShenronOrbitalShieldRules.COUNT; i++) {
             if (boss.getOrbitalShieldDurability(i) <= 0.0F) continue;
-            double angle = ShenronOrbitalShieldRules.angle(level.getGameTime(), i);
+            double angle = ShenronOrbitalShieldRules.angle(com.bich.shenron.temporal.TemporalEntityTime.time(boss), i);
             double distance = 1.0D - Math.cos(angle - targetAngle);
             if (distance < closest) { closest = distance; slot = i; }
         }
@@ -83,7 +83,7 @@ public final class ShenronOrbitalShields {
         boss.rememberLastAttacker(source);
         // At most one ordinary impact burst per boss/tick; each real shatter still gets its own FX.
         if (after == 0.0F || previousHit < 0L || previousHit / 8L != level.getGameTime()) {
-            Vec3 p = position(boss, level.getGameTime(), slot);
+            Vec3 p = position(boss, com.bich.shenron.temporal.TemporalEntityTime.time(boss), slot);
             level.sendParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z,
                     after == 0.0F ? 24 : 7, 0.5D, 0.8D, 0.5D, after == 0.0F ? 0.13D : 0.035D);
             if (after == 0.0F)

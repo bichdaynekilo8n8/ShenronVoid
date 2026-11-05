@@ -88,7 +88,7 @@ import java.util.Set;
 import java.util.HashSet;
 import java.util.UUID;
 
-public class ShenronBossEntity extends Monster implements GeoEntity {
+public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.shenron.temporal.TemporalClockOwner {
     private final ShenronSilverAfterglow silverAfterglow = new ShenronSilverAfterglow();
 
     public void markSilverAfterglow(LivingEntity victim, int durationTicks, float strength) {
@@ -721,6 +721,16 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     @Override
     public boolean isAlliedTo(Entity other) {
+        if (other instanceof net.minecraft.world.entity.monster.warden.Warden
+                && com.bich.shenron.combat.ShenronWardenSummon.marked(other)
+                && other.getPersistentData().hasUUID("ShenronWardenOwner")) {
+            UUID ownerId=other.getPersistentData().getUUID("ShenronWardenOwner");
+            if (ownerId.equals(this.getUUID())) return true;
+            if (this.level() instanceof ServerLevel server
+                    && server.getEntity(ownerId) instanceof ShenronBossEntity owner
+                    && java.util.Objects.equals(this.getAllianceRootUUID(),owner.getAllianceRootUUID())) return true;
+        }
+
         if (other instanceof LindverEntity lindver && lindver.isPhaseFiveShadow()
                 && lindver.isAlliedTo(this)) return true;
         if (other instanceof ShenronBossEntity shenron) {
@@ -1029,9 +1039,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     private static final int ULTIMATE_COOLDOWN_TICKS = 900;
     private static final int RAGE_ULTIMATE_COOLDOWN_TICKS = 600;
-    // Append-only order matches ShenronPhase2CombatGoal.Skill (skill 29 appended last).
+    // Append-only order matches ShenronPhase2CombatGoal.Skill (skill 33 appended last).
     // Old 28-element cooldown arrays are read compatibly by the load loop below.
-    private static final int PHASE2_SKILL_COUNT = 34;
+    private static final int PHASE2_SKILL_COUNT = 38;
     private static final int MAX_SAVED_SKILL_COOLDOWN = 12_000;
     private int ultimateCooldownTicks = 0;
     private int ultimateCastTicks = 0;
@@ -2220,6 +2230,23 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Long> DATA_ORBITAL_HIT =
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Long> DATA_DOMAIN_OFFSET =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
+    @Override public long temporalOffset() { return this.entityData.get(DATA_DOMAIN_OFFSET); }
+    @Override public void temporalOffset(long value) { this.entityData.set(DATA_DOMAIN_OFFSET, Math.max(0L,value)); }
+
+
+    private static final EntityDataAccessor<Long> DATA_SCYTHE_START = SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Float> DATA_SCYTHE_YAW = SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.FLOAT);
+    public void setScytheStart(long value){if(!level().isClientSide)entityData.set(DATA_SCYTHE_START,value);}
+    public void setScytheYaw(float value){if(!level().isClientSide)entityData.set(DATA_SCYTHE_YAW,value);}
+    public float getScytheYaw(){return entityData.get(DATA_SCYTHE_YAW);}
+    public double scytheAge(float partial){long start=entityData.get(DATA_SCYTHE_START);return start<0?-1:level().getGameTime()-start+partial;}
+    public boolean isScytheCharging(){double age=scytheAge(0);return age>=0&&age<120;}
+    @Override public void teleportTo(double x,double y,double z){if(!isScytheCharging())super.teleportTo(x,y,z);}
+    @Override public boolean teleportTo(ServerLevel level,double x,double y,double z,java.util.Set<net.minecraft.world.entity.RelativeMovement> relatives,float yaw,float pitch){
+        return !isScytheCharging()&&super.teleportTo(level,x,y,z,relatives,yaw,pitch);
+    }
 
     public java.util.Optional<UUID> getShieldHudId() { return this.entityData.get(DATA_SHIELD_BAR_UUID); }
 
@@ -3598,6 +3625,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         for (var field : DATA_ORBITAL_SHIELDS) builder.define(field, 0.0F);
         builder.define(DATA_ORBITAL_BORN, 0L);
         builder.define(DATA_ORBITAL_HIT, -1L);
+        builder.define(DATA_DOMAIN_OFFSET, 0L);
+        builder.define(DATA_SCYTHE_START, -1L);
+        builder.define(DATA_SCYTHE_YAW, 0F);
         builder.define(DATA_SHIELD_BAR_UUID, java.util.Optional.empty());
         builder.define(DATA_PHASE4_SUMMON_TICKS, PHASE4_SUMMON_TOTAL_TICKS);
         builder.define(DATA_ULTIMATE_CASTING, false);
@@ -3617,6 +3647,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        tag.putLong("ShenronBossTemporalOffset", this.temporalOffset());
         for (int i = 0; i < DATA_ORBITAL_SHIELDS.size(); i++)
             tag.putFloat("ShenronOrbitalShield" + i, this.getOrbitalShieldDurability(i));
         tag.putLong("ShenronOrbitalBorn", this.getOrbitalShieldBorn());
@@ -3814,6 +3845,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         this.phase4BodyLastPos = tag.contains("ShenronPhase4BodyPos")
                 ? BlockPos.of(tag.getLong("ShenronPhase4BodyPos")) : this.blockPosition();
         super.readAdditionalSaveData(tag);
+        this.temporalOffset(tag.contains("ShenronBossTemporalOffset") ? tag.getLong("ShenronBossTemporalOffset")
+                : this.getPersistentData().getLong("ShenronTemporalSkippedTicks"));
         for (int i = 0; i < DATA_ORBITAL_SHIELDS.size(); i++)
             this.setOrbitalShieldDurability(i, tag.getFloat("ShenronOrbitalShield" + i));
         this.setOrbitalShieldBorn(tag.getLong("ShenronOrbitalBorn"));
@@ -4494,6 +4527,10 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                                 "reflect_shield", REFLECT_SHIELD_ANIMATION)
                         .triggerableAnim(
                                 "orbital_shields", REFLECT_SHIELD_ANIMATION)
+                        .triggerableAnim(
+                                "temporal_domain", RawAnimation.begin().thenLoop("animation.shenron.reflect_shield"))
+                        .triggerableAnim(
+                                "celestial_annihilation", RawAnimation.begin().thenLoop("animation.shenron.sky_lasers"))
                         .triggerableAnim(
                                 "phase3_beam", PHASE3_BEAM_ANIMATION)
                         .triggerableAnim(

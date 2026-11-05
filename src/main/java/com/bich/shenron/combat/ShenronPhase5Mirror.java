@@ -110,6 +110,7 @@ public final class ShenronPhase5Mirror {
         }
         if (other == null) return false;
         if ("ORBITAL_SHIELDS".equals(skillName) && other.hasOrbitalShields()) return true;
+        if ("TEMPORAL_DOMAIN".equals(skillName) && com.bich.shenron.temporal.TemporalDomain.active(other)) return true;
         // Skill 26 continues after its summoning pose has released the combat Goal.
         if ("METEOR_SHOWER".equals(skillName) && ShenronPhase5MeteorShower.active(other)) return true;
         return skillName.equals(ShenronPhase2CombatGoal.getActiveSkillName(other));

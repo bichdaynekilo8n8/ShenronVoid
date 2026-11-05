@@ -24,7 +24,10 @@ public abstract class TemporalParticlesMixin {
     @Inject(method = "tickParticle", at = @At("HEAD"), cancellable = true)
     private void shenron$particleClock(Particle particle, CallbackInfo ci) {
         var level = Minecraft.getInstance().level;
-        if (level != null && !TemporalClock.advances(level.getGameTime()) && shenron$slowed(particle)) ci.cancel();
+        if(level!=null){
+            var point=(TemporalParticleAccessor)particle;
+            if(TemporalDominion.skipAt(level,point.shenron$x(),point.shenron$y(),point.shenron$z()))ci.cancel();
+        }
     }
     // NeoForge 1.21.1 moves the particle loop into this five-argument overload.
     // The vanilla three-argument render method only delegates to it. Select the
@@ -39,7 +42,10 @@ public abstract class TemporalParticlesMixin {
     private void shenron$particleFrame(Particle particle, VertexConsumer out, Camera camera, float partial) {
         var level = Minecraft.getInstance().level;
         if (level != null && shenron$slowed(particle))
-            partial = (TemporalClock.advances(level.getGameTime()) ? 0 : .5F) + partial * .5F;
+            {
+                var point=(TemporalParticleAccessor)particle;
+                partial=TemporalDominion.partialAt(level,point.shenron$x(),point.shenron$y(),point.shenron$z(),partial);
+            }
         particle.render(out, camera, partial);
     }
 }

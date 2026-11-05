@@ -27,7 +27,7 @@ public abstract class ClientTemporalEntitiesMixin {
             ci.cancel();
             return;
         }
-        if (!(entity instanceof ShenronBossEntity boss) || !TemporalDominion.active(boss)) return;
+        if (!(entity instanceof ShenronBossEntity boss) || !TemporalDominion.accelerated(boss)) return;
         ci.cancel();
         double x = entity.getX(), y = entity.getY(), z = entity.getZ();
         float yaw = entity.getYRot(), pitch = entity.getXRot();
@@ -40,7 +40,7 @@ public abstract class ClientTemporalEntitiesMixin {
             for (int step = 0; step < 3 && !entity.isRemoved(); step++) {
                 tickNonPassenger(entity);
                 completed++;
-                if (!TemporalDominion.active(boss)) break;
+                if (!TemporalDominion.accelerated(boss)) break;
             }
         } finally {
             shenron$substep = false;
@@ -57,13 +57,13 @@ public abstract class ClientTemporalEntitiesMixin {
     private void shenron$activationRemainder(Entity entity, CallbackInfo ci) {
         // The instant buff may start inside Goal.start(), after this tick's HEAD.
         if (shenron$substep || !(entity instanceof ShenronBossEntity boss)
-                || !TemporalDominion.active(boss)) return;
+                || !TemporalDominion.accelerated(boss)) return;
         double x=entity.xo, y=entity.yo, z=entity.zo;
         float yaw=entity.yRotO, pitch=entity.xRotO, body=boss.yBodyRotO, head=boss.yHeadRotO;
         shenron$substep=true;
         int completed=1;
         try {
-            for (int step=0; step<2 && !entity.isRemoved() && TemporalDominion.active(boss); step++) {
+            for (int step=0; step<2 && !entity.isRemoved() && TemporalDominion.accelerated(boss); step++) {
                 tickNonPassenger(entity); completed++;
             }
         } finally {

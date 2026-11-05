@@ -242,6 +242,23 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         if (entity.canUseFullPhase5Skills()) applySovereignArmor(entity, partial);
         // Synced charge age provides a stable hand pose even for late-tracking clients.
         if (entity.isAnnihilationCharging()) applyAnnihilationPose(entity, partial);
+        var celestial=com.bich.shenron.combat.CelestialAnnihilation.scene(entity);
+        if(celestial!=null&&celestial.active(entity.level().getGameTime())){
+            double age=entity.level().getGameTime()-celestial.start()+partial;
+            float lift=(float)(com.bich.shenron.combat.ShenronSwordRules.between(age,0,40)
+                    *(1-com.bich.shenron.combat.ShenronSwordRules.between(age,550,600)));
+            poseRotation("right_arm",2.3F*lift,0,-.15F*lift);
+            poseRotation("left_arm",2.3F*lift,0,.15F*lift);
+            poseRotation("right_elbow",.3F*lift,0,0);
+            poseRotation("left_elbow",.3F*lift,0,0);
+        }
+        double scytheAge=entity.scytheAge((float)animationState.getPartialTick());
+        if(scytheAge>=0&&scytheAge<148&&!entity.isDeathCinematic()&&!entity.isDeathCharging()){
+            com.bich.shenron.client.animation.ShenronSwordPoseApplier.apply(this,
+                    com.bich.shenron.combat.ShenronScythe.poseTime(scytheAge),-4,1);
+            var shoulder=getAnimationProcessor().getBone("right_shoulder");
+            if(shoulder!=null)shoulder.setRotZ((float)com.bich.shenron.combat.ShenronScythe.roll(scytheAge));
+        }
         if(sword!=null && !entity.isAwakening() && !entity.isDeathCinematic() && !entity.isDeathCharging())
             com.bich.shenron.client.animation.ShenronSwordPoseApplier.apply(this,
                     sword.poseTime((float)animationState.getPartialTick()),sword.floorPixels(),

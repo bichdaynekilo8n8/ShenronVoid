@@ -49,7 +49,7 @@ public final class TemporalDominion {
     private static synchronized void track(ShenronBossEntity boss) {
         BOSSES.computeIfAbsent(boss.level(), ignored -> Collections.newSetFromMap(new WeakHashMap<>())).add(boss);
     }
-    public static synchronized boolean contains(Level level, double x, double y, double z) {
+    private static synchronized boolean containsDominion23(Level level, double x, double y, double z) {
         Set<ShenronBossEntity> bosses = BOSSES.get(level);
         if (bosses == null) return false;
         for (ShenronBossEntity boss : bosses) {
@@ -57,19 +57,72 @@ public final class TemporalDominion {
         }
         return false;
     }
+    public static boolean contains(Level level, double x, double y, double z) {
+        return containsDominion23(level,x,y,z) || TemporalDomain.strongest(level,x,z,null)!=null;
+    }
     public static boolean contains(Level level, Vec3 position) {
         return contains(level, position.x, position.y, position.z);
     }
+    public static double rateAt(Level level,double x,double y,double z) {
+        double rate=containsDominion23(level,x,y,z)?.5D:1.0D;
+        var f=TemporalDomain.strongest(level,x,z,null);
+        return f==null?rate:Math.min(rate,TemporalDomainClock.rate(level.getGameTime()-f.activeStart()));
+    }
+    public static double rate(Entity entity) {
+        if(TemporalDomain.ownerActive(entity))return 1;
+        boolean immune23=entity instanceof ShenronBossEntity boss&&active(boss);
+        double rate=!immune23&&containsDominion23(entity.level(),entity.getX(),entity.getY(),entity.getZ())?.5D:1D;
+        var f=TemporalDomain.strongest(entity.level(),entity.getX(),entity.getZ(),entity);
+        return f==null?rate:Math.min(rate,TemporalDomainClock.rate(entity.level().getGameTime()-f.activeStart()));
+    }
     public static boolean frozen(Level level, BlockPos pos) {
-        return !TemporalClock.advances(level.getGameTime())
-                && contains(level, pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5);
+        return skipAt(level,pos.getX()+.5D,pos.getY()+.5D,pos.getZ()+.5D);
     }
-    public static boolean slowed(Entity entity) {
-        if (entity instanceof ShenronBossEntity boss && active(boss)) return false;
-        return contains(entity.level(), entity.getX(), entity.getY(), entity.getZ());
+    public static boolean skipAt(Level level,double x,double y,double z) {
+        boolean half=containsDominion23(level,x,y,z);
+        var f=TemporalDomain.strongest(level,x,z,null);
+        return skipFrame(level.getGameTime(),half,f);
     }
-    public static boolean skip(Entity entity) {
-        return !TemporalClock.advances(entity.level().getGameTime()) && slowed(entity);
+    private static boolean skipFrame(long now,boolean half,TemporalDomain.Field f) {
+        if(f==null)return half&&!TemporalClock.advances(now);
+        long age=now-f.activeStart();
+        return TemporalDomainClock.shouldSkip(age,now,half);
+    }
+    public static boolean slowed(Entity entity) { return rate(entity)<1D; }
+    public static boolean accelerated(ShenronBossEntity boss) {
+        return active(boss)&&!TemporalDomain.affected(boss);
+    }
+    private static final Map<Entity,Frame> FRAMES=new WeakHashMap<>();
+    private static final class Frame {long last=Long.MIN_VALUE;int next=1;}
+    public static synchronized boolean skip(Entity entity) {
+        if(TemporalDomain.ownerActive(entity)){FRAMES.remove(entity);return false;}
+        long now=entity.level().getGameTime();
+        boolean immune23=entity instanceof ShenronBossEntity boss&&active(boss);
+        boolean half=!immune23&&containsDominion23(entity.level(),entity.getX(),entity.getY(),entity.getZ());
+        var f=TemporalDomain.strongest(entity.level(),entity.getX(),entity.getZ(),entity);
+        boolean skip=skipFrame(now,half,f);
+        if(f==null)FRAMES.remove(entity);
+        else if(!skip){
+            Frame frame=FRAMES.computeIfAbsent(entity,k->new Frame());
+            if(frame.last!=now){frame.last=now;frame.next=TemporalDomainClock.nextStep(now-f.activeStart(),now,half);}
+        }
+        return skip;
+    }
+    public static synchronized float partial(Entity entity,float partial) {
+        if(TemporalDomain.ownerActive(entity))return partial;
+        var f=TemporalDomain.strongest(entity.level(),entity.getX(),entity.getZ(),entity);
+        if(f==null)return slowed(entity)?(TemporalClock.advances(entity.level().getGameTime()-1)?0:.5F)+partial*.5F:partial;
+        if(TemporalDomainClock.rate(entity.level().getGameTime()-f.activeStart())<=0)return 1;
+        Frame frame=FRAMES.get(entity);
+        if(frame==null)return partial;
+        if(frame.next<0)return 1;
+        return (float)Math.max(0,Math.min(1,(entity.level().getGameTime()-frame.last+(double)partial)/frame.next));
+    }
+    public static float partialAt(Level level,double x,double y,double z,float partial) {
+        if(TemporalDomain.strongest(level,x,z,null)==null)
+            return containsDominion23(level,x,y,z)?(TemporalClock.advances(level.getGameTime())?0:.5F)+partial*.5F:partial;
+        double rate=rateAt(level,x,y,z);
+        return (float)(1-rate+partial*rate);
     }
     public static synchronized boolean passengerAdvanced(Entity passenger) {
         long now = passenger.level().getGameTime();
@@ -78,13 +131,12 @@ public final class TemporalDominion {
     }
     public static synchronized boolean hasField(Level level) {
         Set<ShenronBossEntity> bosses = BOSSES.get(level);
-        return bosses != null && bosses.stream().anyMatch(TemporalDominion::active);
+        return TemporalDomain.hasField(level) || (bosses != null && bosses.stream().anyMatch(TemporalDominion::active));
     }
     public static synchronized it.unimi.dsi.fastutil.longs.LongSet chunks(Level level) {
         var chunks = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
         Set<ShenronBossEntity> bosses = BOSSES.get(level);
-        if (bosses == null) return chunks;
-        for (ShenronBossEntity boss : bosses) {
+        if (bosses != null) for (ShenronBossEntity boss : bosses) {
             if (!active(boss)) continue;
             int minX = net.minecraft.util.Mth.floor(boss.getX() - TemporalClock.RADIUS) >> 4;
             int maxX = net.minecraft.util.Mth.floor(boss.getX() + TemporalClock.RADIUS) >> 4;
@@ -92,6 +144,14 @@ public final class TemporalDominion {
             int maxZ = net.minecraft.util.Mth.floor(boss.getZ() + TemporalClock.RADIUS) >> 4;
             for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++)
                 chunks.add(net.minecraft.world.level.ChunkPos.asLong(x, z));
+        }
+        for(var f:TemporalDomain.fields(level)) {
+            if(!f.active(level.getGameTime()))continue;
+            int minX=net.minecraft.util.Mth.floor(f.center().getX()+.5-TemporalDomainClock.RADIUS)>>4;
+            int maxX=net.minecraft.util.Mth.floor(f.center().getX()+.5+TemporalDomainClock.RADIUS)>>4;
+            int minZ=net.minecraft.util.Mth.floor(f.center().getZ()+.5-TemporalDomainClock.RADIUS)>>4;
+            int maxZ=net.minecraft.util.Mth.floor(f.center().getZ()+.5+TemporalDomainClock.RADIUS)>>4;
+            for(int x=minX;x<=maxX;x++)for(int z=minZ;z<=maxZ;z++)chunks.add(net.minecraft.world.level.ChunkPos.asLong(x,z));
         }
         return chunks;
     }

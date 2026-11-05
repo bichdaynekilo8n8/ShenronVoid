@@ -130,7 +130,11 @@ public class ShenronPhase2CombatGoal extends Goal {
                 1450, "meteor_shower"),
         SHIELD_RESTORATION(24, 200, "shield_restoration"),
         RANDOM_TELEPORT(32, 100, "random_teleport"),
-        ORBITAL_SHIELDS(40, 160, "orbital_shields");
+        ORBITAL_SHIELDS(40, 160, "orbital_shields"),
+        TEMPORAL_DOMAIN(160, 1000, "temporal_domain"),
+        WARDEN_SUMMON(40, 1200, "shadow_clones"),
+        ABYSS_SCYTHE(148, 240, "shadow_clones"),
+        CELESTIAL_ANNIHILATION(600, 12000, "celestial_annihilation");
 
         final int duration;
         final int cooldown;
@@ -251,6 +255,11 @@ public class ShenronPhase2CombatGoal extends Goal {
                 && !com.bich.shenron.combat.ShenronPhase5RandomTeleport.canCast(boss, boss.getTarget())) return false;
         if (skill == Skill.ORBITAL_SHIELDS
                 && !com.bich.shenron.combat.ShenronOrbitalShields.canSummon(boss)) return false;
+        if (skill == Skill.TEMPORAL_DOMAIN
+                && !com.bich.shenron.temporal.TemporalDomain.canStart(boss)) return false;
+        if (skill == Skill.CELESTIAL_ANNIHILATION && !com.bich.shenron.combat.CelestialAnnihilation.canStart(boss)) return false;
+        if (skill == Skill.ABYSS_SCYTHE && !boss.canUseFullPhase5Skills()) return false;
+        if (skill == Skill.WARDEN_SUMMON && !boss.canUseFullPhase5Skills()) return false;
         if (skill == Skill.SHIELD_RESTORATION && !boss.canCastPhase5ShieldRestoration()) return false;
         if (skill == Skill.INJURY_PUNCH && !boss.canUseFullPhase5Skills()) return false;
         if (skill == Skill.LINDVER_SHADOW && (!boss.canUseFullPhase5Skills()
@@ -271,7 +280,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                          PHASE3_BEAM, ABSORPTION_PUNISH, VOID_ORB, INJURY_PUNCH,
                          LINDVER_SHADOW, GIANT_SHADOW, LINDVER_SHADOW_ULTIMATE,
                          ABSOLUTE_ANNIHILATION, TEMPORAL_DOMINION, THUNDERSTORM,
-                         PHASE5_MIRROR, METEOR_SHOWER, SHIELD_RESTORATION, RANDOM_TELEPORT, ORBITAL_SHIELDS -> false;
+                         PHASE5_MIRROR, METEOR_SHOWER, SHIELD_RESTORATION, RANDOM_TELEPORT, ORBITAL_SHIELDS, TEMPORAL_DOMAIN, WARDEN_SUMMON, ABYSS_SCYTHE, CELESTIAL_ANNIHILATION -> false;
                     default -> true;
                 }
                 : phase >= 3 && skill != Skill.SHADOW_CLONES;
@@ -543,6 +552,10 @@ public class ShenronPhase2CombatGoal extends Goal {
                 case INHERITED_HEAL -> boss.canCastInheritedPhase2Heal();
                 case SHIELD_RESTORATION -> boss.canCastPhase5ShieldRestoration();
                 case ORBITAL_SHIELDS -> com.bich.shenron.combat.ShenronOrbitalShields.canSummon(boss);
+                case TEMPORAL_DOMAIN -> com.bich.shenron.temporal.TemporalDomain.canStart(boss);
+                case WARDEN_SUMMON -> boss.canUseFullPhase5Skills();
+                case ABYSS_SCYTHE -> distance <= 30 && sight;
+                case CELESTIAL_ANNIHILATION -> com.bich.shenron.combat.CelestialAnnihilation.canStart(boss);
                 case RANDOM_TELEPORT -> com.bich.shenron.combat.ShenronPhase5RandomTeleport.canCast(boss, focus);
                 case SKY_LASERS -> distance <= 32.0D;
                 case GIANT_SWORD -> boss.getShield() >= boss.getMaxShield() * 0.45F && distance <= 24.0D;
@@ -892,7 +905,8 @@ public class ShenronPhase2CombatGoal extends Goal {
         activeWasPhase3 = boss.hasAdvancedCombatSkills();
         boss.setPhase2SkillCasting(true);
         boss.setPhase2FlightMovementLocked(skill == Skill.THROAT_GRAB || skill == Skill.INJURY_PUNCH
-                || skill == Skill.GIANT_SWORD || skill == Skill.ABSOLUTE_ANNIHILATION);
+                || skill == Skill.GIANT_SWORD || skill == Skill.ABSOLUTE_ANNIHILATION
+                || skill == Skill.TEMPORAL_DOMAIN || skill == Skill.ABYSS_SCYTHE || skill == Skill.CELESTIAL_ANNIHILATION);
         activeSynergyFinisher = synergyFinisher;
         remainingTicks = skill.duration;
 
@@ -907,6 +921,9 @@ public class ShenronPhase2CombatGoal extends Goal {
         if (skill == Skill.ABSOLUTE_ANNIHILATION && boss.level() instanceof ServerLevel level)
             com.bich.shenron.combat.ShenronPhase5AbsoluteAnnihilation.begin(level, boss);
 
+        if (skill == Skill.CELESTIAL_ANNIHILATION) com.bich.shenron.combat.CelestialAnnihilation.begin(boss);
+        if (skill == Skill.ABYSS_SCYTHE) com.bich.shenron.combat.ShenronScythe.begin(boss);
+        if (skill == Skill.TEMPORAL_DOMAIN) com.bich.shenron.temporal.TemporalDomain.beginCharge(boss);
         if (skill == Skill.SHIELD_RESTORATION) boss.castPhase5ShieldRestoration();
 
         if (skill == Skill.INHERITED_HEAL) {
@@ -1014,7 +1031,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                 && !boss.isAwakening()
                 && (activeSkill == Skill.ABSOLUTE_ANNIHILATION || !ShenronStunHandler.isStunned(boss))
                 && !boss.isUltimateCasting()
-                && (activeSkill == Skill.ABSOLUTE_ANNIHILATION
+                && (activeSkill == Skill.ABSOLUTE_ANNIHILATION || activeSkill == Skill.CELESTIAL_ANNIHILATION
                     || (activeSkill == Skill.GIANT_SWORD && summonedGiantSword != null
                         && summonedGiantSword.isImpacted()) || boss.isValidCombatTarget(target));
     }
@@ -1046,6 +1063,8 @@ public class ShenronPhase2CombatGoal extends Goal {
         if (activeSkill != Skill.INHERITED_SLASH
                 && activeSkill != Skill.INHERITED_HEAL
                 && activeSkill != Skill.SHIELD_RESTORATION
+                && activeSkill != Skill.TEMPORAL_DOMAIN
+                && activeSkill != Skill.CELESTIAL_ANNIHILATION
                 && activeSkill != Skill.GIANT_SWORD
                 && activeSkill != Skill.ABYSS_NOVA
                 && activeSkill != Skill.THROAT_GRAB
@@ -1096,6 +1115,15 @@ public class ShenronPhase2CombatGoal extends Goal {
                     serverLevel, boss, target, Skill.INJURY_PUNCH.duration - remainingTicks);
             case INHERITED_SLASH -> {
                 if (remainingTicks == 10) boss.castInheritedPhase2Slash(target);
+            }
+            case TEMPORAL_DOMAIN -> {
+                // The Goal may run 3x under skill 23, but this windup is exactly 160 world ticks.
+                remainingTicks = com.bich.shenron.temporal.TemporalDomain.chargeTick(boss) + 1;
+            }
+            case CELESTIAL_ANNIHILATION -> {remainingTicks=com.bich.shenron.combat.CelestialAnnihilation.remaining(boss)+1;}
+            case ABYSS_SCYTHE -> {remainingTicks = com.bich.shenron.combat.ShenronScythe.tick(boss,target)+1;}
+            case WARDEN_SUMMON -> {
+                if (remainingTicks == 20) com.bich.shenron.combat.ShenronWardenSummon.summon(boss);
             }
             case ORBITAL_SHIELDS -> {
                 if (remainingTicks == 20)
@@ -1345,6 +1373,7 @@ public class ShenronPhase2CombatGoal extends Goal {
             LivingEntity nextTarget = boss.getTarget();
             if (boss.isValidCombatTarget(nextTarget)) {
                 Skill finished = activeSkill;
+                if (finished == Skill.ABYSS_SCYTHE) com.bich.shenron.combat.ShenronScythe.stop(boss);
                 // Complete cast-owned cleanup without dropping combat ownership.
                 releaseGrabVictim();
                 clearUnfinishedGiantSword();
@@ -1387,6 +1416,11 @@ public class ShenronPhase2CombatGoal extends Goal {
 
     @Override
     public void stop() {
+        if (activeSkill == Skill.ABYSS_SCYTHE) com.bich.shenron.combat.ShenronScythe.stop(boss);
+        if (activeSkill == Skill.TEMPORAL_DOMAIN) {
+            com.bich.shenron.temporal.TemporalDomain.abortCharge(boss);
+            boss.stopTriggeredAnim("attack_controller", null);
+        }
         if (activeSkill == Skill.ABSOLUTE_ANNIHILATION) {
             com.bich.shenron.combat.ShenronPhase5AbsoluteAnnihilation.abortCharge(boss);
             boss.stopTriggeredAnim("attack_controller", null);

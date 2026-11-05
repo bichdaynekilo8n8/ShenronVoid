@@ -16,7 +16,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class LivingEntityMaxHealthMixin {
     @Inject(method = "getMaxHealth", at = @At("HEAD"), cancellable = true)
     private void shenronvoid$lockMaximumHealth(CallbackInfoReturnable<Float> callback) {
-        if ((Object) this instanceof ShenronBossEntity boss
+        if (com.bich.shenron.combat.ShenronWardenSummon.marked((LivingEntity)(Object)this)) {
+            callback.setReturnValue(1000000F);
+        } else if ((Object) this instanceof ShenronBossEntity boss
                 && boss.isMaximumHealthLockActive()) {
             callback.setReturnValue(boss.getLockedMaximumHealth());
         } else if ((Object) this instanceof LindverEntity body && body.getBossMaximumHealth() > 0.0F) {
@@ -27,6 +29,8 @@ public abstract class LivingEntityMaxHealthMixin {
     @Inject(method = "getAttributeValue", at = @At("HEAD"), cancellable = true)
     private void shenronvoid$lockMaximumHealthAttributeValue(
             Holder<Attribute> attribute, CallbackInfoReturnable<Double> callback) {
+        Double summoned = com.bich.shenron.combat.ShenronWardenSummon.attribute((LivingEntity)(Object)this, attribute);
+        if (summoned != null) { callback.setReturnValue(summoned); return; }
         if (attribute.equals(Attributes.MAX_HEALTH)
                 && (Object) this instanceof ShenronBossEntity boss
                 && boss.isMaximumHealthLockActive()) {
@@ -40,6 +44,8 @@ public abstract class LivingEntityMaxHealthMixin {
     @Inject(method = "getAttributeBaseValue", at = @At("HEAD"), cancellable = true)
     private void shenronvoid$lockMaximumHealthAttributeBaseValue(
             Holder<Attribute> attribute, CallbackInfoReturnable<Double> callback) {
+        Double summoned = com.bich.shenron.combat.ShenronWardenSummon.attribute((LivingEntity)(Object)this, attribute);
+        if (summoned != null) { callback.setReturnValue(summoned); return; }
         if (attribute.equals(Attributes.MAX_HEALTH)
                 && (Object) this instanceof ShenronBossEntity boss
                 && boss.isMaximumHealthLockActive()) {

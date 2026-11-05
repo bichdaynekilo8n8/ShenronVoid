@@ -31,6 +31,7 @@ public class ShenronBossRenderer
         if(com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(entity)!=null)
             return entity.shouldRenderAtSqrDistance(entity.distanceToSqr(cameraX,cameraY,cameraZ))
                     && frustum.isVisible(entity.getBoundingBox().inflate(12*entity.getScale()));
+        if (entity.scytheAge(0)>=0 && entity.scytheAge(0)<148) return frustum.isVisible(entity.getBoundingBox().inflate(32));
         if (entity.hasOrbitalShields() && com.bich.shenron.combat.ShenronOrbitalShields.valid(entity))
             return frustum.isVisible(entity.getBoundingBox().inflate(Math.max(5.0D,
                     com.bich.shenron.combat.ShenronOrbitalShields.radius(entity) + 1.0D)));
@@ -47,6 +48,7 @@ public class ShenronBossRenderer
     protected void applyRotations(ShenronBossEntity entity, PoseStack poseStack,
                                   float ageInTicks, float rotationYaw,
                                   float partialTick, float nativeScale) {
+        if(entity.scytheAge(0)>=0&&entity.scytheAge(0)<148)rotationYaw=entity.getScytheYaw();
         var sword=com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(entity);
         if(sword!=null)rotationYaw=sword.getFacingYaw();
         if (entity.isDeathCinematic()) {
@@ -197,6 +199,7 @@ public class ShenronBossRenderer
         // The giant sword is rendered on the right_item hand bone, so it can
         // never drift or launch out of Shenron's grip during the vertical cleave.
         this.addRenderLayer(new ShenronHeldSwordLayer(this));
+        this.addRenderLayer(new com.bich.shenron.client.renderer.layer.ShenronScytheLayer(this));
         this.addRenderLayer(new ShenronDragonDeathLayer(this));
         this.addRenderLayer(new com.bich.shenron.client.renderer.layer.ShenronSovereignCoreLayer(this));
     }

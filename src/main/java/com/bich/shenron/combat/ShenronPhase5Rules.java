@@ -95,6 +95,10 @@ public final class ShenronPhase5Rules {
             case "SHIELD_RESTORATION" -> 24;    // 27
             case "RANDOM_TELEPORT" -> 1000;     // 28
             case "ORBITAL_SHIELDS" -> 500;      // 29
+            case "TEMPORAL_DOMAIN" -> 100;      // 30
+            case "WARDEN_SUMMON" -> 200;       // 31
+            case "ABYSS_SCYTHE" -> 333;         // 32
+            case "CELESTIAL_ANNIHILATION" -> 1; // 33
             default -> 0;
         };
     }

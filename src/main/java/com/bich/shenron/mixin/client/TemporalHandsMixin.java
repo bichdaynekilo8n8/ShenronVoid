@@ -21,6 +21,6 @@ public abstract class TemporalHandsMixin {
     private float shenron$handsFrame(float partial) {
         var player=Minecraft.getInstance().player;
         if(player==null||!TemporalDominion.slowed(player))return partial;
-        return (TemporalClock.advances(player.level().getGameTime()-1)?0:.5F)+partial*.5F;
+        return TemporalDominion.partial(player,partial);
     }
 }

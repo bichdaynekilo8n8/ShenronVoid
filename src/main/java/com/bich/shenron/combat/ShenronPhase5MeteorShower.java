@@ -120,6 +120,8 @@ public final class ShenronPhase5MeteorShower {
                 BlockPos pos = BlockPos.containing(meteor.point);
                 if (!level.hasChunkAt(pos)) {
                     meteors.remove();
+                } else if (!meteor.clock.advance(boss, meteor.point)) {
+                    meteor.impactAt++;
                 } else if (now >= meteor.impactAt) {
                     impact(level, boss, meteor.point);
                     meteors.remove();
@@ -216,7 +218,8 @@ public final class ShenronPhase5MeteorShower {
 
     private static final class Meteor {
         final Vec3 point;
-        final long impactAt;
+        long impactAt;
+        final com.bich.shenron.temporal.TemporalWorkClock clock = new com.bich.shenron.temporal.TemporalWorkClock();
         boolean falling;
         Meteor(Vec3 point, long impactAt) { this.point = point; this.impactAt = impactAt; }
     }

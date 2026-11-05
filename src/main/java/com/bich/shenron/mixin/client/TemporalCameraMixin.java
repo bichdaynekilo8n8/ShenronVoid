@@ -16,7 +16,7 @@ public abstract class TemporalCameraMixin {
     @Redirect(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Mth;lerp(DDD)D"))
     private double shenron$camera(double partial, double from, double to) {
         if (entity != null && TemporalDominion.slowed(entity))
-            partial = (TemporalClock.advances(entity.level().getGameTime() - 1) ? 0 : .5) + partial * .5;
+            partial = TemporalDominion.partial(entity,(float)partial);
         return Mth.lerp(partial, from, to);
     }
 }

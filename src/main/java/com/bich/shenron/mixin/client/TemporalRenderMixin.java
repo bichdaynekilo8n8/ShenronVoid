@@ -17,6 +17,6 @@ public abstract class TemporalRenderMixin {
                                         float yaw, float originalPartial, PoseStack stack,
                                         MultiBufferSource buffers, int light) {
         if (!TemporalDominion.slowed(entity)) return partial;
-        return (TemporalClock.advances(entity.level().getGameTime() - 1) ? 0 : .5F) + partial * .5F;
+        return TemporalDominion.partial(entity,partial);
     }
 }

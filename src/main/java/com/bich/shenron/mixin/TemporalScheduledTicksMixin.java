@@ -21,7 +21,9 @@ public abstract class TemporalScheduledTicksMixin<T> implements TemporalTickQueu
 
     @Override
     public void shenron$delay(Level level) {
-        if (TemporalClock.advances(level.getGameTime()) || !TemporalDominion.hasField(level)) return;
+        if (!TemporalDominion.hasField(level)) return;
+        if (TemporalClock.advances(level.getGameTime())
+                && !com.bich.shenron.temporal.TemporalDomain.hasField(level)) return;
         for (long key : TemporalDominion.chunks(level)) {
             LevelChunkTicks<T> container = allContainers.get(key);
             if (container == null) continue; // Never load a chunk for the field.
