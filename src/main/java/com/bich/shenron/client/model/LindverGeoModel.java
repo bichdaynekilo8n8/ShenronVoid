@@ -55,8 +55,8 @@ public final class LindverGeoModel extends GeoModel<LindverEntity> {
                         freeLook && data != null ? Mth.clamp(data.headPitch(), -30, 30) : 0));
         var head = getAnimationProcessor().getBone("Head_Molang");
         if (head != null) {
-            head.setRotY(motion.headYaw());
-            head.setRotX(motion.headPitch());
+            head.setRotY(entity.getUltimateLaserPhase() != 0 ? 0 : motion.headYaw());
+            head.setRotX(entity.getUltimateLaserPhase() != 0 ? 0 : motion.headPitch());
         }
         // Empty correction joints leave every authored Tail keyframe intact.
         // Set absolute local angles every render: never accumulate pose or share it across entities.
@@ -68,12 +68,12 @@ public final class LindverGeoModel extends GeoModel<LindverEntity> {
                 tail.setRotZ(0);
             }
         }
-        // Aim the complete authored firing stance along the fixed server elevation.
+        // Aim the complete authored stance along the same visual bearing as the warning/laser.
         var root = getAnimationProcessor().getBone("Root_Molang");
         if (root != null) {
-            var direction = entity.getUltimateLaserDirection();
+            var direction = entity.getVisualUltimateLaserDirection(partial);
             root.setRotX(entity.getUltimateLaserPhase() != 0 && !entity.isDeadOrDying()
-                    ? (float) -Math.asin(Mth.clamp(direction.y, -1.0F, 1.0F)) : 0.0F);
+                    ? (float) -Math.asin(Mth.clamp(direction.y, -1.0D, 1.0D)) : 0.0F);
         }
         if (entity.isPhaseFourFarewell()) {
             float farewell = Math.min(60.0F, entity.getFarewellTicks() + partial);

@@ -65,30 +65,33 @@ public final class ShenronPhase3SkillSystem {
     }
 
     private static final class Tornado {
+        private final com.bich.shenron.temporal.TemporalWorkClock clock = new com.bich.shenron.temporal.TemporalWorkClock();
         private final Vec3 center;
-        private final int endTick;
+        private int remainingTicks;
         private final ShenronSilverTornadoEntity visual;
 
         private Tornado(Vec3 center, int endTick, ShenronSilverTornadoEntity visual) {
             this.center = center;
-            this.endTick = endTick;
+            this.remainingTicks = endTick;
             this.visual = visual;
         }
     }
 
     private static final class BlackHole {
+        private final com.bich.shenron.temporal.TemporalWorkClock clock = new com.bich.shenron.temporal.TemporalWorkClock();
         private final Vec3 center;
-        private final int endTick;
+        private int remainingTicks;
         private final Set<Integer> capturedEntities = new HashSet<>();
         private double damageDealt;
 
         private BlackHole(Vec3 center, int endTick) {
             this.center = center;
-            this.endTick = endTick;
+            this.remainingTicks = endTick;
         }
     }
 
     private static final class VirtualProjectile {
+        private final com.bich.shenron.temporal.TemporalWorkClock clock = new com.bich.shenron.temporal.TemporalWorkClock();
         private Vec3 position;
         private final Vec3 direction;
         private final int startTick;
@@ -107,6 +110,7 @@ public final class ShenronPhase3SkillSystem {
     }
 
     private static final class VoidOrb {
+        private final com.bich.shenron.temporal.TemporalWorkClock clock = new com.bich.shenron.temporal.TemporalWorkClock();
         private Vec3 position;
         private final Vec3 direction;
         private double travelled;
@@ -158,7 +162,7 @@ public final class ShenronPhase3SkillSystem {
             ShenronSilverTornadoEntity visual = ShenronSilverTornadoEntity.create(
                     level, center.x, center.y, center.z);
             level.addFreshEntity(visual);
-            list.add(new Tornado(center, boss.tickCount + ShenronSilverTornadoEntity.DURATION_TICKS,
+            list.add(new Tornado(center, ShenronSilverTornadoEntity.DURATION_TICKS,
                     visual));
         }
     }
@@ -169,7 +173,7 @@ public final class ShenronPhase3SkillSystem {
         Vec3 center = target.position().add(0.0D,
                 target.getBbHeight() * 0.45D, 0.0D);
         BLACK_HOLES.computeIfAbsent(boss, ignored -> new ArrayList<>())
-                .add(new BlackHole(center, boss.tickCount + 140));
+                .add(new BlackHole(center, 140));
         // One visual packet; the entire 140-tick vortex is client animated.
         ServerLevel level = (ServerLevel) boss.level();
         level.sendParticles(new BlackHoleOptions(BlackHoleOptions.ACTIVE),
@@ -327,10 +331,6 @@ public final class ShenronPhase3SkillSystem {
             clearBoss(boss);
             return;
         }
-        tickTornadoes(level, boss);
-        tickBlackHoles(level, boss);
-        tickProjectiles(level, boss);
-        tickVoidOrbs(level, boss);
         Integer reflectionEnd = REFLECTION_END_TICK.get(boss);
         if (reflectionEnd != null) {
             if (boss.tickCount >= reflectionEnd) {
@@ -349,13 +349,29 @@ public final class ShenronPhase3SkillSystem {
         }
     }
 
+    @SubscribeEvent
+    public static void worldTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        Set<ShenronBossEntity> owners = new HashSet<>();
+        owners.addAll(TORNADOES.keySet()); owners.addAll(BLACK_HOLES.keySet());
+        owners.addAll(PROJECTILES.keySet()); owners.addAll(VOID_ORBS.keySet());
+        for (ShenronBossEntity boss : owners) {
+            if (boss.level() != level) continue;
+            if (!boss.isAlive() || boss.isRemoved() || !boss.hasAdvancedCombatSkills()
+                    || boss.isDeathCinematic()) { clearBoss(boss); continue; }
+            tickTornadoes(level, boss); tickBlackHoles(level, boss);
+            tickProjectiles(level, boss); tickVoidOrbs(level, boss);
+        }
+    }
+
     private static void tickTornadoes(ServerLevel level, ShenronBossEntity boss) {
         List<Tornado> list = TORNADOES.get(boss);
         if (list == null) return;
         Iterator<Tornado> iterator = list.iterator();
         while (iterator.hasNext()) {
             Tornado tornado = iterator.next();
-            if (boss.tickCount >= tornado.endTick) {
+            if (!tornado.clock.advance(boss, tornado.center)) continue;
+            if (--tornado.remainingTicks <= 0) {
                 if (tornado.visual.isAlive()) tornado.visual.discard();
                 iterator.remove();
                 continue;
@@ -376,7 +392,7 @@ public final class ShenronPhase3SkillSystem {
                             .add(horizontal.x, 0.035D, horizontal.z));
                     victim.hurtMarked = true;
                 }
-                if (boss.tickCount % 10 == 0) {
+                if (tornado.remainingTicks % 10 == 0) {
                     victim.invulnerableTime = 0;
                     victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss),
                             safeFloat(6.0D * damageScale(boss)));
@@ -392,7 +408,8 @@ public final class ShenronPhase3SkillSystem {
         Iterator<BlackHole> iterator = list.iterator();
         while (iterator.hasNext()) {
             BlackHole hole = iterator.next();
-            if (boss.tickCount >= hole.endTick) {
+            if (!hole.clock.advance(boss, hole.center)) continue;
+            if (--hole.remainingTicks <= 0) {
                 explodeBlackHole(level, boss, hole);
                 iterator.remove();
                 continue;
@@ -472,6 +489,7 @@ public final class ShenronPhase3SkillSystem {
         Iterator<VoidOrb> iterator = orbs.iterator();
         while (iterator.hasNext()) {
             VoidOrb orb = iterator.next();
+            if (!orb.clock.advance(boss, orb.position)) continue;
             orb.age++;
             double remaining = 24.0D - orb.travelled;
             double step = Math.min(0.45D, remaining);
@@ -544,6 +562,7 @@ public final class ShenronPhase3SkillSystem {
         while (iterator.hasNext()) {
             VirtualProjectile projectile = iterator.next();
             if (boss.tickCount < projectile.startTick) continue;
+            if (!projectile.clock.advance(boss, projectile.position)) continue;
             double speed = switch (projectile.kind) {
                 case AIR_SLASH -> 3.2D;
                 case RADIAL_SLASH -> 2.5D;

@@ -52,7 +52,7 @@ public final class LindverEnderDragonShadowSystem {
         CompoundTag data = caster.getPersistentData();
         clearTags(data);
         data.putBoolean(ACTIVE, true);
-        data.putLong(DEADLINE, level.getGameTime() + (long) RELEASE_TICK
+        data.putLong(DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(caster) + (long) RELEASE_TICK
                 + LindverEnderDragonShadowEntity.MAX_LIFETIME + 20L);
         rememberDirection(data, caster, target);
         caster.getNavigation().stop();
@@ -79,7 +79,7 @@ public final class LindverEnderDragonShadowSystem {
                 || shadow.isDissolving() || !shadow.isOwnedBy(caster)) return false;
         CompoundTag data = caster.getPersistentData();
         return data.hasUUID(SHADOW_UUID) && data.getUUID(SHADOW_UUID).equals(shadow.getUUID())
-                && level.getGameTime() <= data.getLong(DEADLINE);
+                && com.bich.shenron.temporal.TemporalEntityTime.time(caster) <= data.getLong(DEADLINE);
     }
 
     private static boolean validDirection(Vec3 direction) {
@@ -111,7 +111,7 @@ public final class LindverEnderDragonShadowSystem {
         if (!isActive(caster)) return;
         CompoundTag data = caster.getPersistentData();
         if (!validCaster(level, caster) || !Double.isFinite(previous) || !Double.isFinite(elapsed)
-                || level.getGameTime() > data.getLong(DEADLINE)) {
+                || com.bich.shenron.temporal.TemporalEntityTime.time(caster) > data.getLong(DEADLINE)) {
             finish(level, caster);
             return;
         }
@@ -134,7 +134,7 @@ public final class LindverEnderDragonShadowSystem {
                     return;
                 }
                 data.putUUID(SHADOW_UUID, shadow.getUUID());
-                data.putLong(DEADLINE, level.getGameTime() + LindverEnderDragonShadowEntity.MAX_LIFETIME);
+                data.putLong(DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(caster) + LindverEnderDragonShadowEntity.MAX_LIFETIME);
                 Vec3 release = shadow.position();
                 level.sendParticles(ParticleTypes.DRAGON_BREATH,
                         release.x, release.y, release.z, 64, 2.8D, 2.2D, 2.8D, 0.12D);

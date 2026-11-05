@@ -137,7 +137,7 @@ public final class ShenronCombatDamage {
 
     /** Phase-5 skill 18: one ordinary physical damage event, preserving armor and damage hooks. */
     public static boolean hitInjuryPunch(ShenronBossEntity boss, LivingEntity victim) {
-        if (!boss.isPhase5() || boss.isShadowClone() || !canHit(boss, victim)) return false;
+        if (!boss.canUseFullPhase5Skills() || !canHit(boss, victim)) return false;
         double raw = ShenronInjuryRules.baseDamage(victim.getMaxHealth())
                 * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
         if (!Double.isFinite(raw) || raw <= 0) return false;
@@ -151,6 +151,32 @@ public final class ShenronCombatDamage {
         double raw = (10.0D + victim.getMaxHealth() * 0.08D)
                 * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
         if (!Double.isFinite(raw) || raw <= 0.0D) return false;
+        victim.invulnerableTime = 0;
+        return victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss),
+                (float) Math.min(Float.MAX_VALUE, raw));
+    }
+
+    /** Skill 26: fixed 240 physical + 120 magic; no capped or percentage-damage helper. */
+    public static boolean hitMeteorShower(ShenronBossEntity boss, LivingEntity victim) {
+        if (!(boss.level() instanceof ServerLevel) || !boss.canUseFullPhase5Skills()
+                || !boss.isAlive() || boss.isAwakening() || !boss.isValidCombatTarget(victim)
+                || victim.isAlliedTo(boss)) return false;
+        victim.invulnerableTime = 0;
+        boolean hit = victim.hurt(boss.damageSources().mobAttack(boss), 240.0F);
+        if (victim.isAlive()) {
+            victim.invulnerableTime = 0;
+            hit = victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss), 120.0F) || hit;
+        }
+        return hit;
+    }
+
+    /** Phase-5 skill 24: exactly 2 + 2% target maximum HP, magic per strike. */
+    public static boolean hitThunderstorm(ShenronBossEntity boss, LivingEntity victim) {
+        if (!boss.canUseFullPhase5Skills() || !canHit(boss, victim)) return false;
+        double raw = (2.0D + victim.getMaxHealth() * 0.02D)
+                * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
+        if (!Double.isFinite(raw) || raw <= 0.0D) return false;
+        // Every one of the ten strikes must be able to register independently.
         victim.invulnerableTime = 0;
         return victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss),
                 (float) Math.min(Float.MAX_VALUE, raw));
@@ -171,7 +197,7 @@ public final class ShenronCombatDamage {
                                            double damageMultiplier) {
         if (!canHit(boss, victim) || !Double.isFinite(damageMultiplier)
                 || damageMultiplier <= 0.0D) return false;
-        if(boss.isPhase5() && !boss.isShadowClone())
+        if(boss.canUseFullPhase5Skills())
             return ShenronSwordDamage.apply(boss,victim,damageMultiplier);
         // Clones only have 10% of the owner's Max HP. Their inherited sword
         // still uses Shenron's actual Max HP in the formula, then applies the

@@ -3,10 +3,25 @@
   "package": "com.bich.shenron.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "LivingEntityMaxHealthMixin"
+    "LivingEntityMaxHealthMixin",
+    "ServerTemporalEntitiesMixin",
+    "TemporalPlayerMixin",
+    "TemporalBlockEntitiesMixin",
+    "TemporalChunkTicksAccessor",
+    "TemporalScheduledTicksMixin",
+    "TemporalWorldTicksMixin"
   ],
   "client": [
-    "client.WinScreenAccessor"
+    "client.WinScreenAccessor",
+    "client.ClientTemporalEntitiesMixin",
+    "client.TemporalInputMixin",
+    "client.TemporalGameModeMixin",
+    "client.TemporalRenderMixin",
+    "client.TemporalCameraMixin",
+    "client.TemporalParticleAccessor",
+    "client.TemporalParticlesMixin",
+    "client.TemporalHandsMixin",
+    "client.TemporalViewBobMixin"
   ],
   "injectors": {
     "defaultRequire": 1

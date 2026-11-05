@@ -259,6 +259,9 @@ public final class ShenronDeathWaveParticle extends TextureSheetParticle {
         public Particle createParticle(ShenronDeathWaveOptions options, ClientLevel level,
                                        double x, double y, double z,
                                        double vx, double vy, double vz) {
+            if (options.stage() == ShenronDeathWaveOptions.ANNIHILATION_CHARGE
+                    || options.stage() == ShenronDeathWaveOptions.ANNIHILATION_WAVE)
+                return new ShenronAnnihilationParticle(level, x, y, z, sprites, options);
             return new ShenronDeathWaveParticle(level, x, y, z, sprites, options);
         }
     }

@@ -277,10 +277,10 @@ public final class LindverClawFrenzySystem {
 
     private static AttackPlan prepare(ServerLevel level, LindverEntity caster, LivingEntity target) {
         Prepared saved = PLANS.get(caster);
-        if (saved != null && saved.tick == level.getGameTime() && saved.target.equals(target.getUUID())
+        if (saved != null && saved.tick == com.bich.shenron.temporal.TemporalEntityTime.time(caster) && saved.target.equals(target.getUUID())
                 && saved.start.equals(caster.position()) && saved.targetAt.equals(target.position())) return saved.plan;
         AttackPlan plan = makePlan(level, caster, target);
-        PLANS.put(caster, new Prepared(level.getGameTime(), target.getUUID(), caster.position(), target.position(), plan));
+        PLANS.put(caster, new Prepared(com.bich.shenron.temporal.TemporalEntityTime.time(caster), target.getUUID(), caster.position(), target.position(), plan));
         return plan;
     }
 

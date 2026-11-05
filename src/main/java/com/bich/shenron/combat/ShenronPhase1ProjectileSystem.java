@@ -28,7 +28,28 @@ import java.util.Set;
 import java.util.UUID;
 
 /** Server-side, collision-checked magic bolts and flying slashes shared by all phases. */
+@net.neoforged.fml.common.EventBusSubscriber(modid = "shenronvoid")
 public final class ShenronPhase1ProjectileSystem {
+    private static final java.util.Map<ShenronBossEntity, ShenronPhase1ProjectileSystem> ACTIVE = new java.util.WeakHashMap<>();
+
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void worldTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post event) {
+        if (!(event.getLevel() instanceof ServerLevel)) return;
+        for (var entry : java.util.List.copyOf(ACTIVE.entrySet())) {
+            ShenronBossEntity owner = entry.getKey();
+            if (owner.level() != event.getLevel()) continue;
+            if (!owner.isAlive() || owner.isRemoved() || owner.isAwakening()) {
+                entry.getValue().clear(); ACTIVE.remove(owner); continue;
+            }
+            entry.getValue().tickWorld(owner);
+            if (entry.getValue().shots.isEmpty()) ACTIVE.remove(owner);
+        }
+    }
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void ownerLeft(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent event) {
+        if (event.getEntity() instanceof ShenronBossEntity owner && !event.getLevel().isClientSide) ACTIVE.remove(owner);
+    }
+
     private static final int MAX_ACTIVE_PROJECTILES = 32;
     private static final int MAX_FLIGHT_TICKS = 38;
     private static final double SLASH_SPEED = 3.0D;
@@ -38,6 +59,7 @@ public final class ShenronPhase1ProjectileSystem {
     private final List<Shot> shots = new ArrayList<>();
 
     private static final class Shot {
+        private final com.bich.shenron.temporal.TemporalWorkClock clock = new com.bich.shenron.temporal.TemporalWorkClock();
         private Vec3 position;
         private Vec3 velocity;
         private final LivingEntity trackedTarget;
@@ -112,6 +134,7 @@ public final class ShenronPhase1ProjectileSystem {
 
         Shot shot = new Shot(origin, direction.normalize().scale(speed), target, slash, roll);
         shots.add(shot);
+        ACTIVE.put(boss, this);
         if (slash) {
             // Draw the release frame too; otherwise the first visible mesh is
             // already three blocks away from the caster's hands.
@@ -125,7 +148,9 @@ public final class ShenronPhase1ProjectileSystem {
         return true;
     }
 
-    public void tick(ShenronBossEntity boss) {
+    public void tick(ShenronBossEntity boss) { /* world clock owns projectile simulation */ }
+
+    private void tickWorld(ShenronBossEntity boss) {
         if (!(boss.level() instanceof ServerLevel level)) return;
         if ((!boss.isPhase1() && !boss.isPhase2()) || boss.isAwakening()) {
             shots.clear();
@@ -136,6 +161,7 @@ public final class ShenronPhase1ProjectileSystem {
         // transition the caster's phase and call clear() before it returns.
         for (Shot shot : List.copyOf(shots)) {
             if (!shots.contains(shot)) continue;
+            if (!shot.clock.advance(boss, shot.position)) continue;
             if (--shot.ticksLeft <= 0) {
                 shots.remove(shot);
                 continue;

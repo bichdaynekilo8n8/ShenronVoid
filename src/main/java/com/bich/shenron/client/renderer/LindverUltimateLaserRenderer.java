@@ -15,6 +15,9 @@ public final class LindverUltimateLaserRenderer {
     public static AABB bounds(LindverEntity entity) {
         Vec3 origin = entity.position().add(0, entity.getUltimateLaserHeight(), 0);
         var d = entity.getUltimateLaserDirection();
+        if (entity.getUltimateLaserPhase() == 1)
+            return new AABB(origin, origin).inflate(LindverUltimateLaserRules.RANGE
+                    + LindverUltimateLaserRules.RADIUS * Math.sqrt(2));
         return new AABB(origin, origin.add(new Vec3(d.x, d.y, d.z)
                 .scale(entity.getUltimateLaserLength())))
                 .inflate(LindverUltimateLaserRules.RADIUS * Math.sqrt(2));
@@ -25,8 +28,7 @@ public final class LindverUltimateLaserRenderer {
         long age = entity.level().getGameTime() - entity.getUltimateLaserStart();
         // Also retire stale visuals if a removal packet is delayed.
         if (age < 0 || age >= LindverUltimateLaserRules.TOTAL_TICKS) return;
-        var direction = entity.getUltimateLaserDirection();
-        Vec3 forward = new Vec3(direction.x, direction.y, direction.z).normalize();
+        Vec3 forward = entity.getVisualUltimateLaserDirection(partialTick);
         Vec3 side = forward.cross(Math.abs(forward.y) > .99 ? new Vec3(1,0,0) : new Vec3(0,1,0)).normalize();
         Vec3 up = side.cross(forward).normalize();
         Vec3 origin = new Vec3(0, entity.getUltimateLaserHeight(), 0);

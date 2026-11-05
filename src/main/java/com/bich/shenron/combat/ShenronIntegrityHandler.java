@@ -20,8 +20,9 @@ public final class ShenronIntegrityHandler {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onInvulnerabilityCheck(EntityInvulnerabilityCheckEvent event) {
-        if (event.getEntity() instanceof ShenronBossEntity
-                && ShenronDamageRules.isImmuneDamage(event.getSource())) {
+        if (event.getEntity() instanceof ShenronBossEntity boss
+                && (boss.isPhase5Mirror() || boss.isAnnihilationCharging()
+                || ShenronDamageRules.isImmuneDamage(event.getSource()))) {
             event.setInvulnerable(true);
         }
     }
@@ -45,6 +46,9 @@ public final class ShenronIntegrityHandler {
     @SubscribeEvent
     public static void onBossLeaveLevel(EntityLeaveLevelEvent event) {
         if (event.getEntity() instanceof ShenronBossEntity boss
-                && !event.getLevel().isClientSide) boss.releaseChunkTicketsOnUnload();
+                && !event.getLevel().isClientSide) {
+            ShenronPhase5AbsoluteAnnihilation.onLeave(boss);
+            boss.releaseChunkTicketsOnUnload();
+        }
     }
 }

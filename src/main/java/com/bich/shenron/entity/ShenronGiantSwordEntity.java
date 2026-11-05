@@ -25,6 +25,8 @@ public final class ShenronGiantSwordEntity extends Entity implements GeoEntity {
     public static final int CAST_TICKS=200, SWING_TICKS=20, AFTERMATH_TICKS=32;
     public static final double MODEL_BLADE_LENGTH=ShenronSwordRules.REACH_PIXELS/16;
     private static final EntityDataAccessor<Integer> CASTER=SynchedEntityData.defineId(ShenronGiantSwordEntity.class,EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Long> CAST_TIME=SynchedEntityData.defineId(ShenronGiantSwordEntity.class,EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Integer> CAST_AGE=SynchedEntityData.defineId(ShenronGiantSwordEntity.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Long> BORN=SynchedEntityData.defineId(ShenronGiantSwordEntity.class,EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Float> YAW=SynchedEntityData.defineId(ShenronGiantSwordEntity.class,EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> FLOOR=SynchedEntityData.defineId(ShenronGiantSwordEntity.class,EntityDataSerializers.FLOAT);
@@ -46,14 +48,15 @@ public final class ShenronGiantSwordEntity extends Entity implements GeoEntity {
         sword.caster=caster;sword.initial=caster.position();
         sword.anchor=ShenronSwordCastSupport.groundedAnchor(level,sword.initial);
         sword.originalGravity=caster.isNoGravity();
-        sword.entityData.set(CASTER,caster.getId());sword.entityData.set(BORN,level.getGameTime());
+        sword.entityData.set(CAST_TIME,level.getGameTime());
+        sword.entityData.set(CASTER,caster.getId());sword.entityData.set(BORN,(long)caster.tickCount);
         sword.face(direction,false);sword.setPos(caster.getX(),caster.getY()+1.3,caster.getZ());
         if(!level.addFreshEntity(sword))return null;
         caster.setNoGravity(true);
         return sword;
     }
     @Override protected void defineSynchedData(SynchedEntityData.Builder b) {
-        b.define(CASTER,-1);b.define(BORN,0L);b.define(YAW,0F);b.define(FLOOR,0F);
+        b.define(CASTER,-1);b.define(BORN,0L);b.define(CAST_AGE,0);b.define(CAST_TIME,0L);b.define(YAW,0F);b.define(FLOOR,0F);
         b.define(CANCELED_AT,-1F);b.define(CANCEL_BORN,0L);b.define(IMPACTED,false);
     }
     public static ShenronGiantSwordEntity findFor(ShenronBossEntity owner) {
@@ -61,7 +64,16 @@ public final class ShenronGiantSwordEntity extends Entity implements GeoEntity {
                 s->!s.isRemoved()&&s.getCasterId()==owner.getId()))return sword;
         return null;
     }
-    public float elapsed(float partial) { return Math.max(0,level().getGameTime()-entityData.get(BORN))+partial; }
+    public float elapsed(float partial) {
+        Entity owner = level().getEntity(getCasterId());
+        if (owner == null) return 0;
+        float rate = owner instanceof ShenronBossEntity boss
+                && com.bich.shenron.temporal.TemporalDominion.active(boss) ? 3 : 1;
+        if (!level().isClientSide) return Math.max(0, owner.tickCount - entityData.get(BORN)) + partial * rate;
+        long sampleTime=entityData.get(CAST_TIME);
+        long prediction=sampleTime==0?0:Math.max(0,level().getGameTime()-sampleTime);
+        return entityData.get(CAST_AGE) + (prediction + partial) * rate;
+    }
     public float poseTime(float partial) { return canceled()?entityData.get(CANCELED_AT):elapsed(partial); }
     public float floorPixels() { return entityData.get(FLOOR); }
     public boolean canceled() { return entityData.get(CANCELED_AT)>=0; }
@@ -77,9 +89,11 @@ public final class ShenronGiantSwordEntity extends Entity implements GeoEntity {
     public static float swingEase(float elapsed) { return (float)ShenronSwordRules.downstroke(elapsed); }
     public boolean advanceCast(LivingEntity target) {
         if(!(level() instanceof ServerLevel level)||isRemoved()||canceled())return false;
-        if(advancedAt==level.getGameTime())return true;
-        advancedAt=level.getGameTime();
+        if(caster!=null&&advancedAt==caster.tickCount)return true;
+        advancedAt=caster==null?Long.MIN_VALUE:caster.tickCount;
         int age=(int)elapsed(0);
+        entityData.set(CAST_AGE,age);
+        entityData.set(CAST_TIME,level.getGameTime());
         if(caster==null||!caster.isAlive()||caster.isRemoved()||caster.isAwakening()
                 ||caster.isDeathCharging()||caster.isDeathCinematic()||caster.isDeathLanding()
                 ||(!isImpacted()&&(!caster.hasShield()||!caster.isValidCombatTarget(target)))) {

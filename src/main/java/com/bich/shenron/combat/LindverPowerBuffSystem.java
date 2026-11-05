@@ -45,7 +45,7 @@ public final class LindverPowerBuffSystem {
         if (lindver == null || !lindver.isAlive() || lindver.isRemoved()) return false;
         CompoundTag data = lindver.getPersistentData();
         long until = data.getLong(BUFF_END_TAG);
-        long now = lindver.level().getGameTime();
+        long now = com.bich.shenron.temporal.TemporalEntityTime.time(lindver);
         return until > now && data.getLong(BUFF_START_TAG) <= now;
     }
 
@@ -61,7 +61,7 @@ public final class LindverPowerBuffSystem {
     public static boolean tryCast(ServerLevel level, LindverEntity lindver,
                                   LivingEntity target) {
         if (selectionWeight(level, lindver, target) <= 0) return false;
-        long now = level.getGameTime();
+        long now = com.bich.shenron.temporal.TemporalEntityTime.time(lindver);
         CompoundTag data = lindver.getPersistentData();
         data.putLong(BUFF_START_TAG, now);
         data.putLong(BUFF_END_TAG, now + BUFF_DURATION_TICKS);
@@ -118,7 +118,7 @@ public final class LindverPowerBuffSystem {
                 || !(lindver.level() instanceof ServerLevel level)) return;
         CompoundTag data = lindver.getPersistentData();
         if (lindver.getEarlySkillPose() == LindverEarlySkillRules.POSE_POWER
-                && (level.getGameTime() >= data.getLong(POSE_END_TAG)
+                && (com.bich.shenron.temporal.TemporalEntityTime.time(lindver) >= data.getLong(POSE_END_TAG)
                     || !lindver.isAlive() || ShenronStunHandler.isStunned(lindver))) {
             lindver.setEarlySkillPose(LindverEarlySkillRules.POSE_NONE);
             data.remove(POSE_END_TAG);
@@ -128,7 +128,7 @@ public final class LindverPowerBuffSystem {
             return;
         }
         if (lindver.tickCount % 5 != 0) return;
-        long age = level.getGameTime() - lindver.getPersistentData().getLong(BUFF_START_TAG);
+        long age = com.bich.shenron.temporal.TemporalEntityTime.time(lindver) - lindver.getPersistentData().getLong(BUFF_START_TAG);
         double baseY = lindver.getY() + lindver.getBbHeight() * 0.2D;
         double radius = Math.max(0.65D, lindver.getBbWidth() * 0.85D);
         for (int i = 0; i < 6; i++) {

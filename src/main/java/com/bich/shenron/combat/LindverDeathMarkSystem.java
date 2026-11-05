@@ -76,7 +76,7 @@ public final class LindverDeathMarkSystem {
         CompoundTag root = target.getPersistentData();
         CompoundTag previous = root.contains(MARK_KEY, Tag.TAG_COMPOUND)
                 ? root.getCompound(MARK_KEY) : new CompoundTag();
-        long now = level.getGameTime();
+        long now = com.bich.shenron.temporal.TemporalEntityTime.time(target);
         int old = previous.getLong(EXPIRES_KEY) > now
                 ? Mth.clamp(previous.getInt(STACK_KEY), 0, MAX_STACKS - 1) : 0;
         int stacks = old + 1;
@@ -160,7 +160,7 @@ public final class LindverDeathMarkSystem {
         CompoundTag mark = data.getCompound(MARK_KEY);
         int stacks = mark.getInt(STACK_KEY);
         if (!target.isAlive() || stacks <= 0 || stacks >= MAX_STACKS
-                || level.getGameTime() >= mark.getLong(EXPIRES_KEY)) {
+                || com.bich.shenron.temporal.TemporalEntityTime.time(target) >= mark.getLong(EXPIRES_KEY)) {
             data.remove(MARK_KEY);
             return;
         }

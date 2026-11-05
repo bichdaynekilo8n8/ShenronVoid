@@ -99,7 +99,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         if (entity.isDeathCinematic() || entity.isDeathLanding()) {
             return entity.isPhase2() ? DEATH_BODY_PHASE2 : DEATH_BODY_PHASE1;
         }
-        if (entity.isPhase5() && !entity.isShadowClone()) return SOVEREIGN_MODEL;
+        if (entity.canUseFullPhase5Skills()) return SOVEREIGN_MODEL;
         // Phase 4 is normally invisible, but its seven-second invocation must
         // retain the Phase-3/Phase-2 armored rig instead of snapping to Phase 1.
         return entity.isPhase2() || entity.isPhase4() ? MODEL_PHASE2 : MODEL_PHASE1;
@@ -141,6 +141,15 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
     }
 
     @Override
+    public void handleAnimations(ShenronBossEntity entity, long instanceId,
+                                 AnimationState<ShenronBossEntity> state, float partial) {
+        // Preserve a continuous animation clock across 1x -> 3x -> 1x boundaries.
+        state.setData(software.bernie.geckolib.constant.DataTickets.TICK,
+                (double) entity.tickCount + entity.temporalRenderPartial(partial) - partial);
+        super.handleAnimations(entity, instanceId, state, partial);
+    }
+
+    @Override
     public void setCustomAnimations(ShenronBossEntity entity, long instanceId,
                                     AnimationState<ShenronBossEntity> animationState) {
         super.setCustomAnimations(entity, instanceId, animationState);
@@ -172,7 +181,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
             }
         }
 
-        float partial = (float) animationState.getPartialTick();
+        float partial = entity.temporalRenderPartial((float) animationState.getPartialTick());
         float tick = entity.tickCount + partial;
         float speed = entity.getShieldRatio() <= CRACK_THRESHOLD ? 0.20F : 0.105F;
         float radius = entity.getShieldRatio() <= CRACK_THRESHOLD ? 9.3F : 7.6F;
@@ -230,10 +239,31 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
                 bone.setPosZ(ShenronPhase5Pose.position(i, 2, ritualTick));
             }
         }
-        if (entity.isPhase5() && !entity.isShadowClone()) applySovereignArmor(entity, partial);
+        if (entity.canUseFullPhase5Skills()) applySovereignArmor(entity, partial);
+        // Synced charge age provides a stable hand pose even for late-tracking clients.
+        if (entity.isAnnihilationCharging()) applyAnnihilationPose(entity, partial);
         if(sword!=null && !entity.isAwakening() && !entity.isDeathCinematic() && !entity.isDeathCharging())
             com.bich.shenron.client.animation.ShenronSwordPoseApplier.apply(this,
-                    sword.poseTime(partial),sword.floorPixels(),sword.poseWeight(partial));
+                    sword.poseTime((float)animationState.getPartialTick()),sword.floorPixels(),
+                    sword.poseWeight((float)animationState.getPartialTick()));
+    }
+
+    private void applyAnnihilationPose(ShenronBossEntity entity, float partialTick) {
+        float tick = entity.getAnnihilationChargeTicks() + partialTick;
+        float lift = ShenronPhase5Rules.between(tick, 0.0F, 23.0F);
+        float pressure = ShenronPhase5Rules.between(tick, 30.0F, 210.0F);
+        float breathing = (float) Math.sin(tick * 0.085F) * 0.035F;
+        poseRotation("right_shoulder", -0.16F * lift, 0.13F * lift, -0.22F * lift);
+        poseRotation("right_arm", (-2.32F - breathing) * lift, -0.08F * lift, -0.18F * lift);
+        poseRotation("right_elbow", -0.19F * lift, 0.0F, 0.0F);
+        poseRotation("right_forearm", -0.15F * lift, 0.0F, -0.03F * lift);
+        poseRotation("right_wrist", 0.28F * lift, 0.0F, 0.0F);
+        poseRotation("right_hand", -0.08F * lift, 0.0F, 0.0F);
+        poseRotation("left_shoulder", 0.10F * lift, 0.0F, 0.20F * lift);
+        poseRotation("left_arm", (0.31F + breathing) * lift, 0.10F * lift, 0.18F * lift);
+        poseRotation("chest", (-0.08F - 0.075F * pressure) * lift, 0.0F, 0.0F);
+        poseRotation("head", (-0.20F - 0.16F * pressure) * lift, 0.0F, 0.0F);
+        poseRotation("body", -0.045F * lift, 0.0F, 0.0F);
     }
 
     private void applySovereignArmor(ShenronBossEntity entity, float partial) {

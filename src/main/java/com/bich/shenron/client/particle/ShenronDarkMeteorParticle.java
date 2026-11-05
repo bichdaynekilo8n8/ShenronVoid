@@ -35,7 +35,7 @@ public final class ShenronDarkMeteorParticle extends TextureSheetParticle {
         this.stage = Mth.clamp(options.stage(), DarkMeteorOptions.WARNING,
                 DarkMeteorOptions.IMPACT);
         this.slot = Mth.clamp(options.slot(), 0, 2);
-        this.radius = Mth.clamp(options.radius(), 0.5F, 5.0F);
+        this.radius = Mth.clamp(options.radius(), 0.5F, 6.0F);
         this.twist = random.nextFloat() * TWO_PI;
         this.lifetime = switch (stage) {
             case DarkMeteorOptions.WARNING -> 28 + 7 * slot;

@@ -18,7 +18,7 @@ public final class ShenronSovereignRenderer {
 
     public static void render(ShenronBossEntity boss, float partial, PoseStack stack,
                               MultiBufferSource buffers) {
-        if (!boss.isPhase5() || boss.isShadowClone() || boss.isDeathCinematic()
+        if (!boss.canUseFullPhase5Skills() || boss.isDeathCinematic()
                 || boss.isDeathLanding() || boss.isDeathCharging()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || boss.distanceToSqr(mc.player) > 96*96) return;

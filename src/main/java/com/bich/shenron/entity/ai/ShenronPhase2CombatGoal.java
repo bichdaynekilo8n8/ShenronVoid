@@ -119,7 +119,17 @@ public class ShenronPhase2CombatGoal extends Goal {
         VOID_ORB(80, 380, "void_orb"),
         INJURY_PUNCH(100, 120, "injury_punch"),
         LINDVER_SHADOW(40, 270, "shadow_clones"),
-        GIANT_SHADOW(40, 600, "shadow_clones");
+        GIANT_SHADOW(40, 600, "shadow_clones"),
+        LINDVER_SHADOW_ULTIMATE(40, 360, "shadow_clones"),
+        ABSOLUTE_ANNIHILATION(240, 1200, "absolute_annihilation"),
+        TEMPORAL_DOMINION(1, 1200, ""),
+        THUNDERSTORM(com.bich.shenron.combat.ShenronPhase5Thunderstorm.CAST_TICKS,
+                180, "thunderstorm"),
+        PHASE5_MIRROR(36, 1450, "shadow_clones"),
+        METEOR_SHOWER(com.bich.shenron.combat.ShenronPhase5MeteorShower.CAST_TICKS,
+                1450, "meteor_shower"),
+        SHIELD_RESTORATION(24, 200, "shield_restoration"),
+        RANDOM_TELEPORT(32, 100, "random_teleport");
 
         final int duration;
         final int cooldown;
@@ -230,18 +240,35 @@ public class ShenronPhase2CombatGoal extends Goal {
         }
         if (boss.isPhase5() && com.bich.shenron.combat.ShenronPhase5Rules.skillWeight(skill.name()) == 0
                 && skill != Skill.VOID_TELEPORT) return false;
-        if (skill == Skill.INJURY_PUNCH && (!boss.isPhase5() || boss.isShadowClone())) return false;
-        if (skill == Skill.LINDVER_SHADOW && (!boss.isPhase5() || boss.isShadowClone()
+        if (boss.isPhase5() && com.bich.shenron.combat.ShenronPhase5Mirror.conflicts(boss, skill.name()))
+            return false;
+        if (skill == Skill.PHASE5_MIRROR
+                && !com.bich.shenron.combat.ShenronPhase5Mirror.canSummon(boss)) return false;
+        if (skill == Skill.METEOR_SHOWER
+                && !com.bich.shenron.combat.ShenronPhase5MeteorShower.canStart(boss)) return false;
+        if (skill == Skill.RANDOM_TELEPORT
+                && !com.bich.shenron.combat.ShenronPhase5RandomTeleport.canCast(boss, boss.getTarget())) return false;
+        if (skill == Skill.SHIELD_RESTORATION && !boss.canCastPhase5ShieldRestoration()) return false;
+        if (skill == Skill.INJURY_PUNCH && !boss.canUseFullPhase5Skills()) return false;
+        if (skill == Skill.LINDVER_SHADOW && (!boss.canUseFullPhase5Skills()
                 || !com.bich.shenron.combat.ShenronPhase5LindverShadow.canSummon(boss))) return false;
-        if (skill == Skill.GIANT_SHADOW && (!boss.isPhase5() || boss.isShadowClone()
+        if (skill == Skill.LINDVER_SHADOW_ULTIMATE && (!boss.canUseFullPhase5Skills()
+                || !com.bich.shenron.combat.ShenronPhase5LindverUltimateShadow.canSummon(boss))) return false;
+        if (skill == Skill.GIANT_SHADOW && (!boss.canUseFullPhase5Skills()
                 || !com.bich.shenron.combat.ShenronPhase5GiantShadow.canSummon(boss))) return false;
+        if (skill == Skill.ABSOLUTE_ANNIHILATION
+                && !com.bich.shenron.combat.ShenronPhase5AbsoluteAnnihilation.canStart(boss)) return false;
+        if (skill == Skill.TEMPORAL_DOMINION
+                && !com.bich.shenron.temporal.TemporalDominion.canStart(boss)) return false;
         int phase = boss.getCombatPhase();
         boolean phaseAllowed = phase == 1 ? skill == Skill.VOID_TELEPORT
                 : phase == 2 ? switch (skill) {
                     case THROAT_GRAB, PHASE3_CLONES, TORNADO_FIELD, BLACK_HOLE,
                          AIR_SLASH_BARRAGE, GIANT_ARROW, RADIAL_SLASH, REFLECT_SHIELD,
                          PHASE3_BEAM, ABSORPTION_PUNISH, VOID_ORB, INJURY_PUNCH,
-                         LINDVER_SHADOW, GIANT_SHADOW -> false;
+                         LINDVER_SHADOW, GIANT_SHADOW, LINDVER_SHADOW_ULTIMATE,
+                         ABSOLUTE_ANNIHILATION, TEMPORAL_DOMINION, THUNDERSTORM,
+                         PHASE5_MIRROR, METEOR_SHOWER, SHIELD_RESTORATION, RANDOM_TELEPORT -> false;
                     default -> true;
                 }
                 : phase >= 3 && skill != Skill.SHADOW_CLONES;
@@ -287,7 +314,7 @@ public class ShenronPhase2CombatGoal extends Goal {
             return true;
         }
 
-        if (boss.isPhase5() && !boss.isShadowClone()) {
+        if (boss.canUseFullPhase5Skills()) {
             pendingSkill = choosePhaseFiveSkill(currentTarget);
             return pendingSkill != null;
         }
@@ -506,10 +533,13 @@ public class ShenronPhase2CombatGoal extends Goal {
         boolean sight = boss.hasLineOfSight(focus);
         for (Skill skill : Skill.values()) {
             int points = com.bich.shenron.combat.ShenronPhase5Rules.skillWeight(skill.name());
-            if (points == 0 || !isReady(skill)) continue;
+            if (points == 0 || !isReady(skill)
+                    || com.bich.shenron.combat.ShenronPhase5Mirror.conflicts(boss, skill.name())) continue;
             boolean eligible = switch (skill) {
                 case INHERITED_SLASH -> sight && distance <= 28.0D;
                 case INHERITED_HEAL -> boss.canCastInheritedPhase2Heal();
+                case SHIELD_RESTORATION -> boss.canCastPhase5ShieldRestoration();
+                case RANDOM_TELEPORT -> com.bich.shenron.combat.ShenronPhase5RandomTeleport.canCast(boss, focus);
                 case SKY_LASERS -> distance <= 32.0D;
                 case GIANT_SWORD -> boss.getShield() >= boss.getMaxShield() * 0.45F && distance <= 24.0D;
                 case AREA_CURSE -> distance <= 30.0D;
@@ -526,20 +556,29 @@ public class ShenronPhase2CombatGoal extends Goal {
                 case REFLECT_SHIELD -> true;
                 case PHASE3_BEAM -> sight && distance <= 36.0D;
                 case ABSORPTION_PUNISH -> targetHasAbsorption(focus);
-                case INJURY_PUNCH -> !boss.isShadowClone() && sight
+                case INJURY_PUNCH -> boss.canUseFullPhase5Skills() && sight
                         && distance <= com.bich.shenron.combat.ShenronInjuryRules.PULL_RADIUS;
-                case LINDVER_SHADOW -> !boss.isShadowClone() && sight
+                case LINDVER_SHADOW -> boss.canUseFullPhase5Skills() && sight
                         && distance <= 32.0D
                         && com.bich.shenron.combat.ShenronPhase5LindverShadow.canSummon(boss);
-                case GIANT_SHADOW -> !boss.isShadowClone() && sight && distance <= 64.0D
+                case LINDVER_SHADOW_ULTIMATE -> boss.canUseFullPhase5Skills() && sight && distance <= 36.0D
+                        && com.bich.shenron.combat.ShenronPhase5LindverUltimateShadow.canSummon(boss);
+                case GIANT_SHADOW -> boss.canUseFullPhase5Skills() && sight && distance <= 64.0D
                         && com.bich.shenron.combat.ShenronPhase5GiantShadow.canSummon(boss);
+                case ABSOLUTE_ANNIHILATION ->
+                        com.bich.shenron.combat.ShenronPhase5AbsoluteAnnihilation.canStart(boss);
+                case TEMPORAL_DOMINION -> com.bich.shenron.temporal.TemporalDominion.canStart(boss);
+                case THUNDERSTORM -> sight && distance <= 36.0D;
+                case METEOR_SHOWER -> com.bich.shenron.combat.ShenronPhase5MeteorShower.canStart(boss);
+                case PHASE5_MIRROR -> com.bich.shenron.combat.ShenronPhase5Mirror.canSummon(boss);
                 case VOID_ORB -> sight && distance <= 28.0D;
                 default -> false;
             };
             if (eligible) { skills.add(skill); weights.add(points); }
         }
         // Slash is the always-ready connector; blink only when no attack can reach.
-        if (skills.isEmpty()) return Skill.VOID_TELEPORT;
+        if (skills.isEmpty()) return com.bich.shenron.combat.ShenronPhase5Mirror.conflicts(
+                boss, Skill.VOID_TELEPORT.name()) ? null : Skill.VOID_TELEPORT;
         return selectTacticalSkill(skills, weights);
     }
 
@@ -711,7 +750,7 @@ public class ShenronPhase2CombatGoal extends Goal {
     }
 
     private boolean isReady(Skill skill) {
-        return (boss.isPhase5() && !boss.isShadowClone() && skill == Skill.INHERITED_SLASH)
+        return (boss.canUseFullPhase5Skills() && skill == Skill.INHERITED_SLASH)
                 || boss.isPhase2SkillReady(skill.ordinal());
     }
 
@@ -824,12 +863,32 @@ public class ShenronPhase2CombatGoal extends Goal {
     }
 
     private void activateSkill(Skill skill, boolean synergyFinisher) {
+        if (skill == null) return;
+        // canUse() may have run before the other combatant started this skill.
+        if (boss.canUseFullPhase5Skills()
+                && com.bich.shenron.combat.ShenronPhase5Mirror.conflicts(boss, skill.name())) {
+            queuedSynergySkill = null;
+            Skill alternative = boss.isValidCombatTarget(boss.getTarget())
+                    ? choosePhaseFiveSkill(boss.getTarget()) : null;
+            if (alternative == null || alternative == skill) return;
+            skill = alternative;
+        }
+        // Instant, independent buff: never occupies the cast/flight/animation channel.
+        if (skill == Skill.TEMPORAL_DOMINION) {
+            rememberCast(skill);
+            boss.setPhase2SkillCooldown(skill.ordinal(), skill.cooldown);
+            com.bich.shenron.temporal.TemporalDominion.begin(boss);
+            Skill followUp = choosePhaseFiveSkill(boss.getTarget());
+            activateSkill(followUp == Skill.TEMPORAL_DOMINION ? Skill.INHERITED_SLASH : followUp, false);
+            return;
+        }
         activeSkill = skill;
         ACTIVE_SKILLS.put(boss, skill);
         rememberCast(skill);
         activeWasPhase3 = boss.hasAdvancedCombatSkills();
         boss.setPhase2SkillCasting(true);
-        boss.setPhase2FlightMovementLocked(skill == Skill.THROAT_GRAB || skill == Skill.INJURY_PUNCH || skill == Skill.GIANT_SWORD);
+        boss.setPhase2FlightMovementLocked(skill == Skill.THROAT_GRAB || skill == Skill.INJURY_PUNCH
+                || skill == Skill.GIANT_SWORD || skill == Skill.ABSOLUTE_ANNIHILATION);
         activeSynergyFinisher = synergyFinisher;
         remainingTicks = skill.duration;
 
@@ -841,6 +900,10 @@ public class ShenronPhase2CombatGoal extends Goal {
 
         boss.getNavigation().stop();
         boss.triggerAnim("attack_controller", skill.triggerName);
+        if (skill == Skill.ABSOLUTE_ANNIHILATION && boss.level() instanceof ServerLevel level)
+            com.bich.shenron.combat.ShenronPhase5AbsoluteAnnihilation.begin(level, boss);
+
+        if (skill == Skill.SHIELD_RESTORATION) boss.castPhase5ShieldRestoration();
 
         if (skill == Skill.INHERITED_HEAL) {
             boss.beginInheritedPhase2Heal();
@@ -943,10 +1006,12 @@ public class ShenronPhase2CombatGoal extends Goal {
                 && (activeWasPhase3 == boss.hasAdvancedCombatSkills())
                 && (boss.isPhase2()
                 || (boss.isPhase1() && activeSkill == Skill.VOID_TELEPORT))
+                && (activeSkill != Skill.ABSOLUTE_ANNIHILATION || boss.isPhase5())
                 && !boss.isAwakening()
-                && !ShenronStunHandler.isStunned(boss)
+                && (activeSkill == Skill.ABSOLUTE_ANNIHILATION || !ShenronStunHandler.isStunned(boss))
                 && !boss.isUltimateCasting()
-                && ((activeSkill == Skill.GIANT_SWORD && summonedGiantSword != null
+                && (activeSkill == Skill.ABSOLUTE_ANNIHILATION
+                    || (activeSkill == Skill.GIANT_SWORD && summonedGiantSword != null
                         && summonedGiantSword.isImpacted()) || boss.isValidCombatTarget(target));
     }
 
@@ -968,28 +1033,55 @@ public class ShenronPhase2CombatGoal extends Goal {
 
         if (target != null && target.isAlive()
                 && activeSkill != Skill.THROAT_GRAB
-                && activeSkill != Skill.GIANT_SWORD) {
+                && activeSkill != Skill.GIANT_SWORD
+                && activeSkill != Skill.ABSOLUTE_ANNIHILATION) {
             boss.getLookControl().setLookAt(target, 30.0F, 30.0F);
         }
 
         // Inherited skills keep their Phase 1 colors, with no generic silver overlay.
         if (activeSkill != Skill.INHERITED_SLASH
                 && activeSkill != Skill.INHERITED_HEAL
+                && activeSkill != Skill.SHIELD_RESTORATION
                 && activeSkill != Skill.GIANT_SWORD
                 && activeSkill != Skill.ABYSS_NOVA
                 && activeSkill != Skill.THROAT_GRAB
                 && activeSkill != Skill.PHASE3_CLONES
                 && activeSkill != Skill.TORNADO_FIELD
                 && activeSkill != Skill.INJURY_PUNCH
+                && activeSkill != Skill.ABSOLUTE_ANNIHILATION
+                && activeSkill != Skill.THUNDERSTORM
+                && activeSkill != Skill.METEOR_SHOWER
                 && remainingTicks % 5 == 0) {
             particles(serverLevel, boss.position().add(0, 1, 0), 12);
         }
 
         switch (activeSkill) {
 
+            case ABSOLUTE_ANNIHILATION ->
+                    com.bich.shenron.combat.ShenronPhase5AbsoluteAnnihilation.chargeTick(
+                            serverLevel, boss, Skill.ABSOLUTE_ANNIHILATION.duration - remainingTicks);
+
+            case THUNDERSTORM ->
+                    com.bich.shenron.combat.ShenronPhase5Thunderstorm.tick(
+                            serverLevel, boss, target, Skill.THUNDERSTORM.duration - remainingTicks);
+
+            case METEOR_SHOWER ->
+                    com.bich.shenron.combat.ShenronPhase5MeteorShower.castTick(
+                            serverLevel, boss, Skill.METEOR_SHOWER.duration - remainingTicks);
+
+            case PHASE5_MIRROR -> {
+                if (remainingTicks == 16)
+                    com.bich.shenron.combat.ShenronPhase5Mirror.summon(serverLevel, boss, target);
+            }
+
             case LINDVER_SHADOW -> {
                 if (remainingTicks == Skill.LINDVER_SHADOW.duration)
                     com.bich.shenron.combat.ShenronPhase5LindverShadow.summon(serverLevel, boss, target);
+            }
+
+            case LINDVER_SHADOW_ULTIMATE -> {
+                if (remainingTicks == Skill.LINDVER_SHADOW_ULTIMATE.duration)
+                    com.bich.shenron.combat.ShenronPhase5LindverUltimateShadow.summon(serverLevel, boss, target);
             }
 
             case GIANT_SHADOW -> {
@@ -1000,6 +1092,17 @@ public class ShenronPhase2CombatGoal extends Goal {
                     serverLevel, boss, target, Skill.INJURY_PUNCH.duration - remainingTicks);
             case INHERITED_SLASH -> {
                 if (remainingTicks == 10) boss.castInheritedPhase2Slash(target);
+            }
+            case RANDOM_TELEPORT -> {
+                if (remainingTicks == 20)
+                    com.bich.shenron.combat.ShenronPhase5RandomTeleport.cast(boss, target);
+            }
+            case SHIELD_RESTORATION -> {
+                if (remainingTicks % 4 == 0) {
+                    serverLevel.sendParticles(ParticleTypes.ENCHANT,
+                            boss.getX(), boss.getY() + 1.3D, boss.getZ(),
+                            8, 0.65D, 0.8D, 0.65D, 0.04D);
+                }
             }
             case INHERITED_HEAL -> {
                 if (remainingTicks < Skill.INHERITED_HEAL.duration
@@ -1225,7 +1328,8 @@ public class ShenronPhase2CombatGoal extends Goal {
 
         remainingTicks--;
 
-        if (remainingTicks <= 0 && boss.isPhase5() && !boss.isShadowClone()
+        if (remainingTicks <= 0 && boss.canUseFullPhase5Skills()
+                && activeSkill != Skill.ABSOLUTE_ANNIHILATION
                 && !(activeSkill == Skill.GIANT_SWORD && (swordInterrupted
                     || (summonedGiantSword != null && summonedGiantSword.elapsed(0)
                         < com.bich.shenron.combat.ShenronSwordRules.END)))
@@ -1275,6 +1379,10 @@ public class ShenronPhase2CombatGoal extends Goal {
 
     @Override
     public void stop() {
+        if (activeSkill == Skill.ABSOLUTE_ANNIHILATION) {
+            com.bich.shenron.combat.ShenronPhase5AbsoluteAnnihilation.abortCharge(boss);
+            boss.stopTriggeredAnim("attack_controller", null);
+        }
         boolean interruptedSword = activeSkill == Skill.GIANT_SWORD && summonedGiantSword != null
                 && summonedGiantSword.elapsed(0) < com.bich.shenron.combat.ShenronSwordRules.END;
         // The impact pose gets its own brief dissolve. Interrupted casts must
@@ -1804,9 +1912,9 @@ public class ShenronPhase2CombatGoal extends Goal {
                     // Only a successful HP reduction creates a siphon pulse.
                     // Copies use a separate stage without the heal bloom.
                     spawnThroatGrabEffect(level, victim.position(), victim,
-                            boss.isShadowClone() ? ThroatGrabOptions.SIPHON_CLONE
+                            boss.isShadowClone() && !boss.isPhase5Mirror() ? ThroatGrabOptions.SIPHON_CLONE
                                     : ThroatGrabOptions.SIPHON);
-                    if (!boss.isShadowClone()) {
+                    if (!boss.isShadowClone() || boss.isPhase5Mirror()) {
                         boss.heal(stolenHealth);
                         boss.healShield(stolenHealth);
                     }
@@ -1931,7 +2039,7 @@ public class ShenronPhase2CombatGoal extends Goal {
     }
 
     private void summonPhase3Shadows(ServerLevel level) {
-        if (boss.isShadowClone()) return;
+        if (boss.isShadowClone() && !boss.isPhase5Mirror()) return;
         // Phase 3 inherits the old two-shadow skill, but skill 8 must replace
         // those lesser copies rather than leaving six allied shadows active.
         for (ShenronBossEntity oldCopy : level.getEntitiesOfClass(
@@ -2095,7 +2203,7 @@ public class ShenronPhase2CombatGoal extends Goal {
             }
         }
         // Only the real Shenron recovers Shield, once per successful laser.
-        if (hitSomething && !boss.isShadowClone()) {
+        if (hitSomething && (!boss.isShadowClone() || boss.isPhase5Mirror())) {
             boss.healShield(10.0F + boss.getMaxShield() * 0.02F);
             level.sendParticles(ModParticles.SKY_LASER_SPARK.get(),
                     boss.getX(), boss.getY() + 1.4D, boss.getZ(),

@@ -19,7 +19,7 @@ public final class ShenronSovereignCoreLayer extends GeoRenderLayer<ShenronBossE
                               RenderType type, MultiBufferSource buffers, VertexConsumer consumer,
                               float partial, int light, int overlay) {
         if (!"sovereign_core".equals(bone.getName()) || bone.isHidden()
-                || !boss.isPhase5() || boss.isShadowClone() || boss.isDeathCinematic() || boss.isDeathLanding()) return;
+                || !boss.canUseFullPhase5Skills() || boss.isDeathCinematic() || boss.isDeathLanding()) return;
         stack.pushPose();
         RenderUtil.translateToPivotPoint(stack, bone);
         ShenronSovereignRenderer.core(stack,buffers,boss.isPhaseFiveAwakening()

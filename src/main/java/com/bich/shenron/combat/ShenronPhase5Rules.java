@@ -86,6 +86,14 @@ public final class ShenronPhase5Rules {
             case "INJURY_PUNCH" -> 890;           // 18
             case "LINDVER_SHADOW" -> 880;         // 19
             case "GIANT_SHADOW" -> 200;           // 20
+            case "LINDVER_SHADOW_ULTIMATE" -> 50;  // 21
+            case "ABSOLUTE_ANNIHILATION" -> 20; // 22
+            case "TEMPORAL_DOMINION" -> 700;    // 23
+            case "THUNDERSTORM" -> 300;         // 24
+            case "PHASE5_MIRROR" -> 100;         // 25
+            case "METEOR_SHOWER" -> 400;        // 26
+            case "SHIELD_RESTORATION" -> 24;    // 27
+            case "RANDOM_TELEPORT" -> 1000;     // 28
             default -> 0;
         };
     }

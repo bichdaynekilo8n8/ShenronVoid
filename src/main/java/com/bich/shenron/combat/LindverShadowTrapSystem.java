@@ -143,7 +143,7 @@ public final class LindverShadowTrapSystem {
                                 LindverEntity caster) {
         if (shade.isRemoved() || !shade.isTrap()) return;
         Vec3 center = shade.position();
-        int age = (int)(level.getGameTime() - shade.getTrapBornTick());
+        int age = (int)(com.bich.shenron.temporal.TemporalEntityTime.time(shade) - shade.getTrapBornTick());
         if (age < 0 || !caster.isAlive() || caster.isRemoved() || caster.level() != level
                 || !LindverMidSkillSupport.loaded(level, shade.getBoundingBox().inflate(BLAST_RADIUS))) {
             shade.discard(); return;
@@ -167,7 +167,7 @@ public final class LindverShadowTrapSystem {
                         && entity.getBoundingBox().intersects(touch)
                         && level.clip(new ClipContext(center.add(0, 1.1D, 0), entity.getBoundingBox().getCenter(),
                                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster)).getType() == HitResult.Type.MISS).isEmpty();
-        if (touched || LindverLateSkillRules.trapExpired(level.getGameTime(), shade.getTrapBornTick())) {
+        if (touched || LindverLateSkillRules.trapExpired(com.bich.shenron.temporal.TemporalEntityTime.time(shade), shade.getTrapBornTick())) {
             // Discard before applying attributed damage: a death/mark event
             // cannot reenter this entity's tick and detonate a second time.
             shade.discard();

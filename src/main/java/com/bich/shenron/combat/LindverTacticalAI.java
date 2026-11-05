@@ -87,7 +87,9 @@ public final class LindverTacticalAI {
     public static boolean isEnemy(ServerLevel level, LindverEntity boss, LivingEntity enemy) {
         return enemy != null && enemy != boss && enemy.isAlive() && enemy.level() == level
                 && (!boss.isPhaseFiveShadow()
-                    || ShenronPhase5LindverShadow.isLockedVictim(boss, enemy))
+                    || (boss.isPhaseFiveUltimateShadow()
+                        ? ShenronPhase5LindverUltimateShadow.mayDamage(level, boss, enemy)
+                        : ShenronPhase5LindverShadow.isLockedVictim(boss, enemy)))
                 && !(enemy instanceof LindverEntity)
                 && (!boss.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG)
                     || !boss.getPersistentData().getUUID(ShenronPhase4Controller.OWNER_TAG).equals(enemy.getUUID()))
@@ -115,7 +117,7 @@ public final class LindverTacticalAI {
             return;
         }
         CompoundTag data = boss.getPersistentData();
-        long now = level.getGameTime();
+        long now = com.bich.shenron.temporal.TemporalEntityTime.time(boss);
         boolean visible = boss.hasLineOfSight(target);
         int lost = visible ? 0 : Math.min(100, data.getInt(LOST_SIGHT_TAG) + 1);
         data.putInt(LOST_SIGHT_TAG, lost);

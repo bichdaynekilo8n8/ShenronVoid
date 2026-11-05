@@ -26,7 +26,12 @@ import software.bernie.geckolib.util.GeckoLibUtil;
  * A no-save, no-collision Lindver mesh for the shadow chain and Skill 9 trap.
  * Damage, stun and Death Mark are always attributed to the caster.
  */
-public final class LindverShadeEntity extends Entity implements GeoEntity {
+public final class LindverShadeEntity extends Entity implements GeoEntity, com.bich.shenron.temporal.TemporalClockOwner {
+    private static final EntityDataAccessor<Long> DATA_TEMPORAL_OFFSET=SynchedEntityData.defineId(
+            LindverShadeEntity.class,EntityDataSerializers.LONG);
+    @Override public long temporalOffset() { return entityData.get(DATA_TEMPORAL_OFFSET); }
+    @Override public void temporalOffset(long value) { entityData.set(DATA_TEMPORAL_OFFSET,value); }
+
     private static final EntityDataAccessor<Boolean> SHADOW =
             SynchedEntityData.defineId(LindverShadeEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Float> PLAYBACK_SPEED =
@@ -96,7 +101,7 @@ public final class LindverShadeEntity extends Entity implements GeoEntity {
         visual.finish = at;
         visual.lifetime = LindverShadowTrapSystem.TRAP_DURATION_TICKS;
         visual.trapCast = cast;
-        visual.entityData.set(TRAP_END, level.getGameTime() + LindverShadowTrapSystem.TRAP_DURATION_TICKS);
+        visual.entityData.set(TRAP_END, com.bich.shenron.temporal.TemporalEntityTime.time(visual) + LindverShadowTrapSystem.TRAP_DURATION_TICKS);
         visual.entityData.set(CHAIN_SCALE, owner.getScale());
         visual.entityData.set(SHADOW, true);
         visual.entityData.set(TRAP, true);
@@ -116,7 +121,7 @@ public final class LindverShadeEntity extends Entity implements GeoEntity {
     public boolean isShadow() { return this.entityData.get(SHADOW); }
     public boolean isTrap() { return this.entityData.get(TRAP); }
     public long getTrapBornTick() { return this.entityData.get(TRAP_END) - LindverShadowTrapSystem.TRAP_DURATION_TICKS; }
-    public int getTrapRemainingTicks() { return (int)Math.max(0, this.entityData.get(TRAP_END) - level().getGameTime()); }
+    public int getTrapRemainingTicks() { return (int)Math.max(0, this.entityData.get(TRAP_END) - com.bich.shenron.temporal.TemporalEntityTime.time(this)); }
     public int getTrapCast() { return trapCast; }
     public boolean isTrapOwnedBy(LindverEntity owner) {
         return isTrap() && caster == owner;
@@ -124,6 +129,7 @@ public final class LindverShadeEntity extends Entity implements GeoEntity {
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        builder.define(DATA_TEMPORAL_OFFSET,0L);
         builder.define(SHADOW, true);
         builder.define(PLAYBACK_SPEED, 1.0F);
         builder.define(TRAP, false);

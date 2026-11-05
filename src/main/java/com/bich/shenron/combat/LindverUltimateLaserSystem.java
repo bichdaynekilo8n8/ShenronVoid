@@ -18,7 +18,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** Server-owned channel. No target tracking, accelerated clock or catch-up damage. */
+/** Server-owned channel: live charge aim, then an immutable firing direction. */
 public final class LindverUltimateLaserSystem {
     public static final int CHARGE_TICKS = LindverUltimateLaserRules.CHARGE_TICKS;
     public static final int FIRE_TICKS = LindverUltimateLaserRules.FIRE_TICKS;
@@ -31,16 +31,26 @@ public final class LindverUltimateLaserSystem {
         final LindverEntity caster;
         final ServerLevel level;
         final UUID victim;
-        final Vec3 anchor, origin, direction;
-        final double[][] axes;
+        final Vec3 anchor, origin;
+        Vec3 direction;
+        double[][] axes;
+        boolean locked;
+        final boolean fixedAim;
         final long started;
         final boolean previousNoGravity;
         long lastTick;
         Beam(ServerLevel level, LindverEntity caster, LivingEntity target, Vec3 origin, Vec3 direction) {
             this.caster = caster; this.level = level; this.victim = target.getUUID();
-            this.anchor = caster.position(); this.origin = origin; this.direction = direction;
-            this.started = level.getGameTime(); this.lastTick = started;
+            this.anchor = caster.position(); this.origin = origin;
+            this.started = com.bich.shenron.temporal.TemporalEntityTime.time(caster); this.lastTick = started;
             this.previousNoGravity = caster.isNoGravity();
+            this.fixedAim = caster.isPhaseFiveUltimateShadow();
+            aim(direction);
+        }
+
+        void aim(Vec3 next) {
+            // Match the VECTOR3 wire precision before deriving either visuals or hit axes.
+            direction = new Vec3((float) next.x, (float) next.y, (float) next.z).normalize();
             Vec3 side = direction.cross(Math.abs(direction.y) > 0.99D
                     ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0)).normalize();
             Vec3 up = side.cross(direction).normalize();
@@ -54,8 +64,9 @@ public final class LindverUltimateLaserSystem {
                 && !caster.isRemoved() && !caster.isNoAi() && !caster.isSummoning()
                 && !ShenronStunHandler.isStunned(caster)
                 && !LindverCombatController.hasActiveAttack(caster)
+                && !caster.isPhaseFiveShadow()
                 && LindverRageSystem.getRage(caster) == 100
-                && level.getGameTime() >= caster.getPersistentData().getLong(COOLDOWN)
+                && com.bich.shenron.temporal.TemporalEntityTime.time(caster) >= caster.getPersistentData().getLong(COOLDOWN)
                 && !CHANNELS.containsKey(caster.getUUID())
                 && LindverTacticalAI.isEnemy(level, caster, target)
                 && caster.distanceToSqr(target) <= 36.0D * 36.0D
@@ -64,14 +75,32 @@ public final class LindverUltimateLaserSystem {
 
     public static boolean start(ServerLevel level, LindverEntity caster, LivingEntity target) {
         if (!canStart(level, caster, target)) return false;
-        Vec3 origin = caster.position().add(0, caster.getBbHeight() * 0.65D, 0);
+        return startChannel(level, caster, target, false);
+    }
+
+    /** Only the owned one-shot shade may bypass Rage and the native Ultimate cooldown. */
+    static boolean startShadow(ServerLevel level, LindverEntity caster, LivingEntity target) {
+        if (level == null || caster == null || caster.level() != level || !caster.isAlive()
+                || caster.isRemoved() || caster.isNoAi() || caster.isSummoning()
+                || ShenronStunHandler.isStunned(caster) || LindverCombatController.hasActiveAttack(caster)
+                || CHANNELS.containsKey(caster.getUUID())
+                || !ShenronPhase5LindverUltimateShadow.canBegin(level, caster, target)
+                || !LindverTacticalAI.isEnemy(level, caster, target)
+                || caster.distanceToSqr(target) > LindverUltimateLaserRules.RANGE * LindverUltimateLaserRules.RANGE
+                || !caster.hasLineOfSight(target)) return false;
+        return startChannel(level, caster, target, true);
+    }
+
+    private static boolean startChannel(ServerLevel level, LindverEntity caster, LivingEntity target, boolean shadow) {
+        Vec3 origin = caster.position().add(0, (float) (caster.getBbHeight() * 0.65D), 0);
         Vec3 aim = target.getBoundingBox().getCenter().subtract(origin);
         if (!Double.isFinite(aim.lengthSqr()) || aim.lengthSqr() < 1.0E-5D) return false;
-        if (!LindverRageSystem.consumeUltimate(caster)) return false;
+        if (!shadow && !LindverRageSystem.consumeUltimate(caster)) return false;
+        if (shadow) ShenronPhase5LindverUltimateShadow.markStarted(caster);
         Beam beam = new Beam(level, caster, target, origin, aim.normalize());
         CHANNELS.put(caster.getUUID(), beam);
         // Persist at acceptance: unloading/reloading cannot refund Rage or bypass recovery.
-        caster.getPersistentData().putLong(COOLDOWN,
+        if (!shadow) caster.getPersistentData().putLong(COOLDOWN,
                 beam.started + TOTAL_TICKS + LindverUltimateLaserRules.COOLDOWN_TICKS);
         caster.beginUltimateLaser(beam.direction, (float) (origin.y - beam.anchor.y),
                 (float) origin.distanceTo(visibleEnd(beam)), beam.started);
@@ -96,10 +125,12 @@ public final class LindverUltimateLaserSystem {
     public static void validate(ServerLevel level, LindverEntity caster) {
         Beam beam = CHANNELS.get(caster.getUUID());
         if (beam == null || beam.caster != caster) return;
-        long age = level.getGameTime() - beam.started;
-        boolean invalidTarget = age < CHARGE_TICKS
+        long age = com.bich.shenron.temporal.TemporalEntityTime.time(caster) - beam.started;
+        boolean invalidTarget = !beam.locked && age <= CHARGE_TICKS
                 && (!(level.getEntity(beam.victim) instanceof LivingEntity target)
-                    || !LindverTacticalAI.isEnemy(level, caster, target));
+                    || target.isRemoved() || !LindverTacticalAI.isEnemy(level, caster, target)
+                    || caster.distanceToSqr(target) > LindverUltimateLaserRules.RANGE
+                            * LindverUltimateLaserRules.RANGE);
         if (level != beam.level || !caster.isAlive() || caster.isRemoved() || caster.isNoAi()
                 || caster.isSummoning() || ShenronStunHandler.isStunned(caster)
                 || LindverCombatController.getCurrentSkillId(caster) != 14
@@ -125,13 +156,26 @@ public final class LindverUltimateLaserSystem {
         validate(level, caster);
         Beam beam = CHANNELS.get(caster.getUUID());
         if (beam == null || beam.caster != caster) return;
-        long now = level.getGameTime();
+        long now = com.bich.shenron.temporal.TemporalEntityTime.time(caster);
         if (now <= beam.lastTick) return;
         // Claim this world tick BEFORE any damage callback can reenter the channel.
         beam.lastTick = now;
         long age = now - beam.started;
+        if (!beam.locked) {
+            // Sample after entity movement, once per world tick, including the release boundary.
+            // If a tick was skipped, retain the last charge sample rather than track during fire.
+            if (!beam.fixedAim && age <= CHARGE_TICKS) {
+                LivingEntity target = (LivingEntity) level.getEntity(beam.victim);
+                Vec3 aim = target.getBoundingBox().getCenter().subtract(beam.origin);
+                // An overlapping target has no unique bearing: preserve the last valid direction.
+                if (Double.isFinite(aim.lengthSqr()) && aim.lengthSqr() >= 1.0E-5D)
+                    beam.aim(aim.normalize());
+            }
+            if (age >= CHARGE_TICKS) beam.locked = true;
+        }
+        hold(caster, beam);
         Vec3 end = visibleEnd(beam);
-        caster.updateUltimateLaser(LindverUltimateLaserRules.firing(age) ? 2 : 1,
+        caster.updateUltimateLaser(LindverUltimateLaserRules.firing(age) ? 2 : 1, beam.direction,
                 (float) beam.origin.distanceTo(end));
         if (age == CHARGE_TICKS)
             level.playSound(null, caster.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL,

@@ -15,6 +15,8 @@ public record ShenronDeathWaveOptions(int ownerId, int stage, int duration,
         implements ParticleOptions {
     public static final int CHARGE = 0;
     public static final int SHOCKWAVE = 1;
+    public static final int ANNIHILATION_CHARGE = 2;
+    public static final int ANNIHILATION_WAVE = 3;
 
     public static final MapCodec<ShenronDeathWaveOptions> MAP_CODEC = RecordCodecBuilder.mapCodec(instance ->
             instance.group(

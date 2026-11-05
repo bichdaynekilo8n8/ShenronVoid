@@ -63,8 +63,8 @@ public final class ShenronPhase5LindverShadow {
     }
 
     public static boolean canSummon(ShenronBossEntity owner) {
-        if (!(owner.level() instanceof ServerLevel level) || !owner.isAlive() || owner.isRemoved() || !owner.isPhase5()
-                || owner.isAwakening() || owner.isShadowClone() || owner.isDeathCharging()
+        if (!(owner.level() instanceof ServerLevel level) || !owner.isAlive() || owner.isRemoved()
+                || !owner.canUseFullPhase5Skills() || owner.isAwakening() || owner.isDeathCharging()
                 || owner.isDeathCinematic() || owner.isDeathLanding()) return false;
         CompoundTag state = owner.getPersistentData();
         if (!state.hasUUID(OWNER_ACTIVE)) return true;
@@ -76,8 +76,8 @@ public final class ShenronPhase5LindverShadow {
     }
 
     public static boolean summon(ServerLevel level, ShenronBossEntity owner, LivingEntity target) {
-        if (!owner.isAlive() || !owner.isPhase5() || owner.isAwakening()
-                || owner.isShadowClone() || !owner.isValidCombatTarget(target)
+        if (!owner.isAlive() || !owner.canUseFullPhase5Skills() || owner.isAwakening()
+                || !owner.isValidCombatTarget(target)
                 || !canSummon(owner)) return false;
         CompoundTag state = owner.getPersistentData();
         if (state.hasUUID(OWNER_ACTIVE)) {
@@ -100,7 +100,7 @@ public final class ShenronPhase5LindverShadow {
         shade.setPersistenceRequired();
         shade.getPersistentData().putUUID(OWNER, owner.getUUID());
         shade.getPersistentData().putUUID(VICTIM, target.getUUID());
-        shade.getPersistentData().putLong(BORN, level.getGameTime());
+        shade.getPersistentData().putLong(BORN, com.bich.shenron.temporal.TemporalEntityTime.time(shade));
         shade.getPersistentData().putBoolean(STARTED, false);
         // Reuse Lindver's collision-checked target-relative teleport formation.
         if (!LindverTacticalAI.blinkNear(level, shade, target, true)) return false;
@@ -150,11 +150,11 @@ public final class ShenronPhase5LindverShadow {
         }
         Entity foundOwner = level.getEntity(data.getUUID(OWNER));
         if (!(foundOwner instanceof ShenronBossEntity owner) || !owner.isAlive()
-                || owner.isRemoved() || !owner.isPhase5() || owner.isAwakening() || owner.isShadowClone()
+                || owner.isRemoved() || !owner.canUseFullPhase5Skills() || owner.isAwakening()
                 || owner.isDeathCharging() || owner.isDeathCinematic() || owner.isDeathLanding()
                 || !owner.getPersistentData().hasUUID(OWNER_ACTIVE)
                 || !owner.getPersistentData().getUUID(OWNER_ACTIVE).equals(shade.getUUID())
-                || level.getGameTime() - data.getLong(BORN) > MAX_LIFETIME) {
+                || com.bich.shenron.temporal.TemporalEntityTime.time(shade) - data.getLong(BORN) > MAX_LIFETIME) {
             dissolve(level, shade);
             return false;
         }
@@ -180,7 +180,7 @@ public final class ShenronPhase5LindverShadow {
         }
         shade.setTarget(target);
         int skill = data.getInt(SELECTED);
-        if (level.getGameTime() - data.getLong(BORN) > 100) {
+        if (com.bich.shenron.temporal.TemporalEntityTime.time(shade) - data.getLong(BORN) > 100) {
             dissolve(level, shade);
             return false;
         }

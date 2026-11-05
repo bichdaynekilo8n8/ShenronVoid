@@ -17,11 +17,16 @@ public final class ShenronInjuryEffect extends MobEffect {
     public ShenronInjuryEffect() { super(MobEffectCategory.HARMFUL, 0xC04491); }
 
     public static void apply(LivingEntity victim) {
-        if (victim.level().isClientSide || !victim.isAlive()) return;
+        apply(victim, ShenronInjuryRules.EFFECT_TICKS);
+    }
+
+    /** Reuse the same bounded stacks and incoming-damage handler for different skill durations. */
+    public static void apply(LivingEntity victim, int durationTicks) {
+        if (durationTicks <= 0 || victim.level().isClientSide || !victim.isAlive()) return;
         MobEffectInstance old = victim.getEffect(ModMobEffects.INJURY);
         int next = old == null ? 0 : ShenronInjuryRules.nextAmplifier(old.getAmplifier());
         victim.addEffect(new MobEffectInstance(ModMobEffects.INJURY,
-                ShenronInjuryRules.EFFECT_TICKS, next, false, true, true));
+                durationTicks, next, false, true, true));
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)

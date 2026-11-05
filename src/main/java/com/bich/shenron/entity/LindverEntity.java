@@ -53,10 +53,34 @@ import software.bernie.geckolib.util.GeckoLibUtil;
  * Grounded spear fighter with skill-owned temporary flight. No inherited vibration brain, digging,
  * darkness pulse or sonic attack behavior is ever constructed.
  */
-public final class LindverEntity extends Monster implements GeoEntity {
+public final class LindverEntity extends Monster implements GeoEntity, com.bich.shenron.temporal.TemporalClockOwner {
+    private static final EntityDataAccessor<Long> DATA_TEMPORAL_OFFSET=SynchedEntityData.defineId(
+            LindverEntity.class,EntityDataSerializers.LONG);
+    @Override public long temporalOffset() { return entityData.get(DATA_TEMPORAL_OFFSET); }
+    @Override public void temporalOffset(long value) { entityData.set(DATA_TEMPORAL_OFFSET,value); }
+
     /** Synced render flag; skill 19 uses the same rig, AI and combat state as Lindver. */
     private static final EntityDataAccessor<Boolean> DATA_PHASE5_SHADOW =
             SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.BOOLEAN);
+
+    private static final EntityDataAccessor<Boolean> DATA_PHASE5_ULTIMATE_SHADOW =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.BOOLEAN);
+
+    public boolean isPhaseFiveUltimateShadow() { return entityData.get(DATA_PHASE5_ULTIMATE_SHADOW); }
+
+    public void setPhaseFiveUltimateShadow(boolean shadow) {
+        if (!level().isClientSide) entityData.set(DATA_PHASE5_ULTIMATE_SHADOW, shadow);
+    }
+
+    @Override
+    public void move(net.minecraft.world.entity.MoverType type, Vec3 movement) {
+        if (isPhaseFiveUltimateShadow()) {
+            setDeltaMovement(Vec3.ZERO);
+            fallDistance = 0;
+            return;
+        }
+        super.move(type, movement);
+    }
 
     public boolean isPhaseFiveShadow() { return entityData.get(DATA_PHASE5_SHADOW); }
 
@@ -73,8 +97,12 @@ public final class LindverEntity extends Monster implements GeoEntity {
                 if (data.hasUUID(com.bich.shenron.combat.ShenronPhase5LindverShadow.OWNER)) {
                     java.util.UUID root = data.getUUID(
                             com.bich.shenron.combat.ShenronPhase5LindverShadow.OWNER);
-                    return root.equals(shenron.isShadowClone()
-                            ? shenron.getShadowOwnerUUID() : shenron.getUUID());
+                    if (level() instanceof net.minecraft.server.level.ServerLevel level
+                            && level.getEntity(root) instanceof ShenronBossEntity owner
+                            && owner.isPhase5Mirror()) {
+                        root = owner.getAllianceRootUUID();
+                    }
+                    return root.equals(shenron.getAllianceRootUUID());
                 }
             }
         }
@@ -164,8 +192,11 @@ public final class LindverEntity extends Monster implements GeoEntity {
         entityData.set(DATA_LASER_PHASE, 1);
         setCombatAnimationActive(true);
     }
-    public void updateUltimateLaser(int phase, float length) {
+    public void updateUltimateLaser(int phase, Vec3 direction, float length) {
         if (level().isClientSide) return;
+        // All beam fields are sent together by the normal synced-entity-data packet.
+        entityData.set(DATA_LASER_DIRECTION, new org.joml.Vector3f(
+                (float) direction.x, (float) direction.y, (float) direction.z));
         entityData.set(DATA_LASER_LENGTH, length);
         entityData.set(DATA_LASER_PHASE, phase);
     }
@@ -174,6 +205,46 @@ public final class LindverEntity extends Monster implements GeoEntity {
         entityData.set(DATA_LASER_PHASE, 0);
         entityData.set(DATA_LASER_LENGTH, 0.0F);
         setCombatAnimationActive(false);
+    }
+
+    private Vec3 previousLaserDirection;
+    private int laserDirectionReceivedTick;
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        // Capture the current displayed bearing before accepting the next server sample.
+        // Rotation packets have a separate interpolation clock, so never use them for the beam pose.
+        if (level().isClientSide && DATA_LASER_DIRECTION.equals(key)) {
+            previousLaserDirection = clientLaserDirection;
+            laserDirectionReceivedTick = tickCount;
+            var value = getUltimateLaserDirection();
+            clientLaserDirection = new Vec3(value.x, value.y, value.z).normalize();
+        }
+        if (level().isClientSide && (DATA_LASER_START.equals(key)
+                || (DATA_LASER_PHASE.equals(key) && getUltimateLaserPhase() == 0))) {
+            previousLaserDirection = null;
+            if (getUltimateLaserPhase() == 0) clientLaserDirection = null;
+        }
+        super.onSyncedDataUpdated(key);
+    }
+
+    private Vec3 clientLaserDirection;
+
+    /** One visual bearing for body, head, stance and warning. No client target prediction. */
+    public Vec3 getVisualUltimateLaserDirection(float partialTick) {
+        var value = getUltimateLaserDirection();
+        Vec3 current = new Vec3(value.x, value.y, value.z).normalize();
+        // Firing must snap to the released server bearing, then remain absolutely fixed.
+        if (getUltimateLaserPhase() != 1 || previousLaserDirection == null) return current;
+        float blend = Mth.clamp(tickCount - laserDirectionReceivedTick + partialTick, 0.0F, 1.0F);
+        // Interpolate angles rather than vectors: opposite bearings must never collapse to zero.
+        float fromYaw = (float) Math.toDegrees(Math.atan2(-previousLaserDirection.x, previousLaserDirection.z));
+        float toYaw = (float) Math.toDegrees(Math.atan2(-current.x, current.z));
+        double yaw = Math.toRadians(Mth.rotLerp(blend, fromYaw, toYaw));
+        double pitch = Mth.lerp(blend, Math.asin(Mth.clamp(previousLaserDirection.y, -1.0D, 1.0D)),
+                Math.asin(Mth.clamp(current.y, -1.0D, 1.0D)));
+        double horizontal = Math.cos(pitch);
+        return new Vec3(-Math.sin(yaw) * horizontal, Math.sin(pitch), Math.cos(yaw) * horizontal);
     }
 
     private float visualClawScale = 1.0F;
@@ -232,7 +303,8 @@ public final class LindverEntity extends Monster implements GeoEntity {
     /** Cosmetic sampling only; actual displacement includes skills which use setPos + ZERO velocity. */
     public void refreshWingAnimation() {
         if (level().isClientSide) return;
-        long now = level().getGameTime();
+        if (isPhaseFiveUltimateShadow()) { resetWingAnimation(); return; }
+        long now = com.bich.shenron.temporal.TemporalEntityTime.time(this);
         if (now == wingPreviousTick) return;
         boolean initial = wingPreviousTick == Long.MIN_VALUE;
         double dx = initial ? 0 : getX() - wingPreviousX;
@@ -411,7 +483,8 @@ public final class LindverEntity extends Monster implements GeoEntity {
     }
 
     public boolean isGroundMovementAllowed() {
-        return isAlive() && !isNoAi() && !isSummoning() && getUltimateLaserPhase() == 0
+        return isAlive() && !isNoAi() && !isSummoning() && !isPhaseFiveUltimateShadow()
+                && getUltimateLaserPhase() == 0
                 && !ShenronStunHandler.isStunned(this)
                 && !LindverCombatController.hasActiveAttack(this);
     }
@@ -700,8 +773,10 @@ public final class LindverEntity extends Monster implements GeoEntity {
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        builder.define(DATA_TEMPORAL_OFFSET,0L);
         super.defineSynchedData(builder);
         builder.define(DATA_PHASE5_SHADOW, false);
+        builder.define(DATA_PHASE5_ULTIMATE_SHADOW, false);
         builder.define(DATA_BOSS_MAX_HEALTH, 0.0F);
         builder.define(DATA_ACCELERATION_PERCENT, 0);
         builder.define(DATA_COMBAT_ANIMATING, false);
@@ -805,6 +880,12 @@ public final class LindverEntity extends Monster implements GeoEntity {
                 this.stopTriggeredAnim(controller, null);
         }
         super.tick();
+        if (level().isClientSide && getUltimateLaserPhase() != 0) {
+            Vec3 direction = getVisualUltimateLaserDirection(1.0F);
+            float aimYaw = (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
+            setYRot(aimYaw); setYBodyRot(aimYaw); setYHeadRot(aimYaw);
+            setXRot((float) -Math.toDegrees(Math.asin(Mth.clamp(direction.y, -1.0D, 1.0D))));
+        }
         if (level().isClientSide) {
             previousClawScale = visualClawScale;
             float targetScale = isDeadOrDying() || getClawStage() == 0 ? 1.0F
@@ -837,7 +918,9 @@ public final class LindverEntity extends Monster implements GeoEntity {
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        tag.putLong("ShenronTemporalClockOffset",temporalOffset());
         tag.putBoolean("ShenronVoidP5LindverShadow", isPhaseFiveShadow());
+        tag.putBoolean("ShenronVoidP5LindverUltimateShadow", isPhaseFiveUltimateShadow());
         tag.putInt("ShenronVoidLindverSummonTicks", getSummonTicksRemaining());
         tag.putInt("ShenronVoidLindverFarewellTicks", getFarewellTicks());
         if (farewellStart != null && farewellAnchor != null) {
@@ -862,7 +945,9 @@ public final class LindverEntity extends Monster implements GeoEntity {
         setBossMaximumHealth(maximum);
         phaseFourOwner = null;
         super.readAdditionalSaveData(tag);
+        temporalOffset(Math.max(0,tag.getLong("ShenronTemporalClockOffset")));
         this.entityData.set(DATA_PHASE5_SHADOW, tag.getBoolean("ShenronVoidP5LindverShadow"));
+        this.entityData.set(DATA_PHASE5_ULTIMATE_SHADOW, tag.getBoolean("ShenronVoidP5LindverUltimateShadow"));
         this.entityData.set(DATA_FAREWELL_TICKS, Mth.clamp(
                 tag.getInt("ShenronVoidLindverFarewellTicks"), 0, 59));
         if (tag.contains("ShenronFarewellStartX")) {

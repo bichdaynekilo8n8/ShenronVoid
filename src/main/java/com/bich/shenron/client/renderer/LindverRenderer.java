@@ -22,6 +22,12 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
     @Override
     protected void applyRotations(LindverEntity entity, PoseStack poseStack,
                                   float ageInTicks, float yaw, float partialTick, float scale) {
+        if (entity.getUltimateLaserPhase() != 0 && !entity.isDeadOrDying()) {
+            var direction = entity.getVisualUltimateLaserDirection(partialTick);
+            float aimYaw = (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
+            poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(180.0F - aimYaw));
+            return;
+        }
         if (entity.isPhaseFourFarewell()) {
             poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(180.0F - yaw));
             return;
@@ -40,6 +46,7 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
 
     @Override
     public Color getRenderColor(LindverEntity entity, float partialTick, int packedLight) {
+        if (entity.isPhaseFiveUltimateShadow()) return Color.ofRGBA(70, 38, 110, 128);
         if (entity.isPhaseFiveShadow()) {
             // Real GeckoLib animations, spectral violet tint and true 58% opacity.
             int alpha = Math.round(145.0F + 12.0F *

@@ -39,7 +39,7 @@ public final class LindverAerialAssaultSystem {
         boolean scored, rageRewarded, landingAttempted;
         Vec3 dashDestination=Vec3.ZERO, velocity=Vec3.ZERO, landing;
         final ArrayList<Orb> orbs=new ArrayList<>();
-        Flight(LindverEntity caster,ServerLevel level) { this.caster=caster;this.level=level;this.start=level.getGameTime(); }
+        Flight(LindverEntity caster,ServerLevel level) { this.caster=caster;this.level=level;this.start=com.bich.shenron.temporal.TemporalEntityTime.time(caster); }
     }
     private static final class Orb {
         Vec3 pos; final Vec3 heading; int ticks;
@@ -69,7 +69,7 @@ public final class LindverAerialAssaultSystem {
     public static void advance(ServerLevel level,LindverEntity caster,LivingEntity target) {
         Flight f=FLIGHTS.get(caster.getUUID());
         if(f==null||f.caster!=caster||f.level!=level)return;
-        long now=level.getGameTime();
+        long now=com.bich.shenron.temporal.TemporalEntityTime.time(caster);
         if(!caster.isAlive()||caster.isRemoved()||ShenronStunHandler.isStunned(caster)
                 ||!LindverTacticalAI.isEnemy(level,caster,target)||LindverLateSkillRules.aerialExpired(now,f.start)) {
             finish(caster);return;

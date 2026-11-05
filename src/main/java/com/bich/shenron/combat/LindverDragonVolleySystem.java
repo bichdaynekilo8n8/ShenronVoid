@@ -311,8 +311,8 @@ public final class LindverDragonVolleySystem {
         cloud.putDouble(X, point.x);
         cloud.putDouble(Y, point.y);
         cloud.putDouble(Z, point.z);
-        cloud.putLong(START, level.getGameTime());
-        cloud.putLong(END, level.getGameTime() + BREATH_ZONE_TICKS);
+        cloud.putLong(START, com.bich.shenron.temporal.TemporalEntityTime.time(boss));
+        cloud.putLong(END, com.bich.shenron.temporal.TemporalEntityTime.time(boss) + BREATH_ZONE_TICKS);
         cloud.putInt(VOLLEY, volley);
         clouds.add(cloud);
         data.put(CLOUDS_KEY, clouds);
@@ -324,7 +324,7 @@ public final class LindverDragonVolleySystem {
         ListTag saved = data.getList(CLOUDS_KEY, Tag.TAG_COMPOUND);
         ListTag next = new ListTag();
         Set<UUID> cloudVictims = new HashSet<>();
-        long now = level.getGameTime();
+        long now = com.bich.shenron.temporal.TemporalEntityTime.time(boss);
         CompoundTag lastHits = data.getCompound(CLOUD_HITS);
         // Expire old per-victim gates while retaining cooldowns shared across overlapping clouds.
         for (String key : new HashSet<>(lastHits.getAllKeys()))

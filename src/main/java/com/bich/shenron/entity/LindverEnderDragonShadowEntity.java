@@ -34,7 +34,12 @@ import net.neoforged.neoforge.event.EventHooks;
  * The server owns flight, swept damage and terrain destruction. The client
  * only interpolates the tracked position and draws the energy dragon.
  */
-public final class LindverEnderDragonShadowEntity extends Entity {
+public final class LindverEnderDragonShadowEntity extends Entity implements com.bich.shenron.temporal.TemporalClockOwner {
+    private static final EntityDataAccessor<Long> DATA_TEMPORAL_OFFSET=SynchedEntityData.defineId(
+            LindverEnderDragonShadowEntity.class,EntityDataSerializers.LONG);
+    @Override public long temporalOffset() { return entityData.get(DATA_TEMPORAL_OFFSET); }
+    @Override public void temporalOffset(long value) { entityData.set(DATA_TEMPORAL_OFFSET,value); }
+
     public static final double MAX_DISTANCE = LindverDragonShadowFlight.MAX_DISTANCE;
     public static final double FLIGHT_SPEED = LindverDragonShadowFlight.SPEED;
     public static final float VISUAL_SCALE = 1.2F;
@@ -81,7 +86,7 @@ public final class LindverEnderDragonShadowEntity extends Entity {
         if (shadow == null) return null;
         shadow.caster = owner;
         shadow.flight = new LindverDragonShadowFlight(point(origin), point(forward));
-        shadow.entityData.set(LAUNCH_TIME, level.getGameTime());
+        shadow.entityData.set(LAUNCH_TIME, com.bich.shenron.temporal.TemporalEntityTime.time(shadow));
         shadow.moveTo(origin.x, origin.y, origin.z,
                 (float) Math.toDegrees(Math.atan2(-forward.x, forward.z)),
                 (float) Math.toDegrees(-Math.atan2(forward.y, forward.horizontalDistance())));
@@ -98,6 +103,7 @@ public final class LindverEnderDragonShadowEntity extends Entity {
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        builder.define(DATA_TEMPORAL_OFFSET,0L);
         builder.define(LAUNCH_TIME, 0L);
         builder.define(DISSOLVE_TIME, -1L);
     }
@@ -106,7 +112,7 @@ public final class LindverEnderDragonShadowEntity extends Entity {
     public boolean isOwnedBy(LindverEntity owner) { return caster == owner; }
 
     public float getVisualAge(float partialTick) {
-        return (float) Math.max(0.0D, level().getGameTime() - entityData.get(LAUNCH_TIME) + partialTick);
+        return (float) Math.max(0.0D, com.bich.shenron.temporal.TemporalEntityTime.time(this) - entityData.get(LAUNCH_TIME) + partialTick);
     }
 
     public float getOpacity(float partialTick) {
@@ -114,7 +120,7 @@ public final class LindverEnderDragonShadowEntity extends Entity {
         long fadeStart = level().isClientSide && clientDissolveTime >= 0L
                 ? clientDissolveTime : entityData.get(DISSOLVE_TIME);
         float fadeOut = isDissolving() ? Mth.clamp(1.0F
-                - (level().getGameTime() - fadeStart + partialTick) / DISSOLVE_TICKS,
+                - (com.bich.shenron.temporal.TemporalEntityTime.time(this) - fadeStart + partialTick) / DISSOLVE_TICKS,
                 0.0F, 1.0F) : 1.0F;
         return 0.56F * fadeIn * fadeOut;
     }
@@ -124,7 +130,7 @@ public final class LindverEnderDragonShadowEntity extends Entity {
         super.onSyncedDataUpdated(accessor);
         if (level().isClientSide && DISSOLVE_TIME.equals(accessor) && isDissolving())
             // Start the visual fade on receipt; high ping must not consume its entire eight-tick window.
-            clientDissolveTime = level().getGameTime();
+            clientDissolveTime = com.bich.shenron.temporal.TemporalEntityTime.time(this);
     }
 
     @Override
@@ -152,7 +158,7 @@ public final class LindverEnderDragonShadowEntity extends Entity {
             return;
         }
         if (!(level() instanceof ServerLevel server)) return;
-        long now = server.getGameTime();
+        long now = com.bich.shenron.temporal.TemporalEntityTime.time(this);
         if (isDissolving()) {
             setDeltaMovement(Vec3.ZERO);
             if (now - entityData.get(DISSOLVE_TIME) >= DISSOLVE_TICKS) discard();
@@ -265,7 +271,7 @@ public final class LindverEnderDragonShadowEntity extends Entity {
     /** Idempotent completion/cancellation. No further hits after the fade starts. */
     public void beginDissolve() {
         if (level().isClientSide || isDissolving() || isRemoved()) return;
-        entityData.set(DISSOLVE_TIME, level().getGameTime());
+        entityData.set(DISSOLVE_TIME, com.bich.shenron.temporal.TemporalEntityTime.time(this));
         setDeltaMovement(Vec3.ZERO);
         LindverEnderDragonShadowSystem.onShadowFinished(caster, this);
     }

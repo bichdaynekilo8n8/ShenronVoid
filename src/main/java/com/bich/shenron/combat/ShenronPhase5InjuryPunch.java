@@ -14,7 +14,7 @@ import net.minecraft.world.phys.Vec3;
 public final class ShenronPhase5InjuryPunch {
     private ShenronPhase5InjuryPunch() { }
     public static void tick(ServerLevel level, ShenronBossEntity boss, LivingEntity target, int elapsed) {
-        if (!boss.isPhase5() || boss.isShadowClone() || boss.isAwakening() || !boss.isAlive()) return;
+        if (!boss.canUseFullPhase5Skills() || boss.isAwakening() || !boss.isAlive()) return;
         if (elapsed < ShenronInjuryRules.CHARGE_TICKS) {
             pull(level, boss);
             if (elapsed % 5 == 0)

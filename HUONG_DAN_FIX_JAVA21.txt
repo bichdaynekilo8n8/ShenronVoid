@@ -1,0 +1,51 @@
+SHENRON VOID - SUA LOI JAVA 25 / GRADLE 8.14.3
+
+Nguyen nhan: IntelliJ dang chon Java 25 de chay Gradle 8.14.3.
+Ban sua chon JDK 21 cho Gradle daemon, giu nguyen Gradle wrapper cua du an.
+
+CACH DUNG
+1. Dong project trong IntelliJ truoc khi chay bo sua.
+2. Giai nen TOAN BO noi dung ZIP vao thu muc DU AN CU, cung cap voi
+   build.gradle va gradlew.bat. KHONG giai nen bo sua vao ben trong src.
+   Vi du: C:\Users\ASUS\IdeaProjects\MDK-1.21.1-ModDevGradle-main
+3. Chay FIX_GRADLE_JAVA21.cmd (nhap dup). Khong can quyen Administrator.
+   Script tu tim JDK 21, ghi org.gradle.java.home vao gradle.properties,
+   ghim daemon ve Java 21 va bo lua chon Gradle JVM cu trong .idea/gradle.xml.
+   Cac file cau hinh duoc sao luu vao java21-fix-backup truoc khi script sua.
+4. Khi hien SUCCESS, mo lai project va chon Reload All Gradle Projects.
+5. Neu IntelliJ van bao Java 25, vao:
+   Settings > Build, Execution, Deployment > Build Tools > Gradle
+   chon Gradle JVM la JDK 21 vua duoc script in ra.
+   Neu giao dien hien Gradle JVM criteria, chon version 21.
+   File > Project Structure > Project > SDK: chon JDK 21.
+
+NEU KHONG TIM THAY JDK 21
+- Neu da cai o thu muc rieng, mo CMD tai thu muc du an va chay:
+  FIX_GRADLE_JAVA21.cmd -JdkHome "C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot"
+- Duong dan tren la vi du; phai tro den JDK 21 thuc te tren may.
+- Neu chua cai: dung IntelliJ Project SDK > Download JDK > version 21,
+  sau do chay lai bo sua. Khong chon JRE hoac Java 24/25.
+
+KIEM TRA SAU KHI SUA
+- Script chay gradlew.bat --version voi JAVA_HOME=JDK 21.
+- Sau khi sync thanh cong, trong Terminal cua IntelliJ chay:
+  .\gradlew.bat compileJava
+  .\gradlew.bat runClient
+- Neu Terminal van giu JAVA_HOME=25, doi JAVA_HOME cua Terminal sang JDK 21
+  hoac mo CMD va chay: set "JAVA_HOME=duong-dan-JDK-21"
+  roi chay lai lenh Gradle trong cua so do.
+
+PHAM VI BAN SUA
+- Toan bo file goc trong src duoc giu nguyen noi dung.
+- File tai len CHI co src; khong co build.gradle, settings.gradle,
+  gradle.properties, Gradle wrapper hay cau hinh IntelliJ goc.
+- Day la ma nguon kem bo sua de ap dung vao du an hien co,
+  khong phai project Gradle doc lap va khong phai file mod .jar.
+- Khong the chay sync/compile/runClient cua du an trong moi truong tao ban sua
+  vi thieu cac file build goc. Script Windows cung can duoc chay tren may ban.
+- Khong nang Gradle len 9.1.0 vi chua co cau hinh plugin de kiem tra tuong thich.
+
+TAI LIEU DOI CHIEU
+https://docs.gradle.org/8.14.3/release-notes.html
+https://docs.gradle.org/current/userguide/gradle_daemon.html
+https://www.jetbrains.com/help/idea/gradle-jvm-selection.html

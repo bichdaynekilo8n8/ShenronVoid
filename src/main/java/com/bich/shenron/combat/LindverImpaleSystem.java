@@ -138,7 +138,7 @@ public final class LindverImpaleSystem {
         if (!LindverMidSkillSupport.validCaster(level, boss, target)) { finish(boss); return; }
         CompoundTag data = boss.getPersistentData();
         if (data.getBoolean(RELEASED)) {
-            if (level.getGameTime() - data.getLong(RELEASE_AT) >= 6L) finish(boss);
+            if (com.bich.shenron.temporal.TemporalEntityTime.time(boss) - data.getLong(RELEASE_AT) >= 6L) finish(boss);
             return;
         }
         if (!data.getBoolean(GRIPPED)) {
@@ -176,7 +176,7 @@ public final class LindverImpaleSystem {
             finish(boss);
             return;
         }
-        long held = level.getGameTime() - data.getLong(HOLD_START);
+        long held = com.bich.shenron.temporal.TemporalEntityTime.time(boss) - data.getLong(HOLD_START);
         if (held < 0) { finish(boss); return; }
         if (!LindverLateSkillRules.holdFinished(held)) {
             Vec3 anchor = spearAnchor(boss, target, forward(data));
@@ -209,7 +209,7 @@ public final class LindverImpaleSystem {
         // Do not let finish() zero the freshly thrown victim's velocity.
         data.putBoolean(GRIPPED, false);
         data.putBoolean(RELEASED, true);
-        data.putLong(RELEASE_AT, level.getGameTime());
+        data.putLong(RELEASE_AT, com.bich.shenron.temporal.TemporalEntityTime.time(boss));
         boss.setLateSkillPose(LindverLateSkillRules.IMPALE_THROW);
     }
 
@@ -234,7 +234,7 @@ public final class LindverImpaleSystem {
 
         CompoundTag data = boss.getPersistentData();
         data.putBoolean(GRIPPED, true);
-        data.putLong(HOLD_START, level.getGameTime());
+        data.putLong(HOLD_START, com.bich.shenron.temporal.TemporalEntityTime.time(boss));
         data.putBoolean(HOLD_HIT, false);
         target.getPersistentData().putUUID(PINNED_BY, boss.getUUID());
         target.getPersistentData().putInt(PIN_CAST, data.getInt(CAST));
@@ -271,8 +271,8 @@ public final class LindverImpaleSystem {
         // Cancel an older throw marker if this victim is impaled again.
         clearThrow(data);
         data.putUUID(THROWN_BY, boss.getUUID());
-        data.putLong(THROW_START, level.getGameTime());
-        data.putLong(THROW_EXPIRY, level.getGameTime() + THROW_MAX_TICKS);
+        data.putLong(THROW_START, com.bich.shenron.temporal.TemporalEntityTime.time(victim));
+        data.putLong(THROW_EXPIRY, com.bich.shenron.temporal.TemporalEntityTime.time(victim) + THROW_MAX_TICKS);
         save(data, victim.position(), THROW_X, THROW_Y, THROW_Z);
         save(data, victim.position(), PREV_X, PREV_Y, PREV_Z);
         data.putDouble(THROW_DIR_X, direction.x);
@@ -308,11 +308,11 @@ public final class LindverImpaleSystem {
         Entity found = level.getEntity(data.getUUID(THROWN_BY));
         if (!(found instanceof LindverEntity boss) || !boss.isAlive()
                 || !victim.isAlive() || LindverCombatRules.timerExpired(
-                level.getGameTime(), data.getLong(THROW_EXPIRY))) {
+                com.bich.shenron.temporal.TemporalEntityTime.time(victim), data.getLong(THROW_EXPIRY))) {
             clearThrow(data);
             return;
         }
-        long age = level.getGameTime() - data.getLong(THROW_START);
+        long age = com.bich.shenron.temporal.TemporalEntityTime.time(victim) - data.getLong(THROW_START);
         Vec3 from = read(data, THROW_X, THROW_Y, THROW_Z);
         if (age < 0 || !valid(from)) { clearThrow(data); return; }
         double traveled = Math.hypot(victim.getX() - from.x, victim.getZ() - from.z);

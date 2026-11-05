@@ -40,7 +40,7 @@ public final class ShenronThrowCollisionHandler {
         distance = Math.max(18.0D, Math.min(24.0D, distance));
         CompoundTag data = victim.getPersistentData();
         data.putUUID(OWNER, boss.getUUID());
-        data.putLong(EXPIRES, level.getGameTime() + 50L);
+        data.putLong(EXPIRES, com.bich.shenron.temporal.TemporalEntityTime.time(victim) + 50L);
         data.putDouble(FROM_X, victim.getX());
         data.putDouble(FROM_Z, victim.getZ());
         data.putDouble(VECTOR_X, direction.x);
@@ -63,7 +63,7 @@ public final class ShenronThrowCollisionHandler {
         if (!(owner instanceof ShenronBossEntity boss) || !boss.isAlive()
                 || !boss.isPhase3() || !victim.isAlive()
                 || LindverCombatRules.timerExpired(
-                level.getGameTime(), data.getLong(EXPIRES))) {
+                com.bich.shenron.temporal.TemporalEntityTime.time(victim), data.getLong(EXPIRES))) {
             clear(data);
             return;
         }

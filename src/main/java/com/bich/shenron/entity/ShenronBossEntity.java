@@ -110,6 +110,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_PHASE3_SHADOW_CLONE =
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_PHASE5_MIRROR =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.BOOLEAN);
     // Trạng thái phát nhạc boss
     private static final EntityDataAccessor<Boolean> DATA_BOSS_MUSIC_ACTIVE =
             SynchedEntityData.defineId(
@@ -218,6 +220,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     private int bossMusicGraceTicks = 0;
     private java.util.UUID shadowOwner;
     private int shadowOwnerPhase = 2;
+    private long phase5MirrorExpiresAt;
+    private double phase5MirrorFrozenDamageGrowth = 1.0D;
     // Two persistent slots: unloaded clones still occupy their slot.
     // A clone releases its slot only when it actually dies / is removed.
     private final Set<UUID> ownedPhase2Clones = new HashSet<>();
@@ -258,6 +262,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     public void dissipateShadowClone() {
         if (!this.isShadowClone() || this.level().isClientSide) return;
         this.emitShadowCloneDissolve();
+        if (this.isPhase5Mirror()) com.bich.shenron.combat.ShenronPhase5Mirror.release(this);
         this.unregisterFromShadowOwner();
         this.discard();
     }
@@ -287,12 +292,53 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         return this.isShadowClone() && this.entityData.get(DATA_PHASE3_SHADOW_CLONE);
     }
 
+    public boolean isPhase5Mirror() {
+        return this.entityData.get(DATA_PHASE5_MIRROR);
+    }
+
+    public boolean canUseFullPhase5Skills() {
+        return this.isPhase5() && (!this.isShadowClone() || this.isPhase5Mirror());
+    }
+
+    public long getPhase5MirrorExpiresAt() { return phase5MirrorExpiresAt; }
+
+    /** Exact Phase-5 duplicate. Other Phase-2/3 shadow variants remain unchanged. */
+    public void initializePhase5Mirror(ShenronBossEntity original, LivingEntity focus, long expiresAt) {
+        if (this.level().isClientSide || original == null || original.isShadowClone()
+                || !original.isPhase5() || expiresAt <= this.level().getGameTime()) return;
+        this.entityData.set(DATA_SHADOW_CLONE, true);
+        this.entityData.set(DATA_PHASE3_SHADOW_CLONE, false);
+        this.entityData.set(DATA_PHASE5_MIRROR, true);
+        this.entityData.set(DATA_PHASE, PHASE_FIVE);
+        this.xpReward = 0;
+        this.shadowOwner = original.getUUID();
+        this.shadowOwnerPhase = PHASE_FIVE;
+        this.phase5MirrorExpiresAt = expiresAt;
+        this.phase5MirrorFrozenDamageGrowth = original.getAttackGrowthMultiplier();
+        this.aliveGrowthTicks = original.aliveGrowthTicks;
+        this.voidRageActive = original.voidRageActive;
+        this.enforceMaximumHealth();
+        copyShadowAttribute(original, Attributes.ATTACK_DAMAGE, 1.0F);
+        copyShadowAttribute(original, Attributes.MOVEMENT_SPEED, 1.0F);
+        copyShadowAttribute(original, Attributes.FLYING_SPEED, 1.0F);
+        copyShadowAttribute(original, Attributes.KNOCKBACK_RESISTANCE, 1.0F);
+        copyShadowAttribute(original, Attributes.SCALE, 1.0F);
+        this.entityData.set(DATA_SHIELD, original.getShield());
+        this.setHealthFromBossLogic(original.getHealth());
+        this.setTargetFromBossLogic(focus);
+        this.setInvulnerable(true);
+        this.setNoGravity(true);
+        this.setAirborne(true);
+        this.ensurePhase2FlightNavigation();
+        this.setPersistenceRequired();
+    }
+
     public java.util.UUID getShadowOwnerUUID() {
         return shadowOwner;
     }
 
     public float getAttackOutputScale() {
-        return isPhase3Clone() ? PHASE3_SHADOW_STATS_FACTOR
+        return isPhase5Mirror() ? 1.0F : isPhase3Clone() ? PHASE3_SHADOW_STATS_FACTOR
                 : (isShadowClone() ? SHADOW_STATS_FACTOR : 1.0F);
     }
 
@@ -322,7 +368,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     /** Phase 3 skill 8: four larger, faster and stronger attack-only shadows. */
     public void initializePhase3Clone(ShenronBossEntity original) {
-        if (this.level().isClientSide || original.isShadowClone()
+        if (this.level().isClientSide || (original.isShadowClone() && !original.isPhase5Mirror())
                 || !original.hasAdvancedCombatSkills()) return;
         this.entityData.set(DATA_SHADOW_CLONE, true);
         this.xpReward = 0;
@@ -505,7 +551,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             if (focus != null) this.setTargetFromBossLogic(focus);
         }
 
-        if (!this.isShadowClone() && this.tickCount >= this.nextFlightDecisionTick
+        if ((!this.isShadowClone() || this.isPhase5Mirror()) && this.tickCount >= this.nextFlightDecisionTick
                 && !this.isSpecialSkillCasting() && !this.isUltimateCasting()) {
             if (!this.flightNavigationInstalled) {
                 boolean tacticalTakeoff = focus != null && (
@@ -543,7 +589,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
         if (focus == null) {
             // No opponent: land and patrol on foot instead of idling in the sky.
-            if (!this.isShadowClone()) beginTacticalLanding();
+            if (!this.isShadowClone() || this.isPhase5Mirror()) beginTacticalLanding();
             this.previousFlightCheckPosition = this.position();
             this.flightStuckTicks = 0;
             return;
@@ -579,7 +625,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         } else {
             double orbitRadius = this.isPhase3() ? 5.0D
                     : (this.getShieldRatio() < 0.30F ? 7.4D : 6.2D);
-            double orbitDirection = this.isShadowClone() ? -1.0D
+            double orbitDirection = this.isShadowClone() && !this.isPhase5Mirror() ? -1.0D
                     : ((this.getId() & 1) == 0 ? 1.0D : -1.0D);
             double orbitAngle = this.tickCount * 0.052D * orbitDirection
                     + this.getId() * 1.618D;
@@ -592,7 +638,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             }
         }
 
-        double speed = this.isShadowClone() ? 0.92D
+        double speed = this.isShadowClone() && !this.isPhase5Mirror() ? 0.92D
                 : (this.isVoidRage() ? 1.36D : (this.isPhase3() ? 1.28D : 1.18D));
         if (horizontalDistance > 24.0D) speed *= 1.18D;
         if (this.isSpecialSkillCasting()) {
@@ -678,12 +724,20 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         if (other instanceof LindverEntity lindver && lindver.isPhaseFiveShadow()
                 && lindver.isAlliedTo(this)) return true;
         if (other instanceof ShenronBossEntity shenron) {
-            UUID thisRoot = this.isShadowClone() ? this.shadowOwner : this.getUUID();
-            UUID otherRoot = shenron.isShadowClone()
-                    ? shenron.shadowOwner : shenron.getUUID();
+            UUID thisRoot = this.getAllianceRootUUID();
+            UUID otherRoot = shenron.getAllianceRootUUID();
             if (thisRoot != null && thisRoot.equals(otherRoot)) return true;
         }
         return super.isAlliedTo(other);
+    }
+
+    public UUID getAllianceRootUUID() {
+        if (!this.isShadowClone() || this.shadowOwner == null) return this.getUUID();
+        if (this.level() instanceof ServerLevel level
+                && level.getEntity(this.shadowOwner) instanceof ShenronBossEntity mirror
+                && mirror.isPhase5Mirror() && mirror.shadowOwner != null)
+            return mirror.shadowOwner;
+        return this.shadowOwner;
     }
 
     /** Khoa MAX_HEALTH dung theo phase: modifier ngoai y muon deu bi xoa. */
@@ -805,6 +859,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             case AWAKENING, PHASE_TWO -> PHASE_TWO_MAX_HEALTH;
             default -> PHASE_ONE_MAX_HEALTH;
         };
+        if (this.isPhase5Mirror()) return configured;
         if (this.isPhase3Clone()) return configured * PHASE3_SHADOW_HEALTH_FACTOR;
         return this.isShadowClone() ? configured * SHADOW_STATS_FACTOR : configured;
     }
@@ -874,6 +929,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     /** He so sat thuong: 1 giay = +0.001% so voi sat thuong goc. */
     public double getAttackGrowthMultiplier() {
+        if (this.isPhase5Mirror()) return this.phase5MirrorFrozenDamageGrowth;
         long secondsAlive = this.aliveGrowthTicks / ATTACK_GROWTH_TICKS_PER_SECOND;
         double growth = 1.0D + secondsAlive * ATTACK_GROWTH_PER_SECOND;
         double missingHp = this.getMaxHealth() > 0.0F
@@ -973,8 +1029,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     private static final int ULTIMATE_COOLDOWN_TICKS = 900;
     private static final int RAGE_ULTIMATE_COOLDOWN_TICKS = 600;
-    // Append-only order matches ShenronPhase2CombatGoal.Skill (Phase-5 skill 20 appended last).
-    private static final int PHASE2_SKILL_COUNT = 25;
+    // Append-only order matches ShenronPhase2CombatGoal.Skill (skill 28 appended last).
+    // Old 28-element cooldown arrays are read compatibly by the load loop below.
+    private static final int PHASE2_SKILL_COUNT = 33;
     private static final int MAX_SAVED_SKILL_COOLDOWN = 12_000;
     private int ultimateCooldownTicks = 0;
     private int ultimateCastTicks = 0;
@@ -1107,11 +1164,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                 .horizontalDistanceSqr() > 0.045D;
 
         this.comboQueue.clear();
-        this.comboFinisherArmed = this.isPhase2() && !this.isShadowClone();
+        this.comboFinisherArmed = this.isPhase2() && (!this.isShadowClone() || this.isPhase5Mirror());
 
         AttackType firstAttack;
 
-        if (this.isShadowClone()) {
+        if (this.isShadowClone() && !this.isPhase5Mirror()) {
             // Shadows have only the two basic attacks; skill 1/2 are selected by the skill AI.
             firstAttack = distance > 3.6D ? AttackType.VOID_PULSE : AttackType.VOID_SLASH;
         } else if (this.isPhase1()) {
@@ -2087,6 +2144,46 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     private static final EntityDataAccessor<Integer> DATA_PHASE5_AWAKENING_TICKS =
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.INT);
 
+    // 0 outside the 12-second charge; synced for late-tracking animation.
+    private static final EntityDataAccessor<Integer> DATA_ANNIHILATION_CHARGE_TICKS =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.INT);
+
+    public int getAnnihilationChargeTicks() {
+        return this.entityData.get(DATA_ANNIHILATION_CHARGE_TICKS);
+    }
+
+    private static final EntityDataAccessor<Long> DATA_TEMPORAL_END =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
+
+    private int temporalClientSteps = 1;
+    public void setTemporalClientSteps(int steps) { this.temporalClientSteps = steps; }
+    public float temporalRenderPartial(float partial) {
+        return partial * this.temporalClientSteps - (this.temporalClientSteps - 1);
+    }
+    public long getTemporalEndTick() { return this.entityData.get(DATA_TEMPORAL_END); }
+    public void setTemporalEndTick(long value) {
+        if (!(this.level() instanceof ServerLevel serverLevel) || this.getTemporalEndTick() == value) return;
+        this.entityData.set(DATA_TEMPORAL_END, value);
+        // Send activation/expiration immediately instead of waiting for the normal tracker interval.
+        serverLevel.getChunkSource().broadcast(this,
+                new net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket(this.getId(),
+                        java.util.List.of(SynchedEntityData.DataValue.create(DATA_TEMPORAL_END, value))));
+    }
+
+    public boolean isAnnihilationCharging() {
+        return this.isPhase5() && this.getAnnihilationChargeTicks() > 0;
+    }
+
+    /** Server-only; intentionally not saved across world reloads. */
+    public void setAnnihilationChargeTicks(int ticks) {
+        if (this.level().isClientSide) return;
+        int safeTicks = Mth.clamp(ticks, 0, 240);
+        this.entityData.set(DATA_ANNIHILATION_CHARGE_TICKS, safeTicks);
+        if (safeTicks > 0) this.setInvulnerable(true);
+        else if (!this.isPhase4() && !this.isAwakening() && !this.isDeathCharging()
+                && !this.isDeathCinematic() && !this.isDeathLanding()) this.setInvulnerable(false);
+    }
+
     private static final EntityDataAccessor<java.util.Optional<UUID>> DATA_SHIELD_BAR_UUID =
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.OPTIONAL_UUID);
 
@@ -2975,10 +3072,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     // SHIELD - SERVER AUTHORITATIVE
     // ==============================
     public float getShield() {
-        return this.isShadowClone() ? 0.0F : this.entityData.get(DATA_SHIELD);
+        return this.isShadowClone() && !this.isPhase5Mirror()
+                ? 0.0F : this.entityData.get(DATA_SHIELD);
     }
     public float getMaxShield() {
-        if (this.isShadowClone()) return 0.0F;
+        if (this.isShadowClone() && !this.isPhase5Mirror()) return 0.0F;
         if (this.isPhase4()) return PHASE_FOUR_MAX_SHIELD;
         if (this.isPhase5()) return PHASE_FIVE_MAX_SHIELD;
         if (this.isPhase3()) return PHASE_THREE_MAX_SHIELD;
@@ -2988,9 +3086,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     public void setShield(float amount) {
 
         // Chi server duoc thay doi giap
-        if (this.level().isClientSide || this.isShadowClone()) {
+        if (this.level().isClientSide || (this.isShadowClone() && !this.isPhase5Mirror())) {
             return;
         }
+
+        if (this.isAnnihilationCharging() && amount < this.getShield()) return;
 
         float oldShield = this.getShield();
         if (this.isPhase5() && oldShield <= 0.0F && this.shieldRegenTicks > 0
@@ -3031,8 +3131,48 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                 this.getShield() + amount
         );
     }
+    /** Skill 26 restores 24 shield even during the broken-shield recovery window. */
+    public void healShieldFromMeteorShower() {
+        if (this.level().isClientSide || !this.canUseFullPhase5Skills() || !this.isAlive()) return;
+        // Explicit skill recovery may bypass the ordinary regen lock.
+        if (this.getShield() <= 0.0F) {
+            this.shieldRegenTicks = 0;
+            this.phase5ShieldMendTicks = 0;
+        }
+        this.healShield(24.0F);
+    }
+
+    /** Skill 27 is useful whenever any shield is missing, including a broken shield. */
+    public boolean canCastPhase5ShieldRestoration() {
+        return !this.level().isClientSide && this.canUseFullPhase5Skills()
+                && this.isAlive() && !this.isRemoved() && !this.isAwakening()
+                && !this.isDeathCharging() && !this.isDeathLanding() && !this.isDeathCinematic()
+                && this.getMaxShield() > 0.0F && this.getShield() < this.getMaxShield();
+    }
+
+    /** Apply once at cast START; this skill never modifies health or other cooldowns. */
+    public boolean castPhase5ShieldRestoration() {
+        if (!this.canCastPhase5ShieldRestoration()
+                || !(this.level() instanceof ServerLevel serverLevel)) return false;
+        if (this.getShield() <= 0.0F) {
+            this.shieldRegenTicks = 0;
+            this.phase5ShieldMendTicks = 0;
+        }
+        // healShield uses the existing authoritative maximum-shield clamp.
+        this.healShield(this.getMaxShield() * 0.20F);
+        serverLevel.sendParticles(ParticleTypes.ELECTRIC_SPARK,
+                this.getX(), this.getY() + 1.2D, this.getZ(),
+                24, 0.65D, 0.85D, 0.65D, 0.035D);
+        serverLevel.sendParticles(ParticleTypes.END_ROD,
+                this.getX(), this.getY() + 1.2D, this.getZ(),
+                16, 0.55D, 0.75D, 0.55D, 0.025D);
+        serverLevel.playSound(null, this.blockPosition(), SoundEvents.BEACON_ACTIVATE,
+                SoundSource.HOSTILE, 0.9F, 1.25F);
+        return true;
+    }
+
     public void restoreFullShield() {
-        if (this.level().isClientSide || this.isShadowClone()) {
+        if (this.level().isClientSide || (this.isShadowClone() && !this.isPhase5Mirror())) {
             return;
         }
 
@@ -3132,7 +3272,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         );
     }
     private void tickShieldRegeneration() {
-        if (this.level().isClientSide || this.isShadowClone() || this.isAwakening()) return;
+        if (this.level().isClientSide || (this.isShadowClone() && !this.isPhase5Mirror())
+                || this.isAwakening()) return;
         if (this.shieldRegenTicks > 0) {
             if (this.isPhase5() && this.phase5ShieldBrokenAt == this.level().getGameTime()) return;
             this.phase5ShieldMendTicks = 0;
@@ -3397,14 +3538,29 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     // AI CHIEN DAU
     // ==============================
     @Override
+    public void lerpTo(double x, double y, double z, float yaw, float pitch, int steps) {
+        super.lerpTo(x, y, z, yaw, pitch, this.level().isClientSide
+                && com.bich.shenron.temporal.TemporalDominion.active(this) ? steps * 3 : steps);
+    }
+
+    @Override
+    public void lerpHeadTo(float yaw, int steps) {
+        super.lerpHeadTo(yaw, this.level().isClientSide
+                && com.bich.shenron.temporal.TemporalDominion.active(this) ? steps * 3 : steps);
+    }
+
+    @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
 
         builder.define(DATA_PHASE, PHASE_ONE);
         builder.define(DATA_SHADOW_CLONE, false);
         builder.define(DATA_PHASE3_SHADOW_CLONE, false);
+        builder.define(DATA_PHASE5_MIRROR, false);
         builder.define(DATA_PHASE3_AWAKENING, false);
         builder.define(DATA_PHASE5_AWAKENING_TICKS, 0);
+        builder.define(DATA_ANNIHILATION_CHARGE_TICKS, 0);
+        builder.define(DATA_TEMPORAL_END, 0L);
         builder.define(DATA_SHIELD_BAR_UUID, java.util.Optional.empty());
         builder.define(DATA_PHASE4_SUMMON_TICKS, PHASE4_SUMMON_TOTAL_TICKS);
         builder.define(DATA_ULTIMATE_CASTING, false);
@@ -3428,6 +3584,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         tag.putFloat("ShenronConfiguredMaxHealth", this.getMaxHealth());
         tag.putBoolean("ShenronShadowClone", isShadowClone());
         tag.putBoolean("ShenronPhase3ShadowClone", isPhase3Clone());
+        tag.putBoolean("ShenronPhase5Mirror", isPhase5Mirror());
+        if (isPhase5Mirror()) {
+            tag.putLong("ShenronPhase5MirrorExpiresAt", phase5MirrorExpiresAt);
+            tag.putDouble("ShenronPhase5MirrorFrozenDamageGrowth", phase5MirrorFrozenDamageGrowth);
+        }
         if (shadowOwner != null) tag.putUUID("ShenronShadowOwner", shadowOwner);
         if (isShadowClone()) tag.putInt("ShenronShadowOwnerPhase", shadowOwnerPhase);
         int cloneSlot = 0;
@@ -3540,6 +3701,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     @Override
     public boolean isInvulnerableTo(DamageSource source) {
         // Chan ngay tai Entity, truoc moi event/reduction cua vanilla va mod.
+        if (this.isPhase5Mirror()) return true;
+        if (this.isAnnihilationCharging()) return true;
         if (this.isPhase4()) return true;
         if (ShenronDamageRules.isImmuneDamage(source)) return true;
         return super.isInvulnerableTo(source);
@@ -3547,6 +3710,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
+        if (this.isPhase5Mirror()) return false;
+        if (this.isAnnihilationCharging()) return false;
         if(com.bich.shenron.combat.ShenronSwordDamage.blocksReturn(this,source)) return false;
         if (this.isPhase4()) return false;
         if (this.isDeathCharging() || this.isDeathCinematic() || this.isDeathLanding()) return false;
@@ -3585,6 +3750,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         this.entityData.set(DATA_SHADOW_CLONE, tag.getBoolean("ShenronShadowClone"));
         this.entityData.set(DATA_PHASE3_SHADOW_CLONE,
                 tag.getBoolean("ShenronPhase3ShadowClone"));
+        this.entityData.set(DATA_PHASE5_MIRROR, tag.getBoolean("ShenronPhase5Mirror"));
         this.xpReward = this.isShadowClone() ? 0 : 1000;
         int savedPhase = tag.contains("ShenronPhase")
                 ? Mth.clamp(tag.getInt("ShenronPhase"), PHASE_ONE, PHASE_FIVE)
@@ -3606,6 +3772,10 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         this.entityData.set(DATA_SHADOW_CLONE, tag.getBoolean("ShenronShadowClone"));
         this.entityData.set(DATA_PHASE3_SHADOW_CLONE,
                 tag.getBoolean("ShenronPhase3ShadowClone"));
+        this.entityData.set(DATA_PHASE5_MIRROR, tag.getBoolean("ShenronPhase5Mirror"));
+        this.phase5MirrorExpiresAt = tag.getLong("ShenronPhase5MirrorExpiresAt");
+        this.phase5MirrorFrozenDamageGrowth = tag.contains("ShenronPhase5MirrorFrozenDamageGrowth")
+                ? Math.max(1.0D, tag.getDouble("ShenronPhase5MirrorFrozenDamageGrowth")) : 1.0D;
         this.shadowOwner = tag.hasUUID("ShenronShadowOwner")
                 ? tag.getUUID("ShenronShadowOwner") : null;
         this.ownedPhase2Clones.clear();
@@ -3689,7 +3859,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         float savedShield = tag.contains("ShenronShield")
                 ? tag.getFloat("ShenronShield")
                 : legacyMaxShield;
-        float migratedShield = this.isShadowClone() ? 0.0F
+        float migratedShield = this.isShadowClone() && !this.isPhase5Mirror() ? 0.0F
                 : savedShield / legacyMaxShield * this.getMaxShield();
 
         this.entityData.set(
@@ -3865,7 +4035,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         // Khi tai lai, Awakening da duoc chuyen thanh Phase 2 truoc khi luu.
         // Xoa co bat tu duoc Entity luu trong NBT de tranh bat tu vinh vien.
         this.setInvulnerable(this.isPhase4() || resumePhase3Awakening || resumePhase5Awakening || resumeDeathCinematic
-                || resumeDeathLanding || resumeDeathCharging);
+                || resumeDeathLanding || resumeDeathCharging || this.isPhase5Mirror());
         this.setInvisible(this.isPhase4() && !this.isPhaseFourSummoning());
         this.setNoAi(this.isPhase4() || resumePhase5Awakening || resumeDeathCinematic
                 || resumeDeathLanding || resumeDeathCharging);
@@ -3876,6 +4046,12 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     }
     @Override
     public void tick() {
+        if (!this.level().isClientSide && this.isPhase5Mirror()
+                && (this.level().getGameTime() >= this.phase5MirrorExpiresAt
+                    || this.phase5MirrorExpiresAt <= 0L)) {
+            this.dissipateShadowClone();
+            return;
+        }
         // A lethal hit may have already primed vanilla's client death timer
         // before the synchronized 20-second cinematic flag arrives. Vanilla
         // normally removes a living entity after 20 death ticks (one second).
@@ -3940,8 +4116,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                 if (this.shadowOwner == null
                         || !(this.level() instanceof ServerLevel currentLevel)
                         || !(currentLevel.getEntity(this.shadowOwner) instanceof ShenronBossEntity owner)
-                        || !owner.isAlive() || owner.isShadowClone()
-                        || owner.getCombatPhase() != this.shadowOwnerPhase) {
+                        || !owner.isAlive() || (owner.isShadowClone() && !owner.isPhase5Mirror())
+                        || owner.getCombatPhase() != this.shadowOwnerPhase
+                        || (this.isPhase5Mirror() && (owner.isAwakening()
+                            || owner.isDeathCharging() || owner.isDeathCinematic()
+                            || owner.isDeathLanding()))) {
                     this.dissipateShadowClone();
                     return;
                 }
@@ -4153,6 +4332,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                     // Idle/Walk khong duoc tranh bone voi animation bien hinh
                     if (this.isDeathCharging() || this.isDeathCinematic()
                             || this.isAwakening() || this.isUltimateCasting()
+                            || this.isAnnihilationCharging()
                             || com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(this)!=null) {
                         return PlayState.STOP;
                     }
@@ -4220,6 +4400,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                         .triggerableAnim(
                                 "void_grasp", VOID_GRASP_ANIMATION)
                         .triggerableAnim(
+                                "random_teleport", VOID_GRASP_ANIMATION)
+                        .triggerableAnim(
                                 "dark_meteor", DARK_METEOR_ANIMATION)
                         .triggerableAnim(
                                 "void_rage", VOID_RAGE_ANIMATION)
@@ -4230,6 +4412,10 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                         .triggerableAnim(
                                 "sky_lasers", SKY_LASERS_ANIMATION)
                         .triggerableAnim(
+                                "meteor_shower", RawAnimation.begin().thenPlay("animation.shenron.meteor_shower"))
+                        .triggerableAnim(
+                                "thunderstorm", SKY_LASERS_ANIMATION)
+                        .triggerableAnim(
                                 "shadow_clones", SHADOW_CLONES_ANIMATION)
                         .triggerableAnim(
                                 "giant_sword", GIANT_SWORD_ANIMATION)
@@ -4239,6 +4425,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                                 "throat_grab", THROAT_GRAB_ANIMATION)
                         .triggerableAnim(
                                 "inherited_heal", INHERITED_HEAL_ANIMATION)
+                        .triggerableAnim(
+                                "shield_restoration", INHERITED_HEAL_ANIMATION)
                         .triggerableAnim(
                                 "phase3_clones", PHASE3_CLONES_ANIMATION)
                         .triggerableAnim(
@@ -4260,6 +4448,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                         .triggerableAnim(
                                 "void_orb", VOID_ORB_ANIMATION)
                         .triggerableAnim("injury_punch", RawAnimation.begin().thenPlay("animation.shenron.injury_punch"))
+                        .triggerableAnim("absolute_annihilation", RawAnimation.begin()
+                                .thenPlayAndHold("animation.shenron.absolute_annihilation"))
         );
     }
     private boolean voidRageActive = false;
@@ -5234,6 +5424,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             this.releasePursuitChunkTicket();
         }
         if (!this.level().isClientSide && reason.shouldDestroy()) {
+            if (this.isPhase5Mirror()) com.bich.shenron.combat.ShenronPhase5Mirror.release(this);
             LindverEntity body = this.getPhaseFourLindver();
             this.phase4LindverUUID = null;
             this.phase4BodyHandle = null;

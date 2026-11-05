@@ -24,8 +24,10 @@ public final class LindverUltimateLaserLifecycle {
             LindverCombatController.cancelUltimate(boss);
     }
     @SubscribeEvent public static void left(EntityLeaveLevelEvent event) {
-        if (event.getEntity() instanceof LindverEntity boss && event.getLevel() instanceof ServerLevel)
+        if (event.getEntity() instanceof LindverEntity boss && event.getLevel() instanceof ServerLevel level) {
             LindverCombatController.cancelUltimate(boss);
+            if (boss.isPhaseFiveUltimateShadow()) ShenronPhase5LindverUltimateShadow.releaseOwner(level, boss);
+        }
     }
     @SubscribeEvent public static void died(LivingDeathEvent event) {
         if (!event.isCanceled() && event.getEntity() instanceof LindverEntity boss
