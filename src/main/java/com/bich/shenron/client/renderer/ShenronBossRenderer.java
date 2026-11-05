@@ -31,6 +31,9 @@ public class ShenronBossRenderer
         if(com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(entity)!=null)
             return entity.shouldRenderAtSqrDistance(entity.distanceToSqr(cameraX,cameraY,cameraZ))
                     && frustum.isVisible(entity.getBoundingBox().inflate(12*entity.getScale()));
+        if (entity.hasOrbitalShields() && com.bich.shenron.combat.ShenronOrbitalShields.valid(entity))
+            return frustum.isVisible(entity.getBoundingBox().inflate(Math.max(5.0D,
+                    com.bich.shenron.combat.ShenronOrbitalShields.radius(entity) + 1.0D)));
         if (entity.isPhaseFiveAwakening())
             return frustum.isVisible(entity.getBoundingBox().inflate(34, 18, 34));
         // The lying model spans horizontally and then floats 10 blocks above
@@ -157,6 +160,7 @@ public class ShenronBossRenderer
         if (capture != null) capture.finish();
         com.bich.shenron.client.temporal.TemporalFieldRenderer.render(entity, partialTick, poseStack, buffers);
         ShenronSovereignRenderer.render(entity, partialTick, poseStack, buffers);
+        ShenronOrbitalShieldRenderer.render(entity, partialTick, poseStack, buffers);
         if (entity.isDeathCinematic()) {
             ShenronDragonDeathRays.render(poseStack, buffers,
                     entity.getDeathCinematicTicks() + partialTick);

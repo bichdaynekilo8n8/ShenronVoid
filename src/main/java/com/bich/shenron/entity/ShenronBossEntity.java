@@ -1029,9 +1029,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     private static final int ULTIMATE_COOLDOWN_TICKS = 900;
     private static final int RAGE_ULTIMATE_COOLDOWN_TICKS = 600;
-    // Append-only order matches ShenronPhase2CombatGoal.Skill (skill 28 appended last).
+    // Append-only order matches ShenronPhase2CombatGoal.Skill (skill 29 appended last).
     // Old 28-element cooldown arrays are read compatibly by the load loop below.
-    private static final int PHASE2_SKILL_COUNT = 33;
+    private static final int PHASE2_SKILL_COUNT = 34;
     private static final int MAX_SAVED_SKILL_COOLDOWN = 12_000;
     private int ultimateCooldownTicks = 0;
     private int ultimateCastTicks = 0;
@@ -2155,6 +2155,29 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     private static final EntityDataAccessor<Long> DATA_TEMPORAL_END =
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
 
+    public float getOrbitalShieldDurability(int slot) {
+        return slot >= 0 && slot < DATA_ORBITAL_SHIELDS.size()
+                ? this.entityData.get(DATA_ORBITAL_SHIELDS.get(slot)) : 0.0F;
+    }
+    public void setOrbitalShieldDurability(int slot, float value) {
+        if (!this.level().isClientSide && slot >= 0 && slot < DATA_ORBITAL_SHIELDS.size())
+            this.entityData.set(DATA_ORBITAL_SHIELDS.get(slot),
+                    com.bich.shenron.combat.ShenronOrbitalShieldRules.clamp(value));
+    }
+    public boolean hasOrbitalShields() {
+        for (int i = 0; i < DATA_ORBITAL_SHIELDS.size(); i++)
+            if (this.getOrbitalShieldDurability(i) > 0.0F) return true;
+        return false;
+    }
+    public long getOrbitalShieldBorn() { return this.entityData.get(DATA_ORBITAL_BORN); }
+    public void setOrbitalShieldBorn(long tick) {
+        if (!this.level().isClientSide) this.entityData.set(DATA_ORBITAL_BORN, tick);
+    }
+    public long getOrbitalShieldHit() { return this.entityData.get(DATA_ORBITAL_HIT); }
+    public void setOrbitalShieldHit(long value) {
+        if (!this.level().isClientSide) this.entityData.set(DATA_ORBITAL_HIT, value);
+    }
+
     private int temporalClientSteps = 1;
     public void setTemporalClientSteps(int steps) { this.temporalClientSteps = steps; }
     public float temporalRenderPartial(float partial) {
@@ -2186,6 +2209,17 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     private static final EntityDataAccessor<java.util.Optional<UUID>> DATA_SHIELD_BAR_UUID =
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.OPTIONAL_UUID);
+
+    private static final java.util.List<EntityDataAccessor<Float>> DATA_ORBITAL_SHIELDS = java.util.List.of(
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.FLOAT),
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.FLOAT),
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.FLOAT),
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.FLOAT),
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.FLOAT));
+    private static final EntityDataAccessor<Long> DATA_ORBITAL_BORN =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Long> DATA_ORBITAL_HIT =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
 
     public java.util.Optional<UUID> getShieldHudId() { return this.entityData.get(DATA_SHIELD_BAR_UUID); }
 
@@ -3561,6 +3595,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         builder.define(DATA_PHASE5_AWAKENING_TICKS, 0);
         builder.define(DATA_ANNIHILATION_CHARGE_TICKS, 0);
         builder.define(DATA_TEMPORAL_END, 0L);
+        for (var field : DATA_ORBITAL_SHIELDS) builder.define(field, 0.0F);
+        builder.define(DATA_ORBITAL_BORN, 0L);
+        builder.define(DATA_ORBITAL_HIT, -1L);
         builder.define(DATA_SHIELD_BAR_UUID, java.util.Optional.empty());
         builder.define(DATA_PHASE4_SUMMON_TICKS, PHASE4_SUMMON_TOTAL_TICKS);
         builder.define(DATA_ULTIMATE_CASTING, false);
@@ -3580,6 +3617,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        for (int i = 0; i < DATA_ORBITAL_SHIELDS.size(); i++)
+            tag.putFloat("ShenronOrbitalShield" + i, this.getOrbitalShieldDurability(i));
+        tag.putLong("ShenronOrbitalBorn", this.getOrbitalShieldBorn());
         tag.putBoolean("Shenron3600HealthInitialized", true);
         tag.putFloat("ShenronConfiguredMaxHealth", this.getMaxHealth());
         tag.putBoolean("ShenronShadowClone", isShadowClone());
@@ -3710,11 +3750,17 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        if (this.isPhase5Mirror()) return false;
-        if (this.isAnnihilationCharging()) return false;
         if(com.bich.shenron.combat.ShenronSwordDamage.blocksReturn(this,source)) return false;
         if (this.isPhase4()) return false;
         if (this.isDeathCharging() || this.isDeathCinematic() || this.isDeathLanding()) return false;
+        // Outer wards must see magic BEFORE the body's intrinsic magic/bypasses-armor immunity.
+        float unabsorbed = com.bich.shenron.combat.ShenronOrbitalShields.absorb(this, source, amount);
+        if (Float.isFinite(amount) && unabsorbed < amount) {
+            if (unabsorbed <= 0.0F) return true;
+            amount = unabsorbed;
+        }
+        if (this.isPhase5Mirror()) return false;
+        if (this.isAnnihilationCharging()) return false;
 
         // Lop entity giu mien nhiem ngay ca khi mod goi hurt() truc tiep ma
         // khong ton trong event pipeline. /kill van duoc phep di qua.
@@ -3768,6 +3814,10 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         this.phase4BodyLastPos = tag.contains("ShenronPhase4BodyPos")
                 ? BlockPos.of(tag.getLong("ShenronPhase4BodyPos")) : this.blockPosition();
         super.readAdditionalSaveData(tag);
+        for (int i = 0; i < DATA_ORBITAL_SHIELDS.size(); i++)
+            this.setOrbitalShieldDurability(i, tag.getFloat("ShenronOrbitalShield" + i));
+        this.setOrbitalShieldBorn(tag.getLong("ShenronOrbitalBorn"));
+        this.setOrbitalShieldHit(-1L);
 
         this.entityData.set(DATA_SHADOW_CLONE, tag.getBoolean("ShenronShadowClone"));
         this.entityData.set(DATA_PHASE3_SHADOW_CLONE,
@@ -4097,6 +4147,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         if (!this.level().isClientSide) {
             // Dong cua so can thiep ben trong super.tick() truoc khi AI Boss chay.
             this.enforceCombatIntegrity();
+            com.bich.shenron.combat.ShenronOrbitalShields.tick(this);
             if (this.isDeathCharging()) {
                 this.tickDeathCharge();
                 return;
@@ -4441,6 +4492,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                                 "radial_slash", RADIAL_SLASH_ANIMATION)
                         .triggerableAnim(
                                 "reflect_shield", REFLECT_SHIELD_ANIMATION)
+                        .triggerableAnim(
+                                "orbital_shields", REFLECT_SHIELD_ANIMATION)
                         .triggerableAnim(
                                 "phase3_beam", PHASE3_BEAM_ANIMATION)
                         .triggerableAnim(

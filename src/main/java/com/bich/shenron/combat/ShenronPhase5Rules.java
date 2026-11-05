@@ -94,6 +94,7 @@ public final class ShenronPhase5Rules {
             case "METEOR_SHOWER" -> 400;        // 26
             case "SHIELD_RESTORATION" -> 24;    // 27
             case "RANDOM_TELEPORT" -> 1000;     // 28
+            case "ORBITAL_SHIELDS" -> 500;      // 29
             default -> 0;
         };
     }

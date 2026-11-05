@@ -129,7 +129,8 @@ public class ShenronPhase2CombatGoal extends Goal {
         METEOR_SHOWER(com.bich.shenron.combat.ShenronPhase5MeteorShower.CAST_TICKS,
                 1450, "meteor_shower"),
         SHIELD_RESTORATION(24, 200, "shield_restoration"),
-        RANDOM_TELEPORT(32, 100, "random_teleport");
+        RANDOM_TELEPORT(32, 100, "random_teleport"),
+        ORBITAL_SHIELDS(40, 160, "orbital_shields");
 
         final int duration;
         final int cooldown;
@@ -248,6 +249,8 @@ public class ShenronPhase2CombatGoal extends Goal {
                 && !com.bich.shenron.combat.ShenronPhase5MeteorShower.canStart(boss)) return false;
         if (skill == Skill.RANDOM_TELEPORT
                 && !com.bich.shenron.combat.ShenronPhase5RandomTeleport.canCast(boss, boss.getTarget())) return false;
+        if (skill == Skill.ORBITAL_SHIELDS
+                && !com.bich.shenron.combat.ShenronOrbitalShields.canSummon(boss)) return false;
         if (skill == Skill.SHIELD_RESTORATION && !boss.canCastPhase5ShieldRestoration()) return false;
         if (skill == Skill.INJURY_PUNCH && !boss.canUseFullPhase5Skills()) return false;
         if (skill == Skill.LINDVER_SHADOW && (!boss.canUseFullPhase5Skills()
@@ -268,7 +271,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                          PHASE3_BEAM, ABSORPTION_PUNISH, VOID_ORB, INJURY_PUNCH,
                          LINDVER_SHADOW, GIANT_SHADOW, LINDVER_SHADOW_ULTIMATE,
                          ABSOLUTE_ANNIHILATION, TEMPORAL_DOMINION, THUNDERSTORM,
-                         PHASE5_MIRROR, METEOR_SHOWER, SHIELD_RESTORATION, RANDOM_TELEPORT -> false;
+                         PHASE5_MIRROR, METEOR_SHOWER, SHIELD_RESTORATION, RANDOM_TELEPORT, ORBITAL_SHIELDS -> false;
                     default -> true;
                 }
                 : phase >= 3 && skill != Skill.SHADOW_CLONES;
@@ -539,6 +542,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                 case INHERITED_SLASH -> sight && distance <= 28.0D;
                 case INHERITED_HEAL -> boss.canCastInheritedPhase2Heal();
                 case SHIELD_RESTORATION -> boss.canCastPhase5ShieldRestoration();
+                case ORBITAL_SHIELDS -> com.bich.shenron.combat.ShenronOrbitalShields.canSummon(boss);
                 case RANDOM_TELEPORT -> com.bich.shenron.combat.ShenronPhase5RandomTeleport.canCast(boss, focus);
                 case SKY_LASERS -> distance <= 32.0D;
                 case GIANT_SWORD -> boss.getShield() >= boss.getMaxShield() * 0.45F && distance <= 24.0D;
@@ -1092,6 +1096,10 @@ public class ShenronPhase2CombatGoal extends Goal {
                     serverLevel, boss, target, Skill.INJURY_PUNCH.duration - remainingTicks);
             case INHERITED_SLASH -> {
                 if (remainingTicks == 10) boss.castInheritedPhase2Slash(target);
+            }
+            case ORBITAL_SHIELDS -> {
+                if (remainingTicks == 20)
+                    com.bich.shenron.combat.ShenronOrbitalShields.summon(boss);
             }
             case RANDOM_TELEPORT -> {
                 if (remainingTicks == 20)
