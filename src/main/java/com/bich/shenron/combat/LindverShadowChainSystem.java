@@ -355,6 +355,10 @@ public final class LindverShadowChainSystem {
                 SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.HOSTILE, 1.8F, 0.68F);
     }
 
+    public static boolean hasPendingEffects(LindverEntity caster) {
+        return !caster.getPersistentData().getList(BLADES, Tag.TAG_COMPOUND).isEmpty();
+    }
+
     @SubscribeEvent
     public static void tickBlades(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof LindverEntity caster)

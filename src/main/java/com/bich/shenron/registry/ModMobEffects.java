@@ -15,5 +15,8 @@ public final class ModMobEffects {
     public static final DeferredHolder<MobEffect, MobEffect> LINDVER_TRAUMA =
             MOB_EFFECTS.register("lindver_trauma", LindverTraumaEffect::new);
 
+    public static final DeferredHolder<MobEffect, MobEffect> INJURY =
+            MOB_EFFECTS.register("injury", com.bich.shenron.combat.ShenronInjuryEffect::new);
+
     private ModMobEffects() { }
 }

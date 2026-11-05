@@ -26,6 +26,9 @@ public class ShenronBossRenderer
     public boolean shouldRender(ShenronBossEntity entity, Frustum frustum,
                                 double cameraX, double cameraY, double cameraZ) {
         if (entity.isPhase4() && !entity.isPhaseFourSummoning()) return false;
+        if(com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(entity)!=null)
+            return entity.shouldRenderAtSqrDistance(entity.distanceToSqr(cameraX,cameraY,cameraZ))
+                    && frustum.isVisible(entity.getBoundingBox().inflate(12*entity.getScale()));
         if (entity.isPhaseFiveAwakening())
             return frustum.isVisible(entity.getBoundingBox().inflate(34, 18, 34));
         // The lying model spans horizontally and then floats 10 blocks above
@@ -39,6 +42,8 @@ public class ShenronBossRenderer
     protected void applyRotations(ShenronBossEntity entity, PoseStack poseStack,
                                   float ageInTicks, float rotationYaw,
                                   float partialTick, float nativeScale) {
+        var sword=com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(entity);
+        if(sword!=null)rotationYaw=sword.getFacingYaw();
         if (entity.isDeathCinematic()) {
             // The GeckoLib base renderer can also apply vanilla deathTime's
             // 90-degree roll. Our root bone already owns the entire gradual

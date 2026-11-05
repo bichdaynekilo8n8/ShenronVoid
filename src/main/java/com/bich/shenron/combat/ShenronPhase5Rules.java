@@ -70,7 +70,7 @@ public final class ShenronPhase5Rules {
             case "INHERITED_HEAL" -> 70;          // 2
             case "SKY_LASERS" -> 400;             // 3
             // 4: original Phase-2 shadows intentionally not inherited.
-            case "GIANT_SWORD" -> 180;            // 5
+            case "GIANT_SWORD" -> 80;            // 5
             case "AREA_CURSE" -> 200;             // 6
             case "THROAT_GRAB" -> 600;            // 7
             case "PHASE3_CLONES" -> 400;          // 8
@@ -83,6 +83,9 @@ public final class ShenronPhase5Rules {
             case "PHASE3_BEAM" -> 200;            // 15
             case "ABSORPTION_PUNISH" -> 800;      // 16
             case "VOID_ORB" -> 500;               // 17
+            case "INJURY_PUNCH" -> 890;           // 18
+            case "LINDVER_SHADOW" -> 880;         // 19
+            case "GIANT_SHADOW" -> 200;           // 20
             default -> 0;
         };
     }

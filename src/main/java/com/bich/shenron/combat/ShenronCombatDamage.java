@@ -135,6 +135,16 @@ public final class ShenronCombatDamage {
         return victim.hurt(source, (float) Math.min(total, Float.MAX_VALUE));
     }
 
+    /** Phase-5 skill 18: one ordinary physical damage event, preserving armor and damage hooks. */
+    public static boolean hitInjuryPunch(ShenronBossEntity boss, LivingEntity victim) {
+        if (!boss.isPhase5() || boss.isShadowClone() || !canHit(boss, victim)) return false;
+        double raw = ShenronInjuryRules.baseDamage(victim.getMaxHealth())
+                * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
+        if (!Double.isFinite(raw) || raw <= 0) return false;
+        victim.invulnerableTime = 0;
+        return victim.hurt(boss.damageSources().mobAttack(boss), (float)Math.min(Float.MAX_VALUE, raw));
+    }
+
     /** Phase-2 sky laser: 10 + 8% target maximum health, as magic damage. */
     public static boolean hitLaser(ShenronBossEntity boss, LivingEntity victim) {
         if (!canHit(boss, victim)) return false;
@@ -153,7 +163,16 @@ public final class ShenronCombatDamage {
      * Each of the three damage types receives the FULL formula.
      */
     public static boolean hitUncappedSword(ShenronBossEntity boss, LivingEntity victim) {
-        if (!canHit(boss, victim)) return false;
+        return hitUncappedSword(boss, victim, 1.0D);
+    }
+
+    /** Skill 20 keeps all three native damage types and multiplies each exactly once. */
+    public static boolean hitUncappedSword(ShenronBossEntity boss, LivingEntity victim,
+                                           double damageMultiplier) {
+        if (!canHit(boss, victim) || !Double.isFinite(damageMultiplier)
+                || damageMultiplier <= 0.0D) return false;
+        if(boss.isPhase5() && !boss.isShadowClone())
+            return ShenronSwordDamage.apply(boss,victim,damageMultiplier);
         // Clones only have 10% of the owner's Max HP. Their inherited sword
         // still uses Shenron's actual Max HP in the formula, then applies the
         // clone's attack-output multiplier exactly once.
@@ -167,7 +186,7 @@ public final class ShenronCombatDamage {
         double total = (GIANT_SWORD_FLAT_DAMAGE
                 + victim.getMaxHealth() * GIANT_SWORD_TARGET_MAX_HEALTH_RATIO
                 + shenronMaxHp * GIANT_SWORD_BOSS_MAX_HEALTH_RATIO)
-                * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
+                * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale() * damageMultiplier;
         if (!Double.isFinite(total) || total <= 0.0D) return false;
 
         float componentDamage = finiteDamageComponent(total);

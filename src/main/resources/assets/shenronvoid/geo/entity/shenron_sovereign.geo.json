@@ -3877,6 +3877,15 @@
               }
             }
           ]
+        },
+        {
+          "name": "giant_sword_grip",
+          "parent": "right_hand",
+          "pivot": [
+            -6,
+            12.5,
+            0
+          ]
         }
       ]
     }

@@ -211,8 +211,9 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         // Awakening is a hand-authored full-body cinematic pose. Its values are
         // already anatomically bounded; clamping it here flattened the kneel,
         // shoulder spread and roar into a stiff robot-like motion.
+        var sword=com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(entity);
         if (!entity.isAwakening() && !entity.isDeathCinematic()
-                && !entity.isDeathCharging()) stabilizeHumanoidRig();
+                && !entity.isDeathCharging() && sword==null) stabilizeHumanoidRig();
         if (entity.isDeathCharging()) applyDeathChargePose(entity, partial);
         if (entity.isDeathCinematic()) applyLyingDeathPose(entity, partial);
         if (entity.isPhaseFiveAwakening()) {
@@ -230,6 +231,9 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
             }
         }
         if (entity.isPhase5() && !entity.isShadowClone()) applySovereignArmor(entity, partial);
+        if(sword!=null && !entity.isAwakening() && !entity.isDeathCinematic() && !entity.isDeathCharging())
+            com.bich.shenron.client.animation.ShenronSwordPoseApplier.apply(this,
+                    sword.poseTime(partial),sword.floorPixels(),sword.poseWeight(partial));
     }
 
     private void applySovereignArmor(ShenronBossEntity entity, float partial) {

@@ -180,6 +180,12 @@ public final class LindverDragonVolleySystem {
         data.remove(RAGE_REWARDED);
     }
 
+    public static boolean hasPendingEffects(LindverEntity boss) {
+        CompoundTag data = boss.getPersistentData();
+        return !data.getList(ORBS_KEY, Tag.TAG_COMPOUND).isEmpty()
+                || !data.getList(CLOUDS_KEY, Tag.TAG_COMPOUND).isEmpty();
+    }
+
     @SubscribeEvent
     public static void tick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof LindverEntity boss)

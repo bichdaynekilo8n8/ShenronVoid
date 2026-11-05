@@ -506,7 +506,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         }
 
         if (!this.isShadowClone() && this.tickCount >= this.nextFlightDecisionTick
-                && !this.phase2SkillCasting && !this.isUltimateCasting()) {
+                && !this.isSpecialSkillCasting() && !this.isUltimateCasting()) {
             if (!this.flightNavigationInstalled) {
                 boolean tacticalTakeoff = focus != null && (
                         this.distanceToSqr(focus) > 12.0D * 12.0D
@@ -595,7 +595,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
         double speed = this.isShadowClone() ? 0.92D
                 : (this.isVoidRage() ? 1.36D : (this.isPhase3() ? 1.28D : 1.18D));
         if (horizontalDistance > 24.0D) speed *= 1.18D;
-        if (this.phase2SkillCasting) {
+        if (this.isSpecialSkillCasting()) {
             // Skill goals stop the path navigator; direct flight steering still works.
             this.getMoveControl().setWantedPosition(aimX, desiredY, aimZ, speed * 0.20D);
         } else if (this.tickCount >= this.nextFlightDestinationTick
@@ -608,7 +608,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
             this.nextFlightDestinationTick = this.tickCount + 4;
         }
 
-        if (this.tickCount % 20 == 0 && !this.phase2SkillCasting) {
+        if (this.tickCount % 20 == 0 && !this.isSpecialSkillCasting()) {
             if (this.previousFlightCheckPosition != null
                     && this.position().distanceToSqr(this.previousFlightCheckPosition) < 0.36D
                     && horizontalDistance > 10.0D) {
@@ -675,6 +675,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     @Override
     public boolean isAlliedTo(Entity other) {
+        if (other instanceof LindverEntity lindver && lindver.isPhaseFiveShadow()
+                && lindver.isAlliedTo(this)) return true;
         if (other instanceof ShenronBossEntity shenron) {
             UUID thisRoot = this.isShadowClone() ? this.shadowOwner : this.getUUID();
             UUID otherRoot = shenron.isShadowClone()
@@ -971,7 +973,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     private static final int ULTIMATE_COOLDOWN_TICKS = 900;
     private static final int RAGE_ULTIMATE_COOLDOWN_TICKS = 600;
-    private static final int PHASE2_SKILL_COUNT = 22;
+    // Append-only order matches ShenronPhase2CombatGoal.Skill (Phase-5 skill 20 appended last).
+    private static final int PHASE2_SKILL_COUNT = 25;
     private static final int MAX_SAVED_SKILL_COOLDOWN = 12_000;
     private int ultimateCooldownTicks = 0;
     private int ultimateCastTicks = 0;
@@ -1081,7 +1084,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
         // Khong cho tan cong trong luc dang bien hinh
         if (this.isAwakening() || this.isUltimateCasting()
-                || this.phase2SkillCasting) {
+                || this.isSpecialSkillCasting()) {
             return false;
         }
 
@@ -1343,7 +1346,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                 && this.isPhase2()
                 && !this.isAwakening()
                 && !this.isUltimateCasting()
-                && !this.phase2SkillCasting
+                && !this.isSpecialSkillCasting()
                 && !this.isComboAttackActive()
                 && this.phase2GlobalSkillCooldownTicks <= 0
                 && this.ultimateCooldownTicks <= 0;
@@ -1370,7 +1373,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     }
 
     public boolean isSpecialSkillCasting() {
-        return this.phase2SkillCasting;
+        return this.phase2SkillCasting
+                || com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(this)!=null;
     }
 
     public boolean isComboAttackActive() {
@@ -1732,7 +1736,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
     /** Threat scoring keeps a stable target while still reacting quickly to dangerous attackers. */
     private void tickSmartTargetAim() {
         if (this.isAwakening() || this.isUltimateCasting()
-                || this.phase2SkillCasting) {
+                || this.isSpecialSkillCasting()) {
             return;
         }
 
@@ -3543,6 +3547,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
+        if(com.bich.shenron.combat.ShenronSwordDamage.blocksReturn(this,source)) return false;
         if (this.isPhase4()) return false;
         if (this.isDeathCharging() || this.isDeathCinematic() || this.isDeathLanding()) return false;
 
@@ -4147,7 +4152,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
 
                     // Idle/Walk khong duoc tranh bone voi animation bien hinh
                     if (this.isDeathCharging() || this.isDeathCinematic()
-                            || this.isAwakening() || this.isUltimateCasting()) {
+                            || this.isAwakening() || this.isUltimateCasting()
+                            || com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(this)!=null) {
                         return PlayState.STOP;
                     }
 
@@ -4253,6 +4259,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity {
                                 "absorption_punish", ABSORPTION_PUNISH_ANIMATION)
                         .triggerableAnim(
                                 "void_orb", VOID_ORB_ANIMATION)
+                        .triggerableAnim("injury_punch", RawAnimation.begin().thenPlay("animation.shenron.injury_punch"))
         );
     }
     private boolean voidRageActive = false;

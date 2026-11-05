@@ -33,12 +33,19 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
     public RenderType getRenderType(LindverEntity entity, ResourceLocation texture,
                                     MultiBufferSource buffers, float partialTick) {
         // Materialization needs real alpha; normal combat keeps crisp cutout edges.
-        return (entity.isSummoning() || entity.isPhaseFourFarewell()) ? RenderType.entityTranslucent(texture)
+        return (entity.isPhaseFiveShadow() || entity.isSummoning() || entity.isPhaseFourFarewell())
+                ? RenderType.entityTranslucent(texture)
                 : RenderType.entityCutoutNoCull(texture);
     }
 
     @Override
     public Color getRenderColor(LindverEntity entity, float partialTick, int packedLight) {
+        if (entity.isPhaseFiveShadow()) {
+            // Real GeckoLib animations, spectral violet tint and true 58% opacity.
+            int alpha = Math.round(145.0F + 12.0F *
+                    (float) Math.sin((entity.tickCount + partialTick) * 0.19F));
+            return Color.ofRGBA(103, 65, 152, alpha);
+        }
         if (entity.isPhaseFourFarewell()) {
             float opacity = com.bich.shenron.combat.ShenronPhase5Rules.farewellOpacity(
                     entity.getFarewellTicks() + partialTick);

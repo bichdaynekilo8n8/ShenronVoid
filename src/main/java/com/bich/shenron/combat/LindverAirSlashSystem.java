@@ -112,6 +112,10 @@ public final class LindverAirSlashSystem {
                 0.4D, 0.4D, 0.4D, 0.05D);
     }
 
+    public static boolean hasPendingEffects(LindverEntity boss) {
+        return boss.getPersistentData().contains(SHOT_KEY, Tag.TAG_COMPOUND);
+    }
+
     public static void clear(LindverEntity boss) {
         boss.getPersistentData().remove(SHOT_KEY);
     }

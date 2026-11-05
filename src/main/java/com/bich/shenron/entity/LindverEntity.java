@@ -54,6 +54,32 @@ import software.bernie.geckolib.util.GeckoLibUtil;
  * darkness pulse or sonic attack behavior is ever constructed.
  */
 public final class LindverEntity extends Monster implements GeoEntity {
+    /** Synced render flag; skill 19 uses the same rig, AI and combat state as Lindver. */
+    private static final EntityDataAccessor<Boolean> DATA_PHASE5_SHADOW =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.BOOLEAN);
+
+    public boolean isPhaseFiveShadow() { return entityData.get(DATA_PHASE5_SHADOW); }
+
+    public void setPhaseFiveShadow(boolean shadow) {
+        if (!level().isClientSide) entityData.set(DATA_PHASE5_SHADOW, shadow);
+    }
+
+    @Override
+    public boolean isAlliedTo(Entity other) {
+        if (isPhaseFiveShadow()) {
+            if (other instanceof LindverEntity) return true;
+            if (other instanceof ShenronBossEntity shenron) {
+                var data = getPersistentData();
+                if (data.hasUUID(com.bich.shenron.combat.ShenronPhase5LindverShadow.OWNER)) {
+                    java.util.UUID root = data.getUUID(
+                            com.bich.shenron.combat.ShenronPhase5LindverShadow.OWNER);
+                    return root.equals(shenron.isShadowClone()
+                            ? shenron.getShadowOwnerUUID() : shenron.getUUID());
+                }
+            }
+        }
+        return super.isAlliedTo(other);
+    }
     private static final EntityDataAccessor<Float> DATA_BOSS_MAX_HEALTH =
             SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Integer> DATA_ACCELERATION_PERCENT =
@@ -675,6 +701,7 @@ public final class LindverEntity extends Monster implements GeoEntity {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
+        builder.define(DATA_PHASE5_SHADOW, false);
         builder.define(DATA_BOSS_MAX_HEALTH, 0.0F);
         builder.define(DATA_ACCELERATION_PERCENT, 0);
         builder.define(DATA_COMBAT_ANIMATING, false);
@@ -810,6 +837,7 @@ public final class LindverEntity extends Monster implements GeoEntity {
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        tag.putBoolean("ShenronVoidP5LindverShadow", isPhaseFiveShadow());
         tag.putInt("ShenronVoidLindverSummonTicks", getSummonTicksRemaining());
         tag.putInt("ShenronVoidLindverFarewellTicks", getFarewellTicks());
         if (farewellStart != null && farewellAnchor != null) {
@@ -834,6 +862,7 @@ public final class LindverEntity extends Monster implements GeoEntity {
         setBossMaximumHealth(maximum);
         phaseFourOwner = null;
         super.readAdditionalSaveData(tag);
+        this.entityData.set(DATA_PHASE5_SHADOW, tag.getBoolean("ShenronVoidP5LindverShadow"));
         this.entityData.set(DATA_FAREWELL_TICKS, Mth.clamp(
                 tag.getInt("ShenronVoidLindverFarewellTicks"), 0, 59));
         if (tag.contains("ShenronFarewellStartX")) {

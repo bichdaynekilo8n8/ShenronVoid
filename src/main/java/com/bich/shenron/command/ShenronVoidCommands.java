@@ -49,7 +49,7 @@ public final class ShenronVoidCommands {
             "shadow_clones", "giant_sword", "area_curse", "throat_grab",
             "phase3_clones", "tornado_field", "black_hole", "air_slash_barrage",
             "giant_arrow", "radial_slash", "reflect_shield", "phase3_beam",
-            "absorption_punish", "void_orb"
+            "absorption_punish", "void_orb", "injury_punch", "lindver_shadow", "giant_shadow"
     };
     private static final Map<UUID, AnalysisSession> ANALYSES = new HashMap<>();
     private static final Map<UUID, SkillTestSession> SKILL_TESTS = new HashMap<>();

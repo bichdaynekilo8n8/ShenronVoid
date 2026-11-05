@@ -4,6 +4,7 @@ package com.bich.shenron.registry;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ShenronGiantSwordEntity;
+import com.bich.shenron.entity.ShenronGiantShadowEntity;
 import com.bich.shenron.entity.ShenronSilverTornadoEntity;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverShadeEntity;
@@ -123,4 +124,15 @@ public class ModEntities {
                     .clientTrackingRange(10)
                     .updateInterval(1)
                     .build("giant_sword"));
+    /** Phase-5 skill 20: unsaved apparition, no living attributes or boss bar. */
+    public static final Supplier<EntityType<ShenronGiantShadowEntity>> GIANT_SHADOW =
+            ENTITY_TYPES.register("shenron_giant_shadow", () -> EntityType.Builder
+                    .<ShenronGiantShadowEntity>of(ShenronGiantShadowEntity::new, MobCategory.MISC)
+                    .sized(0.1F, 0.1F)
+                    .fireImmune()
+                    .noSave()
+                    .clientTrackingRange(32)
+                    .updateInterval(1)
+                    .build("shenron_giant_shadow"));
+
 }

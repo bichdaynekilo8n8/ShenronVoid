@@ -64,6 +64,8 @@ public class ModClientEvents {
                 LindverEnderDragonShadowRenderer::new);
         event.registerEntityRenderer(ModEntities.SILVER_TORNADO.get(), Sandstorm_Renderer::new);
         event.registerEntityRenderer(ModEntities.GIANT_SWORD.get(), ShenronGiantSwordRenderer::new);
+        event.registerEntityRenderer(ModEntities.GIANT_SHADOW.get(),
+                com.bich.shenron.client.renderer.ShenronGiantShadowRenderer::new);
     }
 
     @SubscribeEvent

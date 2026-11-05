@@ -303,6 +303,13 @@ public final class LindverShadowTrapSystem {
         data.remove(TO_Y);
         data.remove(TO_Z);
     }
+    public static boolean hasPendingTrap(ServerLevel level, LindverEntity caster) {
+        CompoundTag data = caster.getPersistentData();
+        Entity found = data.hasUUID(TRAP_UUID) ? level.getEntity(data.getUUID(TRAP_UUID)) : null;
+        return found instanceof LindverShadeEntity shade
+                && !shade.isRemoved() && shade.isTrapOwnedBy(caster);
+    }
+
     public static void cancel(ServerLevel level, LindverEntity caster) {
         CompoundTag data = caster.getPersistentData();
         Entity found = data.hasUUID(TRAP_UUID) ? level.getEntity(data.getUUID(TRAP_UUID)) : level.getEntity(data.getInt(LAST_TRAP_ID));

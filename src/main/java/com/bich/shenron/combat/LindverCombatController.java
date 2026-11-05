@@ -226,6 +226,7 @@ public final class LindverCombatController {
     public static boolean forceSkillForCommand(ServerLevel level, LindverEntity lindver,
                                                LivingEntity target, int skill) {
         if (level == null || lindver == null || !lindver.isAlive()
+                || !ShenronPhase5LindverShadow.mayBeginSelectedSkill(lindver, skill)
                 || lindver.isSummoning() || ShenronStunHandler.isStunned(lindver)
                 || lindver.getPersistentData().getInt(ATTACK_MODE_TAG) != 0
                 || !LindverTacticalAI.isEnemy(level, lindver, target)) return false;
@@ -278,6 +279,7 @@ public final class LindverCombatController {
     public static boolean forceUltimateForCommand(ServerLevel level, LindverEntity lindver,
                                                   LivingEntity target) {
         if (level == null || lindver == null || !lindver.isAlive()
+                || lindver.isPhaseFiveShadow()
                 || lindver.getPersistentData().getInt(ATTACK_MODE_TAG) != 0
                 || !LindverUltimateLaserSystem.canStart(level, lindver, target)
                 || !LindverUltimateLaserSystem.start(level, lindver, target)) return false;
@@ -567,6 +569,13 @@ public final class LindverCombatController {
         }
         CompoundTag data = lindver.getPersistentData();
         Entity attacker = event.getSource().getEntity();
+        if (lindver.isPhaseFiveShadow()
+                && ((attacker != null && lindver.isAlliedTo(attacker))
+                    || (event.getSource().getDirectEntity() != null
+                    && lindver.isAlliedTo(event.getSource().getDirectEntity())))) {
+            event.setCanceled(true);
+            return;
+        }
         if (attacker instanceof LivingEntity && attacker != lindver) {
             data.putUUID(LAST_ATTACKER_TAG, attacker.getUUID());
         }
@@ -652,16 +661,26 @@ public final class LindverCombatController {
         if (!(event.getEntity() instanceof LindverEntity lindver)
                 || !(lindver.level() instanceof ServerLevel level) || !isLindver(lindver)) return;
         if (!lindver.isAlive()) {
+            if (lindver.isPhaseFiveShadow())
+                ShenronPhase5LindverShadow.dissolve(level, lindver);
             clearBossBars(lindver);
             return;
         }
         // /summon shenronvoid:lindver also creates a standalone boss,
         // even without the dedicated /shenronvoid lindver command.
         if (!lindver.getPersistentData().getBoolean(SOLO_TAG)) {
+            if (lindver.isPhaseFiveShadow()) {
+                ShenronPhase5LindverShadow.dissolve(level, lindver);
+                return;
+            }
             configureStandalone(lindver);
         }
+        // Shadow combat is strictly one-shot. Never show a separate boss bar,
+        // auto-pick another attack, retarget players or run the 64-block aura.
+        if (lindver.isPhaseFiveShadow()
+                && !ShenronPhase5LindverShadow.tick(level, lindver)) return;
         // HUD lifecycle also runs during summoning and stun. Combat gates do not freeze it.
-        updateSoloBossBar(level, lindver);
+        if (!lindver.isPhaseFiveShadow()) updateSoloBossBar(level, lindver);
         // Both creation paths use the same materialization and combat pipeline.
         if (lindver.isSummoning()) {
             lindver.getNavigation().stop();
@@ -726,7 +745,7 @@ public final class LindverCombatController {
         tickSpearAttack(level, lindver, lindver.getTarget(), speed);
         // A cast may have begun/finished this tick. Cancel pending ground input now.
         lindver.refreshMovementOwnership();
-        if ((lindver.tickCount % 20) == 0) {
+        if (!lindver.isPhaseFiveShadow() && (lindver.tickCount % 20) == 0) {
             applyWeakeningAura(level, lindver);
         }
     }
@@ -1306,7 +1325,8 @@ public final class LindverCombatController {
         }
         // Aerial Assault is a long live pursuit, so it may switch to the latest
         // valid aggressor. Short committed attacks keep their locked victim.
-        if (mode == ATTACK_AERIAL_ASSAULT && ((lindver.tickCount % 10) == 0
+        if (mode == ATTACK_AERIAL_ASSAULT && !lindver.isPhaseFiveShadow()
+                && ((lindver.tickCount % 10) == 0
                 || !LindverTacticalAI.isEnemy(level, lindver, lindver.getTarget()))) {
             LivingEntity latest = findTarget(level, lindver);
             if (LindverTacticalAI.isEnemy(level, lindver, latest)) {

@@ -86,6 +86,8 @@ public final class LindverTacticalAI {
 
     public static boolean isEnemy(ServerLevel level, LindverEntity boss, LivingEntity enemy) {
         return enemy != null && enemy != boss && enemy.isAlive() && enemy.level() == level
+                && (!boss.isPhaseFiveShadow()
+                    || ShenronPhase5LindverShadow.isLockedVictim(boss, enemy))
                 && !(enemy instanceof LindverEntity)
                 && (!boss.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG)
                     || !boss.getPersistentData().getUUID(ShenronPhase4Controller.OWNER_TAG).equals(enemy.getUUID()))

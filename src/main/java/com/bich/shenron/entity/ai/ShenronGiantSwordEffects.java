@@ -148,7 +148,7 @@ public final class ShenronGiantSwordEffects {
         // The tip finishes vertically here. Distinguish the physical blade
         // landing from the wider 24-block shockwave that carries its damage.
         Vec3 landing = onGround(level, origin.add(direction.scale(
-                ShenronGiantSwordEntity.IMPACT_FORWARD_DISTANCE)), origin.y);
+                2.5D)), origin.y);
         level.sendParticles(ModParticles.SHENRON_SWORD_IMPACT.get(),
                 landing.x, landing.y + 0.1D, landing.z,
                 3, 0.55D, 0.18D, 0.55D, 0.015D);
