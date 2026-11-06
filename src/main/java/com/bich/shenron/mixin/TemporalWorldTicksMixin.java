@@ -1,5 +1,6 @@
 package com.bich.shenron.mixin;
 
+import com.bich.shenron.ShenronMod;
 import com.bich.shenron.temporal.TemporalDominion;
 import com.bich.shenron.temporal.TemporalTickQueues;
 import net.minecraft.core.BlockPos;
@@ -15,6 +16,7 @@ import java.util.function.BiConsumer;
 
 @Mixin(ServerLevel.class)
 public abstract class TemporalWorldTicksMixin {
+    @org.spongepowered.asm.mixin.Unique private static boolean shenron$blockEventLogged;
     @org.spongepowered.asm.mixin.Shadow @org.spongepowered.asm.mixin.Final
     private java.util.List<net.minecraft.world.level.BlockEventData> blockEventsToReschedule;
     @org.spongepowered.asm.mixin.Shadow
@@ -24,6 +26,10 @@ public abstract class TemporalWorldTicksMixin {
             "Lnet/minecraft/server/level/ServerLevel;doBlockEvent(Lnet/minecraft/world/level/BlockEventData;)Z"))
     private boolean shenron$blockEvent(ServerLevel level, net.minecraft.world.level.BlockEventData event) {
         if (TemporalDominion.frozen(level, event.pos())) {
+            if (!shenron$blockEventLogged) {
+                shenron$blockEventLogged = true;
+                ShenronMod.LOGGER.debug("[P0/Mixin] ServerLevel deferred block event hook active");
+            }
             // Reuse vanilla's reschedule queue; never drop piston/note-block work or spin in the queue.
             blockEventsToReschedule.add(event);
             return false;

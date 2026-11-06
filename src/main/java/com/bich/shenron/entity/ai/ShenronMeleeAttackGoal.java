@@ -16,6 +16,8 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
     private int orbitDirection = 1;
     private int stalledTicks;
     private double lastTrackedDistance = Double.MAX_VALUE;
+    private Vec3 lastTrackedPosition;
+    private int nextTacticalAttackTick;
 
     public ShenronMeleeAttackGoal(ShenronBossEntity boss, double speed, boolean followTarget) {
         super(boss, speed, followTarget);
@@ -46,16 +48,27 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
 
     @Override
     public void tick() {
-        super.tick();
+        boolean tactical = ShenronTacticalRules.enabled(boss.getCombatPhase());
+        if (!tactical) super.tick();
 
         LivingEntity target = boss.getTarget();
-        if (boss.isAwakening() || boss.isUltimateCasting()
+        if (boss.isFinalRage() || boss.isAwakening() || boss.isUltimateCasting()
                 || boss.isSpecialSkillCasting()
+                || (tactical && ShenronStunHandler.isStunned(boss))
                 || !boss.isValidCombatTarget(target)) {
             return;
         }
 
         boss.getLookControl().setLookAt(target, 35.0F, 35.0F);
+        if (tactical) {
+            if (boss.tickCount >= nextTacticalAttackTick
+                    && boss.distanceToSqr(target) <= 28.0D * 28.0D
+                    && boss.hasLineOfSight(target) && boss.beginComboAttack()) {
+                nextTacticalAttackTick = boss.tickCount + getAttackInterval();
+            }
+            // The flight brain runs after goals; it alone owns aerial navigation.
+            if (boss.isAirborne()) return;
+        }
 
         Vec3 movement = target.getDeltaMovement();
         double horizontalSpeed = Math.sqrt(movement.x * movement.x + movement.z * movement.z);
@@ -66,14 +79,18 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
 
         double distance = boss.distanceTo(target);
         if (distance > 8.0D && !boss.getNavigation().isDone()
-                && Math.abs(distance - lastTrackedDistance) < 0.035D) {
+                && (tactical ? lastTrackedPosition != null
+                    && boss.position().distanceToSqr(lastTrackedPosition) < 0.001D
+                    : Math.abs(distance - lastTrackedDistance) < 0.035D)) {
             stalledTicks = Math.min(40, stalledTicks + 1);
         } else {
             stalledTicks = Math.max(0, stalledTicks - 2);
         }
         lastTrackedDistance = distance;
+        lastTrackedPosition = boss.position();
 
-        if (boss.tickCount < nextTacticalMoveTick && !boss.getNavigation().isDone()) return;
+        if (boss.tickCount < nextTacticalMoveTick
+                && (tactical || !boss.getNavigation().isDone())) return;
         if (stalledTicks >= 18) {
             orbitDirection = -orbitDirection;
             boss.getNavigation().stop();
@@ -107,6 +124,9 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
         double tangentX = -radialZ * orbitDirection;
         double tangentZ = radialX * orbitDirection;
         double desiredRange = boss.isPhase1() ? 3.35D : 5.25D;
+        if (tactical) desiredRange = boss.hasTacticalSlashRequest() ? 2.2D
+                : ShenronTacticalRules.desiredGroundRange(boss.getCombatPhase(),
+                    boss.getShieldRatio(), boss.getCombatMemory().profile(target.getUUID(), boss.tickCount));
         double moveX;
         double moveZ;
 
@@ -122,8 +142,18 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
             moveZ = predictedPosition.z + radialZ * desiredRange + tangentZ * 0.7D;
         }
 
-        boss.getNavigation().moveTo(moveX, pursuitY, moveZ,
+        if (tactical && boss.hasTacticalSlashRequest()) {
+            moveX = predictedPosition.x + radialX * 1.7D;
+            moveZ = predictedPosition.z + radialZ * 1.7D;
+        }
+        boolean path = boss.getNavigation().moveTo(moveX, pursuitY, moveZ,
                 basePursuitSpeed * pursuitMultiplier);
+        if (tactical && !path) {
+            // Let the ground pathfinder route around the actual obstacle rather
+            // than constantly retrying an unreachable orbit waypoint.
+            boss.getNavigation().moveTo(target, basePursuitSpeed);
+            orbitDirection = -orbitDirection;
+        }
         nextTacticalMoveTick = boss.tickCount + 5 + boss.getRandom().nextInt(4);
     }
 
@@ -133,15 +163,19 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
         nextTacticalMoveTick = 0;
         stalledTicks = 0;
         lastTrackedDistance = Double.MAX_VALUE;
+        lastTrackedPosition = null;
     }
 
     @Override
     public boolean canUse() {
-        if (boss.isAwakening() || boss.isUltimateCasting()
+        if (boss.isFinalRage() || boss.isAwakening() || boss.isUltimateCasting()
                 || boss.isSpecialSkillCasting()
                 || ShenronStunHandler.isStunned(boss)) {
             return false;
         }
+        if (ShenronTacticalRules.enabled(boss.getCombatPhase()))
+            return boss.isValidCombatTarget(boss.getTarget())
+                    && boss.distanceToSqr(boss.getTarget()) <= 96.0D * 96.0D;
         return super.canUse();
     }
 
@@ -152,6 +186,9 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
                 || ShenronStunHandler.isStunned(boss)) {
             return false;
         }
+        if (ShenronTacticalRules.enabled(boss.getCombatPhase()))
+            return boss.isValidCombatTarget(boss.getTarget())
+                    && boss.distanceToSqr(boss.getTarget()) <= 96.0D * 96.0D;
         return super.canContinueToUse();
     }
 }

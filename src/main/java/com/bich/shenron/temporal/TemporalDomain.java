@@ -52,7 +52,7 @@ public final class TemporalDomain {
         long now=level.getGameTime();for(var f:fields(level))if(f.active(now))return true;return false;
     }
     public static boolean canStart(ShenronBossEntity boss){
-        var f=own(boss);return !boss.level().isClientSide&&TemporalDominion.valid(boss)
+        var f=own(boss);return !boss.isFinalRage()&&!boss.level().isClientSide&&TemporalDominion.valid(boss)
                 &&(f==null||(!f.charging()&&!f.active(boss.level().getGameTime())));
     }
     private static synchronized void put(Level level,Field field){
@@ -93,6 +93,7 @@ public final class TemporalDomain {
         var owner=level.getEntity(f.owner);if(owner!=null)owner.getPersistentData().remove(PRESENT);
         broadcast(level,f,false);
     }
+    public static void abort(ShenronBossEntity boss){Field f=own(boss);if(f!=null&&boss.level() instanceof ServerLevel l)stop(l,f);}
     public static void abortCharge(ShenronBossEntity boss){
         Field f=own(boss);if(f!=null&&f.charging()&&boss.level() instanceof ServerLevel level)stop(level,f);
     }

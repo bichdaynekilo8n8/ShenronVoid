@@ -22,25 +22,32 @@ combat = source("combat/LindverCombatController.java")
 ai = source("combat/LindverTacticalAI.java")
 render = source("client/renderer/LindverRenderer.java")
 commands = source("command/ShenronVoidCommands.java")
+shadow_rules = source("combat/ShenronShadowRules.java")
 
 assert re.search(r'case "LINDVER_SHADOW"\s*->\s*880', rules)
 assert "LINDVER_SHADOW(40, 270" in goal
 assert '"lindver_shadow"' in commands
-assert "PHASE2_SKILL_COUNT = 24" in boss
+# Phase 5 continues adding skills: the cooldown array must cover the enum,
+# not retain the 24-skill snapshot from when the shadow was first introduced.
+count = re.search(r"PHASE2_SKILL_COUNT\s*=\s*(\d+)", boss)
+enum = re.search(r"private enum Skill\s*\{(.*?)\n\s*final int duration", goal, re.S)
+assert count is not None and enum is not None
+skills_declared = re.findall(r"^\s*[A-Z][A-Z0-9_]+\s*\(", enum.group(1), re.M)
+assert int(count.group(1)) == len(skills_declared), (count.group(1), len(skills_declared))
 assert "case LINDVER_SHADOW ->" in goal
 assert "ShenronPhase5LindverShadow.summon" in goal
 assert "ShenronPhase5LindverShadow.canSummon" in goal
 
-allowed = re.search(r"OFFENSIVE_SKILLS\s*=\s*\{([^}]+)\}", shadow)
-assert allowed is not None
-skills = {int(s.strip()) for s in allowed.group(1).split(",")}
-assert skills == {2, 3, 5, 6, 7, 8, 10, 11, 12}
-assert skills.isdisjoint({1, 4, 9, 13, 14})
+assert "ShenronShadowRules.isLindverAttack(skill)" in shadow
+assert re.search(r"isLindverAttack\(int skill\)\s*\{\s*return skill >= 2 && skill <= 13;", shadow_rules)
+for skill in range(2, 14):
+    assert re.search(r"case\s+" + str(skill) + r"\s*->", shadow), skill
+assert "!data.getBoolean(STARTED)" in shadow  # one native skill per shadow
 assert "LindverCombatController.forceSkillForCommand" in shadow
 assert "LindverTacticalAI.pursue" in shadow
-assert "STARTED" in shadow and "FINISHED" in shadow
+assert "STARTED" in shadow and "hasPendingEffects" in shadow
 assert "level.getEntity(data.getUUID(OWNER))" in shadow
-assert "owner.isPhase5()" in shadow
+assert "owner.canUseFullPhase5Skills()" in shadow
 assert "owner.isValidCombatTarget(target)" in shadow
 assert "LindverCombatController.suspendLinkedBody" in shadow
 assert "shade.discard()" in shadow
@@ -48,7 +55,7 @@ assert "shade.discard()" in shadow
 assert "builder.define(DATA_PHASE5_SHADOW, false)" in lindver
 assert "tag.putBoolean(\"ShenronVoidP5LindverShadow\"" in lindver
 assert "DATA_PHASE5_SHADOW, tag.getBoolean" in lindver
-assert "isPhaseFiveShadow()" in render and "entityTranslucent" in render
+assert "isPhaseFiveShadow()" in render and "ShadowOpacity.half" in render
 assert "ShenronPhase5LindverShadow.tick" in combat
 assert "if (!lindver.isPhaseFiveShadow()) updateSoloBossBar" in combat
 assert "!lindver.isPhaseFiveShadow() && (lindver.tickCount % 20)" in combat

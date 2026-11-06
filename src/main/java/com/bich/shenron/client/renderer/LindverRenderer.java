@@ -46,13 +46,7 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
 
     @Override
     public Color getRenderColor(LindverEntity entity, float partialTick, int packedLight) {
-        if (entity.isPhaseFiveUltimateShadow()) return Color.ofRGBA(70, 38, 110, 128);
-        if (entity.isPhaseFiveShadow()) {
-            // Real GeckoLib animations, spectral violet tint and true 58% opacity.
-            int alpha = Math.round(145.0F + 12.0F *
-                    (float) Math.sin((entity.tickCount + partialTick) * 0.19F));
-            return Color.ofRGBA(103, 65, 152, alpha);
-        }
+        if (entity.isPhaseFiveShadow()) return Color.ofRGBA(255, 255, 255, 255);
         if (entity.isPhaseFourFarewell()) {
             float opacity = com.bich.shenron.combat.ShenronPhase5Rules.farewellOpacity(
                     entity.getFarewellTicks() + partialTick);
@@ -75,6 +69,7 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
             MultiBufferSource buffers,
             int packedLight
     ) {
+        if (entity.isPhaseFiveShadow()) buffers = ShadowOpacity.half(buffers);
         float progress = entity.getSummonProgress(partialTick);
 
         progress = progress * progress * (3.0F - 2.0F * progress);

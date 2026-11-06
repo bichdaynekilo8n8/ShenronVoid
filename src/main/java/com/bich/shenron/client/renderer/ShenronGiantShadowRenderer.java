@@ -25,7 +25,11 @@ public final class ShenronGiantShadowRenderer extends GeoEntityRenderer<ShenronG
         return RenderType.entityTranslucent(texture);
     }
     @Override public Color getRenderColor(ShenronGiantShadowEntity entity, float partial, int light) {
-        return Color.ofRGBA(200, 180, 240, Math.round(255 * entity.opacity(partial)));
+        return Color.ofRGBA(255, 255, 255, Math.round(255 * Math.min(1F, entity.opacity(partial) * 2F)));
+    }
+    @Override public void render(ShenronGiantShadowEntity entity,float yaw,float partial,
+            com.mojang.blaze3d.vertex.PoseStack stack,MultiBufferSource buffers,int light){
+        super.render(entity,yaw,partial,stack,ShadowOpacity.half(buffers),light);
     }
     @Override public boolean shouldRender(ShenronGiantShadowEntity entity, Frustum frustum,
                                            double x, double y, double z) {

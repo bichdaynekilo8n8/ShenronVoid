@@ -12,7 +12,10 @@
     "TemporalBlockEntitiesMixin",
     "TemporalChunkTicksAccessor",
     "TemporalScheduledTicksMixin",
-    "TemporalWorldTicksMixin"
+    "TemporalWorldTicksMixin",
+    "RealityLivingMixin",
+    "RealityMobMixin",
+    "RealityAttributeMixin"
   ],
   "client": [
     "client.WinScreenAccessor",

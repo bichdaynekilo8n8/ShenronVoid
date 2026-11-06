@@ -1,5 +1,6 @@
 package com.bich.shenron.temporal;
 
+import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.ShenronBossEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -36,12 +37,14 @@ public final class TemporalDominion {
         return valid(boss) && TemporalClock.active(boss.level().getGameTime(), boss.getTemporalEndTick());
     }
     public static boolean canStart(ShenronBossEntity boss) {
-        return !boss.level().isClientSide && valid(boss) && !active(boss);
+        return !boss.isFinalRage() && !boss.level().isClientSide && valid(boss) && !active(boss);
     }
     public static boolean begin(ShenronBossEntity boss) {
         if (!canStart(boss)) return false;
         track(boss);
         boss.setTemporalEndTick(boss.level().getGameTime() + TemporalClock.DURATION);
+        ShenronMod.LOGGER.debug("[P0/Temporal] Dominion started: boss={}, endsAt={}",
+                boss.getUUID(), boss.getTemporalEndTick());
         ((ServerLevel) boss.level()).playSound(null, boss.blockPosition(), SoundEvents.BEACON_ACTIVATE,
                 SoundSource.HOSTILE, 2.5F, 0.65F);
         return true;
@@ -177,7 +180,10 @@ public final class TemporalDominion {
             bosses = Set.copyOf(found);
         }
         for (ShenronBossEntity boss : bosses) {
-            if (boss.getTemporalEndTick() != 0 && !active(boss)) boss.setTemporalEndTick(0);
+            if (boss.getTemporalEndTick() != 0 && !active(boss)) {
+                ShenronMod.LOGGER.debug("[P0/Temporal] Dominion ended: boss={}", boss.getUUID());
+                boss.setTemporalEndTick(0);
+            }
         }
     }
 }

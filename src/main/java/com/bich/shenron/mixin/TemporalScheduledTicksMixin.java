@@ -1,5 +1,6 @@
 package com.bich.shenron.mixin;
 
+import com.bich.shenron.ShenronMod;
 import com.bich.shenron.temporal.TemporalDominion;
 import com.bich.shenron.temporal.TemporalTickQueues;
 import com.bich.shenron.temporal.TemporalClock;
@@ -12,10 +13,12 @@ import net.minecraft.world.ticks.ScheduledTick;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import java.util.ArrayList;
 
 @Mixin(LevelTicks.class)
 public abstract class TemporalScheduledTicksMixin<T> implements TemporalTickQueues {
+    @Unique private static boolean shenron$queueLogged;
     @Shadow @Final private Long2ObjectMap<LevelChunkTicks<T>> allContainers;
     @Shadow @Final private Long2LongMap nextTickForContainer;
 
@@ -40,6 +43,10 @@ public abstract class TemporalScheduledTicksMixin<T> implements TemporalTickQueu
                 } else replacement.add(tick);
             }
             if (changed) {
+                if (!shenron$queueLogged) {
+                    shenron$queueLogged = true;
+                    ShenronMod.LOGGER.debug("[P0/Mixin] LevelTicks scheduled queue delay hook active");
+                }
                 queue.clear();
                 queue.addAll(replacement);
                 nextTickForContainer.put(key, queue.peek().triggerTick());

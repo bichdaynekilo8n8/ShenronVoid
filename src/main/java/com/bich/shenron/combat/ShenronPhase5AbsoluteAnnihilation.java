@@ -53,7 +53,8 @@ public final class ShenronPhase5AbsoluteAnnihilation {
     private ShenronPhase5AbsoluteAnnihilation() { }
 
     public static boolean canStart(ShenronBossEntity boss) {
-        return boss != null && boss.level() instanceof ServerLevel && boss.isAlive()
+        return boss != null && !boss.isFinalRage()
+                && boss.level() instanceof ServerLevel && boss.isAlive()
                 && !boss.isRemoved() && boss.canUseFullPhase5Skills()
                 && !boss.isAwakening() && !boss.isDeathCharging()
                 && !boss.isDeathCinematic() && !boss.isDeathLanding()
@@ -146,7 +147,8 @@ public final class ShenronPhase5AbsoluteAnnihilation {
     public static void tickWave(ShenronBossEntity boss) {
         Wave wave = WAVES.get(boss);
         if (wave == null) return;
-        if (!boss.isAlive() || boss.isRemoved() || !boss.isPhase5()
+        if (!boss.isAlive() || boss.isRemoved() || !boss.isPhase5() || boss.isFinalRage()
+                || boss.isDeathCharging() || boss.isDeathLanding() || boss.isDeathCinematic()
                 || boss.isAwakening() || boss.level() != wave.level) {
             WAVES.remove(boss);
             return;
@@ -216,10 +218,18 @@ public final class ShenronPhase5AbsoluteAnnihilation {
         ChargeState charge = CHARGES.remove(boss);
         if (boss.getAnnihilationChargeTicks() > 0) boss.setAnnihilationChargeTicks(0);
         if (charge != null && boss.isPhase5() && !boss.isAwakening()
+                && !boss.isFinalRage()
                 && !boss.isDeathCharging() && !boss.isDeathCinematic() && !boss.isDeathLanding()) {
             boss.setNoGravity(charge.wasNoGravity);
             boss.setDeltaMovement(Vec3.ZERO);
         }
+    }
+
+    /** Fatal transitions cancel the independent 40-tick wave as well as its charge. */
+    public static void cancelAll(ShenronBossEntity boss) {
+        if (boss == null) return;
+        WAVES.remove(boss);
+        abortCharge(boss);
     }
 
     public static void onLeave(ShenronBossEntity boss) {

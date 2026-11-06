@@ -29,7 +29,7 @@ public final class CelestialAnnihilation {
     private static synchronized void remove(Level l,UUID id){var m=SCENES.get(l);if(m!=null){m.remove(id);if(m.isEmpty())SCENES.remove(l);}}
     public static synchronized Scene scene(ShenronBossEntity b){var map=SCENES.get(b.level());return map==null?null:map.get(b.getUUID());}
     public static boolean canStart(ShenronBossEntity b){
-        return b.level() instanceof ServerLevel l&&!b.isShadowClone()&&b.canUseFullPhase5Skills()
+        return b.level() instanceof ServerLevel l&&!b.isFinalRage()&&!b.isShadowClone()&&b.canUseFullPhase5Skills()
                 &&com.bich.shenron.temporal.TemporalDominion.valid(b)&&b.getHealth()<b.getMaxHealth()*.10F
                 &&scene(b)==null&&!CelestialTerrain.get(l).pending(b.getUUID());
     }
@@ -40,6 +40,7 @@ public final class CelestialAnnihilation {
         var tag=b.getPersistentData();tag.putBoolean(PRESENT,true);tag.putLong(START,s.start);tag.putLong(CENTER,s.center.asLong());tag.putBoolean(HIT,false);
         put(l,s);broadcast(l,s,true);l.playSound(null,b.blockPosition(),SoundEvents.WITHER_SPAWN,SoundSource.HOSTILE,3F,.5F);return true;
     }
+    public static void abort(ShenronBossEntity b){var s=scene(b);if(s!=null&&b.level() instanceof ServerLevel l)end(l,s);}
     public static int remaining(ShenronBossEntity b){var s=scene(b);return s==null?0:(int)Math.max(0,END-(b.level().getGameTime()-s.start));}
     public static boolean casting(ShenronBossEntity b){return remaining(b)>0;}
     public static void accept(Level l,CelestialPacket p){if(p.present()&&p.start()>=0)put(l,new Scene(p.owner(),p.center(),p.start()));else remove(l,p.owner());}

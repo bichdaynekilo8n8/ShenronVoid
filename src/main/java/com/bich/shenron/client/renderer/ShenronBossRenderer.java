@@ -77,7 +77,7 @@ public class ShenronBossRenderer
                     ? RenderType.entityCutoutNoCull(texture)
                     : RenderType.entityTranslucent(texture);
         }
-        if (entity.isShadowClone() && !entity.isPhase5Mirror()) {
+        if (entity.isShadowClone()) {
             return RenderType.entityTranslucent(texture);
         }
         return super.getRenderType(entity, texture, bufferSource, partialTick);
@@ -85,6 +85,8 @@ public class ShenronBossRenderer
 
     @Override
     public Color getRenderColor(ShenronBossEntity entity, float partialTick, int packedLight) {
+        if (entity.isShadowClone()) return Color.ofRGBA(255, 255, 255, 255);
+        if (entity.isFinalRage()) return Color.ofRGBA(255, 155, 190, 255);
         if (entity.isPhaseFiveAwakening()) {
             float opacity = com.bich.shenron.combat.ShenronPhase5Rules.materializationOpacity(
                     entity.getPhaseFiveAwakeningTicks() + partialTick);
@@ -144,6 +146,7 @@ public class ShenronBossRenderer
     public void render(ShenronBossEntity entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
         if (entity.isPhase4() && !entity.isPhaseFourSummoning()) return;
+        if (entity.isShadowClone()) buffers = ShadowOpacity.half(buffers);
 
         // A boss defeated in the dark End can otherwise look completely black
         // after we turn off the bright armor. Full-bright affects lighting,

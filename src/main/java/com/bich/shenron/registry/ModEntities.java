@@ -104,6 +104,13 @@ public class ModEntities {
                     .updateInterval(1)
                     .build("lindver_ender_dragon_shadow"));
 
+    public static final Supplier<EntityType<com.bich.shenron.entity.ShenronAbyssVortexEntity>> ABYSS_VORTEX =
+            ENTITY_TYPES.register("abyss_vortex", () -> EntityType.Builder
+                    .<com.bich.shenron.entity.ShenronAbyssVortexEntity>of(
+                            com.bich.shenron.entity.ShenronAbyssVortexEntity::new, MobCategory.MISC)
+                    .sized(22F, 28F).fireImmune().clientTrackingRange(16).updateInterval(2)
+                    .build("abyss_vortex"));
+
     public static final Supplier<EntityType<ShenronSilverTornadoEntity>> SILVER_TORNADO =
             ENTITY_TYPES.register("silver_tornado", () -> EntityType.Builder
                     .<ShenronSilverTornadoEntity>of(ShenronSilverTornadoEntity::new, MobCategory.MISC)

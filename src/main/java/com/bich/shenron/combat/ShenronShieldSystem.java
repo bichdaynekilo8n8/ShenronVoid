@@ -8,7 +8,7 @@ public final class ShenronShieldSystem {
     public static final float DAMAGE_CAP_PERCENT = 0.10F;
     public static final float PHASE_FIVE_DAMAGE_CAP_PERCENT = 0.06F;
     public static final int DAMAGE_INTERVAL_TICKS = 8;
-    public static final int REGEN_DELAY_TICKS = 20 * 12;
+    public static final int REGEN_DELAY_TICKS = 20 * 10;
 
     private ShenronShieldSystem() {}
 

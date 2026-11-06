@@ -43,6 +43,12 @@ for name,clip in clips.items():
     vectors=list(track.values())
    else:vectors=[track]
    for vector in vectors:
+    # GeckoLib/Blockbench permits keyed frames with a vector and easing metadata.
+    # Keep the authored easing: this regression validates data rather than rewriting animation.
+    if isinstance(vector,dict):
+     assert 'vector' in vector and isinstance(vector['vector'],list),(name,bone,channel)
+     assert set(vector)<= {'vector','easing','easingArgs'},(name,bone,channel)
+     vector=vector['vector']
     assert len(vector)==3,(name,bone,channel)
     for value in vector:
      if isinstance(value,str):expressions+=1

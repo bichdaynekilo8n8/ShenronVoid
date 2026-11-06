@@ -357,7 +357,7 @@ public final class ShenronPhase3SkillSystem {
         owners.addAll(PROJECTILES.keySet()); owners.addAll(VOID_ORBS.keySet());
         for (ShenronBossEntity boss : owners) {
             if (boss.level() != level) continue;
-            if (!boss.isAlive() || boss.isRemoved() || !boss.hasAdvancedCombatSkills()
+            if (!boss.isAlive() || boss.isRemoved() || boss.isFinalRage() || !boss.hasAdvancedCombatSkills()
                     || boss.isDeathCinematic()) { clearBoss(boss); continue; }
             tickTornadoes(level, boss); tickBlackHoles(level, boss);
             tickProjectiles(level, boss); tickVoidOrbs(level, boss);

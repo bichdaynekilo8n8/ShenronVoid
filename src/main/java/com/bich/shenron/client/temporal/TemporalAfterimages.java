@@ -35,25 +35,42 @@ public final class TemporalAfterimages {
         private final ResourceLocation texture;
         private final double now;
         private final List<Vertex> vertices = new ArrayList<>();
+        private MultiBufferSource sink;
+        private RenderType skinType;
+        private Vec3 camera;
         private Recorder recorder;
         private Capture(ShenronBossEntity boss, ResourceLocation texture, double now) {
             this.boss = boss; this.texture = texture; this.now = now;
         }
         public MultiBufferSource buffers(MultiBufferSource target, RenderType mainType) {
-            Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            sink = target;
+            skinType = mainType;
+            camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
             return type -> {
-                VertexConsumer out = target.getBuffer(type);
-                if (type != mainType) return out;
-                if (recorder != null) recorder.flush();
-                recorder = new Recorder(target, type, out, vertices, camera);
+                if (type != mainType) return target.getBuffer(type);
+                // Capture the body without retaining a real BufferBuilder.
+                // GeckoLib switches render layers while posing the same model;
+                // any previously acquired builder can have been endBatch()'d.
+                if (recorder == null) recorder = new Recorder(vertices, camera);
                 return recorder;
             };
         }
         public void finish() {
             if (recorder != null) recorder.flush();
             if (vertices.isEmpty()) return;
+            // Replay the full body as a single batch after GeckoLib has finished
+            // all layer switches. No stale BufferBuilder is ever held by Recorder.
+            VertexConsumer out = sink.getBuffer(skinType);
+            for (Vertex v : vertices) {
+                out.addVertex((float) (v.x - camera.x), (float) (v.y - camera.y), (float) (v.z - camera.z))
+                        .setColor(v.r, v.g, v.b, v.a).setUv(v.u, v.v)
+                        .setUv1(v.overlayU, v.overlayV).setUv2(v.lightU, v.lightV)
+                        .setNormal(v.nx, v.ny, v.nz);
+            }
             Trail trail = TRAILS.computeIfAbsent(boss, ignored -> new Trail());
-            trail.frames.addFirst(new Snapshot(now, texture, List.copyOf(vertices)));
+            // Limit cached ghosts, never the real body's geometry.
+            trail.frames.addFirst(new Snapshot(now, texture,
+                    List.copyOf(vertices.subList(0, Math.min(vertices.size(), MAX_VERTICES)))));
             while (trail.frames.size() > MAX_SNAPSHOTS) trail.frames.removeLast();
         }
     }
@@ -89,40 +106,29 @@ public final class TemporalAfterimages {
     public static void clear() { TRAILS.clear(); }
 
     private static final class Recorder implements VertexConsumer {
-        final MultiBufferSource source;
-        final RenderType renderType;
-        VertexConsumer target;
         final List<Vertex> vertices;
         final Vec3 camera;
         boolean pending;
         float x,y,z,u,v,nx,ny,nz;
         int r=255,g=255,b=255,a=255,ou,ov,lu,lv;
-        Recorder(MultiBufferSource source, RenderType renderType, VertexConsumer target,
-                 List<Vertex> vertices, Vec3 camera) {
-            this.source=source; this.renderType=renderType; this.target=target;
+        Recorder(List<Vertex> vertices, Vec3 camera) {
             this.vertices=vertices; this.camera=camera;
         }
         void flush() {
-            if (pending && vertices.size() < MAX_VERTICES) vertices.add(new Vertex(x+camera.x,y+camera.y,z+camera.z,
+            if (pending) vertices.add(new Vertex(x+camera.x,y+camera.y,z+camera.z,
                     r,g,b,a,u,v,ou,ov,lu,lv,nx,ny,nz));
             pending=false;
         }
         @Override public VertexConsumer addVertex(float x,float y,float z) {
             flush();
-            // Per-bone layers (core, held sword, glow) may finish the body's
-            // BufferBuilder when they request another RenderType. GeckoLib's
-            // buffer refresh cannot see that builder through this Recorder.
-            // Reacquire from the ORIGINAL source before starting each vertex;
-            // never write into the builder retained before a layer switch.
-            target=source.getBuffer(renderType);
-            this.x=x;this.y=y;this.z=z;pending=true;target.addVertex(x,y,z);return this;
+            this.x=x;this.y=y;this.z=z;pending=true;return this;
         }
         @Override public VertexConsumer setColor(int r,int g,int b,int a) {
-            this.r=r;this.g=g;this.b=b;this.a=a;target.setColor(r,g,b,a);return this;
+            this.r=r;this.g=g;this.b=b;this.a=a;return this;
         }
-        @Override public VertexConsumer setUv(float u,float v) {this.u=u;this.v=v;target.setUv(u,v);return this;}
-        @Override public VertexConsumer setUv1(int u,int v) {ou=u;ov=v;target.setUv1(u,v);return this;}
-        @Override public VertexConsumer setUv2(int u,int v) {lu=u;lv=v;target.setUv2(u,v);return this;}
-        @Override public VertexConsumer setNormal(float x,float y,float z) {nx=x;ny=y;nz=z;target.setNormal(x,y,z);return this;}
+        @Override public VertexConsumer setUv(float u,float v) {this.u=u;this.v=v;return this;}
+        @Override public VertexConsumer setUv1(int u,int v) {ou=u;ov=v;return this;}
+        @Override public VertexConsumer setUv2(int u,int v) {lu=u;lv=v;return this;}
+        @Override public VertexConsumer setNormal(float x,float y,float z) {nx=x;ny=y;nz=z;return this;}
     }
 }

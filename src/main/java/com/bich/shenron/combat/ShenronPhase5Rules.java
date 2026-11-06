@@ -99,6 +99,9 @@ public final class ShenronPhase5Rules {
             case "WARDEN_SUMMON" -> 200;       // 31
             case "ABYSS_SCYTHE" -> 333;         // 32
             case "CELESTIAL_ANNIHILATION" -> 1; // 33
+            case "ABSOLUTE_COMMAND" -> 500;      // 34
+            case "ABYSS_VORTEX" -> 440;          // 35
+            case "REALITY_INVERSION" -> 367;      // 36
             default -> 0;
         };
     }

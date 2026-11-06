@@ -69,8 +69,14 @@ public final class ShenronDamageRules {
     }
 
     public static boolean isSelfInflicted(DamageSource source, Entity shenron) {
-        return source != null && shenron != null
-                && (source.getEntity() == shenron || source.getDirectEntity() == shenron);
+        if (source == null || shenron == null) return false;
+        Entity attacker = source.getEntity();
+        Entity projectile = source.getDirectEntity();
+        return isProtectedAlly(shenron, attacker) || isProtectedAlly(shenron, projectile);
+    }
+
+    private static boolean isProtectedAlly(Entity boss, Entity other) {
+        return other != null && (other == boss || boss.isAlliedTo(other) || other.isAlliedTo(boss));
     }
 
     private static boolean hasProtectedDamagePath(String rawName) {

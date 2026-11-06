@@ -1,4 +1,7 @@
 {
   "replace": false,
-  "values": ["shenronvoid:shenron_void"]
+  "values": [
+    "shenronvoid:shenron_void",
+    "shenronvoid:inversion"
+  ]
 }

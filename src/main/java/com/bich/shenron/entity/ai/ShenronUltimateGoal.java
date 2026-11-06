@@ -50,6 +50,7 @@ public final class ShenronUltimateGoal extends Goal {
     private boolean impactResolved;
     private int observedCombatPhase = -1;
     private int earliestUltimateTick;
+    private int castPhase = -1;
     private static final int PHASE_OPENING_DELAY_TICKS = 160;
 
     public ShenronUltimateGoal(ShenronBossEntity boss) {
@@ -81,7 +82,9 @@ public final class ShenronUltimateGoal extends Goal {
 
         LivingEntity currentTarget = boss.getTarget();
         if (!boss.isValidCombatTarget(currentTarget)
-                || boss.distanceTo(currentTarget) > 24.0D) {
+                || boss.distanceTo(currentTarget) > 24.0D
+                || (ShenronTacticalRules.enabled(phase)
+                    && (!boss.hasLineOfSight(currentTarget) || boss.hasTacticalSlashRequest()))) {
             return false;
         }
 
@@ -99,6 +102,10 @@ public final class ShenronUltimateGoal extends Goal {
 
     @Override
     public void start() {
+        if (!boss.canStartVoidUltimate() || !boss.isValidCombatTarget(target)
+                || boss.getTarget() != target || boss.getCombatPhase() != observedCombatPhase
+                || ShenronStunHandler.isStunned(boss)) return;
+        castPhase = boss.getCombatPhase();
         elapsedTicks = 0;
         impactResolved = false;
 
@@ -146,6 +153,8 @@ public final class ShenronUltimateGoal extends Goal {
         return boss.isUltimateCasting()
                 && boss.isAlive()
                 && boss.isPhase2()
+                && boss.getCombatPhase() == castPhase
+                && (impactResolved || boss.isValidCombatTarget(target))
                 && !boss.isAwakening()
                 && !ShenronStunHandler.isStunned(boss)
                 && elapsedTicks < CAST_DURATION_TICKS;
@@ -185,7 +194,10 @@ public final class ShenronUltimateGoal extends Goal {
 
     @Override
     public void stop() {
+        if (elapsedTicks > 0 && elapsedTicks < CAST_DURATION_TICKS)
+            boss.stopTriggeredAnim("attack_controller", null);
         boss.finishVoidUltimate();
+        castPhase = -1;
         target = null;
         impactCenter = null;
         elapsedTicks = 0;

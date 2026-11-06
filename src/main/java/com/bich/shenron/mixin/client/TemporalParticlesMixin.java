@@ -1,6 +1,6 @@
 package com.bich.shenron.mixin.client;
 
-import com.bich.shenron.temporal.TemporalClock;
+import com.bich.shenron.ShenronMod;
 import com.bich.shenron.temporal.TemporalDominion;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -15,6 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ParticleEngine.class)
 public abstract class TemporalParticlesMixin {
+    @Unique private static boolean shenron$renderHookLogged;
     private static boolean shenron$slowed(Particle particle) {
         var level = Minecraft.getInstance().level;
         if (level == null) return false;
@@ -29,17 +31,19 @@ public abstract class TemporalParticlesMixin {
             if(TemporalDominion.skipAt(level,point.shenron$x(),point.shenron$y(),point.shenron$z()))ci.cancel();
         }
     }
-    // NeoForge 1.21.1 moves the particle loop into this five-argument overload.
-    // The vanilla three-argument render method only delegates to it. Select the
-    // exact descriptor so Mixin does not stop at that delegating overload.
-    // This NeoForge-added signature has no vanilla obfuscation mapping; NeoForge
-    // 1.21.1 uses Mojang names at runtime, including Particle.render below.
-    @Redirect(method = "render(Lnet/minecraft/client/renderer/LightTexture;Lnet/minecraft/client/Camera;FLnet/minecraft/client/renderer/culling/Frustum;Ljava/util/function/Predicate;)V",
+    // 1.21.1 NeoForge delegates the vanilla three-argument render overload to
+    // its five-argument overload. Match by name so either overload can host the
+    // invocation; remap Particle.render, which is a vanilla method. A missing
+    // invocation on another rendering backend must never crash game startup.
+    @Redirect(method = "render",
             at = @At(value = "INVOKE", target =
-                    "Lnet/minecraft/client/particle/Particle;render(Lcom/mojang/blaze3d/vertex/VertexConsumer;Lnet/minecraft/client/Camera;F)V",
-                    remap = false),
-            remap = false, require = 1, expect = 1)
+                    "Lnet/minecraft/client/particle/Particle;render(Lcom/mojang/blaze3d/vertex/VertexConsumer;Lnet/minecraft/client/Camera;F)V"),
+            require = 0, expect = 1)
     private void shenron$particleFrame(Particle particle, VertexConsumer out, Camera camera, float partial) {
+        if (!shenron$renderHookLogged) {
+            shenron$renderHookLogged = true;
+            ShenronMod.LOGGER.debug("[P0/Mixin] ParticleEngine render interpolation hook active");
+        }
         var level = Minecraft.getInstance().level;
         if (level != null && shenron$slowed(particle))
             {

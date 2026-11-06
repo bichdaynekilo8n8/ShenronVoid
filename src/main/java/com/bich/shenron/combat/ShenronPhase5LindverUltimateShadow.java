@@ -25,6 +25,7 @@ public final class ShenronPhase5LindverUltimateShadow {
     }
 
     public static boolean canSummon(ShenronBossEntity owner) {
+        if (owner.isFinalRage()) return false;
         if (!(owner.level() instanceof ServerLevel level) || !validOwner(owner)) return false;
         CompoundTag data = owner.getPersistentData();
         if (!data.hasUUID(ACTIVE)) return true;

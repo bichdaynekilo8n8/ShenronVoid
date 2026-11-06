@@ -72,6 +72,8 @@ public class ShenronPhase2CombatGoal extends Goal {
             new WeakHashMap<>();
     private static final Map<ShenronBossEntity, Skill> ACTIVE_SKILLS =
             new WeakHashMap<>();
+    private static final Map<ShenronBossEntity, java.lang.ref.WeakReference<ShenronPhase2CombatGoal>> ACTIVE_GOALS =
+            new WeakHashMap<>();
     private static final int GIANT_SWORD_CAST_TICKS = 200; // 10 giay
     private static final int GIANT_SWORD_DIRECTION_LOCK_TICK = 20; // khoa huong 1 giay
     private static final int GIANT_SWORD_IMPACT_TICK = 1;
@@ -134,7 +136,10 @@ public class ShenronPhase2CombatGoal extends Goal {
         TEMPORAL_DOMAIN(160, 1000, "temporal_domain"),
         WARDEN_SUMMON(40, 1200, "shadow_clones"),
         ABYSS_SCYTHE(148, 240, "shadow_clones"),
-        CELESTIAL_ANNIHILATION(600, 12000, "celestial_annihilation");
+        CELESTIAL_ANNIHILATION(600, 12000, "celestial_annihilation"),
+        ABSOLUTE_COMMAND(100, 700, "absolute_command"),
+        ABYSS_VORTEX(40, 1400, "abyss_vortex"),
+        REALITY_INVERSION(40, 360, "reality_inversion");
 
         final int duration;
         final int cooldown;
@@ -171,10 +176,12 @@ public class ShenronPhase2CombatGoal extends Goal {
     private static final class PendingLaser {
         private final Vec3 position;
         private final int impactTick;
+        private final UUID threatenedTarget;
 
-        private PendingLaser(Vec3 position, int impactTick) {
+        private PendingLaser(Vec3 position, int impactTick, UUID threatenedTarget) {
             this.position = position;
             this.impactTick = impactTick;
+            this.threatenedTarget = threatenedTarget;
         }
     }
 
@@ -201,6 +208,53 @@ public class ShenronPhase2CombatGoal extends Goal {
     private boolean activeAntiCheese;
     private Skill queuedSynergySkill;
     private boolean activeSynergyFinisher;
+    private boolean comboLanded;
+    private boolean teleportLanded;
+    private int castPhase;
+    private long comboExpires;
+    private UUID comboTarget;
+
+    private boolean tacticalAI() {
+        return ShenronTacticalRules.enabled(boss.getCombatPhase());
+    }
+
+    private ShenronTacticalRules.Situation situation(LivingEntity focus) {
+        Vec3 delta = focus.position().subtract(boss.position());
+        return new ShenronTacticalRules.Situation(boss.distanceTo(focus),
+                Math.sqrt(delta.horizontalDistanceSqr()), delta.y, boss.hasLineOfSight(focus),
+                boss.getHealth() / Math.max(1.0F, boss.getMaxHealth()),
+                boss.getMaxShield() <= 0 ? 1 : boss.getShield() / boss.getMaxShield(),
+                focus.isBlocking(), focus.getDeltaMovement().horizontalDistanceSqr() > 0.045D,
+                !focus.onGround() && Math.abs(delta.y) > 2.0D,
+                boss.getCombatMemory().profile(focus.getUUID(), boss.tickCount));
+    }
+
+    private void filterTacticalPool(List<Skill> skills, List<Integer> weights) {
+        if (!tacticalAI()) return;
+        var context = situation(boss.getTarget());
+        for (int i = skills.size() - 1; i >= 0; i--) {
+            if (!ShenronTacticalRules.suitable(skills.get(i).name(), context)) {
+                skills.remove(i);
+                weights.remove(i);
+            }
+        }
+    }
+
+    /** End-of-encounter reset; ordinary Goal.stop() must retain observations. */
+    public static void resetTactics(ShenronBossEntity boss) {
+        var reference = ACTIVE_GOALS.get(boss);
+        var goal = reference == null ? null : reference.get();
+        if (goal == null) return;
+        goal.recentSkillHistory.clear();
+        java.util.Arrays.fill(goal.eligibleMisses, 0);
+        java.util.Arrays.fill(goal.skillUses, 0);
+        goal.lastSkill = null;
+        goal.antiCheeseTicks = goal.rangedSkillStreak = goal.tacticalApproachUntilTick = 0;
+        goal.pendingCounterattack = goal.pendingAntiCheese = false;
+        goal.queuedSynergySkill = null;
+        goal.comboTarget = null;
+        goal.comboLanded = goal.teleportLanded = false;
+    }
 
     private final Vec3[] meteorPositions = new Vec3[3];
     private int lasersRemaining;
@@ -221,6 +275,7 @@ public class ShenronPhase2CombatGoal extends Goal {
 
     public ShenronPhase2CombatGoal(ShenronBossEntity boss) {
         this.boss = boss;
+        ACTIVE_GOALS.put(boss, new java.lang.ref.WeakReference<>(this));
 
         // Trong luc thi trien, chiem quyen
         // di chuyen va nhin muc tieu
@@ -230,9 +285,18 @@ public class ShenronPhase2CombatGoal extends Goal {
         ));
     }
 
+    /** Immediate, idempotent interruption for Rage, phase changes and death. */
+    public static void abortForBoss(ShenronBossEntity boss) {
+        FORCED_SKILL_REQUESTS.remove(boss);
+        var reference = ACTIVE_GOALS.get(boss);
+        ShenronPhase2CombatGoal goal = reference == null ? null : reference.get();
+        if (goal != null) goal.stop();
+        ACTIVE_SKILLS.remove(boss);
+    }
+
     public static boolean requestForcedSkill(ShenronBossEntity boss, String rawName) {
         if (boss == null || rawName == null || boss.level().isClientSide || !boss.isAlive()
-                || boss.isAwakening() || boss.isPhase4() || boss.isUltimateCasting()
+                || boss.isAwakening() || boss.isPhase4() || boss.isFinalRage() || boss.isUltimateCasting()
                 || boss.isSpecialSkillCasting() || boss.isComboAttackActive()
                 || !boss.isValidCombatTarget(boss.getTarget())
                 || !boss.isPhase2GlobalSkillReady()) return false;
@@ -257,6 +321,10 @@ public class ShenronPhase2CombatGoal extends Goal {
                 && !com.bich.shenron.combat.ShenronOrbitalShields.canSummon(boss)) return false;
         if (skill == Skill.TEMPORAL_DOMAIN
                 && !com.bich.shenron.temporal.TemporalDomain.canStart(boss)) return false;
+        if (boss.isFinalRage()) return false;
+        if (skill == Skill.REALITY_INVERSION && !com.bich.shenron.combat.RealityInversion.canStart(boss)) return false;
+        if (skill == Skill.ABYSS_VORTEX && !com.bich.shenron.combat.ShenronAbyssVortex.canSummon(boss)) return false;
+        if (skill == Skill.ABSOLUTE_COMMAND && !com.bich.shenron.combat.ShenronAbsoluteCommand.canStart(boss)) return false;
         if (skill == Skill.CELESTIAL_ANNIHILATION && !com.bich.shenron.combat.CelestialAnnihilation.canStart(boss)) return false;
         if (skill == Skill.ABYSS_SCYTHE && !boss.canUseFullPhase5Skills()) return false;
         if (skill == Skill.WARDEN_SUMMON && !boss.canUseFullPhase5Skills()) return false;
@@ -273,14 +341,14 @@ public class ShenronPhase2CombatGoal extends Goal {
         if (skill == Skill.TEMPORAL_DOMINION
                 && !com.bich.shenron.temporal.TemporalDominion.canStart(boss)) return false;
         int phase = boss.getCombatPhase();
-        boolean phaseAllowed = phase == 1 ? skill == Skill.VOID_TELEPORT
+        boolean phaseAllowed = boss.isPhase1() ? skill == Skill.VOID_TELEPORT
                 : phase == 2 ? switch (skill) {
                     case THROAT_GRAB, PHASE3_CLONES, TORNADO_FIELD, BLACK_HOLE,
                          AIR_SLASH_BARRAGE, GIANT_ARROW, RADIAL_SLASH, REFLECT_SHIELD,
                          PHASE3_BEAM, ABSORPTION_PUNISH, VOID_ORB, INJURY_PUNCH,
                          LINDVER_SHADOW, GIANT_SHADOW, LINDVER_SHADOW_ULTIMATE,
                          ABSOLUTE_ANNIHILATION, TEMPORAL_DOMINION, THUNDERSTORM,
-                         PHASE5_MIRROR, METEOR_SHOWER, SHIELD_RESTORATION, RANDOM_TELEPORT, ORBITAL_SHIELDS, TEMPORAL_DOMAIN, WARDEN_SUMMON, ABYSS_SCYTHE, CELESTIAL_ANNIHILATION -> false;
+                         PHASE5_MIRROR, METEOR_SHOWER, SHIELD_RESTORATION, RANDOM_TELEPORT, ORBITAL_SHIELDS, TEMPORAL_DOMAIN, WARDEN_SUMMON, ABYSS_SCYTHE, CELESTIAL_ANNIHILATION, ABSOLUTE_COMMAND, ABYSS_VORTEX, REALITY_INVERSION -> false;
                     default -> true;
                 }
                 : phase >= 3 && skill != Skill.SHADOW_CLONES;
@@ -303,8 +371,13 @@ public class ShenronPhase2CombatGoal extends Goal {
     @Override
     public boolean canUse() {
         lastOfferedSkills = List.of();
+        if (tacticalAI()) {
+            pendingSkill = null;
+            pendingCounterattack = pendingAntiCheese = false;
+        }
 
         if (!boss.isAlive()
+                || boss.isFinalRage()
                 || (!boss.isPhase1() && !boss.isPhase2())
                 || boss.isAwakening()
                 || ShenronStunHandler.isStunned(boss)
@@ -348,7 +421,8 @@ public class ShenronPhase2CombatGoal extends Goal {
         if (boss.isPhase2()
                 && (!boss.isShadowClone() || boss.isPhase3Clone())
                 && boss.hasCounterattackRequest()) {
-            if (isReady(Skill.COUNTER_BURST)) {
+            if (isReady(Skill.COUNTER_BURST)
+                    && (!tacticalAI() || (distance <= 6.5D && Math.abs(heightDifference) <= 3.5D))) {
                 pendingSkill = Skill.COUNTER_BURST;
                 pendingCounterattack = true;
                 return true;
@@ -360,6 +434,7 @@ public class ShenronPhase2CombatGoal extends Goal {
         if (boss.isPhase2()
                 && (!boss.isShadowClone() || boss.isPhase3Clone())
                 && antiCheeseTicks >= 35
+                && (!tacticalAI() || distance <= 32.0D)
                 && boss.isPhase2AntiCheeseReady()
                 && isReady(Skill.DARK_METEOR)) {
             pendingSkill = Skill.DARK_METEOR;
@@ -371,6 +446,8 @@ public class ShenronPhase2CombatGoal extends Goal {
         if (!boss.isPhase2GlobalSkillReady()) {
             return false;
         }
+
+        if (tacticalAI() && boss.hasTacticalSlashRequest()) return false;
 
         // Give the melee/pursuit brain a short opportunity to close distance
         // after multiple ranged spells. Emergency reactions above still work.
@@ -528,6 +605,7 @@ public class ShenronPhase2CombatGoal extends Goal {
             weights.add(meteorWeight);
         }
 
+        filterTacticalPool(available, weights);
         if (available.isEmpty()) {
             return false;
         }
@@ -545,16 +623,19 @@ public class ShenronPhase2CombatGoal extends Goal {
         boolean sight = boss.hasLineOfSight(focus);
         for (Skill skill : Skill.values()) {
             int points = com.bich.shenron.combat.ShenronPhase5Rules.skillWeight(skill.name());
-            if (points == 0 || !isReady(skill)
+            if (boss.isFinalRage() || points == 0 || !isReady(skill)
                     || com.bich.shenron.combat.ShenronPhase5Mirror.conflicts(boss, skill.name())) continue;
             boolean eligible = switch (skill) {
                 case INHERITED_SLASH -> sight && distance <= 28.0D;
-                case INHERITED_HEAL -> boss.canCastInheritedPhase2Heal();
+                case INHERITED_HEAL -> !boss.isFinalRage() && boss.canCastInheritedPhase2Heal();
                 case SHIELD_RESTORATION -> boss.canCastPhase5ShieldRestoration();
                 case ORBITAL_SHIELDS -> com.bich.shenron.combat.ShenronOrbitalShields.canSummon(boss);
                 case TEMPORAL_DOMAIN -> com.bich.shenron.temporal.TemporalDomain.canStart(boss);
                 case WARDEN_SUMMON -> boss.canUseFullPhase5Skills();
                 case ABYSS_SCYTHE -> distance <= 30 && sight;
+                case REALITY_INVERSION -> com.bich.shenron.combat.RealityInversion.canStart(boss);
+                case ABYSS_VORTEX -> com.bich.shenron.combat.ShenronAbyssVortex.canSummon(boss);
+                case ABSOLUTE_COMMAND -> com.bich.shenron.combat.ShenronAbsoluteCommand.canStart(boss);
                 case CELESTIAL_ANNIHILATION -> com.bich.shenron.combat.CelestialAnnihilation.canStart(boss);
                 case RANDOM_TELEPORT -> com.bich.shenron.combat.ShenronPhase5RandomTeleport.canCast(boss, focus);
                 case SKY_LASERS -> distance <= 32.0D;
@@ -710,6 +791,11 @@ public class ShenronPhase2CombatGoal extends Goal {
                 weight = Math.max(1, (int) Math.round(weight * 0.80D));
             }
 
+            if (tacticalAI() && focus != null) {
+                weight = Math.max(1, (int) Math.round(weight
+                        * ShenronTacticalRules.utility(candidate.name(), situation(focus))));
+            }
+
             // Fairness is earned ONLY while a skill was eligible but passed
             // over. Skills blocked by Shield, health or distance gain no credit.
             double fairness = 1.0D + Math.min(1.6D,
@@ -842,6 +928,14 @@ public class ShenronPhase2CombatGoal extends Goal {
 
         Skill selectedSkill = pendingSkill;
         pendingSkill = null;
+        if (tacticalAI() && (!boss.isValidCombatTarget(boss.getTarget())
+                || !isReady(selectedSkill)
+                || !ShenronTacticalRules.suitable(selectedSkill.name(), situation(boss.getTarget()))
+                || boss.isAwakening()
+                || ShenronStunHandler.isStunned(boss))) {
+            pendingCounterattack = pendingAntiCheese = false;
+            return;
+        }
         rememberOfferedSelection(selectedSkill);
 
         activeCounterattack = pendingCounterattack;
@@ -876,11 +970,16 @@ public class ShenronPhase2CombatGoal extends Goal {
             queuedSynergySkill = Skill.ABYSS_NOVA;
         }
 
+        castPhase = boss.getCombatPhase();
+        comboTarget = target == null ? null : target.getUUID();
+        comboExpires = boss.tickCount + selectedSkill.duration + 5L;
+        comboLanded = false;
+        teleportLanded = false;
         activateSkill(selectedSkill, false);
     }
 
     private void activateSkill(Skill skill, boolean synergyFinisher) {
-        if (skill == null) return;
+        if (skill == null || boss.isFinalRage()) return;
         // canUse() may have run before the other combatant started this skill.
         if (boss.canUseFullPhase5Skills()
                 && com.bich.shenron.combat.ShenronPhase5Mirror.conflicts(boss, skill.name())) {
@@ -890,6 +989,9 @@ public class ShenronPhase2CombatGoal extends Goal {
             if (alternative == null || alternative == skill) return;
             skill = alternative;
         }
+        if (com.bich.shenron.combat.ShenronAbsoluteCommand.casting(boss)) return;
+        if (skill == Skill.ABSOLUTE_COMMAND
+                && !com.bich.shenron.combat.ShenronAbsoluteCommand.begin(boss)) return;
         // Instant, independent buff: never occupies the cast/flight/animation channel.
         if (skill == Skill.TEMPORAL_DOMINION) {
             rememberCast(skill);
@@ -906,7 +1008,8 @@ public class ShenronPhase2CombatGoal extends Goal {
         boss.setPhase2SkillCasting(true);
         boss.setPhase2FlightMovementLocked(skill == Skill.THROAT_GRAB || skill == Skill.INJURY_PUNCH
                 || skill == Skill.GIANT_SWORD || skill == Skill.ABSOLUTE_ANNIHILATION
-                || skill == Skill.TEMPORAL_DOMAIN || skill == Skill.ABYSS_SCYTHE || skill == Skill.CELESTIAL_ANNIHILATION);
+                || skill == Skill.TEMPORAL_DOMAIN || skill == Skill.ABYSS_SCYTHE || skill == Skill.CELESTIAL_ANNIHILATION
+                || skill == Skill.ABSOLUTE_COMMAND);
         activeSynergyFinisher = synergyFinisher;
         remainingTicks = skill.duration;
 
@@ -1022,6 +1125,7 @@ public class ShenronPhase2CombatGoal extends Goal {
     @Override
     public boolean canContinueToUse() {
         return activeSkill != null
+                && !boss.isFinalRage()
                 && remainingTicks > 0
                 && boss.isAlive()
                 && (activeWasPhase3 == boss.hasAdvancedCombatSkills())
@@ -1029,9 +1133,10 @@ public class ShenronPhase2CombatGoal extends Goal {
                 || (boss.isPhase1() && activeSkill == Skill.VOID_TELEPORT))
                 && (activeSkill != Skill.ABSOLUTE_ANNIHILATION || boss.isPhase5())
                 && !boss.isAwakening()
-                && (activeSkill == Skill.ABSOLUTE_ANNIHILATION || !ShenronStunHandler.isStunned(boss))
+                && (activeSkill == Skill.ABSOLUTE_ANNIHILATION || activeSkill == Skill.ABSOLUTE_COMMAND || !ShenronStunHandler.isStunned(boss))
                 && !boss.isUltimateCasting()
                 && (activeSkill == Skill.ABSOLUTE_ANNIHILATION || activeSkill == Skill.CELESTIAL_ANNIHILATION
+                    || activeSkill == Skill.ABSOLUTE_COMMAND
                     || (activeSkill == Skill.GIANT_SWORD && summonedGiantSword != null
                         && summonedGiantSword.isImpacted()) || boss.isValidCombatTarget(target));
     }
@@ -1050,6 +1155,10 @@ public class ShenronPhase2CombatGoal extends Goal {
             return;
         }
 
+        if (tacticalAI() && (!canContinueToUse() || boss.getTarget() != target)) {
+            stop();
+            return;
+        }
         boss.getNavigation().stop();
 
         if (target != null && target.isAlive()
@@ -1079,6 +1188,16 @@ public class ShenronPhase2CombatGoal extends Goal {
         }
 
         switch (activeSkill) {
+
+            case REALITY_INVERSION -> {
+                if (remainingTicks == 20) com.bich.shenron.combat.RealityInversion.begin(boss);
+            }
+
+            case ABYSS_VORTEX -> {
+                if (remainingTicks == 20) com.bich.shenron.combat.ShenronAbyssVortex.summon(boss);
+            }
+
+            case ABSOLUTE_COMMAND -> remainingTicks = com.bich.shenron.combat.ShenronAbsoluteCommand.remaining(boss) + 1;
 
             case ABSOLUTE_ANNIHILATION ->
                     com.bich.shenron.combat.ShenronPhase5AbsoluteAnnihilation.chargeTick(
@@ -1258,7 +1377,17 @@ public class ShenronPhase2CombatGoal extends Goal {
                             boss.getX(), boss.getY() + 0.07D, boss.getZ(),
                             1, 0.0D, 0.0D, 0.0D, 0.0D);
                 }
-                if (remainingTicks == 16) inflictAreaCurse(serverLevel);
+                if (remainingTicks == 16) {
+                    inflictAreaCurse(serverLevel);
+                    if (tacticalAI() && boss.isPhase3() && boss.isValidCombatTarget(target)
+                            && ShenronTacticalRules.suitable("AREA_CURSE", situation(target))
+                            && ShenronStunHandler.isStunned(target) && isReady(Skill.BLACK_HOLE)
+                            && ShenronPhase3SkillSystem.canSpawnCloneBlackHole(boss)) {
+                        queuedSynergySkill = Skill.BLACK_HOLE;
+                        comboLanded = true;
+                        boss.openSpecialComboBreakWindow(boss.isVoidRage() ? 3 : 7);
+                    }
+                }
             }
 
             case VOID_TELEPORT -> {
@@ -1366,6 +1495,7 @@ public class ShenronPhase2CombatGoal extends Goal {
 
         if (remainingTicks <= 0 && boss.canUseFullPhase5Skills()
                 && activeSkill != Skill.ABSOLUTE_ANNIHILATION
+                && activeSkill != Skill.ABSOLUTE_COMMAND
                 && !(activeSkill == Skill.GIANT_SWORD && (swordInterrupted
                     || (summonedGiantSword != null && summonedGiantSword.elapsed(0)
                         < com.bich.shenron.combat.ShenronSwordRules.END)))
@@ -1408,14 +1538,48 @@ public class ShenronPhase2CombatGoal extends Goal {
                     || !boss.hasLineOfSight(target);
             boolean interrupted = boss.consumeSpecialComboInterrupted();
 
-            if (!escaped && !interrupted) {
-                activateSkill(followUp, true);
+            if (!tacticalAI()) {
+                if (!escaped && !interrupted) activateSkill(followUp, true);
+            } else {
+                boolean valid = boss.isAlive() && !boss.isAwakening()
+                        && !boss.isUltimateCasting() && !ShenronStunHandler.isStunned(boss)
+                        && boss.isValidCombatTarget(target);
+                boolean same = valid && boss.getTarget() == target && target.getUUID().equals(comboTarget);
+                boolean spatial = valid && ShenronTacticalRules.suitable(followUp.name(), situation(target));
+                if (followUp == Skill.ABYSS_NOVA) spatial &= !escaped;
+                boolean resource = followUp != Skill.BLACK_HOLE
+                        || ShenronPhase3SkillSystem.canSpawnCloneBlackHole(boss);
+                if (ShenronTacticalRules.canChain(boss.getCombatPhase(), castPhase, same,
+                        isReady(followUp) && resource, valid, interrupted, comboLanded,
+                        spatial, boss.tickCount, comboExpires)) {
+                    releaseGrabVictim();
+                    grabbedVictim = null;
+                    boss.stopTriggeredAnim("attack_controller", null);
+                    activateSkill(followUp, true);
+                }
             }
         }
     }
 
     @Override
     public void stop() {
+        boolean completed = tacticalAI() && remainingTicks <= 0
+                && boss.getCombatPhase() == castPhase && boss.isAlive() && !boss.isAwakening()
+                && !boss.isUltimateCasting() && !ShenronStunHandler.isStunned(boss)
+                && boss.isValidCombatTarget(target) && boss.getTarget() == target;
+        boolean slashAfterTeleport = completed && activeSkill == Skill.VOID_TELEPORT && teleportLanded;
+        LivingEntity completedTarget = target;
+        if (completed && activeSkill == Skill.SKY_LASERS) {
+            tacticalApproachUntilTick = boss.tickCount + 45;
+            rangedSkillStreak = 0;
+        }
+        // Interrupting any Phase 1-3 cast must also release its triggered animation.
+        if (tacticalAI() && activeSkill != null && !completed)
+            boss.stopTriggeredAnim("attack_controller", null);
+        if (activeSkill == Skill.ABSOLUTE_COMMAND) {
+            com.bich.shenron.combat.ShenronAbsoluteCommand.abort(boss);
+            boss.stopTriggeredAnim("attack_controller", null);
+        }
         if (activeSkill == Skill.ABYSS_SCYTHE) com.bich.shenron.combat.ShenronScythe.stop(boss);
         if (activeSkill == Skill.TEMPORAL_DOMAIN) {
             com.bich.shenron.temporal.TemporalDomain.abortCharge(boss);
@@ -1478,6 +1642,8 @@ public class ShenronPhase2CombatGoal extends Goal {
         remainingTicks = 0;
         activeCounterattack = false;
         activeAntiCheese = false;
+        pendingCounterattack = false;
+        pendingAntiCheese = false;
         activeSynergyFinisher = false;
         grabbedVictim = null;
         grabbed = false;
@@ -1490,6 +1656,9 @@ public class ShenronPhase2CombatGoal extends Goal {
         lasersFired = 0;
         pendingLasers.clear();
         boss.consumeSpecialComboInterrupted();
+        comboTarget = null;
+        comboLanded = teleportLanded = false;
+        if (slashAfterTeleport) boss.queueTacticalSlash(completedTarget);
     }
 
     private void performCounterBurst(ServerLevel level) {
@@ -1544,6 +1713,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                 visualRadius * 0.20D, 0.01D);
 
         boss.teleportTo(destination.x, destination.y, destination.z);
+        if (tacticalAI() && finalHop) teleportLanded = boss.position().distanceToSqr(destination) < 0.25D;
         boss.setDeltaMovement(Vec3.ZERO);
         boss.getNavigation().stop();
         boss.getLookControl().setLookAt(target, 60.0F, 60.0F);
@@ -1627,8 +1797,8 @@ public class ShenronPhase2CombatGoal extends Goal {
                 if (!level.hasChunkAt(feet)
                         || !level.getWorldBorder().isWithinBounds(feet)
                         // A flying boss can blink into clear air; Phase 1 still needs a floor.
-                        || (!boss.isPhase2() && !level.getBlockState(floor)
-                        .isFaceSturdy(level, floor, Direction.UP))
+                        || ((tacticalAI() ? !boss.isAirborne() : !boss.isPhase2())
+                        && !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP))
                         || !level.getFluidState(feet).isEmpty()
                         || !level.getFluidState(feet.above()).isEmpty()) {
                     continue;
@@ -1639,7 +1809,11 @@ public class ShenronPhase2CombatGoal extends Goal {
                         y - boss.getY(),
                         z - boss.getZ()
                 );
-                if (level.noCollision(boss, destinationBox)
+                if ((!tacticalAI() || (level.getWorldBorder().isWithinBounds(destinationBox)
+                        && level.hasChunksAt(BlockPos.containing(destinationBox.minX, destinationBox.minY, destinationBox.minZ),
+                            BlockPos.containing(destinationBox.maxX, destinationBox.maxY, destinationBox.maxZ))
+                        && !level.containsAnyLiquid(destinationBox)))
+                        && level.noCollision(boss, destinationBox)
                         && !destinationBox.intersects(
                         victim.getBoundingBox().inflate(0.75D))) {
                     return new Vec3(x, y, z);
@@ -1730,6 +1904,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                 Player.class,
                 boss.getBoundingBox().inflate(7.0D),
                 p -> p.isAlive()
+                        && (!tacticalAI() || boss.isValidCombatTarget(p))
                         && !p.isCreative()
                         && !p.isSpectator()
         )) {
@@ -1776,13 +1951,10 @@ public class ShenronPhase2CombatGoal extends Goal {
 
         playSound(SoundEvents.BEACON_DEACTIVATE);
 
-        damagePlayersInRadius(
-                level,
-                boss.position(),
-                3.0D,
-                1.25F,
-                queuedSynergySkill != null ? 0.45D : 2.0D
-        );
+        boolean hitFocus = damagePlayersInRadius(
+                level, boss.position(), 3.0D, 1.25F,
+                queuedSynergySkill != null ? 0.45D : 2.0D);
+        if (tacticalAI()) comboLanded = hitFocus;
         boss.grantSpecialHpProtection(8);
     }
 
@@ -1969,6 +2141,11 @@ public class ShenronPhase2CombatGoal extends Goal {
             ShenronThrowCollisionHandler.launch(boss, victim, grabThrowDirection,
                     18.0D + boss.getRandom().nextDouble() * 6.0D);
             playSound(SoundEvents.WITHER_SHOOT);
+            if (tacticalAI() && boss.isPhase3() && isReady(Skill.AIR_SLASH_BARRAGE)) {
+                queuedSynergySkill = Skill.AIR_SLASH_BARRAGE;
+                comboLanded = true;
+                boss.openSpecialComboBreakWindow(boss.isVoidRage() ? 3 : 7);
+            }
             grabbedVictim = null;
             remainingTicks = 1;
         }
@@ -2169,8 +2346,13 @@ public class ShenronPhase2CombatGoal extends Goal {
         double x = predicted.x + (boss.getRandom().nextDouble() - 0.5D) * 10.0D;
         double z = predicted.z + (boss.getRandom().nextDouble() - 0.5D) * 10.0D;
         double groundY = target.getY();
+        AABB warningBeam = new AABB(x - 0.9D, groundY - 1.5D, z - 0.9D,
+                x + 0.9D, groundY + 23.0D, z + 0.9D);
+        // A random warning outside the player's hitbox is not an attempted hit.
+        UUID threatened = tacticalAI() && warningBeam.intersects(target.getBoundingBox())
+                ? target.getUUID() : null;
         PendingLaser pending = new PendingLaser(
-                new Vec3(x, groundY, z), boss.tickCount + LASER_WARNING_TICKS);
+                new Vec3(x, groundY, z), boss.tickCount + LASER_WARNING_TICKS, threatened);
         pendingLasers.add(pending);
         spawnLaserWarning(level, pending, true);
     }
@@ -2181,6 +2363,15 @@ public class ShenronPhase2CombatGoal extends Goal {
             if (!pendingLasers.contains(pending)) continue;
             if (boss.tickCount >= pending.impactTick) {
                 pendingLasers.remove(pending);
+                if (tacticalAI() && pending.threatenedTarget != null
+                        && boss.isValidCombatTarget(target)
+                        && pending.threatenedTarget.equals(target.getUUID())) {
+                    Vec3 point = pending.position;
+                    AABB beam = new AABB(point.x - 0.9D, point.y - 1.5D, point.z - 0.9D,
+                            point.x + 0.9D, point.y + 23.0D, point.z + 0.9D);
+                    boss.getCombatMemory().resolveTelegraph(target.getUUID(), boss.tickCount,
+                            !beam.intersects(target.getBoundingBox()));
+                }
                 fireSkyLaser(level, pending.position);
             } else if ((pending.impactTick - boss.tickCount) % 2 == 0) {
                 spawnLaserWarning(level, pending, false);
@@ -2301,7 +2492,7 @@ public class ShenronPhase2CombatGoal extends Goal {
         playSound(SoundEvents.BEACON_ACTIVATE);
     }
 
-    private void damagePlayersInRadius(
+    private boolean damagePlayersInRadius(
             ServerLevel level,
             Vec3 center,
             double radius,
@@ -2309,6 +2500,7 @@ public class ShenronPhase2CombatGoal extends Goal {
             double knockback
     ) {
 
+        boolean hitFocus = false;
         AABB area = new AABB(
                 center.x - radius,
                 center.y - 2.5D,
@@ -2337,6 +2529,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                     damageMultiplier
             )) {
 
+                if (victim == target) hitFocus = true;
                 victim.knockback(
                         knockback,
                         center.x - victim.getX(),
@@ -2352,6 +2545,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                 if (duration > 0) boss.markSilverAfterglow(victim, duration, 0.85F);
             }
         }
+        return hitFocus;
     }
 
     private void spawnSilverRing(ServerLevel level, Vec3 center, double radius, int points) {

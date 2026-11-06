@@ -111,7 +111,7 @@ public final class ShenronCombatDamage {
                 : (magic ? 9.0D : 6.0D);
         double totalCap = phase2 ? 54.0D : 36.0D;
 
-        double attack = Math.max(0.0D, boss.getAttributeValue(Attributes.ATTACK_DAMAGE));
+        double attack = Math.max(0.0D, com.bich.shenron.combat.RealityInversion.raw(() -> boss.getAttributeValue(Attributes.ATTACK_DAMAGE)));
         double base = attack * (phase2 ? 1.55D : 1.15D)
                 * (magic ? 1.05D : 1.0D) * skillMultiplier;
         // The clone's ATTACK_DAMAGE is already scaled; scale only the

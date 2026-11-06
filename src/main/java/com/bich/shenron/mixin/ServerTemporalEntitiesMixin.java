@@ -1,5 +1,6 @@
 package com.bich.shenron.mixin;
 
+import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.temporal.TemporalDominion;
 import net.minecraft.world.entity.Entity;
@@ -15,6 +16,7 @@ public abstract class ServerTemporalEntitiesMixin {
     @Shadow public abstract void tickNonPassenger(Entity entity);
     @Shadow private void tickPassenger(Entity vehicle, Entity passenger) { throw new AssertionError(); }
     @Unique private boolean shenron$substep;
+    @Unique private static boolean shenron$acceleratorLogged;
 
     @Inject(method = "tickNonPassenger", at = @At("HEAD"), cancellable = true)
     private void shenron$clock(Entity entity, CallbackInfo ci) {
@@ -27,6 +29,10 @@ public abstract class ServerTemporalEntitiesMixin {
             return;
         }
         if (!(entity instanceof ShenronBossEntity boss) || !TemporalDominion.accelerated(boss)) return;
+        if (!shenron$acceleratorLogged) {
+            shenron$acceleratorLogged = true;
+            ShenronMod.LOGGER.debug("[P0/Mixin] ServerLevel triple-step entity hook active");
+        }
         ci.cancel();
         double x = entity.getX(), y = entity.getY(), z = entity.getZ();
         float yaw = entity.getYRot(), pitch = entity.getXRot();

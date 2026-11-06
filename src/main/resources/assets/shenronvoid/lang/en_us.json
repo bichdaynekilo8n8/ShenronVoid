@@ -55,5 +55,22 @@
   "cinematic.shenron.ending.finale.subtitle": "The End of an Era.",
   "cinematic.shenron.ending.finale.motto": "An era ends. A legend is born.",
   "effect.shenronvoid.lindver_trauma": "Trauma",
-  "effect.shenronvoid.injury": "Injury"
+  "effect.shenronvoid.injury": "Injury",
+  "absolute_command.shenronvoid.title": "✦ ABSOLUTE COMMAND ✦",
+  "absolute_command.shenronvoid.rule.0": "Do not hold weapons",
+  "absolute_command.shenronvoid.rule.1": "Do not look at Shenron",
+  "absolute_command.shenronvoid.rule.2": "Do not use a shield",
+  "absolute_command.shenronvoid.rule.3": "Do not move",
+  "absolute_command.shenronvoid.rule.4": "Do not fly, including Creative flight",
+  "absolute_command.shenronvoid.rule.5": "Do not eat or drink",
+  "absolute_command.shenronvoid.rule.6": "Keep moving",
+  "absolute_command.shenronvoid.rule.7": "Do not attack any entity",
+  "absolute_command.shenronvoid.rule.8": "Do not stand below Shenron",
+  "absolute_command.shenronvoid.rule.9": "Do not stand above Shenron",
+  "absolute_command.shenronvoid.stage.2": "50% maximum HP temporarily sealed",
+  "absolute_command.shenronvoid.stage.3": "Sealed HP restored",
+  "absolute_command.shenronvoid.stage.4": "Command obeyed",
+  "effect.shenronvoid.vortex": "Vortex",
+  "entity.shenronvoid.abyss_vortex": "Abyss Vortex",
+  "reality_inversion.shenronvoid.active": "REALITY INVERTED"
 }

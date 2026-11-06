@@ -100,6 +100,14 @@ public final class ShenronHealthBarOverlay {
         double seconds = now / 1_000_000_000.0D;
 
         UUID shieldId = event.getBossEvent().getId();
+        var client = Minecraft.getInstance();
+        if (client.level != null) for (var entity : client.level.entitiesForRendering()) {
+            if (entity instanceof com.bich.shenron.entity.ShenronBossEntity rage && rage.isFinalRage()
+                    && rage.getShieldHudId().filter(shieldId::equals).isPresent()) {
+                progress = rage.getFinalRageProgress(event.getPartialTick().getGameTimeDeltaPartialTick(false));
+                break;
+            }
+        }
         ShieldAnimationState shieldState = SHIELD_STATES.computeIfAbsent(
                 shieldId, ignored -> new ShieldAnimationState(shield)
         );

@@ -18,5 +18,8 @@ public final class ModMobEffects {
     public static final DeferredHolder<MobEffect, MobEffect> INJURY =
             MOB_EFFECTS.register("injury", com.bich.shenron.combat.ShenronInjuryEffect::new);
 
+    public static final DeferredHolder<MobEffect, MobEffect> VORTEX =
+            MOB_EFFECTS.register("vortex", com.bich.shenron.combat.VortexEffect::new);
+
     private ModMobEffects() { }
 }

@@ -21,19 +21,12 @@ public final class LindverShadeRenderer extends GeoEntityRenderer<LindverShadeEn
     @Override
     public RenderType getRenderType(LindverShadeEntity entity, ResourceLocation texture,
                                     MultiBufferSource buffers, float partialTick) {
-        return entity.isShadow() ? RenderType.entityTranslucent(texture)
-                : RenderType.entityCutoutNoCull(texture);
+        return RenderType.entityTranslucent(texture);
     }
 
     @Override
     public Color getRenderColor(LindverShadeEntity entity, float partialTick, int packedLight) {
-        if (entity.isTrap()) {
-            int alpha = 155 + (int)(25 * Math.sin((entity.tickCount + partialTick) * 0.25D));
-            return entity.getTrapRemainingTicks() <= 20 ? Color.ofRGBA(235, 85, 150, alpha + 30)
-                    : Color.ofRGBA(160, 105, 230, alpha);
-        }
-        return entity.isShadow() ? Color.ofRGBA(162, 110, 225, 155)
-                : Color.ofRGBA(220, 200, 255, 255);
+        return Color.ofRGBA(255, 255, 255, 255);
     }
 
     @Override
@@ -42,7 +35,7 @@ public final class LindverShadeRenderer extends GeoEntityRenderer<LindverShadeEn
         poses.pushPose();
         float scale = entity.getChainScale();
         poses.scale(scale, scale, scale);
-        super.render(entity, yaw, partialTick, poses, buffers, light);
+        super.render(entity, yaw, partialTick, poses, ShadowOpacity.half(buffers), light);
         poses.popPose();
     }
 
