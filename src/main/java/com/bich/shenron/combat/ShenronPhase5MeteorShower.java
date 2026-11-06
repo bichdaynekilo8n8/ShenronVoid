@@ -191,6 +191,18 @@ public final class ShenronPhase5MeteorShower {
         }
     }
 
+    /** Explicit cast cancellation must erase both the runtime queue and its reload lease. */
+    public static void cancel(ShenronBossEntity boss) {
+        if (boss.level() instanceof ServerLevel level) {
+            Map<UUID, Shower> showers = SHOWERS.get(level);
+            if (showers != null) {
+                showers.remove(boss.getUUID());
+                if (showers.isEmpty()) SHOWERS.remove(level);
+            }
+            boss.getPersistentData().remove(END_KEY);
+        }
+    }
+
     @SubscribeEvent
     public static void left(EntityLeaveLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level)

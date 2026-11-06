@@ -5,13 +5,10 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import java.util.UUID;
 
 /** The cylinder is synchronized independently of the caster's entity tracking range. */
-@EventBusSubscriber(modid="shenronvoid", bus=EventBusSubscriber.Bus.MOD)
 public record TemporalDomainPacket(ResourceLocation dimension, UUID owner, BlockPos center,
                                    long castStart, long activeStart, boolean present) implements CustomPacketPayload {
     public static final Type<TemporalDomainPacket> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("shenronvoid","temporal_domain"));
@@ -20,7 +17,7 @@ public record TemporalDomainPacket(ResourceLocation dimension, UUID owner, Block
                 b.writeLong(p.castStart);b.writeLong(p.activeStart);b.writeBoolean(p.present);},
             b->new TemporalDomainPacket(b.readResourceLocation(),b.readUUID(),b.readBlockPos(),b.readLong(),b.readLong(),b.readBoolean()));
     @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
-    @SubscribeEvent public static void register(RegisterPayloadHandlersEvent event){
+    public static void register(RegisterPayloadHandlersEvent event){
         event.registrar("temporal_domain_1").playToClient(TYPE,STREAM_CODEC,(packet,context)->
                 context.enqueueWork(()->{
                     var level=context.player().level();

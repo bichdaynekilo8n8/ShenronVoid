@@ -1,0 +1,31 @@
+// Optional init script; does not replace the project's build.gradle.
+// Unit regression: gradlew -I src/test/combat-foundation.gradle test
+// Disposable server: gradlew -I src/test/combat-foundation.gradle -PcombatP0Smoke=true runCombatP0
+// Run the server command twice: first run writes a tick-200 checkpoint and shuts down;
+// second run verifies restart, tick 400 and final removal. Never use a survival world.
+gradle.beforeProject { p ->
+    p.pluginManager.withPlugin('java') {
+        p.repositories { mavenCentral() }
+        p.dependencies { testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2' }
+        p.tasks.withType(Test).configureEach { useJUnitPlatform() }
+        p.afterEvaluate {
+            p.sourceSets.test.compileClasspath += p.sourceSets.main.compileClasspath
+            p.sourceSets.test.runtimeClasspath += p.sourceSets.main.runtimeClasspath
+        }
+        if (p.providers.gradleProperty('combatP0Smoke').isPresent()) {
+            p.sourceSets.main.java.srcDir('src/smokeTest/java/com/bich/shenron/combat')
+        }
+    }
+    p.pluginManager.withPlugin('net.neoforged.moddev') {
+        if (p.providers.gradleProperty('combatP0Smoke').isPresent()) {
+            p.neoForge.runs {
+                combatP0 {
+                    server()
+                    gameDirectory = p.layout.projectDirectory.dir('run-combat-p0')
+                    systemProperty 'shenron.combatSmoke', 'true'
+                    programArguments.add('--nogui')
+                }
+            }
+        }
+    }
+}

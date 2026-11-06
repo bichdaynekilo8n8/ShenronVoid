@@ -18,6 +18,22 @@ public final class ShenronShadowRules {
 
     public static boolean isLindverAttack(int skill) { return skill >= 2 && skill <= 13; }
 
+    /** World-time leases remain bounded even while Temporal Dominion slows an entity. */
+    public static boolean leaseExpired(long now, long born, long lifetime) {
+        return lifetime <= 0 || now < born || now - born >= lifetime;
+    }
+
+    /** Returns an index into weights; nonpositive entries are never selected. */
+    public static int weightedIndex(int[] weights, int roll) {
+        if (weights == null || roll < 0) return -1;
+        for (int index = 0; index < weights.length; index++) {
+            int weight = Math.max(0, weights[index]);
+            if (roll < weight) return index;
+            roll -= weight;
+        }
+        return -1;
+    }
+
     /** Same sector test as the native giant sword; only the linear dimensions grow. */
     public static boolean insideCleave(double dx, double dz, double minY, double maxY,
                                        double forwardX, double forwardZ) {

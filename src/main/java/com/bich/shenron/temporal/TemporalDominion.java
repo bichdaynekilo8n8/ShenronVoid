@@ -165,7 +165,10 @@ public final class TemporalDominion {
         if (event.getEntity() instanceof ShenronBossEntity boss) {
             Set<ShenronBossEntity> bosses = BOSSES.get(event.getLevel());
             if (bosses != null) bosses.remove(boss);
-            if (!event.getLevel().isClientSide) boss.setTemporalEndTick(0);
+            // Chunk unload is a save boundary, not the end of the 240-tick lease.
+            if (!event.getLevel().isClientSide
+                    && boss.getRemovalReason() != Entity.RemovalReason.UNLOADED_TO_CHUNK)
+                boss.setTemporalEndTick(0);
         }
     }
     @SubscribeEvent public static synchronized void unload(LevelEvent.Unload event) {

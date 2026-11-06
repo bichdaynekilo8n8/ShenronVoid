@@ -1,6 +1,7 @@
 package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.LindverEntity;
+import com.bich.shenron.entity.ShenronBossEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -85,15 +86,23 @@ public final class LindverTacticalAI {
     }
 
     public static boolean isEnemy(ServerLevel level, LindverEntity boss, LivingEntity enemy) {
+        if (boss == null || level == null) return false;
+        ShenronBossEntity owner = ShenronPhase4Controller.findOwner(boss);
+        UUID ownerId = boss.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG)
+                ? boss.getPersistentData().getUUID(ShenronPhase4Controller.OWNER_TAG) : null;
         return enemy != null && enemy != boss && enemy.isAlive() && enemy.level() == level
                 && (!boss.isPhaseFiveShadow()
                     || (boss.isPhaseFiveUltimateShadow()
                         ? ShenronPhase5LindverUltimateShadow.mayDamage(level, boss, enemy)
                         : ShenronPhase5LindverShadow.isLockedVictim(boss, enemy)))
                 && !(enemy instanceof LindverEntity)
-                && (!boss.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG)
-                    || !boss.getPersistentData().getUUID(ShenronPhase4Controller.OWNER_TAG).equals(enemy.getUUID()))
-                && enemy != ShenronPhase4Controller.findOwner(boss)
+                && (ownerId == null || !ownerId.equals(enemy.getUUID()))
+                && !(enemy instanceof ShenronBossEntity shenron && ownerId != null
+                        && ownerId.equals(shenron.getAllianceRootUUID()))
+                && enemy != owner
+                // Shenron's clones, wardens and other allied summons share its alliance.
+                // Vanilla team checks on Lindver itself do not know the linked owner.
+                && (owner == null || !owner.isAlliedTo(enemy))
                 && !boss.isAlliedTo(enemy)
                 && !(enemy instanceof Player player
                         && (player.isCreative() || player.isSpectator()));
@@ -235,6 +244,8 @@ public final class LindverTacticalAI {
                 double x = predicted.x + Math.cos(angle) * radius;
                 double z = predicted.z + Math.sin(angle) * radius;
                 double y = findStandingY(level, boss, x, z, target.getY());
+                if (!Double.isFinite(y) && !attackBlink)
+                    y = findStandingY(level, boss, x, z, target.getY(), 24);
                 // No airborne fallback: ground pursuit never teleports over an abyss.
                 if (!Double.isFinite(y)) continue;
                 if (Math.hypot(x - target.getX(), z - target.getZ())
@@ -274,8 +285,13 @@ public final class LindverTacticalAI {
     /** Prefer a solid floor when teleporting; do not embed the model in blocks. */
     private static double findStandingY(ServerLevel level, LindverEntity boss,
                                         double x, double z, double desiredY) {
+        return findStandingY(level, boss, x, z, desiredY, 3);
+    }
+
+    private static double findStandingY(ServerLevel level, LindverEntity boss,
+                                        double x, double z, double desiredY, int searchDown) {
         int highest = Mth.floor(Math.min(level.getMaxBuildHeight() - 3, desiredY + 2.0D));
-        int lowest = Math.max(level.getMinBuildHeight() + 1, Mth.floor(desiredY - 3.0D));
+        int lowest = Math.max(level.getMinBuildHeight() + 1, Mth.floor(desiredY - searchDown));
         for (int feetY = highest; feetY >= lowest; feetY--) {
             double standingY = feetY;
             AABB box = boss.getBoundingBox().move(x - boss.getX(),

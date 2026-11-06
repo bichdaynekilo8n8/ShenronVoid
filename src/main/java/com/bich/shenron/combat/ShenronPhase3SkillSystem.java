@@ -68,12 +68,14 @@ public final class ShenronPhase3SkillSystem {
         private final com.bich.shenron.temporal.TemporalWorkClock clock = new com.bich.shenron.temporal.TemporalWorkClock();
         private final Vec3 center;
         private int remainingTicks;
-        private final ShenronSilverTornadoEntity visual;
+        // Store the visual's UUID, not the Entity: otherwise a weak owner map
+        // can keep an entire ServerLevel strongly reachable through this value.
+        private final UUID visualId;
 
         private Tornado(Vec3 center, int endTick, ShenronSilverTornadoEntity visual) {
             this.center = center;
             this.remainingTicks = endTick;
-            this.visual = visual;
+            this.visualId = visual.getUUID();
         }
     }
 
@@ -142,29 +144,50 @@ public final class ShenronPhase3SkillSystem {
 
     /** One active clone-owned tornado field and black hole per original boss. */
     public static boolean canSpawnCloneTornadoField(ShenronBossEntity boss) {
-        return hasCloneHazardSlot(boss, TORNADOES);
+        List<Tornado> existing = TORNADOES.get(boss);
+        return hasCloneHazardSlot(boss, TORNADOES)
+                && ShenronHazardCapacity.available(existing == null ? 0 : existing.size(),
+                        ShenronHazardCapacity.TORNADOES) > 0;
     }
 
     public static boolean canSpawnCloneBlackHole(ShenronBossEntity boss) {
-        return hasCloneHazardSlot(boss, BLACK_HOLES);
+        List<BlackHole> existing = BLACK_HOLES.get(boss);
+        return hasCloneHazardSlot(boss, BLACK_HOLES)
+                && ShenronHazardCapacity.available(existing == null ? 0 : existing.size(),
+                        ShenronHazardCapacity.BLACK_HOLES) > 0;
     }
 
     public static void spawnTornadoField(ShenronBossEntity boss) {
         if (!canCast(boss) || !canSpawnCloneTornadoField(boss)) return;
         ServerLevel level = (ServerLevel) boss.level();
         List<Tornado> list = TORNADOES.computeIfAbsent(boss, ignored -> new ArrayList<>());
-        for (int i = 0; i < 4; i++) {
+        int available = ShenronHazardCapacity.available(list.size(), ShenronHazardCapacity.TORNADOES);
+        for (int i = 0; i < Math.min(ShenronHazardCapacity.TORNADOES, available); i++) {
             double x = boss.getX() + (boss.getRandom().nextDouble() - 0.5D) * 36.0D;
             double z = boss.getZ() + (boss.getRandom().nextDouble() - 0.5D) * 36.0D;
             double groundY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                     (int) Math.floor(x), (int) Math.floor(z));
             Vec3 center = new Vec3(x, groundY, z);
             ShenronSilverTornadoEntity visual = ShenronSilverTornadoEntity.create(
-                    level, center.x, center.y, center.z);
+                    level, boss, center.x, center.y, center.z);
             level.addFreshEntity(visual);
             list.add(new Tornado(center, ShenronSilverTornadoEntity.DURATION_TICKS,
                     visual));
         }
+    }
+
+    /** Re-loaded cosmetic entities must not outlive their server-side hazard. */
+    public static boolean ownsTornadoVisual(ShenronBossEntity owner, UUID visualId) {
+        List<Tornado> list = TORNADOES.get(owner);
+        if (list == null || visualId == null) return false;
+        for (Tornado tornado : list) if (visualId.equals(tornado.visualId)) return true;
+        return false;
+    }
+
+    private static void discardVisual(ShenronBossEntity owner, Tornado tornado) {
+        if (owner.level() instanceof ServerLevel level
+                && level.getEntity(tornado.visualId) instanceof ShenronSilverTornadoEntity visual
+                && !visual.isRemoved()) visual.discard();
     }
 
     public static void spawnBlackHole(ShenronBossEntity boss, LivingEntity target) {
@@ -327,7 +350,7 @@ public final class ShenronPhase3SkillSystem {
     public static void afterBossTick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof ShenronBossEntity boss)
                 || !(boss.level() instanceof ServerLevel level)) return;
-        if (!boss.isAlive() || !boss.hasAdvancedCombatSkills() || boss.isDeathCinematic()) {
+        if (!boss.isAlive() || !boss.hasAdvancedCombatSkills() || boss.isCombatSuppressed()) {
             clearBoss(boss);
             return;
         }
@@ -358,7 +381,7 @@ public final class ShenronPhase3SkillSystem {
         for (ShenronBossEntity boss : owners) {
             if (boss.level() != level) continue;
             if (!boss.isAlive() || boss.isRemoved() || boss.isFinalRage() || !boss.hasAdvancedCombatSkills()
-                    || boss.isDeathCinematic()) { clearBoss(boss); continue; }
+                    || boss.isCombatSuppressed()) { clearBoss(boss); continue; }
             tickTornadoes(level, boss); tickBlackHoles(level, boss);
             tickProjectiles(level, boss); tickVoidOrbs(level, boss);
         }
@@ -372,7 +395,7 @@ public final class ShenronPhase3SkillSystem {
             Tornado tornado = iterator.next();
             if (!tornado.clock.advance(boss, tornado.center)) continue;
             if (--tornado.remainingTicks <= 0) {
-                if (tornado.visual.isAlive()) tornado.visual.discard();
+                discardVisual(boss, tornado);
                 iterator.remove();
                 continue;
             }
@@ -680,7 +703,7 @@ public final class ShenronPhase3SkillSystem {
 
     private static boolean canCast(ShenronBossEntity boss) {
         return boss != null && boss.isAlive() && boss.hasAdvancedCombatSkills()
-                && !boss.isAwakening() && boss.level() instanceof ServerLevel;
+                && !boss.isCombatSuppressed() && boss.level() instanceof ServerLevel;
     }
 
     private static boolean isValidTarget(ShenronBossEntity boss, LivingEntity target) {
@@ -694,7 +717,7 @@ public final class ShenronPhase3SkillSystem {
         List<Tornado> oldTornadoes = TORNADOES.remove(boss);
         if (oldTornadoes != null) {
             for (Tornado tornado : oldTornadoes) {
-                if (tornado.visual.isAlive()) tornado.visual.discard();
+                discardVisual(boss, tornado);
             }
         }
         BLACK_HOLES.remove(boss);

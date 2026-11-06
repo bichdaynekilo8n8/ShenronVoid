@@ -96,11 +96,13 @@ public final class RealityInversion {
         if(!affected(e))return value;
         if(a.equals(Attributes.ARMOR)||a.equals(Attributes.ARMOR_TOUGHNESS)||a.equals(Attributes.ATTACK_DAMAGE)
             ||a.equals(Attributes.ATTACK_KNOCKBACK)||a.equals(Attributes.KNOCKBACK_RESISTANCE)||a.equals(Attributes.LUCK))return -value;
-        // Capacities/rates cannot be negative: reverse bonuses/debuffs around the unmodified base.
+        // Explicit vanilla allowlist: never reflect MAX_HEALTH, SCALE, GRAVITY,
+        // modded attributes or capacities that may alter bounding boxes/saved HP.
+        if (!a.equals(Attributes.MOVEMENT_SPEED) && !a.equals(Attributes.FLYING_SPEED)
+                && !a.equals(Attributes.ATTACK_SPEED) && !a.equals(Attributes.JUMP_STRENGTH)
+                && !a.equals(Attributes.FOLLOW_RANGE)) return value;
         var instance=e.getAttribute(a);if(instance==null)return value;
-        double reflected=2*instance.getBaseValue()-value;
-        if(a.equals(Attributes.MAX_HEALTH)||a.equals(Attributes.SCALE))return Math.max(1,finite(reflected));
-        return Math.max(0,finite(reflected));
+        return RealityRules.reflectedRate(instance.getBaseValue(),value);
     }
     private static boolean power(Holder<Attribute> a){
         return !a.equals(Attributes.MAX_HEALTH)&&!a.equals(Attributes.MAX_ABSORPTION)&&!a.equals(Attributes.SCALE)
@@ -109,7 +111,11 @@ public final class RealityInversion {
     private static double finite(double v){return Double.isFinite(v)?v:0;}
     public static void healAttack(LivingEntity target,float amount){
         if(!target.isAlive()||!Float.isFinite(amount)||amount<=0)return;
-        bypass(()->{target.heal(amount);return null;});
+        bypass(()->{
+            if (target instanceof ShenronBossEntity boss) boss.healFromDesignedMechanic(amount);
+            else target.heal(amount);
+            return null;
+        });
     }
     public static DamageSource reversedHealing(LivingEntity e){return new DamageSource(e.level().registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.DAMAGE_TYPE).getHolderOrThrow(DAMAGE));}
     @SubscribeEvent(priority=EventPriority.HIGHEST)public static void attack(AttackEntityEvent e){
@@ -173,7 +179,9 @@ public final class RealityInversion {
                     remove(l,f.owner);broadcast(server,f,false);if(owner instanceof ShenronBossEntity b)b.getPersistentData().remove(END);continue;
                 }
                 Field moved=new Field(f.owner,f.entityId,b.position(),f.start,f.end);put(l,moved);
-                if(now%2==0)broadcast(server,moved,true);
+                // The owner position already arrives through vanilla entity sync.
+                // Keep late-join recovery without broadcasting 70 redundant packets.
+                if(now%10==0)broadcast(server,moved,true);
                 if(now%4==0)server.sendParticles(ParticleTypes.REVERSE_PORTAL,b.getX(),b.getY()+1,b.getZ(),12,2,2,2,.1);
                 for(Entity subject:server.getEntities(b,b.getBoundingBox().inflate(18),v->!(v instanceof LivingEntity)&&affected(v))){
                     if(!subject.getPersistentData().getBoolean(TURN)){
@@ -203,5 +211,6 @@ public final class RealityInversion {
     }
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent e){if(e.getEntity() instanceof ServerPlayer p)for(Field f:fields(p.level()))PacketDistributor.sendToPlayer(p,packet(p.level(),f,true));}
     @SubscribeEvent public static void dimension(PlayerEvent.PlayerChangedDimensionEvent e){if(e.getEntity() instanceof ServerPlayer p)for(Field f:fields(p.level()))PacketDistributor.sendToPlayer(p,packet(p.level(),f,true));}
+    @SubscribeEvent public static void respawn(PlayerEvent.PlayerRespawnEvent e){if(e.getEntity() instanceof ServerPlayer p)for(Field f:fields(p.level()))PacketDistributor.sendToPlayer(p,packet(p.level(),f,true));}
     @SubscribeEvent public static void unload(LevelEvent.Unload e){synchronized(RealityInversion.class){FIELDS.remove(e.getLevel());REVERSED.remove(e.getLevel());}}
 }

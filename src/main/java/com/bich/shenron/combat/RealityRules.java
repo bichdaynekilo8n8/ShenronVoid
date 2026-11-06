@@ -9,6 +9,12 @@ public final class RealityRules {
         double result=2D*original-reduced;
         return (float)Math.max(-Float.MAX_VALUE,Math.min(Float.MAX_VALUE,result));
     }
+    /** Only nonnegative rate attributes are reflected around their current base value. */
+    public static double reflectedRate(double base, double actual) {
+        if (!Double.isFinite(base) || !Double.isFinite(actual)) return actual;
+        double result = 2.0D * base - actual;
+        return Double.isFinite(result) ? Math.max(0.0D, result) : actual;
+    }
     public static float rageProgress(double elapsed) { return (float)Math.max(0,Math.min(1,elapsed/RAGE_TICKS)); }
     /** Five percent of maximum health per second for exactly twenty seconds. */
     public static float rageHealth(float maximumHealth, double elapsed) {

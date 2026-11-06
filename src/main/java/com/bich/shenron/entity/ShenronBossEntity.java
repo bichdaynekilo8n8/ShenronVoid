@@ -145,19 +145,40 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Long> DATA_FINAL_RAGE_START =
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Integer> DATA_FINAL_RAGE_TICKS =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.INT);
     private boolean finalRageUsed, finalRageHealthWrite;
+    private long finalRageLastWorldTick = Long.MIN_VALUE;
     private DamageSource finalRageSource;
     public boolean isFinalRage() { return this.entityData.get(DATA_FINAL_RAGE); }
     public float getFinalRageProgress(float partial) {
-        double elapsed = this.level().getGameTime() + partial - this.entityData.get(DATA_FINAL_RAGE_START);
+        double elapsed = this.getFinalRageTicks() + Mth.clamp(partial, 0.0F, 1.0F);
         return com.bich.shenron.combat.RealityRules.rageProgress(elapsed);
     }
+    public int getFinalRageTicks() { return this.entityData.get(DATA_FINAL_RAGE_TICKS); }
+
+    /** No attack helper may outlive its cast or the current combat phase. */
+    public boolean isCombatSuppressed() {
+        if (this.isAwakening() || this.isPhase4() || this.isFinalRage()
+                || this.isDeathCharging() || this.isDeathLanding() || this.isDeathCinematic()) return true;
+        if (this.isShadowClone() && this.level() instanceof ServerLevel level) {
+            return this.shadowOwner == null
+                    || !(level.getEntity(this.shadowOwner) instanceof ShenronBossEntity owner)
+                    || !owner.isAlive() || owner.isRemoved() || owner.isFinalRage()
+                    || owner.isAwakening() || owner.isDeathCharging() || owner.isDeathLanding()
+                    || owner.isDeathCinematic() || owner.getCombatPhase() != this.shadowOwnerPhase;
+        }
+        return false;
+    }
+
     private boolean beginFinalRage(DamageSource source) {
         if (this.level().isClientSide || !this.isPhase5() || this.isShadowClone() || this.finalRageUsed) return false;
         this.finalRageUsed = true;
         this.finalRageSource = source;
         this.entityData.set(DATA_FINAL_RAGE_START, this.level().getGameTime());
         this.entityData.set(DATA_FINAL_RAGE, true);
+        this.entityData.set(DATA_FINAL_RAGE_TICKS, 0);
+        this.finalRageLastWorldTick = this.level().getGameTime();
         this.dead = false; this.deathTime = 0;
         this.finalRageHealthWrite = true;
         try { this.setHealthFromBossLogic(1F); } finally { this.finalRageHealthWrite = false; }
@@ -179,6 +200,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         com.bich.shenron.combat.CelestialAnnihilation.abort(this);
         com.bich.shenron.combat.ShenronPhase5AbsoluteAnnihilation.cancelAll(this);
         com.bich.shenron.temporal.TemporalDomain.abort(this);
+        com.bich.shenron.combat.ShenronPhase5MeteorShower.cancel(this);
+        com.bich.shenron.combat.ShenronScythe.stop(this);
+        com.bich.shenron.combat.ShenronStunHandler.release(this);
         this.dismissOwnedCombatSummons();
         this.setTemporalEndTick(this.level().getGameTime());
         this.entityData.set(DATA_ULTIMATE_CASTING, false); this.ultimateCastTicks = 0;
@@ -190,11 +214,16 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     }
     public void advanceFinalRage() {
         if (this.level().isClientSide || !this.isFinalRage()) return;
+        long now = this.level().getGameTime();
+        if (this.finalRageLastWorldTick == now) return;
+        this.finalRageLastWorldTick = now;
+        this.entityData.set(DATA_FINAL_RAGE_TICKS, Math.min(
+                com.bich.shenron.combat.RealityRules.RAGE_TICKS, this.getFinalRageTicks() + 1));
         this.dead = false; this.deathTime = 0;
         float progress = this.getFinalRageProgress(0);
         this.finalRageHealthWrite = true;
         try { this.setHealthFromBossLogic(com.bich.shenron.combat.RealityRules.rageHealth(this.getMaxHealth(),
-                this.level().getGameTime() - this.entityData.get(DATA_FINAL_RAGE_START))); }
+                this.getFinalRageTicks())); }
         finally { this.finalRageHealthWrite = false; }
         this.updateBossBar();
         if (progress >= 1F) {
@@ -1007,13 +1036,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             return;
         }
         if (Float.isFinite(this.lastAuthorizedHealth)
-                && current + 0.0001F < this.lastAuthorizedHealth
+                && Math.abs(current - this.lastAuthorizedHealth) > 0.0001F
                 && this.healthMutationAuthorizationDepth <= 0) {
             setHealthFromBossLogic(Math.min(
                     configuredMaximum, Math.max(1.0F, this.lastAuthorizedHealth)));
-        } else if (!Float.isFinite(this.lastAuthorizedHealth)
-                || current > this.lastAuthorizedHealth) {
-            // Hoi mau la thay doi co loi, duoc phep tro thanh moc moi.
+        } else if (!Float.isFinite(this.lastAuthorizedHealth)) {
             this.lastAuthorizedHealth = current;
         }
     }
@@ -1036,10 +1063,26 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     private void setHealthFromBossLogic(float health) {
         this.healthMutationAuthorizationDepth++;
+        this.designedHealthWriteDepth++;
         try {
             this.setHealth(health);
         } finally {
+            this.designedHealthWriteDepth--;
             this.healthMutationAuthorizationDepth--;
+        }
+    }
+
+    /** Ordinary effects/mod hooks cannot create an unbounded heal loop. */
+    @Override
+    public void heal(float amount) {
+        // Authored heals use the explicit entry point below, not arbitrary LivingHealEvent hooks.
+    }
+
+    public void healFromDesignedMechanic(float amount) {
+        if (!this.level().isClientSide && !this.isCombatSuppressed() && this.isAlive()
+                && Float.isFinite(amount) && amount > 0.0F) {
+            this.setHealthFromBossLogic((float) Math.min(this.getMaxHealth(),
+                    (double) this.getHealth() + amount));
         }
     }
 
@@ -1063,11 +1106,15 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             clamped = Math.max(clamped, this.damagePipelineHealthFloor);
         }
 
-        // Damage hop le luon nam ben trong hurt() hoac setHealthFromBossLogic().
-        // Goi setHealth truc tiep tu mod khac khong the ha HP cua Shenron.
+        // The hurt() authorization permits HP loss only. A reentrant event listener must
+        // not use that same window to heal the boss; authored heals have a separate scope.
+        if (!this.level().isClientSide && this.healthIntegrityArmed
+                && this.designedHealthWriteDepth <= 0 && clamped > before) return;
+
+        // Only vanilla damage and explicit boss mechanics may change health.
         if (!this.level().isClientSide && this.healthIntegrityArmed
                 && this.healthMutationAuthorizationDepth <= 0
-                && clamped + 0.0001F < before) {
+                && Math.abs(clamped - before) > 0.0001F) {
             return;
         }
 
@@ -1142,6 +1189,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     private int specialHpProtectionTicks = 0;
     // Chi hurt() va logic noi bo cua Boss moi duoc phep ha HP.
     private int healthMutationAuthorizationDepth;
+    private int designedHealthWriteDepth;
     private boolean healthIntegrityArmed;
     private float lastAuthorizedHealth = Float.NaN;
     private float damagePipelineHealthFloor = Float.NEGATIVE_INFINITY;
@@ -1632,7 +1680,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                 && candidate != this
                 && candidate.isAlive()
                 && !candidate.isRemoved()
-                && !this.isAlliedTo(candidate)
+                && !this.isAlliedTo(candidate) && !candidate.isAlliedTo(this)
                 && !(candidate instanceof Player player
                 && (player.isCreative() || player.isSpectator()));
     }
@@ -2483,6 +2531,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     public float getScytheYaw(){return entityData.get(DATA_SCYTHE_YAW);}
     public double scytheAge(float partial){long start=entityData.get(DATA_SCYTHE_START);return start<0?-1:level().getGameTime()-start+partial;}
     public boolean isScytheCharging(){double age=scytheAge(0);return age>=0&&age<120;}
+    @Override public boolean randomTeleport(double x, double y, double z, boolean particles) {
+        return !this.isFinalRage() && super.randomTeleport(x, y, z, particles);
+    }
     @Override public void teleportTo(double x,double y,double z){if(!isScytheCharging()&&!isFinalRage())super.teleportTo(x,y,z);}
     @Override public boolean teleportTo(ServerLevel level,double x,double y,double z,java.util.Set<net.minecraft.world.entity.RelativeMovement> relatives,float yaw,float pitch){
         return !isScytheCharging()&&!isFinalRage()&&super.teleportTo(level,x,y,z,relatives,yaw,pitch);
@@ -2876,7 +2927,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     }
 
     private boolean isCurrentPhaseFourBody(LindverEntity body) {
-        return body != null && body.isAlive() && body.level() == this.level()
+        return body != null && !body.isRemoved() && body.isAlive() && body.level() == this.level()
                 && body.getUUID().equals(this.phase4LindverUUID)
                 && body.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG)
                 && this.getUUID().equals(body.getPersistentData().getUUID(ShenronPhase4Controller.OWNER_TAG));
@@ -2927,6 +2978,10 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     private void recoverPhaseFourBody(ServerLevel level) {
         if (PhaseFourEncounterData.get(level).hasDied(this.phase4LindverUUID, this.getUUID())) {
             onLindverKilled(this.phase4LindverUUID);
+            return;
+        }
+        if (PhaseFourEncounterData.get(level).hasBeenDiscarded(this.phase4LindverUUID, this.getUUID())) {
+            onPhaseFourBodyDiscarded(this.phase4LindverUUID);
             return;
         }
         if (LindverPhaseFourRules.resolve(this.phase4LindverUUID != null, false)
@@ -3075,6 +3130,21 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         if (this.level() instanceof ServerLevel level
                 && LindverPhaseFourRules.canAdvance(this.isPhase4(), this.phase4LindverUUID, lindverId,
                     PhaseFourEncounterData.get(level).hasDied(lindverId, this.getUUID()))) enterPhaseFive();
+    }
+
+    /** A confirmed discard is not a kill or chunk unload: replace it next tick. */
+    public void onPhaseFourBodyDiscarded(UUID lindverId) {
+        if (!this.isPhase4() || !(this.level() instanceof ServerLevel level)
+                || this.phase4LindverUUID == null
+                || !this.phase4LindverUUID.equals(lindverId)) return;
+        if (PhaseFourEncounterData.get(level).hasDied(lindverId, this.getUUID())) {
+            onLindverKilled(lindverId);
+            return;
+        }
+        this.phase4BodyHandle = null;
+        this.phase4LindverUUID = null;
+        this.phase4NextSpawnTick = level.getGameTime() + 1L;
+        releasePhaseFourRecoveryTicket();
     }
 
     /** Lindver kneels first, then Shenron materializes and completes a twenty-second ritual. */
@@ -3390,7 +3460,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     public void setShield(float amount) {
 
         // Chi server duoc thay doi giap
-        if (this.level().isClientSide || (this.isShadowClone() && !this.isPhase5Mirror())) {
+        if (this.level().isClientSide || !Float.isFinite(amount)
+                || (this.isShadowClone() && !this.isPhase5Mirror())) {
             return;
         }
 
@@ -3533,12 +3604,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     /** One shared cap for shield deduction and counterattack bookkeeping. */
     public float calculateIncomingShieldDamage(float incomingDamage) {
         return ShenronShieldSystem.calculateShieldDamage(incomingDamage, this.getMaxShield(),
-                this.isPhase5() ? ShenronShieldSystem.PHASE_FIVE_DAMAGE_CAP_PERCENT
-                        : ShenronShieldSystem.DAMAGE_CAP_PERCENT);
+                ShenronShieldSystem.DAMAGE_CAP_PERCENT);
     }
 
     /**
-     * Raw shield damage, capped at 6% in Phase 5 and the inherited rate otherwise.
+     * Raw shield damage, capped at 100 and 12% of the current phase maximum.
      * True nghia la don nay da duoc Shield hap thu va HP phai duoc bao ve.
      * Chi goi tu LivingIncomingDamageEvent tren server (khong goi trong hurt()).
      */
@@ -3858,6 +3928,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(DATA_FINAL_RAGE, false);
+        builder.define(DATA_FINAL_RAGE_TICKS, 0);
         builder.define(DATA_FINAL_RAGE_START, 0L);
 
         builder.define(DATA_PHASE, PHASE_ONE);
@@ -3895,6 +3966,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         super.addAdditionalSaveData(tag);
         tag.putBoolean("ShenronFinalRageUsed", this.finalRageUsed);
         tag.putBoolean("ShenronFinalRageActive", this.isFinalRage());
+        tag.putInt("ShenronFinalRageTicks", this.getFinalRageTicks());
         tag.putLong("ShenronFinalRageStart", this.entityData.get(DATA_FINAL_RAGE_START));
         tag.putLong("ShenronBossTemporalOffset", this.temporalOffset());
         for (int i = 0; i < DATA_ORBITAL_SHIELDS.size(); i++)
@@ -4000,7 +4072,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     @Override
     public boolean isPushable() {
-        return !this.isPhase4() && super.isPushable();
+        return !this.isPhase4() && !this.isFinalRage() && super.isPushable();
     }
 
     @Override
@@ -4016,6 +4088,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     @Override
     public void push(Entity other) {
         if (!this.isPhase4() && !this.isFinalRage()) super.push(other);
+    }
+
+    @Override
+    public void push(double x, double y, double z) {
+        if (!this.isFinalRage()) super.push(x, y, z);
     }
 
     @Override
@@ -4044,7 +4121,15 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         if(com.bich.shenron.combat.ShenronSwordDamage.blocksReturn(this,source)) return false;
         if (this.isPhase4()) return false;
         if (this.isDeathCharging() || this.isDeathCinematic() || this.isDeathLanding()) return false;
-        // Outer wards must see magic BEFORE the body's intrinsic magic/bypasses-armor immunity.
+        // Reject invalid/immune/ally hits before touching any shield pool.
+        if (!Float.isFinite(amount) || amount <= 0.0F) return false;
+        if (ShenronDamageRules.isImmuneDamage(source)
+                || ShenronDamageRules.isSelfInflicted(source, this)) {
+            this.rememberLastAttacker(source);
+            return false;
+        }
+        if (this.isAwakening() && !source.is(DamageTypes.GENERIC_KILL)) return false;
+        if (!source.is(DamageTypes.GENERIC_KILL)) amount = ShenronDamageRules.capIncomingDamage(amount);
         float unabsorbed = com.bich.shenron.combat.ShenronOrbitalShields.absorb(this, source, amount);
         if (Float.isFinite(amount) && unabsorbed < amount) {
             if (unabsorbed <= 0.0F) return true;
@@ -4052,15 +4137,6 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         }
         if (this.isPhase5Mirror()) return false;
         if (this.isAnnihilationCharging()) return false;
-
-        // Lop entity giu mien nhiem ngay ca khi mod goi hurt() truc tiep ma
-        // khong ton trong event pipeline. /kill van duoc phep di qua.
-        if (ShenronDamageRules.isImmuneDamage(source)
-                || ShenronDamageRules.isSelfInflicted(source, this)) {
-            this.rememberLastAttacker(source);
-            return false;
-        }
-        if (this.isAwakening() && !source.is(DamageTypes.GENERIC_KILL)) return false;
 
         float previousHealthFloor = this.damagePipelineHealthFloor;
         if (!source.is(DamageTypes.GENERIC_KILL)) {
@@ -4157,7 +4233,10 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.entityData.set(DATA_PHASE3_AWAKENING, resumePhase3Awakening);
 
         // Bao toan ty le HP khi nang cap save cu sang HP rieng tung phase.
-        float savedHealth = this.getHealth();
+        // Vanilla has already clamped its temporary HP against loaded attributes. Read the
+        // authoritative saved value instead, or high-HP phases lose health on every reload.
+        float savedHealth = tag.contains("Health") ? tag.getFloat("Health") : this.getHealth();
+        if (!Float.isFinite(savedHealth)) savedHealth = getConfiguredMaximumHealth();
         float savedMaximumHealth;
         if (tag.contains("ShenronConfiguredMaxHealth")) {
             savedMaximumHealth = Math.max(
@@ -4169,10 +4248,12 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             savedMaximumHealth = LEGACY_MAX_HEALTH
                     * (this.isShadowClone() ? SHADOW_STATS_FACTOR : 1.0F);
         }
+        if (!Float.isFinite(savedMaximumHealth) || savedMaximumHealth <= 0.0F)
+            savedMaximumHealth = getConfiguredMaximumHealth();
         this.enforceMaximumHealth();
         float healthRatio = Mth.clamp(
                 savedHealth / savedMaximumHealth, 0.0F, 1.0F);
-        this.setHealthFromBossLogic(this.getMaxHealth() * healthRatio);
+        this.setHealthFromBossLogic(getConfiguredMaximumHealth() * healthRatio);
         // Moi trang thai cu chua co key se bat dau tu 0; NBT am bi loai bo.
         this.aliveGrowthTicks = Math.max(0L, tag.getLong("ShenronAliveGrowthTicks"));
         this.lastAttackerTargetUuid = tag.hasUUID("ShenronLastAttacker")
@@ -4389,8 +4470,24 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         boolean resumeRage = tag.getBoolean("ShenronFinalRageActive") && this.isPhase5() && !this.isShadowClone()
                 && !resumeDeathCinematic && !resumeDeathLanding && !resumeDeathCharging;
         this.entityData.set(DATA_FINAL_RAGE, resumeRage);
-        this.entityData.set(DATA_FINAL_RAGE_START, tag.getLong("ShenronFinalRageStart"));
-        if (resumeRage) { this.finalRageUsed = true; this.dead = false; this.deathTime = 0; this.setNoAi(true); this.setNoGravity(true); this.setInvulnerable(true); }
+        // Store work completed, never an absolute deadline: unloaded time must not heal the boss.
+        int savedRageTicks = tag.contains("ShenronFinalRageTicks")
+                ? Mth.clamp(tag.getInt("ShenronFinalRageTicks"), 0,
+                        com.bich.shenron.combat.RealityRules.RAGE_TICKS)
+                : Mth.clamp(Math.round(healthRatio * com.bich.shenron.combat.RealityRules.RAGE_TICKS),
+                        0, com.bich.shenron.combat.RealityRules.RAGE_TICKS);
+        this.entityData.set(DATA_FINAL_RAGE_TICKS, resumeRage ? savedRageTicks : 0);
+        this.entityData.set(DATA_FINAL_RAGE_START, this.level().getGameTime() - savedRageTicks);
+        this.finalRageLastWorldTick = this.level().getGameTime();
+        if (resumeRage) {
+            this.finalRageUsed = true; this.dead = false; this.deathTime = 0;
+            this.finalRageHealthWrite = true;
+            try { this.setHealthFromBossLogic(com.bich.shenron.combat.RealityRules.rageHealth(
+                    this.getConfiguredMaximumHealth(), savedRageTicks)); }
+            finally { this.finalRageHealthWrite = false; }
+            this.setNoAi(true); this.setNoGravity(true); this.setInvulnerable(true);
+            this.setDeltaMovement(Vec3.ZERO);
+        }
         this.healthIntegrityArmed = true;
     }
     @Override
@@ -4473,7 +4570,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                 if (this.shadowOwner == null
                         || !(this.level() instanceof ServerLevel currentLevel)
                         || !(currentLevel.getEntity(this.shadowOwner) instanceof ShenronBossEntity owner)
-                        || !owner.isAlive() || (owner.isShadowClone() && !owner.isPhase5Mirror())
+                        || !owner.isAlive() || owner.isFinalRage()
+                        || owner.isDeathCharging() || owner.isDeathLanding() || owner.isDeathCinematic()
+                        || (owner.isShadowClone() && !owner.isPhase5Mirror())
                         || owner.getCombatPhase() != this.shadowOwnerPhase
                         || (this.isPhase5Mirror() && (owner.isAwakening()
                             || owner.isDeathCharging() || owner.isDeathCinematic()
@@ -4686,12 +4785,13 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         controllers.add(new AnimationController<>(
                 this,
                 "movement_controller",
-                3,
+                5,
                 state -> {
 
                     // Idle/Walk khong duoc tranh bone voi animation bien hinh
                     if (this.isDeathCharging() || this.isDeathCinematic()
                             || this.isAwakening() || this.isUltimateCasting()
+                            || this.isSpecialSkillCasting() || this.isComboAttackActive()
                             || this.isAnnihilationCharging()
                             || com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(this)!=null) {
                         return PlayState.STOP;
@@ -5034,7 +5134,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     private boolean canRestoreExactInheritedHeal() {
         float maximum = this.getMaxHealth();
-        return this.isAlive() && Float.isFinite(maximum) && maximum > 0.0F
+        return this.isAlive() && !this.isCombatSuppressed()
+                && Float.isFinite(maximum) && maximum > 0.0F
                 && maximum - this.getHealth()
                 >= maximum * INHERITED_HEAL_RATIO - 0.0001F;
     }
@@ -5408,6 +5509,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         com.bich.shenron.combat.ShenronPhase5AbsoluteAnnihilation.cancelAll(this);
         com.bich.shenron.temporal.TemporalDomain.abort(this);
         this.setTemporalEndTick(this.level().getGameTime());
+        com.bich.shenron.combat.ShenronPhase5MeteorShower.cancel(this);
+        com.bich.shenron.combat.ShenronScythe.stop(this);
         this.pendingDeathSource = source;
         this.entityData.set(DATA_BOSS_MUSIC_ACTIVE, false);
         this.entityData.set(DATA_SHIELD, 0.0F);
@@ -5436,10 +5539,28 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     /** Remove only entities owned by this boss when combat can no longer continue. */
     private void dismissOwnedCombatSummons() {
         if (!(this.level() instanceof ServerLevel level)) return;
-        for (ShenronBossEntity copy : level.getEntitiesOfClass(
-                ShenronBossEntity.class, this.getBoundingBox().inflate(128.0D),
-                entity -> entity.isShadowClone() && this.getUUID().equals(entity.getShadowOwnerUUID()))) {
-            copy.dissipateShadowClone();
+        java.util.List<Entity> owned = new java.util.ArrayList<>();
+        for (Entity entity : level.getAllEntities()) {
+            if (entity == this) continue;
+            boolean ours = entity instanceof ShenronBossEntity copy
+                    && copy.isShadowClone() && this.getUUID().equals(copy.getShadowOwnerUUID());
+            ours |= entity instanceof LindverEntity shade
+                    && com.bich.shenron.combat.ShenronPhase5LindverShadow.belongsTo(shade, this);
+            ours |= entity instanceof ShenronGiantShadowEntity giant && giant.isOwnedBy(this);
+            ours |= entity instanceof ShenronAbyssVortexEntity vortex && this.getUUID().equals(vortex.ownerUUID());
+            ours |= entity instanceof net.minecraft.world.entity.projectile.Projectile shot
+                    && shot.getOwner() != null && this.getUUID().equals(shot.getOwner().getUUID());
+            ours |= entity.getPersistentData().hasUUID("ShenronWardenOwner")
+                    && this.getUUID().equals(entity.getPersistentData().getUUID("ShenronWardenOwner"));
+            if (ours) owned.add(entity);
+        }
+        for (Entity entity : owned) {
+            if (entity instanceof ShenronBossEntity copy) copy.dissipateShadowClone();
+            else if (entity instanceof LindverEntity shade) {
+                if (shade.isPhaseFiveUltimateShadow())
+                    com.bich.shenron.combat.ShenronPhase5LindverUltimateShadow.dissolve(level, shade);
+                else com.bich.shenron.combat.ShenronPhase5LindverShadow.dissolve(level, shade);
+            } else entity.discard();
         }
     }
 

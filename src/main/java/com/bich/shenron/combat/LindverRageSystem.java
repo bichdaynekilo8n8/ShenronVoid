@@ -22,6 +22,8 @@ import org.joml.Vector3f;
 @EventBusSubscriber(modid = ShenronMod.MODID)
 public final class LindverRageSystem {
     private static final String RAGE_TAG = "ShenronVoidLindverRage";
+    private static final String CAST_SEQUENCE_TAG = "ShenronVoidLindverRageCastSequence";
+    private static final String REWARDED_SEQUENCE_TAG = "ShenronVoidLindverRageRewardedSequence";
     private static final int RAGE_LIMIT = 100;
     private static final DustParticleOptions RED_ELECTRICITY =
             new DustParticleOptions(new Vector3f(1.0F, 0.045F, 0.085F), 1.25F);
@@ -52,11 +54,21 @@ public final class LindverRageSystem {
 
     /** +2 for a successfully initiated skill, even if it misses. */
     public static void onSkillCast(LindverEntity lindver) {
+        if (lindver == null || lindver.level().isClientSide || !lindver.isAlive()) return;
+        CompoundTag data = lindver.getPersistentData();
+        data.putLong(CAST_SEQUENCE_TAG, data.getLong(CAST_SEQUENCE_TAG) + 1L);
         increaseRage(lindver, 2);
     }
 
     /** +8 on the first confirmed impact of a cast. */
     public static void onSkillHit(LindverEntity lindver) {
+        if (lindver == null || lindver.level().isClientSide || !lindver.isAlive()) return;
+        CompoundTag data = lindver.getPersistentData();
+        long cast = data.getLong(CAST_SEQUENCE_TAG);
+        if (!LindverPassiveRules.firstHitOfCast(cast,
+                data.getLong(REWARDED_SEQUENCE_TAG))) return;
+        // Claim the reward first: a nested damage callback cannot pay twice.
+        data.putLong(REWARDED_SEQUENCE_TAG, cast);
         increaseRage(lindver, 8);
     }
 

@@ -21,6 +21,7 @@ public final class ShenronFinalRage {
         if(!(e.getLevel() instanceof ServerLevel l))return;var ids=ACTIVE.get(l);if(ids==null)return;
         for(UUID id:List.copyOf(ids)){
             if(!(l.getEntity(id) instanceof ShenronBossEntity b)||!b.isFinalRage()){ids.remove(id);continue;}
+            if (!l.isPositionEntityTicking(b.blockPosition())) continue;
             b.advanceFinalRage();
             if(l.getGameTime()%4==0&&b.isFinalRage())l.sendParticles(ParticleTypes.FLAME,b.getX(),b.getY()+1.3,b.getZ(),8,.75,1,.75,.035);
         }

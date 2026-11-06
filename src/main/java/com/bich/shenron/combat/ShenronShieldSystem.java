@@ -5,8 +5,8 @@ import net.minecraft.util.Mth;
 /** Server-side shield rules shared by combat and UI logic. */
 public final class ShenronShieldSystem {
     public static final float MAX_SHIELD = 3000.0F;
-    public static final float DAMAGE_CAP_PERCENT = 0.10F;
-    public static final float PHASE_FIVE_DAMAGE_CAP_PERCENT = 0.06F;
+    public static final float DAMAGE_CAP_PERCENT = 0.12F;
+    public static final float PHASE_FIVE_DAMAGE_CAP_PERCENT = DAMAGE_CAP_PERCENT;
     public static final int DAMAGE_INTERVAL_TICKS = 8;
     public static final int REGEN_DELAY_TICKS = 20 * 10;
 
@@ -35,7 +35,8 @@ public final class ShenronShieldSystem {
                 || !Float.isFinite(capPercent) || capPercent <= 0.0F) {
             return 0.0F;
         }
-        return Math.min(incomingDamage, maximum * Math.min(1.0F, capPercent));
+        return Math.min(Math.min(incomingDamage, ShenronDamageRules.MAX_DAMAGE_PER_HIT),
+                maximum * Math.min(DAMAGE_CAP_PERCENT, capPercent));
     }
 
     public static float getShieldRatio(float shield) {

@@ -30,7 +30,13 @@ import java.util.List;
 @EventBusSubscriber(modid="shenronvoid")
 public final class ShenronWardenSummon {
     private static final String MARK="ShenronSummonedWarden", OWNER="ShenronWardenOwner";
+    private static final String EXPIRES="ShenronWardenExpiresAt", GROUP_UNTIL="ShenronWardenGroupUntil";
+    public static final int GROUP_LIFETIME_TICKS = 1200;
     private ShenronWardenSummon(){ }
+    public static boolean canSummon(ShenronBossEntity boss){
+        return boss != null && boss.level() instanceof ServerLevel && TemporalValid(boss)
+                && boss.level().getGameTime() >= boss.getPersistentData().getLong(GROUP_UNTIL);
+    }
     public static boolean marked(Entity e){return e instanceof Warden && ((e instanceof ShenronWardenAccess a && a.shenron$isSummoned()) || e.getPersistentData().getBoolean(MARK));}
     public static Double attribute(Entity e,Holder<Attribute> attribute){
         if(!marked(e))return null;
@@ -45,12 +51,13 @@ public final class ShenronWardenSummon {
                 ||p.level()!=w.level()||w.isAlliedTo(p)||p.isAlliedTo(w))return false;
         if(w.level() instanceof ServerLevel level&&w.getPersistentData().hasUUID(OWNER)){
             Entity owner=level.getEntity(w.getPersistentData().getUUID(OWNER));
-            if(owner==null||!owner.isAlive()||owner.isAlliedTo(p)||p.isAlliedTo(owner))return false;
+            if(!(owner instanceof ShenronBossEntity boss)||!TemporalValid(boss)
+                    ||owner.isAlliedTo(p)||p.isAlliedTo(owner))return false;
         }
         return true;
     }
     public static boolean summon(ShenronBossEntity boss){
-        if(!(boss.level() instanceof ServerLevel level)||!TemporalValid(boss))return false;
+        if(!(boss.level() instanceof ServerLevel level)||!canSummon(boss))return false;
         List<Warden> group=new ArrayList<>(8);
         // Prepare all eight before adding any; abort rather than putting a Warden inside terrain.
         for(int slot=0;slot<8;slot++){
@@ -77,6 +84,7 @@ public final class ShenronWardenSummon {
             w.getPersistentData().putBoolean(MARK,true);
             ((ShenronWardenAccess)w).shenron$setSummoned(true);
             w.getPersistentData().putUUID(OWNER,boss.getUUID());
+            w.getPersistentData().putLong(EXPIRES,level.getGameTime()+GROUP_LIFETIME_TICKS);
             w.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000000D);
             w.getAttribute(Attributes.ARMOR).setBaseValue(100D);
             w.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(1000D);
@@ -87,6 +95,7 @@ public final class ShenronWardenSummon {
         }
         List<Warden> added=new ArrayList<>(8);
         for(Warden w:group){if(!level.addFreshEntity(w)){for(Warden previous:added)previous.discard();return false;}added.add(w);}
+        boss.getPersistentData().putLong(GROUP_UNTIL,level.getGameTime()+GROUP_LIFETIME_TICKS);
         for(Warden w:group){
             Player target=nearest(level,w);
             if(target!=null){w.increaseAngerAt(target,150,false);w.setAttackTarget(target);}
@@ -105,8 +114,19 @@ public final class ShenronWardenSummon {
     }
     private static boolean TemporalValid(ShenronBossEntity b){return b.canUseFullPhase5Skills()&&b.isAlive()&&!b.isAwakening()&&!b.isDeathCharging()&&!b.isDeathCinematic()&&!b.isDeathLanding();}
     @SubscribeEvent public static void tick(EntityTickEvent.Pre event){
-        if(!(event.getEntity() instanceof Warden w)||!marked(w)||!(w.level() instanceof ServerLevel level)
-                ||com.bich.shenron.temporal.TemporalDominion.skip(w)||w.tickCount%20!=Math.floorMod(w.getId(),20))return;
+        if(!(event.getEntity() instanceof Warden w)||!marked(w)
+                ||!(w.level() instanceof ServerLevel level))return;
+        var data=w.getPersistentData();
+        // Legacy saved summons did not have a lease; migrate on first tick.
+        if(!data.contains(EXPIRES))data.putLong(EXPIRES,level.getGameTime()+GROUP_LIFETIME_TICKS);
+        Entity found=data.hasUUID(OWNER)?level.getEntity(data.getUUID(OWNER)):null;
+        if(!(found instanceof ShenronBossEntity owner)||!TemporalValid(owner)
+                ||level.getGameTime()>=data.getLong(EXPIRES)){
+            w.discard();
+            return;
+        }
+        if(com.bich.shenron.temporal.TemporalDominion.skip(w)
+                ||w.tickCount%20!=Math.floorMod(w.getId(),20))return;
         w.getBrain().setMemoryWithExpiry(MemoryModuleType.DIG_COOLDOWN,Unit.INSTANCE,1200);
         var current=w.getBrain().getMemory(MemoryModuleType.ATTACK_TARGET).orElse(null);
         if(eligible(w,current)){w.increaseAngerAt(current,150,false);return;}

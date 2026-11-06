@@ -13,7 +13,11 @@ import software.bernie.geckolib.util.RenderUtil;
 
 /** Follows the real core joint through the authored full-body animation. */
 public final class ShenronSovereignCoreLayer extends GeoRenderLayer<ShenronBossEntity> {
-    public ShenronSovereignCoreLayer(GeoRenderer<ShenronBossEntity> renderer) { super(renderer); }
+    private final DeferredBoneRender deferred;
+    public ShenronSovereignCoreLayer(GeoRenderer<ShenronBossEntity> renderer, DeferredBoneRender deferred) {
+        super(renderer);
+        this.deferred = deferred;
+    }
     @Override
     public void renderForBone(PoseStack stack, ShenronBossEntity boss, GeoBone bone,
                               RenderType type, MultiBufferSource buffers, VertexConsumer consumer,
@@ -22,9 +26,10 @@ public final class ShenronSovereignCoreLayer extends GeoRenderLayer<ShenronBossE
                 || !boss.canUseFullPhase5Skills() || boss.isDeathCinematic() || boss.isDeathLanding()) return;
         stack.pushPose();
         RenderUtil.translateToPivotPoint(stack, bone);
-        ShenronSovereignRenderer.core(stack,buffers,boss.isPhaseFiveAwakening()
-                ? boss.getPhaseFiveAwakeningTicks()+partial : boss.tickCount+partial,
-                boss.isPhaseFiveAwakening());
+        float time=boss.isPhaseFiveAwakening()
+                ? boss.getPhaseFiveAwakeningTicks()+partial : boss.tickCount+partial;
+        boolean ritual=boss.isPhaseFiveAwakening();
+        deferred.enqueue(stack, pose -> ShenronSovereignRenderer.core(pose,buffers,time,ritual));
         stack.popPose();
     }
 }

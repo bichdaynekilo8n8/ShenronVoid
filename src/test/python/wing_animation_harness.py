@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory(prefix='lindver-wings-') as temporary:
  def write(name,content):
   p=root/(name.replace('.','/')+'.java');p.parent.mkdir(parents=True,exist_ok=True);p.write_text(content)
  def stub(package,name,body):write(package+'.'+name,'package '+package+'; '+body)
- for name in ['LindverWingFlightRules','LindverMidSkillRules','LindverLateSkillRules','LindverEarlySkillRules','LindverMovementPolicy']:
+ for name in ['LindverWingFlightRules','LindverMidSkillRules','LindverLateSkillRules','LindverEarlySkillRules','LindverMovementPolicy','ShenronPhase5Rules']:
   write('com.bich.shenron.combat.'+name,(MAIN/('com/bich/shenron/combat/'+name+'.java')).read_text())
  write('com.bich.shenron.combat.LindverWingAnimationSystem',(MAIN/'com/bich/shenron/combat/LindverWingAnimationSystem.java').read_text())
  stub('com.bich.shenron','ShenronMod','public class ShenronMod {public static final String MODID="shenronvoid";}')
@@ -86,6 +86,9 @@ with tempfile.TemporaryDirectory(prefix='lindver-wings-') as temporary:
  }''')
  stub('com.bich.shenron.combat','LindverCombatController','''public class LindverCombatController {public static double getAttackAnimationSpeed(Object e){return 1;}}''')
  stub('com.bich.shenron.combat','ShenronStunHandler','''public class ShenronStunHandler {public static boolean isStunned(com.bich.shenron.entity.LindverEntity e){return e.stunned;}}''')
+ stub('com.bich.shenron.temporal','TemporalEntityTime','''public class TemporalEntityTime {
+  public static long time(com.bich.shenron.entity.LindverEntity e){return e.level().getGameTime();}
+ }''')
  source=(MAIN/'com/bich/shenron/entity/LindverEntity.java').read_text()
  # Preserve exact production definitions/methods. Only surrounding game APIs are doubles.
  declarations=re.findall(r'private static final EntityDataAccessor<[^;]+;',source)
@@ -114,6 +117,9 @@ with tempfile.TemporaryDirectory(prefix='lindver-wings-') as temporary:
  public boolean isInWaterOrBubble(){return wet;}public boolean isInLava(){return lava;}public boolean isPassenger(){return passenger;}
  public boolean isNoAi(){return noai;}public boolean isNoGravity(){return gravity;}private boolean isAirborneSkillActive(){return powered;}
  public int getMidSkillPose(){return mid;}public int getLateSkillPose(){return late;}public int getEarlySkillPose(){return early;}
+ public boolean isPhaseFiveUltimateShadow(){return false;}public boolean isPhaseFourFarewell(){return false;}
+ public int getFarewellTicks(){return 0;}
+ public net.minecraft.world.phys.Vec3 getVisualUltimateLaserDirection(float partial){return new net.minecraft.world.phys.Vec3(0,0,1);}
  public int getUltimateLaserPhase(){return 0;}public boolean onGround(){return ground;}public double getScale(){return 1.2;}
  public double getAccelerationMultiplier(){return acceleration;}
  public net.minecraft.world.phys.AABB getBoundingBox(){return new net.minecraft.world.phys.AABB(x-.54,y,z-.54,x+.54,y+3,z+.54);}
@@ -166,6 +172,7 @@ with tempfile.TemporaryDirectory(prefix='lindver-wings-') as temporary:
  }
  }''')
  write('com.bich.shenron.combat.LindverSecondaryMotion',(MAIN/'com/bich/shenron/combat/LindverSecondaryMotion.java').read_text())
+ write('com.bich.shenron.client.animation.LindverFarewellPose',(MAIN/'com/bich/shenron/client/animation/LindverFarewellPose.java').read_text())
  write('com.bich.shenron.client.model.LindverGeoModel',(MAIN/'com/bich/shenron/client/model/LindverGeoModel.java').read_text())
  entityfile=root/'com/bich/shenron/entity/LindverEntity.java'
  body=entityfile.read_text().replace('public int mid,late,early;', 'public int mid,late,early,tickCount;public double xo,yo,zo;public float yBodyRotO,yBodyRot;')
@@ -176,6 +183,7 @@ with tempfile.TemporaryDirectory(prefix='lindver-wings-') as temporary:
  stub('software.bernie.geckolib.cache.object','GeoBone','''public class GeoBone {
   public float rx,ry,rz,sx=1,sy=1,sz=1;
   public void setRotX(float v){rx=v;}public void setRotY(float v){ry=v;}public void setRotZ(float v){rz=v;}
+  public void setPosX(float v){}public void setPosY(float v){}public void setPosZ(float v){}
   public void setScaleX(float v){sx=v;}public void setScaleY(float v){sy=v;}public void setScaleZ(float v){sz=v;}
  }''')
  stub('software.bernie.geckolib.model','GeoModel','''public abstract class GeoModel<T> {

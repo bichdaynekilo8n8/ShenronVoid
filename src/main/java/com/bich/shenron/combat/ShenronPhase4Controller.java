@@ -75,8 +75,16 @@ public final class ShenronPhase4Controller {
         if (!body.isAlive()) return;
         ShenronBossEntity owner = findOwner(body);
         if (owner == null && level.getEntity(body.getPersistentData().getUUID(OWNER_TAG))
-                instanceof ShenronBossEntity boss && boss.bindPhaseFourBody(body))
+                instanceof ShenronBossEntity boss) {
+            if (!boss.bindPhaseFourBody(body)) {
+                // The owner is present but no longer in Phase 4, or now owns
+                // another body. This is a stale avatar, never a second boss.
+                LindverCombatController.suspendLinkedBody(level, body);
+                body.discard();
+                return;
+            }
             owner = findOwner(body);
+        }
         if (owner != null) {
             owner.trackPhaseFourBody(body);
             body.getPersistentData().putLong(OWNER_POS_TAG, owner.blockPosition().asLong());
@@ -99,13 +107,16 @@ public final class ShenronPhase4Controller {
 
     /** Bounded ground search; never materialize inside blocks or over the void. */
     public static Vec3 findGround(ServerLevel level, LindverEntity body, Vec3 center) {
-        for (int radius = 0; radius <= 8; radius += 2) {
+        // Phase 3 may die while hovering high above a cliff. Search downward
+        // before declaring the materialization site unusable; only loaded,
+        // collision-safe ground is accepted (no teleport through blocks).
+        for (int radius = 0; radius <= 16; radius += 2) {
             int samples = radius == 0 ? 1 : 8;
             for (int i = 0; i < samples; i++) {
                 double angle = i * Math.PI / 4.0D;
                 double x = center.x + Math.cos(angle) * radius;
                 double z = center.z + Math.sin(angle) * radius;
-                for (int dy = 3; dy >= -24; dy--) {
+                for (int dy = 3; dy >= -48; dy--) {
                     Vec3 feet = new Vec3(x, Math.floor(center.y) + dy, z);
                     if (LindverTacticalAI.canStandAt(level, body, feet)) return feet;
                 }
@@ -159,12 +170,18 @@ public final class ShenronPhase4Controller {
                 || !(event.getLevel() instanceof ServerLevel level)
                 || !body.getPersistentData().hasUUID(OWNER_TAG)) return;
         boolean killed = body.getRemovalReason() == Entity.RemovalReason.KILLED && body.isDeadOrDying();
+        boolean discarded = body.getRemovalReason() == Entity.RemovalReason.DISCARDED
+                || (body.getRemovalReason() == Entity.RemovalReason.KILLED && !body.isDeadOrDying());
         // Removal may run inside DistanceManager's chunk-holder iteration.
         // Owner tracking moves an entity, and victory changes phase/world state.
         ServerWorldTasks.enqueue(level, () -> {
-            ShenronBossEntity owner = findOwner(body);
-            if (owner != null) owner.trackPhaseFourBody(body);
             if (killed) recordDeath(level, body);
+            else if (discarded) {
+                UUID ownerId = body.getPersistentData().getUUID(OWNER_TAG);
+                PhaseFourEncounterData.get(level).recordDiscard(body.getUUID(), ownerId);
+                if (level.getEntity(ownerId) instanceof ShenronBossEntity owner)
+                    owner.onPhaseFourBodyDiscarded(body.getUUID());
+            }
         });
     }
 }

@@ -8,6 +8,7 @@ import net.neoforged.neoforge.event.entity.EntityInvulnerabilityCheckEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 
 /**
  * Defense-in-depth cho cac mod can thiep sau tick hoac tai buoc invulnerability.
@@ -18,10 +19,23 @@ public final class ShenronIntegrityHandler {
     private ShenronIntegrityHandler() {
     }
 
+    /** Lasting projectiles must not deal damage during rage or harm the caster's allies. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onOutgoingDamage(LivingIncomingDamageEvent event) {
+        if (event.getSource().getEntity() instanceof ShenronBossEntity boss
+                && (boss.isFinalRage() || boss == event.getEntity()
+                || boss.isAlliedTo(event.getEntity()) || event.getEntity().isAlliedTo(boss))) {
+            event.setCanceled(true);
+        }
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onInvulnerabilityCheck(EntityInvulnerabilityCheckEvent event) {
         if (event.getEntity() instanceof ShenronBossEntity boss
-                && (boss.isPhase5Mirror() || boss.isAnnihilationCharging()
+                && (boss.isFinalRage() || boss.isPhase4()
+                || (boss.isAwakening() && !event.getSource().is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL))
+                || boss.isDeathCharging() || boss.isDeathLanding() || boss.isDeathCinematic()
+                || boss.isPhase5Mirror() || boss.isAnnihilationCharging()
                 || ShenronDamageRules.isImmuneDamage(event.getSource()))) {
             event.setInvulnerable(true);
         }

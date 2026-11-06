@@ -147,9 +147,10 @@ public final class ShenronPhase5AbsoluteAnnihilation {
     public static void tickWave(ShenronBossEntity boss) {
         Wave wave = WAVES.get(boss);
         if (wave == null) return;
-        if (!boss.isAlive() || boss.isRemoved() || !boss.isPhase5() || boss.isFinalRage()
+        ServerLevel level = wave.level.get();
+        if (level == null || !boss.isAlive() || boss.isRemoved() || !boss.isPhase5() || boss.isFinalRage()
                 || boss.isDeathCharging() || boss.isDeathLanding() || boss.isDeathCinematic()
-                || boss.isAwakening() || boss.level() != wave.level) {
+                || boss.isAwakening() || boss.level() != level) {
             WAVES.remove(boss);
             return;
         }
@@ -157,7 +158,6 @@ public final class ShenronPhase5AbsoluteAnnihilation {
         int step = ++wave.ticks;
         double outer = RADIUS * step / WAVE_TICKS;
         double inner = RADIUS * (step - 1) / WAVE_TICKS;
-        ServerLevel level = wave.level;
         for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class,
                 new AABB(wave.center, wave.center).inflate(outer + 3.0D),
                 entity -> eligible(boss, entity) && !wave.hit.contains(entity.getUUID()))) {
@@ -240,13 +240,15 @@ public final class ShenronPhase5AbsoluteAnnihilation {
     private static final class Wave {
         private final com.bich.shenron.temporal.TemporalWorkClock clock = new com.bich.shenron.temporal.TemporalWorkClock();
         private final Vec3 center;
-        private final ServerLevel level;
+        // A WeakHashMap value must not strongly retain its boss's ServerLevel:
+        // Level -> loaded boss -> weak-map key would otherwise form a GC cycle.
+        private final java.lang.ref.WeakReference<ServerLevel> level;
         private final Set<UUID> hit = new HashSet<>();
         private int ticks;
 
         private Wave(Vec3 center, ServerLevel level) {
             this.center = center;
-            this.level = level;
+            this.level = new java.lang.ref.WeakReference<>(level);
         }
     }
 

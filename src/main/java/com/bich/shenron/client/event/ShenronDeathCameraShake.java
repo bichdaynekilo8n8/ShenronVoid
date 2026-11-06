@@ -14,8 +14,7 @@ import java.util.Iterator;
 import java.util.List;
 
 /** A short, distance-limited impulse when the 64-block death wave passes. */
-@EventBusSubscriber(modid = ShenronMod.MODID,
-        bus = EventBusSubscriber.Bus.GAME, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 public final class ShenronDeathCameraShake {
     private static final List<Wave> ACTIVE = new ArrayList<>();
     private static ClientLevel lastLevel;

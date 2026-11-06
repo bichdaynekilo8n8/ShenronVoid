@@ -99,7 +99,9 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         if (entity.isDeathCinematic() || entity.isDeathLanding()) {
             return entity.isPhase2() ? DEATH_BODY_PHASE2 : DEATH_BODY_PHASE1;
         }
-        if (entity.canUseFullPhase5Skills()) return SOVEREIGN_MODEL;
+        // The Phase-5 mesh must survive Final Rage and Shield break. Combat
+        // eligibility is not a presentation state (Final Rage disables skills).
+        if (entity.isPhase5()) return SOVEREIGN_MODEL;
         // Phase 4 is normally invisible, but its seven-second invocation must
         // retain the Phase-3/Phase-2 armored rig instead of snapping to Phase 1.
         return entity.isPhase2() || entity.isPhase4() ? MODEL_PHASE2 : MODEL_PHASE1;
@@ -115,8 +117,11 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
             return SOVEREIGN_FRACTURED;
         if (entity.isPhaseFiveAwakening() && entity.getPhaseFiveAwakeningTicks() < 380)
             return SOVEREIGN_DORMANT;
-        if (entity.isPhase5() && (entity.hasShield() || entity.isPhaseFiveAwakening()))
-            return SOVEREIGN_TEXTURE;
+        if (entity.isPhase5())
+            // Both textures share the sovereign 128x128 UV layout. Using the
+            // old Phase-1 broken skin on this rig made black/misaligned squares.
+            return entity.hasShield() && !entity.isDeathCharging()
+                    ? SOVEREIGN_TEXTURE : SOVEREIGN_FRACTURED;
         if (entity.isDeathCharging()) {
             // Keep the fractured armor visible until the damaging implosion.
             return CRACK_FRAMES[Math.floorMod(entity.tickCount, FLOW_FRAMES)];
@@ -159,7 +164,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         // models; hide them for the entire prone/levitation/dissolve scene.
         boolean visible = !entity.isDeathCinematic()
                 && (entity.isDeathCharging() || entity.isDeathLanding()
-                || entity.hasShield() || entity.isPhase3Clone());
+                || entity.hasShield() || entity.isPhase3Clone() || entity.isPhase5());
         if (entity.isDeathCinematic()) {
             for (String name : BODY_BONES) {
                 var bodyBone = getAnimationProcessor().getBone(name);
@@ -239,7 +244,8 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
                 bone.setPosZ(ShenronPhase5Pose.position(i, 2, ritualTick));
             }
         }
-        if (entity.canUseFullPhase5Skills()) applySovereignArmor(entity, partial);
+        if (entity.isPhase5() && !entity.isDeathCinematic() && !entity.isDeathLanding())
+            applySovereignArmor(entity, partial);
         // Synced charge age provides a stable hand pose even for late-tracking clients.
         if (entity.isAnnihilationCharging()) applyAnnihilationPose(entity, partial);
         var celestial=com.bich.shenron.combat.CelestialAnnihilation.scene(entity);
@@ -287,7 +293,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         boolean ritual = entity.isPhaseFiveAwakening();
         float t = ritual ? Math.min(400.0F, entity.getPhaseFiveAwakeningTicks() + partial) : 400;
         boolean armored = !entity.isDeathCinematic() && !entity.isDeathLanding()
-                && (ritual || entity.hasShield() || entity.isDeathCharging());
+                && (ritual || entity.hasShield() || entity.isDeathCharging() || entity.isPhase5());
         for (String name : ARMOR_BONES) {
             var bone = getAnimationProcessor().getBone(name);
             if (bone == null) continue;

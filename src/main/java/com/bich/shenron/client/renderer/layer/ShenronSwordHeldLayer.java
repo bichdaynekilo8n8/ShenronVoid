@@ -23,7 +23,11 @@ public abstract class ShenronSwordHeldLayer<T extends Entity & GeoAnimatable> ex
     private static final ResourceLocation GEO=resource("geo/entity/shenron_giant_sword.geo.json");
     private static final ResourceLocation TEXTURE=resource("textures/entity/shenron_giant_sword.png");
     private static final ResourceLocation GLOW=resource("textures/entity/shenron_giant_sword_glowmask.png");
-    protected ShenronSwordHeldLayer(GeoRenderer<T> renderer) { super(renderer); }
+    private final DeferredBoneRender deferred;
+    protected ShenronSwordHeldLayer(GeoRenderer<T> renderer, DeferredBoneRender deferred) {
+        super(renderer);
+        this.deferred = deferred;
+    }
     protected abstract Frame frame(T entity,float partial);
     @Override public void renderForBone(PoseStack stack,T entity,GeoBone bone,RenderType type,
             MultiBufferSource buffers,VertexConsumer buffer,float partial,int light,int overlay) {
@@ -40,13 +44,15 @@ public abstract class ShenronSwordHeldLayer<T extends Entity & GeoAnimatable> ex
         float size=(float)ShenronSwordRules.WEAPON_SCALE*(.18F+.82F*formation);
         stack.scale(size,size,size);
         int alpha=Math.round(255*frame.opacity()*formation);
-        var baked=MODEL.getBakedModel(GEO);
-        RenderType body=RenderType.entityTranslucent(TEXTURE);
-        getRenderer().reRender(baked,stack,buffers,entity,body,buffers.getBuffer(body),partial,
-                0xF000F0,overlay,(alpha<<24)|0xFFFFFF);
-        RenderType glow=RenderType.entityTranslucentEmissive(GLOW);
-        getRenderer().reRender(baked,stack,buffers,entity,glow,buffers.getBuffer(glow),partial,
-                0xF000F0,overlay,(Math.round(alpha*.65F)<<24)|0xEDF0FF);
+        deferred.enqueue(stack, pose -> {
+            var baked=MODEL.getBakedModel(GEO);
+            RenderType body=RenderType.entityTranslucent(TEXTURE);
+            getRenderer().reRender(baked,pose,buffers,entity,body,buffers.getBuffer(body),partial,
+                    0xF000F0,overlay,(alpha<<24)|0xFFFFFF);
+            RenderType glow=RenderType.entityTranslucentEmissive(GLOW);
+            getRenderer().reRender(baked,pose,buffers,entity,glow,buffers.getBuffer(glow),partial,
+                    0xF000F0,overlay,(Math.round(alpha*.65F)<<24)|0xEDF0FF);
+        });
         stack.popPose();
     }
 }

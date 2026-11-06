@@ -38,7 +38,7 @@ public final class ShenronPhase1ProjectileSystem {
         for (var entry : java.util.List.copyOf(ACTIVE.entrySet())) {
             ShenronBossEntity owner = entry.getKey();
             if (owner.level() != event.getLevel()) continue;
-            if (!owner.isAlive() || owner.isRemoved() || owner.isAwakening()) {
+            if (!owner.isAlive() || owner.isRemoved() || owner.isCombatSuppressed()) {
                 entry.getValue().clear(); ACTIVE.remove(owner); continue;
             }
             entry.getValue().tickWorld(owner);
@@ -62,17 +62,14 @@ public final class ShenronPhase1ProjectileSystem {
         private final com.bich.shenron.temporal.TemporalWorkClock clock = new com.bich.shenron.temporal.TemporalWorkClock();
         private Vec3 position;
         private Vec3 velocity;
-        private final LivingEntity trackedTarget;
         private final boolean slash;
         private final float roll;
         private final Set<UUID> hitEntities = new HashSet<>();
         private int ticksLeft = MAX_FLIGHT_TICKS;
 
-        private Shot(Vec3 position, Vec3 velocity, LivingEntity trackedTarget,
-                     boolean slash, float roll) {
+        private Shot(Vec3 position, Vec3 velocity, boolean slash, float roll) {
             this.position = position;
             this.velocity = velocity;
-            this.trackedTarget = trackedTarget;
             this.slash = slash;
             this.roll = roll;
         }
@@ -107,7 +104,7 @@ public final class ShenronPhase1ProjectileSystem {
                                    boolean slash, Vec3 aimOffset, boolean playSound,
                                    double lateralOffset, float roll) {
         if (!(boss.level() instanceof ServerLevel level)
-                || (!boss.isPhase1() && !boss.isPhase2()) || boss.isAwakening()
+                || (!boss.isPhase1() && !boss.isPhase2()) || boss.isCombatSuppressed()
                 || target == null || !target.isAlive() || boss.isAlliedTo(target)
                 || (target instanceof Player player && (player.isCreative() || player.isSpectator()))
                 || shots.size() >= MAX_ACTIVE_PROJECTILES) {
@@ -132,7 +129,9 @@ public final class ShenronPhase1ProjectileSystem {
         Vec3 direction = predicted.subtract(origin);
         if (direction.lengthSqr() < 0.0001D) return false;
 
-        Shot shot = new Shot(origin, direction.normalize().scale(speed), target, slash, roll);
+        // This projectile never re-targets after launch. Keeping a LivingEntity
+        // reference served no purpose and could pin an unloaded level in RAM.
+        Shot shot = new Shot(origin, direction.normalize().scale(speed), slash, roll);
         shots.add(shot);
         ACTIVE.put(boss, this);
         if (slash) {
@@ -152,7 +151,7 @@ public final class ShenronPhase1ProjectileSystem {
 
     private void tickWorld(ShenronBossEntity boss) {
         if (!(boss.level() instanceof ServerLevel level)) return;
-        if ((!boss.isPhase1() && !boss.isPhase2()) || boss.isAwakening()) {
+        if ((!boss.isPhase1() && !boss.isPhase2()) || boss.isCombatSuppressed()) {
             shots.clear();
             return;
         }

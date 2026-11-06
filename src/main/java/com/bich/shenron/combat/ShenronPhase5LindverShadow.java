@@ -14,8 +14,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 
 /** Phase-5 skill 19: one real Lindver combatant, one committed offensive skill. */
@@ -25,8 +23,10 @@ public final class ShenronPhase5LindverShadow {
     private static final String SELECTED = "ShenronVoidP5ShadowSkill";
     private static final String STARTED = "ShenronVoidP5ShadowStarted";
     private static final String BORN = "ShenronVoidP5ShadowBorn";
+    private static final String WORLD_BORN = "ShenronVoidP5ShadowWorldBorn";
     private static final String OWNER_ACTIVE = "ShenronVoidP5ShadowActive";
     private static final int MAX_LIFETIME = 980; // Skill 12 itself takes 800 world ticks.
+    private static final int MAX_WORLD_LIFETIME = MAX_LIFETIME * 3;
     private static final DustParticleOptions PURPLE = new DustParticleOptions(
             new Vector3f(0.52F, 0.17F, 0.90F), 1.3F);
     private static final DustParticleOptions BLACK_SMOKE = new DustParticleOptions(
@@ -101,6 +101,7 @@ public final class ShenronPhase5LindverShadow {
         shade.getPersistentData().putUUID(OWNER, owner.getUUID());
         shade.getPersistentData().putUUID(VICTIM, target.getUUID());
         shade.getPersistentData().putLong(BORN, com.bich.shenron.temporal.TemporalEntityTime.time(shade));
+        shade.getPersistentData().putLong(WORLD_BORN, level.getGameTime());
         shade.getPersistentData().putBoolean(STARTED, false);
         // Reuse Lindver's collision-checked target-relative teleport formation.
         if (!LindverTacticalAI.blinkNear(level, shade, target, true)) return false;
@@ -108,15 +109,22 @@ public final class ShenronPhase5LindverShadow {
         // ground-only skills were excluded before the first physics tick.
         shade.setOnGround(true);
         shade.setTarget(target);
-        List<Integer> available = new ArrayList<>();
-        for (int skill = 2; skill <= 13; skill++)
-            if (selectionWeight(level, shade, target, skill) > 0) available.add(skill);
-        if (available.isEmpty()) return false;
-        int selected = available.get(owner.getRandom().nextInt(available.size()));
+        // Native Lindver AI exposes situational selection weights. Honor them
+        // instead of choosing all 12 attacks with equal probability.
+        int[] weights = new int[12];
+        int totalWeight = 0;
+        for (int skill = 2; skill <= 13; skill++) {
+            weights[skill - 2] = Math.max(0, Math.min(10_000,
+                    selectionWeight(level, shade, target, skill)));
+            totalWeight += weights[skill - 2];
+        }
+        if (totalWeight <= 0) return false;
+        int selected = 2 + ShenronShadowRules.weightedIndex(weights,
+                owner.getRandom().nextInt(totalWeight));
         shade.getPersistentData().putInt(SELECTED, selected);
         if (!level.addFreshEntity(shade)) return false;
         state.putUUID(OWNER_ACTIVE, shade.getUUID());
-        state.putLong("ShenronVoidP5ShadowActiveUntil", level.getGameTime() + MAX_LIFETIME + 20);
+        state.putLong("ShenronVoidP5ShadowActiveUntil", level.getGameTime() + MAX_WORLD_LIFETIME + 20);
         emit(level, shade.position().add(0, 1.0D, 0), true);
         level.playSound(null, shade.blockPosition(), SoundEvents.ENDERMAN_TELEPORT,
                 SoundSource.HOSTILE, 1.0F, 0.55F);
@@ -144,6 +152,7 @@ public final class ShenronPhase5LindverShadow {
     /** Called before the regular Lindver AI. False means do not run ordinary combat AI. */
     public static boolean tick(ServerLevel level, LindverEntity shade) {
         CompoundTag data = shade.getPersistentData();
+        if (!data.contains(WORLD_BORN)) data.putLong(WORLD_BORN, level.getGameTime());
         if (!data.hasUUID(OWNER) || !data.hasUUID(VICTIM)) {
             dissolve(level, shade);
             return false;
@@ -154,7 +163,10 @@ public final class ShenronPhase5LindverShadow {
                 || owner.isDeathCharging() || owner.isDeathCinematic() || owner.isDeathLanding()
                 || !owner.getPersistentData().hasUUID(OWNER_ACTIVE)
                 || !owner.getPersistentData().getUUID(OWNER_ACTIVE).equals(shade.getUUID())
-                || com.bich.shenron.temporal.TemporalEntityTime.time(shade) - data.getLong(BORN) > MAX_LIFETIME) {
+                || ShenronShadowRules.leaseExpired(level.getGameTime(), data.getLong(WORLD_BORN), MAX_WORLD_LIFETIME)
+                || ShenronShadowRules.leaseExpired(
+                        com.bich.shenron.temporal.TemporalEntityTime.time(shade),
+                        data.getLong(BORN), MAX_LIFETIME + 1L)) {
             dissolve(level, shade);
             return false;
         }

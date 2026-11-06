@@ -1,7 +1,6 @@
 
 package com.bich.shenron.client.event;
 
-import com.bich.shenron.ShenronMod;
 import com.bich.shenron.client.renderer.ShenronBossRenderer;
 import com.bich.shenron.client.renderer.LindverRenderer;
 import com.bich.shenron.client.renderer.LindverShadeRenderer;
@@ -34,20 +33,11 @@ import com.bich.shenron.client.particle.ShenronGiantSwordParticle;
 import com.bich.shenron.registry.ModEntities;
 import com.bich.shenron.registry.ModParticles;
 
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
 
-@EventBusSubscriber(
-        modid = ShenronMod.MODID,
-        bus = EventBusSubscriber.Bus.MOD,
-        value = Dist.CLIENT
-)
 public class ModClientEvents {
 
-    @SubscribeEvent
     public static void registerRenderers(
             EntityRenderersEvent.RegisterRenderers event
     ) {
@@ -70,7 +60,6 @@ public class ModClientEvents {
                 com.bich.shenron.client.renderer.ShenronGiantShadowRenderer::new);
     }
 
-    @SubscribeEvent
     public static void registerParticles(RegisterParticleProvidersEvent event) {
         event.registerSpriteSet(ModParticles.SOVEREIGN_SOUL.get(),
                 com.bich.shenron.client.particle.SovereignSoulParticle.Factory::new);

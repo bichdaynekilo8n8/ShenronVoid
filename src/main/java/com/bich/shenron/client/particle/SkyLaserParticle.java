@@ -27,7 +27,9 @@ public final class SkyLaserParticle extends TextureSheetParticle {
         this.xd = kind == Kind.BEAM ? 0 : vx;
         this.yd = kind == Kind.BEAM ? 0 : vy;
         this.zd = kind == Kind.BEAM ? 0 : vz;
-        this.baseSize = kind == Kind.BEAM ? 1.40F : kind == Kind.IMPACT ? 1.1F : 0.11F + random.nextFloat() * 0.13F;
+        // Minecraft quads extend +/-quadSize: 0.9 matches the server's
+        // 1.8-block laser hitbox instead of drawing a 2.8-block-wide beam.
+        this.baseSize = kind == Kind.BEAM ? 0.90F : kind == Kind.IMPACT ? 0.90F : 0.11F + random.nextFloat() * 0.13F;
         this.quadSize = baseSize;
         this.rCol = kind == Kind.SPARK ? 0.79F : 0.90F;
         this.gCol = kind == Kind.SPARK ? 0.75F : 0.90F;

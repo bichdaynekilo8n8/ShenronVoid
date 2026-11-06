@@ -30,11 +30,11 @@ public abstract class TemporalScheduledTicksMixin<T> implements TemporalTickQueu
         for (long key : TemporalDominion.chunks(level)) {
             LevelChunkTicks<T> container = allContainers.get(key);
             if (container == null) continue; // Never load a chunk for the field.
-            var queue = ((TemporalChunkTicksAccessor<T>) container).shenron$queue();
+            var queue = ((TemporalChunkTicksAccessor) container).shenron$queue();
             if (queue.isEmpty()) continue;
             boolean changed = false;
-            var replacement = new ArrayList<ScheduledTick<T>>(queue.size());
-            for (ScheduledTick<T> tick : queue) {
+            var replacement = new ArrayList<ScheduledTick<?>>(queue.size());
+            for (ScheduledTick<?> tick : queue) {
                 if (TemporalDominion.frozen(level, tick.pos())) {
                     // Preserve priority, insertion order and uniqueness by (type, position).
                     replacement.add(new ScheduledTick<>(tick.type(), tick.pos(),

@@ -360,7 +360,14 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
 
     /** Used once at creation, or once to migrate an old avatar save. */
     public void initializePhaseFourBoss() {
-        if (isPhaseFourBoss() && getPersistentData().getBoolean("ShenronVoidIndependentLindver")) return;
+        if (isPhaseFourBoss() && getPersistentData().getBoolean("ShenronVoidIndependentLindver")) {
+            // Loading a world can restore stale attributes from an older version.
+            // Repair the ceiling without restoring HP, shield or skill cooldowns.
+            var maximum = getAttribute(Attributes.MAX_HEALTH);
+            if (maximum != null && maximum.getBaseValue() != PHASE_FOUR_HEALTH)
+                maximum.setBaseValue(PHASE_FOUR_HEALTH);
+            return;
+        }
         float ratio = getHealth() / Math.max(1.0F, getMaxHealth());
         boolean migrating = isPhaseFourBoss();
         setBossMaximumHealth(PHASE_FOUR_HEALTH);
@@ -536,12 +543,15 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "lindver_movement", 4, state -> {
+        controllers.add(new AnimationController<>(this, "lindver_movement", 5, state -> {
             if (this.isDeadOrDying()) return state.setAndContinue(
                     isPhaseFourFarewell() ? PHASE4_FAREWELL : DEATH);
             // The sourced animation moves the whole YSM skeleton: suppress
             // idle and flight when the hit/combo clip owns those bones.
-            if (getUltimateLaserPhase() != 0 || this.entityData.get(DATA_COMBAT_ANIMATING))
+            if (getUltimateLaserPhase() != 0 || this.entityData.get(DATA_COMBAT_ANIMATING)
+                    || getEarlySkillPose() != LindverEarlySkillRules.POSE_NONE
+                    || getMidSkillPose() != LindverMidSkillRules.NONE
+                    || getLateSkillPose() != LindverLateSkillRules.NONE)
                 return software.bernie.geckolib.animation.PlayState.STOP;
             if (getWingFlightMode().airborne()) return state.setAndContinue(FLY);
             if (this.entityData.get(DATA_ENERGY_HOVER)) return state.setAndContinue(IDLE);
@@ -750,11 +760,8 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
 
     /** +1% action speed per full 1% of this Lindver's own missing HP. */
     private int calculateMissingHealthPercent() {
-        float max = this.getMaxHealth();
-        float hp = this.getHealth();
-        if (!Float.isFinite(max) || !Float.isFinite(hp) || max <= 0.0F) return 0;
-        double missing = 100.0D * (1.0D - Mth.clamp(hp / max, 0.0F, 1.0F));
-        return Mth.clamp((int) Math.floor(missing + 1.0E-6D), 0, 99);
+        return com.bich.shenron.combat.LindverPassiveRules.missingHealthPercent(
+                this.getHealth(), this.getMaxHealth());
     }
 
     /** Synced to clients: animation playback uses exactly the server HP tier. */

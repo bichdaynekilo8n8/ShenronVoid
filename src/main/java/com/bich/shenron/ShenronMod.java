@@ -1,10 +1,16 @@
 package com.bich.shenron;
 
+import com.bich.shenron.combat.CelestialPacket;
+import com.bich.shenron.combat.AbsoluteCommandPacket;
+import com.bich.shenron.combat.RealityInversionPacket;
+import com.bich.shenron.event.ModEntityEvents;
+import com.bich.shenron.hud.LindverHudPackets;
 import com.bich.shenron.registry.ModEntities;
 import com.bich.shenron.registry.ModItems;
 import com.bich.shenron.registry.ModSounds;
 import com.bich.shenron.registry.ModParticles;
 import com.bich.shenron.registry.ModMobEffects;
+import com.bich.shenron.temporal.TemporalDomainPacket;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
@@ -43,6 +49,13 @@ public final class ShenronMod {
         ModMobEffects.MOB_EFFECTS.register(modEventBus);
         CREATIVE_TABS.register(modEventBus);
         modEventBus.addListener(this::addCreative);
+        // Register MOD-bus listeners explicitly to avoid deprecated automatic bus selection.
+        modEventBus.addListener(ModEntityEvents::registerAttributes);
+        modEventBus.addListener(CelestialPacket::register);
+        modEventBus.addListener(AbsoluteCommandPacket::register);
+        modEventBus.addListener(RealityInversionPacket::register);
+        modEventBus.addListener(TemporalDomainPacket::register);
+        modEventBus.addListener(LindverHudPackets::register);
     }
 
     private void addCreative(BuildCreativeModeTabContentsEvent event) {

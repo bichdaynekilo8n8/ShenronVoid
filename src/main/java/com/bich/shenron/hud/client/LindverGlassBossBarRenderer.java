@@ -34,12 +34,15 @@ public final class LindverGlassBossBarRenderer {
         // Vanilla LerpingBossEvent already interpolates HP, exactly as for Shenron.
         float hp = LindverHudMotion.clamp(boss.getProgress());
         if (state.motion == null) state.motion = new LindverHudMotion(hp, state.armor);
+        state.motion.observe(hp, state.armor);
         long frameTime = System.nanoTime();
         float delta = state.lastFrameNanos == 0 ? 0
                 : (frameTime - state.lastFrameNanos) / 1_000_000_000f;
         state.lastFrameNanos = frameTime;
         boolean paused = Minecraft.getInstance().isPaused();
         state.motion.advance(paused ? 0 : delta);
+        float displayHp = state.motion.health;
+        float displayArmor = state.motion.armor;
         double titleSeconds = state.titleAnimation.advance(frameTime, paused);
         double seconds = state.motion.age;
         long now = (long) (seconds * 1_000_000_000L);
@@ -68,8 +71,8 @@ public final class LindverGlassBossBarRenderer {
             int left0 = mapX(x, width, LO[0]), right0 = mapX(x, width, HI[0]);
             int left1 = mapX(x, width, LO[1]), right1 = mapX(x, width, HI[1]);
             int total = right0 - left0 + right1 - left1;
-            int healthPixels = hp >= 1 ? total : (int) Math.floor(total * hp);
-            int shieldPixels = shield >= 1 ? total : (int) Math.floor(total * shield);
+            int healthPixels = displayHp >= 1 ? total : (int) Math.floor(total * displayHp);
+            int shieldPixels = displayArmor >= 1 ? total : (int) Math.floor(total * displayArmor);
             int consumed = 0;
             for (int i = 0; i < 2; i++) {
                 int left = i == 0 ? left0 : left1, right = i == 0 ? right0 : right1;

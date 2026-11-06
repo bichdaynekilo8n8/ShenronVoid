@@ -94,8 +94,7 @@ public final class LindverPowerBuffSystem {
                 || !(lindver.level() instanceof ServerLevel level) || !isActive(lindver))
             return;
         LivingEntity victim = event.getEntity();
-        if (victim == lindver || victim == ShenronPhase4Controller.findOwner(lindver)
-                || lindver.isAlliedTo(victim) || victim.level() != level) return;
+        if (!LindverTacticalAI.isEnemy(level, lindver, victim)) return;
 
         float amount = event.getAmount();
         if (!Float.isFinite(amount) || amount <= 0.0F) return;

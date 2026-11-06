@@ -16,6 +16,8 @@ public final class ShenronPhase5LindverUltimateShadow {
     private static final String UNTIL = "ShenronVoidP5UltimateShadowUntil";
     private static final String STARTED = "ShenronVoidP5UltimateShadowStarted";
     private static final String BORN = "ShenronVoidP5UltimateShadowBorn";
+    private static final String WORLD_BORN = "ShenronVoidP5UltimateShadowWorldBorn";
+    private static final int MAX_WORLD_LIFETIME = LindverUltimateLaserRules.TOTAL_TICKS * 4;
     private ShenronPhase5LindverUltimateShadow() { }
 
     private static boolean validOwner(ShenronBossEntity owner) {
@@ -73,6 +75,7 @@ public final class ShenronPhase5LindverUltimateShadow {
         data.putUUID(ShenronPhase5LindverShadow.OWNER, boss.getUUID());
         data.putUUID(ShenronPhase5LindverShadow.VICTIM, target.getUUID());
         data.putLong(BORN, com.bich.shenron.temporal.TemporalEntityTime.time(shade));
+        data.putLong(WORLD_BORN, level.getGameTime());
         // Resolve a safe floor BEFORE adding the entity: no live teleport or pursuit is performed.
         boolean placed = false;
         for (double radius : new double[]{6.0D, 8.0D, 10.0D}) {
@@ -97,7 +100,7 @@ public final class ShenronPhase5LindverUltimateShadow {
         if (!level.addFreshEntity(shade)) return false;
         CompoundTag state = boss.getPersistentData();
         state.putUUID(ACTIVE, shade.getUUID());
-        state.putLong(UNTIL, level.getGameTime() + LindverUltimateLaserRules.TOTAL_TICKS + 20);
+        state.putLong(UNTIL, level.getGameTime() + MAX_WORLD_LIFETIME + 20);
         if (!LindverCombatController.startShadowUltimate(level, shade, target)) {
             dissolve(level, shade);
             return false;
@@ -113,10 +116,12 @@ public final class ShenronPhase5LindverUltimateShadow {
     public static boolean tick(ServerLevel level, LindverEntity shade) {
         ShenronBossEntity boss = owner(level, shade);
         CompoundTag data = shade.getPersistentData();
+        if (!data.contains(WORLD_BORN)) data.putLong(WORLD_BORN, level.getGameTime());
         long age = com.bich.shenron.temporal.TemporalEntityTime.time(shade) - data.getLong(BORN);
         if (boss == null || !boss.getPersistentData().hasUUID(ACTIVE)
                 || !boss.getPersistentData().getUUID(ACTIVE).equals(shade.getUUID())
                 || !data.getBoolean(STARTED) || age < 0 || age >= LindverUltimateLaserRules.TOTAL_TICKS
+                || ShenronShadowRules.leaseExpired(level.getGameTime(), data.getLong(WORLD_BORN), MAX_WORLD_LIFETIME)
                 || shade.isPassenger() || !LindverUltimateLaserSystem.isActive(shade)
                 || LindverCombatController.getCurrentSkillId(shade) != 14) {
             dissolve(level, shade);

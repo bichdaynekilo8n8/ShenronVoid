@@ -16,6 +16,7 @@ public final class PhaseFourEncounterData extends SavedData {
     private static final Factory<PhaseFourEncounterData> FACTORY = new Factory<>(
             PhaseFourEncounterData::new, PhaseFourEncounterData::load);
     private final Map<UUID, UUID> deaths = new HashMap<>();
+    private final Map<UUID, UUID> discards = new HashMap<>();
 
     public static PhaseFourEncounterData get(ServerLevel level) {
         return level.getServer().overworld().getDataStorage().computeIfAbsent(
@@ -27,7 +28,17 @@ public final class PhaseFourEncounterData extends SavedData {
     }
 
     public boolean hasDied(UUID lindver, UUID shenron) {
-        return lindver != null && shenron.equals(deaths.get(lindver));
+        return lindver != null && shenron != null && shenron.equals(deaths.get(lindver));
+    }
+
+    /** A body explicitly removed without dying can be rebuilt, never counted as a win. */
+    public void recordDiscard(UUID lindver, UUID shenron) {
+        if (lindver != null && shenron != null && discards.putIfAbsent(lindver, shenron) == null)
+            setDirty();
+    }
+
+    public boolean hasBeenDiscarded(UUID lindver, UUID shenron) {
+        return lindver != null && shenron != null && shenron.equals(discards.get(lindver));
     }
 
     private static PhaseFourEncounterData load(CompoundTag tag, HolderLookup.Provider registries) {
@@ -37,6 +48,12 @@ public final class PhaseFourEncounterData extends SavedData {
             CompoundTag entry = list.getCompound(i);
             if (entry.hasUUID("Lindver") && entry.hasUUID("Shenron"))
                 data.deaths.put(entry.getUUID("Lindver"), entry.getUUID("Shenron"));
+        }
+        ListTag removed = tag.getList("Discards", Tag.TAG_COMPOUND);
+        for (int i = 0; i < removed.size(); i++) {
+            CompoundTag entry = removed.getCompound(i);
+            if (entry.hasUUID("Lindver") && entry.hasUUID("Shenron"))
+                data.discards.put(entry.getUUID("Lindver"), entry.getUUID("Shenron"));
         }
         return data;
     }
@@ -51,6 +68,14 @@ public final class PhaseFourEncounterData extends SavedData {
             list.add(entry);
         });
         tag.put("Deaths", list);
+        ListTag removed = new ListTag();
+        discards.forEach((lindver, shenron) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putUUID("Lindver", lindver);
+            entry.putUUID("Shenron", shenron);
+            removed.add(entry);
+        });
+        tag.put("Discards", removed);
         return tag;
     }
 }

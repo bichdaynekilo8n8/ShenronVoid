@@ -2,6 +2,7 @@ package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.client.model.ShenronGiantShadowModel;
 import com.bich.shenron.client.renderer.layer.ShenronGiantShadowSwordLayer;
+import com.bich.shenron.client.renderer.layer.DeferredBoneRender;
 import com.bich.shenron.combat.ShenronShadowRules;
 import com.bich.shenron.entity.ShenronGiantShadowEntity;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -14,11 +15,12 @@ import software.bernie.geckolib.util.Color;
 
 /** Absolute 18.0 model scale (15 times Shenron's usual renderer scale of 1.2). */
 public final class ShenronGiantShadowRenderer extends GeoEntityRenderer<ShenronGiantShadowEntity> {
+    private final DeferredBoneRender deferredBoneRender = new DeferredBoneRender();
     public ShenronGiantShadowRenderer(EntityRendererProvider.Context context) {
         super(context, new ShenronGiantShadowModel());
         withScale(ShenronShadowRules.GIANT_SCALE, ShenronShadowRules.GIANT_SCALE);
         shadowRadius = 0;
-        addRenderLayer(new ShenronGiantShadowSwordLayer(this));
+        addRenderLayer(new ShenronGiantShadowSwordLayer(this, deferredBoneRender));
     }
     @Override public RenderType getRenderType(ShenronGiantShadowEntity entity, ResourceLocation texture,
                                                MultiBufferSource buffers, float partial) {
@@ -29,7 +31,15 @@ public final class ShenronGiantShadowRenderer extends GeoEntityRenderer<ShenronG
     }
     @Override public void render(ShenronGiantShadowEntity entity,float yaw,float partial,
             com.mojang.blaze3d.vertex.PoseStack stack,MultiBufferSource buffers,int light){
-        super.render(entity,yaw,partial,stack,ShadowOpacity.half(buffers),light);
+        MultiBufferSource faded = ShadowOpacity.half(buffers);
+        deferredBoneRender.beginFrame();
+        try {
+            super.render(entity,yaw,partial,stack,faded,light);
+        } catch (RuntimeException | Error exception) {
+            deferredBoneRender.discard();
+            throw exception;
+        }
+        deferredBoneRender.flush();
     }
     @Override public boolean shouldRender(ShenronGiantShadowEntity entity, Frustum frustum,
                                            double x, double y, double z) {

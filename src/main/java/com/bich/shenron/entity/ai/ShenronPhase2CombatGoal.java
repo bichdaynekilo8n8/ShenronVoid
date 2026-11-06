@@ -631,7 +631,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                 case SHIELD_RESTORATION -> boss.canCastPhase5ShieldRestoration();
                 case ORBITAL_SHIELDS -> com.bich.shenron.combat.ShenronOrbitalShields.canSummon(boss);
                 case TEMPORAL_DOMAIN -> com.bich.shenron.temporal.TemporalDomain.canStart(boss);
-                case WARDEN_SUMMON -> boss.canUseFullPhase5Skills();
+                case WARDEN_SUMMON -> com.bich.shenron.combat.ShenronWardenSummon.canSummon(boss);
                 case ABYSS_SCYTHE -> distance <= 30 && sight;
                 case REALITY_INVERSION -> com.bich.shenron.combat.RealityInversion.canStart(boss);
                 case ABYSS_VORTEX -> com.bich.shenron.combat.ShenronAbyssVortex.canSummon(boss);
@@ -675,8 +675,10 @@ public class ShenronPhase2CombatGoal extends Goal {
             if (eligible) { skills.add(skill); weights.add(points); }
         }
         // Slash is the always-ready connector; blink only when no attack can reach.
-        if (skills.isEmpty()) return com.bich.shenron.combat.ShenronPhase5Mirror.conflicts(
-                boss, Skill.VOID_TELEPORT.name()) ? null : Skill.VOID_TELEPORT;
+        if (skills.isEmpty()) return isReady(Skill.VOID_TELEPORT)
+                && distance >= 3.5D && distance <= 24.0D
+                && !com.bich.shenron.combat.ShenronPhase5Mirror.conflicts(
+                        boss, Skill.VOID_TELEPORT.name()) ? Skill.VOID_TELEPORT : null;
         return selectTacticalSkill(skills, weights);
     }
 
@@ -2129,7 +2131,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                             boss.isShadowClone() && !boss.isPhase5Mirror() ? ThroatGrabOptions.SIPHON_CLONE
                                     : ThroatGrabOptions.SIPHON);
                     if (!boss.isShadowClone() || boss.isPhase5Mirror()) {
-                        boss.heal(stolenHealth);
+                        boss.healFromDesignedMechanic(stolenHealth);
                         boss.healShield(stolenHealth);
                     }
                 }
@@ -2373,34 +2375,49 @@ public class ShenronPhase2CombatGoal extends Goal {
                             !beam.intersects(target.getBoundingBox()));
                 }
                 fireSkyLaser(level, pending.position);
-            } else if ((pending.impactTick - boss.tickCount) % 2 == 0) {
+            } else if ((pending.impactTick - boss.tickCount) % 3 == 0) {
                 spawnLaserWarning(level, pending, false);
             }
         }
     }
 
     private void spawnLaserWarning(ServerLevel level, PendingLaser pending, boolean initial) {
-        int remaining = Math.max(0, pending.impactTick - boss.tickCount);
-        double radius = 0.90D + remaining * 0.045D;
-        int points = 20;
-        for (int i = 0; i < points; i++) {
-            double angle = Math.PI * 2.0D * i / points;
+        // The hitbox is a 1.8x1.8 square, not the old shrinking circle.
+        // Four samples on each edge preserve its true boundary with fewer packets.
+        double halfWidth = 0.90D;
+        for (int i = 0; i < 16; i++) {
+            double t = (i % 4) / 4.0D;
+            double edge = -halfWidth + 2.0D * halfWidth * t;
+            double dx = switch (i / 4) {
+                case 0 -> edge;
+                case 1 -> halfWidth;
+                case 2 -> -edge;
+                default -> -halfWidth;
+            };
+            double dz = switch (i / 4) {
+                case 0 -> -halfWidth;
+                case 1 -> edge;
+                case 2 -> halfWidth;
+                default -> -edge;
+            };
             level.sendParticles(LASER_WARNING_DUST,
-                    pending.position.x + Math.cos(angle) * radius,
+                    pending.position.x + dx,
                     pending.position.y + 0.075D,
-                    pending.position.z + Math.sin(angle) * radius,
+                    pending.position.z + dz,
                     1, 0D, 0D, 0D, 0D);
         }
         // Two rotating arcs visibly mark the exact center, including on dark terrain.
         for (int i = 0; i < 4; i++) {
             double angle = (boss.tickCount * 0.32D) + i * Math.PI / 2D;
             level.sendParticles(ModParticles.SKY_LASER_SPARK.get(),
-                    pending.position.x + Math.cos(angle) * (radius * 0.68D),
+                    pending.position.x + Math.cos(angle) * (halfWidth * 0.68D),
                     pending.position.y + 0.15D,
-                    pending.position.z + Math.sin(angle) * (radius * 0.68D),
+                    pending.position.z + Math.sin(angle) * (halfWidth * 0.68D),
                     1, 0D, 0.025D, 0D, 0D);
         }
-        if (initial) {
+        // Twelve lasers arrive 4 ticks apart; a 0.2-second sound for every
+        // warning overlaps heavily. Keep one cue per three locked impacts.
+        if (initial && lasersFired % 3 == 1) {
             level.playSound(null, pending.position.x, pending.position.y, pending.position.z,
                     SoundEvents.BEACON_DEACTIVATE, SoundSource.HOSTILE, 0.65F, 1.85F);
         }
@@ -2411,7 +2428,7 @@ public class ShenronPhase2CombatGoal extends Goal {
         double z = impactPosition.z;
         double groundY = impactPosition.y;
         // One controlled sprite burst per level; no huge randomized vanilla particle clouds.
-        for (int i = 0; i <= 22; i++) {
+        for (int i = -1; i <= 23; i++) {
             level.sendParticles(ModParticles.SKY_LASER_BEAM.get(), x, groundY + i, z,
                     1, 0D, 0D, 0D, 0D);
             if (i % 3 == 0) {

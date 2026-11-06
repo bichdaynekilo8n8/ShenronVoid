@@ -12,6 +12,9 @@ public final class ShenronMusicRules {
 
     public static boolean shouldRestart(boolean sameBoss, boolean sameTrack,
                                         boolean stopped, boolean active, int elapsed) {
-        return !sameBoss || !sameTrack || stopped || (!active && elapsed >= RETRY_TICKS);
+        // A streamed sound can report stopped or temporarily inactive during
+        // asynchronous startup; retry only after the backoff, never each tick.
+        return !sameBoss || !sameTrack
+                || ((stopped || !active) && elapsed >= RETRY_TICKS);
     }
 }

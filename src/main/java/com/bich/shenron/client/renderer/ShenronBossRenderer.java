@@ -5,6 +5,7 @@ import com.bich.shenron.client.model.ShenronGeoModel;
 import com.bich.shenron.client.renderer.layer.VoidEnergyShaderLayer;
 import com.bich.shenron.client.renderer.layer.ShenronDragonDeathLayer;
 import com.bich.shenron.client.renderer.layer.ShenronHeldSwordLayer;
+import com.bich.shenron.client.renderer.layer.DeferredBoneRender;
 import com.bich.shenron.entity.ShenronBossEntity;
 
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -21,6 +22,7 @@ import software.bernie.geckolib.util.Color;
 
 public class ShenronBossRenderer
         extends GeoEntityRenderer<ShenronBossEntity> {
+    private final DeferredBoneRender deferredBoneRender = new DeferredBoneRender();
 
     @Override
     public boolean shouldRender(ShenronBossEntity entity, Frustum frustum,
@@ -160,9 +162,17 @@ public class ShenronBossRenderer
                 getTextureLocation(entity));
         MultiBufferSource bodyBuffers = capture == null ? buffers : capture.buffers(buffers,
                 getRenderType(entity, getTextureLocation(entity), buffers, partialTick));
-        if (!entity.isPhaseFiveAwakening() || entity.getPhaseFiveAwakeningTicks() >= 60)
-            super.render(entity, entityYaw, partialTick, poseStack, bodyBuffers, bodyLight);
-        if (capture != null) capture.finish();
+        deferredBoneRender.beginFrame();
+        try {
+            if (!entity.isPhaseFiveAwakening() || entity.getPhaseFiveAwakeningTicks() >= 60)
+                super.render(entity, entityYaw, partialTick, poseStack, bodyBuffers, bodyLight);
+            if (capture != null) capture.finish();
+        } catch (RuntimeException | Error exception) {
+            deferredBoneRender.discard();
+            throw exception;
+        }
+        // Only now may extra bone geometry switch RenderTypes and close batches.
+        deferredBoneRender.flush();
         com.bich.shenron.client.temporal.TemporalFieldRenderer.render(entity, partialTick, poseStack, buffers);
         ShenronSovereignRenderer.render(entity, partialTick, poseStack, buffers);
         ShenronOrbitalShieldRenderer.render(entity, partialTick, poseStack, buffers);
@@ -201,9 +211,9 @@ public class ShenronBossRenderer
         );
         // The giant sword is rendered on the right_item hand bone, so it can
         // never drift or launch out of Shenron's grip during the vertical cleave.
-        this.addRenderLayer(new ShenronHeldSwordLayer(this));
-        this.addRenderLayer(new com.bich.shenron.client.renderer.layer.ShenronScytheLayer(this));
+        this.addRenderLayer(new ShenronHeldSwordLayer(this, deferredBoneRender));
+        this.addRenderLayer(new com.bich.shenron.client.renderer.layer.ShenronScytheLayer(this, deferredBoneRender));
         this.addRenderLayer(new ShenronDragonDeathLayer(this));
-        this.addRenderLayer(new com.bich.shenron.client.renderer.layer.ShenronSovereignCoreLayer(this));
+        this.addRenderLayer(new com.bich.shenron.client.renderer.layer.ShenronSovereignCoreLayer(this, deferredBoneRender));
     }
 }

@@ -11,7 +11,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -35,9 +34,10 @@ public final class LindverDeathMarkSystem {
     private static final String MARK_KEY = "ShenronVoidLindverDeathMark";
     private static final String STACK_KEY = "Stacks";
     private static final String EXPIRES_KEY = "ExpiresAt";
+    private static final String CASTER_KEY = "Caster";
+    private static final String LAST_HIT_KEY = "LastHitTick";
     private static final int MARK_TICKS = 200;
     private static final int MAX_STACKS = 7;
-    private static final double BURST_MISSING_HP_RATIO = 0.18D;
 
     // The burst itself is an attributed Lindver hit. Never recursively mark it.
     private static final ThreadLocal<Boolean> BURST_IN_PROGRESS =
@@ -55,8 +55,7 @@ public final class LindverDeathMarkSystem {
             return;
 
         LivingEntity target = event.getEntity();
-        if (!target.isAlive() || source == target || lindver.isAlliedTo(target)
-                || ShenronPhase4Controller.findOwner(lindver) == target) return;
+        if (!target.isAlive() || !LindverTacticalAI.isEnemy(level, lindver, target)) return;
 
         float original = event.getOriginalDamage();
         if (!Float.isFinite(original) || original <= 0.0F
@@ -77,21 +76,29 @@ public final class LindverDeathMarkSystem {
         CompoundTag previous = root.contains(MARK_KEY, Tag.TAG_COMPOUND)
                 ? root.getCompound(MARK_KEY) : new CompoundTag();
         long now = com.bich.shenron.temporal.TemporalEntityTime.time(target);
-        int old = previous.getLong(EXPIRES_KEY) > now
-                ? Mth.clamp(previous.getInt(STACK_KEY), 0, MAX_STACKS - 1) : 0;
-        int stacks = old + 1;
+        int stacks = LindverPassiveRules.nextMark(
+                previous.getInt(STACK_KEY), previous.getLong(EXPIRES_KEY),
+                previous.getLong(LAST_HIT_KEY),
+                previous.hasUUID(CASTER_KEY) ? previous.getUUID(CASTER_KEY) : null,
+                lindver.getUUID(), now);
+        if (stacks < 0) return;
+
+        CompoundTag mark = new CompoundTag();
+        mark.putUUID(CASTER_KEY, lindver.getUUID());
+        mark.putLong(LAST_HIT_KEY, now);
+        mark.putLong(EXPIRES_KEY, now + MARK_TICKS);
 
         if (stacks >= MAX_STACKS) {
-            // Remove the mark BEFORE damage so nested damage events cannot
-            // revive the consumed stacks, even when the target dies.
-            root.remove(MARK_KEY);
+            // A one-tick tombstone prevents multi-component attacks from creating
+            // a fresh stack immediately after the seventh stack bursts.
+            mark.putInt(STACK_KEY, 0);
+            mark.putLong(EXPIRES_KEY, now + 1L);
+            root.put(MARK_KEY, mark);
             burst(level, lindver, target);
             return;
         }
 
-        CompoundTag mark = new CompoundTag();
         mark.putInt(STACK_KEY, stacks);
-        mark.putLong(EXPIRES_KEY, now + MARK_TICKS);
         root.put(MARK_KEY, mark);
 
         double cy = target.getY() + target.getBbHeight() * 0.65D;
@@ -110,8 +117,7 @@ public final class LindverDeathMarkSystem {
     private static void burst(ServerLevel level, LindverEntity lindver, LivingEntity target) {
         double maxHp = target.getMaxHealth();
         double currentHp = target.getHealth();
-        double missingHp = Math.max(0.0D, maxHp - currentHp);
-        double damage = missingHp * BURST_MISSING_HP_RATIO;
+        double damage = LindverPassiveRules.burstDamage(maxHp, currentHp);
 
         double cy = target.getY() + target.getBbHeight() * 0.5D;
         level.sendParticles(ParticleTypes.REVERSE_PORTAL,
@@ -159,13 +165,15 @@ public final class LindverDeathMarkSystem {
         if (!data.contains(MARK_KEY, Tag.TAG_COMPOUND)) return;
         CompoundTag mark = data.getCompound(MARK_KEY);
         int stacks = mark.getInt(STACK_KEY);
-        if (!target.isAlive() || stacks <= 0 || stacks >= MAX_STACKS
-                || com.bich.shenron.temporal.TemporalEntityTime.time(target) >= mark.getLong(EXPIRES_KEY)) {
+        long now = com.bich.shenron.temporal.TemporalEntityTime.time(target);
+        if (!target.isAlive() || stacks >= MAX_STACKS
+                || now >= mark.getLong(EXPIRES_KEY)
+                || (stacks <= 0 && now > mark.getLong(LAST_HIT_KEY))) {
             data.remove(MARK_KEY);
             return;
         }
 
-        if (target.tickCount % 10 == 0) {
+        if (stacks > 0 && target.tickCount % 10 == 0) {
             level.sendParticles(ParticleTypes.PORTAL,
                     target.getX(), target.getY() + target.getBbHeight() * 0.75D,
                     target.getZ(), Math.min(7, stacks + 1),

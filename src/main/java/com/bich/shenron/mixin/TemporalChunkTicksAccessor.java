@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 import java.util.Queue;
 
 @Mixin(LevelChunkTicks.class)
-public interface TemporalChunkTicksAccessor<T> {
-    @Accessor("tickQueue") Queue<ScheduledTick<T>> shenron$queue();
+public interface TemporalChunkTicksAccessor {
+    // Generic type is erased at runtime; wildcard capture keeps queue access type-safe.
+    @Accessor("tickQueue") Queue<ScheduledTick<?>> shenron$queue();
 }

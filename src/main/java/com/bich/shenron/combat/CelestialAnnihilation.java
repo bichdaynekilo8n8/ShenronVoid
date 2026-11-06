@@ -55,7 +55,12 @@ public final class CelestialAnnihilation {
             AABB box=victim.getBoundingBox();double dx=Math.max(box.minX-center.x,Math.max(0,center.x-box.maxX));
             double dy=Math.max(box.minY-center.y,Math.max(0,center.y-box.maxY)),dz=Math.max(box.minZ-center.z,Math.max(0,center.z-box.maxZ));
             if(dx*dx+dy*dy+dz*dz>65536)continue;
-            victim.invulnerableTime=0;victim.hurt(boss.damageSources().mobAttack(boss),1000000000F);
+            // Bypass the current hurt window for this one impact only. Surviving
+            // modded entities must not lose their previous invulnerability state.
+            int oldWindow=victim.invulnerableTime;
+            victim.invulnerableTime=0;
+            try {victim.hurt(boss.damageSources().mobAttack(boss),1000000000F);}
+            finally {if(victim.isAlive()&&!victim.isRemoved())victim.invulnerableTime=Math.max(oldWindow,victim.invulnerableTime);}
         }
         level.playSound(null,center.x,center.y,center.z,SoundEvents.GENERIC_EXPLODE.value(),SoundSource.HOSTILE,6F,.45F);
         level.playSound(null,center.x,center.y,center.z,SoundEvents.WARDEN_SONIC_BOOM,SoundSource.HOSTILE,3F,.55F);

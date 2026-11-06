@@ -218,6 +218,7 @@ public final class LindverCombatController {
             case 11 -> "IMPALE";
             case 12 -> "AERIAL_ASSAULT";
             case 13 -> "ENDER_DRAGON_SHADOW";
+            case 14 -> "ULTIMATE_LASER";
             default -> "UNKNOWN";
         };
     }
@@ -234,6 +235,9 @@ public final class LindverCombatController {
         if (skill >= 1 && skill <= 4 && !canBeginEarlySkill(level, lindver, skill)) return false;
         if (skill >= 5 && skill <= 8 && !canBeginMidSkill(level, lindver, skill)) return false;
         if (skill >= 9 && skill <= 12 && !canBeginLateSkill(level, lindver, skill)) return false;
+        if (skill == 13 && (!isModeReady(data, ATTACK_ENDER_DRAGON_SHADOW,
+                com.bich.shenron.temporal.TemporalEntityTime.time(lindver))
+                || LindverEnderDragonShadowSystem.selectionWeight(level, lindver, target) <= 0)) return false;
         if (skill == 1) {
             if (!LindverPowerBuffSystem.tryCast(level, lindver, target)) return false;
             rememberAttackChoice(data, ATTACK_POWER_BUFF);
@@ -580,10 +584,14 @@ public final class LindverCombatController {
         }
         CompoundTag data = lindver.getPersistentData();
         Entity attacker = event.getSource().getEntity();
-        if (lindver.isPhaseFiveShadow()
-                && ((attacker != null && lindver.isAlliedTo(attacker))
-                    || (event.getSource().getDirectEntity() != null
-                    && lindver.isAlliedTo(event.getSource().getDirectEntity())))) {
+        if (!(lindver.level() instanceof ServerLevel level)) return;
+        // Self damage, other Lindvers and the linked Shenron alliance must not
+        // consume a parry roll, the 40-tick damage gate or the boss shield.
+        if ((attacker instanceof LivingEntity living
+                    && !LindverTacticalAI.isEnemy(level, lindver, living))
+                || (attacker != null && lindver.isAlliedTo(attacker))
+                || (event.getSource().getDirectEntity() != null
+                    && lindver.isAlliedTo(event.getSource().getDirectEntity()))) {
             event.setCanceled(true);
             return;
         }
@@ -600,13 +608,11 @@ public final class LindverCombatController {
                 && (attacker != null || event.getSource().getDirectEntity() != null)
                 && lindver.getRandom().nextFloat() < 0.10F) {
             lindver.animateWingParry();
-            if (lindver.level() instanceof ServerLevel level) {
-                level.sendParticles(ParticleTypes.CRIT,
-                        lindver.getX(), lindver.getY() + lindver.getBbHeight() * 0.65D,
-                        lindver.getZ(), 18, 0.95D, 0.8D, 0.95D, 0.08D);
-                level.playSound(null, lindver.getX(), lindver.getY(), lindver.getZ(),
-                        SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 1.15F, 1.3F);
-            }
+            level.sendParticles(ParticleTypes.CRIT,
+                    lindver.getX(), lindver.getY() + lindver.getBbHeight() * 0.65D,
+                    lindver.getZ(), 18, 0.95D, 0.8D, 0.95D, 0.08D);
+            level.playSound(null, lindver.getX(), lindver.getY(), lindver.getZ(),
+                    SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 1.15F, 1.3F);
             event.setCanceled(true);
             return;
         }
@@ -924,73 +930,33 @@ public final class LindverCombatController {
         aerialWeight = tacticalWeight(lindver, target, data, ATTACK_AERIAL_ASSAULT, aerialWeight);
         dragonShadowWeight = tacticalWeight(lindver, target, data,
                 ATTACK_ENDER_DRAGON_SHADOW, dragonShadowWeight);
-        int totalWeight = meleeWeight + buffWeight + slashWeight + dragonWeight
-                + shadowWeight + swordWeight + fallingWeight + diveWeight
-                + clawWeight + trapWeight + barrageWeight + impaleWeight
-                + aerialWeight + dragonShadowWeight;
+        // Stable mapping: skills 2..13, skill 1, then spear. A zero-weight
+        // action cannot be selected even if other skills are on cooldown.
+        int[] weights = {slashWeight, dragonWeight, shadowWeight, swordWeight,
+                fallingWeight, diveWeight, clawWeight, trapWeight, barrageWeight,
+                impaleWeight, aerialWeight, dragonShadowWeight, buffWeight, meleeWeight};
+        int totalWeight = LindverSkillSelectionRules.totalWeight(weights);
         if (totalWeight <= 0) return;
-        int choice = lindver.getRandom().nextInt(totalWeight);
-        if (choice < slashWeight) {
-            startAirSlash(lindver, target, data);
-            return;
+        int selected = LindverSkillSelectionRules.choose(
+                lindver.getRandom().nextInt(totalWeight), weights);
+        switch (selected) {
+            case 0 -> { startAirSlash(lindver, target, data); return; }
+            case 1 -> { startDragonVolley(level, lindver, target, data); return; }
+            case 2 -> { startShadowChain(level, lindver, target, data); return; }
+            case 3 -> { startSwordStorm(level, lindver, target, data); return; }
+            case 4 -> { startFallingSword(level, lindver, target, data); return; }
+            case 5 -> { startDiveSlam(level, lindver, target, data); return; }
+            case 6 -> { startClawFrenzy(level, lindver, target, data); return; }
+            case 7 -> { startShadowTrap(level, lindver, target, data); return; }
+            case 8 -> { startHomingBarrage(level, lindver, target, data); return; }
+            case 9 -> { startImpale(level, lindver, target, data); return; }
+            case 10 -> { startAerialAssault(level, lindver, target, data); return; }
+            case 11 -> { startEnderDragonShadow(level, lindver, target, data); return; }
+            case 12 -> { /* Instant buff is applied below. */ }
+            case 13 -> { /* Melee is committed below. */ }
+            default -> { return; }
         }
-        choice -= slashWeight;
-        if (choice < dragonWeight) {
-            startDragonVolley(level, lindver, target, data);
-            return;
-        }
-        choice -= dragonWeight;
-        if (choice < shadowWeight) {
-            startShadowChain(level, lindver, target, data);
-            return;
-        }
-        choice -= shadowWeight;
-        if (choice < swordWeight) {
-            startSwordStorm(level, lindver, target, data);
-            return;
-        }
-        choice -= swordWeight;
-        if (choice < fallingWeight) {
-            startFallingSword(level, lindver, target, data);
-            return;
-        }
-        choice -= fallingWeight;
-        if (choice < diveWeight) {
-            startDiveSlam(level, lindver, target, data);
-            return;
-        }
-        choice -= diveWeight;
-        if (choice < clawWeight) {
-            startClawFrenzy(level, lindver, target, data);
-            return;
-        }
-        choice -= clawWeight;
-        if (choice < trapWeight) {
-            startShadowTrap(level, lindver, target, data);
-            return;
-        }
-        choice -= trapWeight;
-        if (choice < barrageWeight) {
-            startHomingBarrage(level, lindver, target, data);
-            return;
-        }
-        choice -= barrageWeight;
-        if (choice < impaleWeight) {
-            startImpale(level, lindver, target, data);
-            return;
-        }
-        choice -= impaleWeight;
-        if (choice < aerialWeight) {
-            startAerialAssault(level, lindver, target, data);
-            return;
-        }
-        choice -= aerialWeight;
-        if (choice < dragonShadowWeight) {
-            startEnderDragonShadow(level, lindver, target, data);
-            return;
-        }
-        choice -= dragonShadowWeight;
-        if (choice < buffWeight && LindverPowerBuffSystem.tryCast(level, lindver, target)) {
+        if (selected == 12 && LindverPowerBuffSystem.tryCast(level, lindver, target)) {
             rememberAttackChoice(data, ATTACK_POWER_BUFF);
             setModeCooldown(data, ATTACK_POWER_BUFF, now);
             data.putDouble(RECOVERY_TARGET_TAG, GROUP_RECOVERY_TICKS);
@@ -1069,7 +1035,8 @@ public final class LindverCombatController {
 
     private static int availableWeight(CompoundTag data, int mode, int eligibility,
                                        int balancedWeight, long now) {
-        return eligibility > 0 && isModeReady(data, mode, now) ? balancedWeight : 0;
+        return LindverSkillSelectionRules.eligibleWeight(balancedWeight, eligibility,
+                isModeReady(data, mode, now));
     }
 
     private static boolean isModeReady(CompoundTag data, int mode, long now) {
@@ -1516,7 +1483,9 @@ public final class LindverCombatController {
     /** Skill 13's raw 30 + 2% Max HP formula, with the existing synchronous reflection guard. */
     public static boolean dealDragonShadowPhysicalDamage(LindverEntity lindver,
                                                           LivingEntity victim, float damage) {
-        if (!Float.isFinite(damage) || damage <= 0.0F || !victim.isAlive()) return false;
+        if (!Float.isFinite(damage) || damage <= 0.0F || !victim.isAlive()
+                || !(lindver.level() instanceof ServerLevel level)
+                || !LindverTacticalAI.isEnemy(level, lindver, victim)) return false;
         UUID previous = ATTACKER_IN_PROGRESS.get();
         ATTACKER_IN_PROGRESS.set(lindver.getUUID());
         try {
@@ -1538,7 +1507,9 @@ public final class LindverCombatController {
     public static boolean dealAttributedDamage(LindverEntity lindver,
                                                LivingEntity victim,
                                                DamageSource source, float damage) {
-        if (!Float.isFinite(damage) || damage <= 0.0F || !victim.isAlive()) return false;
+        if (!Float.isFinite(damage) || damage <= 0.0F || !victim.isAlive()
+                || !(lindver.level() instanceof ServerLevel level)
+                || !LindverTacticalAI.isEnemy(level, lindver, victim)) return false;
         float scaledDamage = (float) Math.min(Float.MAX_VALUE,
                 LindverCombatRules.scaleMeleeBase(damage,
                         lindver.getAttributeValue(Attributes.ATTACK_DAMAGE)));
@@ -1561,7 +1532,8 @@ public final class LindverCombatController {
     public static boolean dealUltimateVoidDamage(LindverEntity caster, LivingEntity victim,
                                                   DamageSource source, float amount) {
         if (caster.level().isClientSide || !Float.isFinite(amount) || amount <= 0
-                || !victim.isAlive()) return false;
+                || !victim.isAlive() || !(caster.level() instanceof ServerLevel level)
+                || !LindverTacticalAI.isEnemy(level, caster, victim)) return false;
         UUID previous = ATTACKER_IN_PROGRESS.get();
         ATTACKER_IN_PROGRESS.set(caster.getUUID());
         try {
@@ -1746,12 +1718,8 @@ public final class LindverCombatController {
         AABB area = new AABB(lindver.getX() - HALF_AURA, level.getMinBuildHeight(),
                 lindver.getZ() - HALF_AURA, lindver.getX() + HALF_AURA,
                 level.getMaxBuildHeight(), lindver.getZ() + HALF_AURA);
-        ShenronBossEntity owner = ShenronPhase4Controller.findOwner(lindver);
         for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, area,
-                entity -> entity.isAlive() && entity != lindver && entity != owner
-                        && !lindver.isAlliedTo(entity)
-                        && !(entity instanceof Player player
-                                && (player.isCreative() || player.isSpectator())))) {
+                entity -> LindverTacticalAI.isEnemy(level, lindver, entity))) {
             victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
                     45, 0, false, false, true));
             victim.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN,

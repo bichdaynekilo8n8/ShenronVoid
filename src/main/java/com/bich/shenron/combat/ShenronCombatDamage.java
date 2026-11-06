@@ -74,7 +74,7 @@ public final class ShenronCombatDamage {
     private static boolean canUsePhaseOneDamage(
             ShenronBossEntity boss, LivingEntity victim
     ) {
-        if (!(boss.level() instanceof ServerLevel) || !boss.isAlive()
+        if (!(boss.level() instanceof ServerLevel) || !boss.isAlive() || boss.isCombatSuppressed()
                 || (!boss.isPhase1() && !boss.isPhase2())
                 || victim == null || !victim.isAlive() || victim == boss
                 || boss.isAlliedTo(victim)) {
@@ -89,7 +89,7 @@ public final class ShenronCombatDamage {
     public static boolean hit(ShenronBossEntity boss, LivingEntity victim,
                               Kind kind, float skillMultiplier) {
         if (!(boss.level() instanceof ServerLevel)
-                || !boss.isAlive() || boss.isAwakening()
+                || !boss.isAlive() || boss.isCombatSuppressed() || boss.isAwakening()
                 || victim == null || !victim.isAlive() || victim == boss
                 || !Float.isFinite(skillMultiplier) || skillMultiplier <= 0.0F) {
             return false;
@@ -151,23 +151,26 @@ public final class ShenronCombatDamage {
         double raw = (10.0D + victim.getMaxHealth() * 0.08D)
                 * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
         if (!Double.isFinite(raw) || raw <= 0.0D) return false;
+        double before = (double) victim.getHealth() + victim.getAbsorptionAmount();
         victim.invulnerableTime = 0;
-        return victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss),
+        boolean registered = victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss),
                 (float) Math.min(Float.MAX_VALUE, raw));
+        return registered && (double) victim.getHealth() + victim.getAbsorptionAmount() < before;
     }
 
     /** Skill 26: fixed 240 physical + 120 magic; no capped or percentage-damage helper. */
     public static boolean hitMeteorShower(ShenronBossEntity boss, LivingEntity victim) {
         if (!(boss.level() instanceof ServerLevel) || !boss.canUseFullPhase5Skills()
-                || !boss.isAlive() || boss.isAwakening() || !boss.isValidCombatTarget(victim)
+                || !boss.isAlive() || boss.isCombatSuppressed() || boss.isAwakening() || !boss.isValidCombatTarget(victim)
                 || victim.isAlliedTo(boss)) return false;
+        double before = (double) victim.getHealth() + victim.getAbsorptionAmount();
         victim.invulnerableTime = 0;
         boolean hit = victim.hurt(boss.damageSources().mobAttack(boss), 240.0F);
         if (victim.isAlive()) {
             victim.invulnerableTime = 0;
             hit = victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss), 120.0F) || hit;
         }
-        return hit;
+        return hit && (double) victim.getHealth() + victim.getAbsorptionAmount() < before;
     }
 
     /** Phase-5 skill 24: exactly 2 + 2% target maximum HP, magic per strike. */
