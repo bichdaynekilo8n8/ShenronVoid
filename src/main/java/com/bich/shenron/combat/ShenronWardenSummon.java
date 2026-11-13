@@ -34,6 +34,7 @@ public final class ShenronWardenSummon {
     public static final int GROUP_LIFETIME_TICKS = 1200;
     private ShenronWardenSummon(){ }
     public static boolean canSummon(ShenronBossEntity boss){
+        if (com.bich.shenron.command.ForceSkillTest.active(boss)) return true;
         return boss != null && boss.level() instanceof ServerLevel && TemporalValid(boss)
                 && boss.level().getGameTime() >= boss.getPersistentData().getLong(GROUP_UNTIL);
     }

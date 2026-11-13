@@ -33,7 +33,7 @@ public final class ShenronPhase4Controller {
     private ShenronPhase4Controller() {}
 
     private static boolean validOwner(LindverEntity body, ShenronBossEntity owner, UUID id) {
-        return owner != null && owner.level() == body.level() && owner.isAlive() && owner.isPhase4()
+        return owner != null && owner.level() == body.level() && owner.isAlive() && (owner.isPhase4() || com.bich.shenron.command.ForceSkillTest.active(owner))
                 && id.equals(owner.getUUID()) && body.getUUID().equals(owner.getPhaseFourLindverUUID());
     }
 
@@ -86,9 +86,24 @@ public final class ShenronPhase4Controller {
             owner = findOwner(body);
         }
         if (owner != null) {
+            body.getPersistentData().remove(LindverCombatController.OWNER_MISSING_TICKS_TAG);
             owner.trackPhaseFourBody(body);
             body.getPersistentData().putLong(OWNER_POS_TAG, owner.blockPosition().asLong());
-        } else if (level.getGameTime() % 20 == 0 && body.getPersistentData().contains(OWNER_POS_TAG)) {
+        } else {
+            int missing = Math.min(600, Math.max(0,
+                    body.getPersistentData().getInt(LindverCombatController.OWNER_MISSING_TICKS_TAG)) + 1);
+            body.getPersistentData().putInt(LindverCombatController.OWNER_MISSING_TICKS_TAG, missing);
+            if (LindverPhaseFourRules.orphanExpired(missing)) {
+                // The death path is forbidden: the original may still be alive
+                // in an unloaded chunk and must recover by making a new avatar.
+                PhaseFourEncounterData.get(level).recordDiscard(body.getUUID(),
+                        body.getPersistentData().getUUID(OWNER_TAG));
+                LindverCombatController.suspendLinkedBody(level, body);
+                body.discard();
+                return;
+            }
+            if (level.getGameTime() % 20 != 0 || !body.getPersistentData().contains(OWNER_POS_TAG))
+                return;
             BlockPos at = BlockPos.of(body.getPersistentData().getLong(OWNER_POS_TAG));
             ServerWorldTasks.enqueue(level, () -> {
                 if (!body.isRemoved() && body.isAlive() && body.level() == level

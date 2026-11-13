@@ -358,6 +358,18 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     public float getBossShield() { return bossShield; }
     public float getBossMaxShield() { return isPhaseFourBoss() ? PHASE_FOUR_SHIELD : 0.0F; }
 
+    /** Replacement after a confirmed discard inherits the encounter's last HP/armor. */
+    public void restorePhaseFourEncounter(float health, float shield) {
+        if (level().isClientSide || !isPhaseFourBoss()
+                || !Float.isFinite(health) || !Float.isFinite(shield)) return;
+        this.setHealth(com.bich.shenron.combat.LindverPhaseFourRules.restoredVitality(
+                health, PHASE_FOUR_HEALTH, 1.0F));
+        this.bossShield = com.bich.shenron.combat.LindverPhaseFourRules.restoredVitality(
+                shield, PHASE_FOUR_SHIELD, 0.0F);
+        this.shieldRegenTicks = this.bossShield <= 0.0F
+                ? com.bich.shenron.combat.ShenronShieldSystem.REGEN_DELAY_TICKS : 0;
+    }
+
     /** Used once at creation, or once to migrate an old avatar save. */
     public void initializePhaseFourBoss() {
         if (isPhaseFourBoss() && getPersistentData().getBoolean("ShenronVoidIndependentLindver")) {

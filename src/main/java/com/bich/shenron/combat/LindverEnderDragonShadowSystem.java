@@ -48,7 +48,7 @@ public final class LindverEnderDragonShadowSystem {
     }
 
     public static boolean start(ServerLevel level, LindverEntity caster, LivingEntity target) {
-        if (selectionWeight(level, caster, target) <= 0) return false;
+        if (!com.bich.shenron.command.ForceSkillTest.active(caster) && selectionWeight(level, caster, target) <= 0) return false;
         CompoundTag data = caster.getPersistentData();
         clearTags(data);
         data.putBoolean(ACTIVE, true);
@@ -69,7 +69,7 @@ public final class LindverEnderDragonShadowSystem {
 
     private static boolean validCaster(ServerLevel level, LindverEntity caster) {
         return caster != null && caster.isAlive() && !caster.isRemoved() && caster.level() == level
-                && !caster.isSummoning() && !ShenronStunHandler.isStunned(caster)
+                && !(caster.isSummoning() && !com.bich.shenron.command.ForceSkillTest.active(caster)) && !ShenronStunHandler.isStunned(caster)
                 && LindverCombatController.getCurrentSkillId(caster) == 13;
     }
 

@@ -32,7 +32,8 @@ import java.util.*;
 /** Skill 34. Sampling and leases use server ticks, never accelerated entity ticks. */
 @EventBusSubscriber(modid = "shenronvoid")
 public final class ShenronAbsoluteCommand {
-    public static final int CAST = 100, PENALTY = 600;
+    public static final int CAST = AbsoluteCommandRules.CAST_TICKS,
+            PENALTY = AbsoluteCommandRules.PENALTY_TICKS;
     private static final ResourceLocation MODIFIER = ResourceLocation.fromNamespaceAndPath("shenronvoid", "absolute_command_health");
     private static final String ESCROW = "ShenronAbsoluteCommandHealth";
     private static final Map<MinecraftServer, Map<UUID, Cast>> CASTS = new WeakHashMap<>();
@@ -53,7 +54,7 @@ public final class ShenronAbsoluteCommand {
         final Map<UUID, Subject> subjects = new HashMap<>();
         Cast(ShenronBossEntity b, long now) {
             owner = b.getUUID(); dimension = b.level().dimension(); end = now + CAST;
-            command = b.getRandom().nextInt(10);
+            command = b.getRandom().nextInt(AbsoluteCommandRules.COMMAND_COUNT);
         }
     }
     private static long now(MinecraftServer server) { return server.overworld().getGameTime(); }
@@ -73,10 +74,12 @@ public final class ShenronAbsoluteCommand {
         var level = (ServerLevel)b.level();
         var data = AbsoluteCommandData.get(level.getServer());
         return level.players().stream().filter(p -> p.isAlive() && !p.isSpectator()
-                && Math.abs(p.getX() - b.getX()) <= 64 && Math.abs(p.getZ() - b.getZ()) <= 64
+                && !p.isCreative() && !b.isAlliedTo(p)
+                && AbsoluteCommandRules.inside(p.getX() - b.getX(), p.getZ() - b.getZ())
                 && !data.leases.containsKey(p.getUUID()) && !assigned(level.getServer(), p.getUUID())).toList();
     }
     public static boolean canStart(ShenronBossEntity b) {
+        if (com.bich.shenron.command.ForceSkillTest.active(b)) return true;
         return !b.isFinalRage() && b.level() instanceof ServerLevel level && com.bich.shenron.temporal.TemporalDominion.valid(b)
                 && b.getHealth() >= b.getMaxHealth() * .5F && !casting(b)
                 && !AbsoluteCommandData.get(level.getServer()).pending(b.getUUID(), now(level.getServer()))
@@ -170,7 +173,7 @@ public final class ShenronAbsoluteCommand {
         attribute.removeModifier(MODIFIER);
         float originalMax = p.getMaxHealth(), health = p.getHealth();
         attribute.addPermanentModifier(new AttributeModifier(MODIFIER, -.5D, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
-        float taken = Math.min(originalMax * .5F, Math.max(0, health - 1F));
+        float taken = AbsoluteCommandRules.healthEscrow(originalMax, health);
         p.setHealth(Math.max(1F, Math.min(p.getMaxHealth(), health - taken)));
         // Store the actual amount clamped away, including caps imposed by other max-health modifiers.
         float escrow = Math.max(0, health - p.getHealth());

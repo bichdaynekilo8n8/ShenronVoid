@@ -53,6 +53,7 @@ public final class ShenronPhase5AbsoluteAnnihilation {
     private ShenronPhase5AbsoluteAnnihilation() { }
 
     public static boolean canStart(ShenronBossEntity boss) {
+        if (com.bich.shenron.command.ForceSkillTest.active(boss)) return true;
         return boss != null && !boss.isFinalRage()
                 && boss.level() instanceof ServerLevel && boss.isAlive()
                 && !boss.isRemoved() && boss.canUseFullPhase5Skills()
@@ -166,7 +167,7 @@ public final class ShenronPhase5AbsoluteAnnihilation {
             double nearest = distanceSquaredToBox(wave.center, bounds);
             double farthest = farthestSquaredToBox(wave.center, bounds);
             if (nearest <= outer * outer && farthest >= inner * inner
-                    && wave.hit.add(victim.getUUID())) annihilate(level, victim);
+                    && wave.hit.add(victim.getUUID())) annihilate(level, boss, victim);
         }
         if (step >= WAVE_TICKS) WAVES.remove(boss);
     }
@@ -185,21 +186,24 @@ public final class ShenronPhase5AbsoluteAnnihilation {
         return dx * dx + dy * dy + dz * dz;
     }
 
-    private static void annihilate(ServerLevel level, LivingEntity victim) {
+    private static void annihilate(ServerLevel level, ShenronBossEntity boss, LivingEntity victim) {
+        if (!boss.canUseFullPhase5Skills() || boss.isCombatSuppressed() || !eligible(boss, victim)) return;
+        var source = boss.damageSources().source(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL, boss);
         if (victim instanceof ServerPlayer player) {
             // Vanilla's lethal damage source drives the real player death/respawn pipeline.
-            player.hurt(level.damageSources().genericKill(), Float.MAX_VALUE);
+            player.hurt(source, Float.MAX_VALUE);
             // Preserve the normal death event and respawn route even when an
             // unrelated mod swallows the initial lethal damage callback.
-            if (player.isAlive()) {
+            if (!com.bich.shenron.command.CommandImmortality.enabled(player) && player.isAlive() && boss.canUseFullPhase5Skills() && !boss.isCombatSuppressed()) {
                 player.setHealth(0.0F);
-                player.die(level.damageSources().genericKill());
+                player.die(source);
             }
         } else {
             // Give ordinary mobs a genuine death event/loot; remove modded unkillable
             // non-player entities safely if their damage hooks reject generic_kill.
-            victim.hurt(level.damageSources().genericKill(), Float.MAX_VALUE);
-            if (victim.isAlive() && !victim.isRemoved()) victim.discard();
+            victim.hurt(source, Float.MAX_VALUE);
+            if (!com.bich.shenron.command.CommandImmortality.enabled(victim) && victim.isAlive() && !victim.isRemoved()
+                    && boss.canUseFullPhase5Skills() && !boss.isCombatSuppressed()) victim.discard();
         }
     }
 

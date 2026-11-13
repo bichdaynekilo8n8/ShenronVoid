@@ -30,6 +30,10 @@ public final class RealityInversion {
     public record Field(UUID owner,int entityId,Vec3 center,long start,long end) { }
     private static final Map<AttributeInstance,java.lang.ref.WeakReference<LivingEntity>> ATTRIBUTE_OWNERS=Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Level,Map<UUID,Field>> FIELDS=new WeakHashMap<>();
+    private record SentField(Vec3 center,long tick) { }
+    private static final Map<Level,Map<UUID,SentField>> SENT=new WeakHashMap<>();
+    private record StoppedField(long start,long until) { }
+    private static final Map<Level,Map<UUID,StoppedField>> STOPPED=new WeakHashMap<>();
     private static final Map<Level,Set<UUID>> REVERSED=new WeakHashMap<>();
     private static final Map<net.neoforged.neoforge.common.damagesource.DamageContainer,Float> BLOCKS=new WeakHashMap<>();
     private static final ThreadLocal<Integer> RAW=ThreadLocal.withInitial(()->0),BYPASS=ThreadLocal.withInitial(()->0);
@@ -41,9 +45,13 @@ public final class RealityInversion {
     public static boolean bypassed(){return BYPASS.get()>0;}
     public static synchronized List<Field> fields(Level l){var m=FIELDS.get(l);return m==null?List.of():List.copyOf(m.values());}
     private static synchronized void put(Level l,Field f){FIELDS.computeIfAbsent(l,k->new HashMap<>()).put(f.owner,f);}
-    private static synchronized void remove(Level l,UUID owner){var m=FIELDS.get(l);if(m!=null)m.remove(owner);}
+    private static synchronized void remove(Level l,UUID owner){
+        var m=FIELDS.get(l);if(m!=null){m.remove(owner);if(m.isEmpty())FIELDS.remove(l);}
+        var sent=SENT.get(l);if(sent!=null){sent.remove(owner);if(sent.isEmpty())SENT.remove(l);}
+    }
     public static boolean active(ShenronBossEntity b){return fields(b.level()).stream().anyMatch(f->f.owner.equals(b.getUUID())&&b.level().getGameTime()<f.end);}
-    public static boolean canStart(ShenronBossEntity b){return !b.level().isClientSide&&!b.isFinalRage()&&com.bich.shenron.temporal.TemporalDominion.valid(b)&&!active(b)&&!ShenronPhase5Mirror.conflicts(b,"REALITY_INVERSION");}
+    public static boolean canStart(ShenronBossEntity b){
+        if (com.bich.shenron.command.ForceSkillTest.active(b)) return true;return !b.level().isClientSide&&!b.isFinalRage()&&com.bich.shenron.temporal.TemporalDominion.valid(b)&&!active(b)&&!ShenronPhase5Mirror.conflicts(b,"REALITY_INVERSION");}
     public static boolean begin(ShenronBossEntity b){
         if(!canStart(b))return false;var l=(ServerLevel)b.level();long now=l.getGameTime();
         Field f=new Field(b.getUUID(),b.getId(),b.position(),now,now+RealityRules.INVERSION_TICKS);put(l,f);
@@ -57,7 +65,7 @@ public final class RealityInversion {
         b.getPersistentData().remove(START);b.getPersistentData().remove(END);
     }
     private static boolean protectedFrom(Entity e,Field f){
-        if(e.getUUID().equals(f.owner)||e instanceof ShenronBossEntity||e instanceof ShenronAbyssVortexEntity)return true;
+        if(e.getUUID().equals(f.owner)||e instanceof ShenronAbyssVortexEntity)return true;
         Entity owner=e.level().getEntity(f.entityId);
         if(owner!=null&&!owner.getUUID().equals(f.owner))owner=null;
         if(owner!=null&&(owner.isAlliedTo(e)||e.isAlliedTo(owner)))return true;
@@ -121,6 +129,7 @@ public final class RealityInversion {
     @SubscribeEvent(priority=EventPriority.HIGHEST)public static void attack(AttackEntityEvent e){
         if(e.getEntity().level().isClientSide||bypassed()||!affected(e.getEntity())||!(e.getTarget() instanceof LivingEntity target))return;
         Player p=e.getEntity();float amount=raw(()->p.getAttributeValue(Attributes.ATTACK_DAMAGE)).floatValue();
+        if(p.isAlliedTo(target)||target.isAlliedTo(p))return;
         amount*=.2F+.8F*p.getAttackStrengthScale(.5F)*p.getAttackStrengthScale(.5F);
         healAttack(target,Math.abs(amount));p.resetAttackStrengthTicker();e.setCanceled(true);
     }
@@ -129,7 +138,7 @@ public final class RealityInversion {
         float amount=e.getAmount();e.setCanceled(true);
         bypass(()->{
             LivingEntity victim=e.getEntity();DamageSource source=reversedHealing(victim);
-            float before=victim.getHealth();victim.setHealth(Math.max(0,before-amount));
+            float before=victim.getHealth();com.bich.shenron.command.CommandImmortality.record(victim,amount);victim.setHealth(Math.max(0,before-amount));
             victim.getCombatTracker().recordDamage(source,Math.min(before,amount));
             victim.gameEvent(net.minecraft.world.level.gameevent.GameEvent.ENTITY_DAMAGE);
             if(victim.getHealth()<=0)victim.die(source);
@@ -140,7 +149,10 @@ public final class RealityInversion {
         if(e.isCanceled()||bypassed()||e.getEntity().level().isClientSide)return;
         Entity source=e.getSource().getEntity();
         if(source instanceof ShenronBossEntity boss&&boss.isFinalRage())e.setAmount(Math.min(Float.MAX_VALUE,e.getAmount()*2F));
-        if(source!=e.getEntity()&&source!=null&&affected(source)){healAttack(e.getEntity(),Math.abs(e.getAmount()));e.setCanceled(true);return;}
+        if(source!=e.getEntity()&&source!=null&&affected(source)
+                &&!source.isAlliedTo(e.getEntity())&&!e.getEntity().isAlliedTo(source)){
+            healAttack(e.getEntity(),Math.abs(e.getAmount()));e.setCanceled(true);return;
+        }
         if(affected(e.getEntity())&&source==null&&(e.getSource().is(DamageTypes.MAGIC)||e.getSource().is(DamageTypes.WITHER)
             ||e.getSource().is(DamageTypes.STARVE)||e.getSource().is(DamageTypes.DROWN)||e.getSource().is(DamageTypes.FREEZE)
             ||e.getSource().is(DamageTypes.FALL)||e.getSource().is(net.minecraft.tags.DamageTypeTags.IS_FIRE))){
@@ -167,10 +179,46 @@ public final class RealityInversion {
         if(value<0){healAttack(e.getEntity(),-value);e.setNewDamage(0);}else e.setNewDamage(value);
     }
     private static RealityInversionPacket packet(Level level,Field f,boolean present){return new RealityInversionPacket(level.dimension().location(),f.owner,f.entityId,f.center,f.start,f.end,present);}
-    private static void broadcast(ServerLevel l,Field f,boolean present){PacketDistributor.sendToPlayersInDimension(l,packet(l,f,present));}
-    public static void accept(Level l,RealityInversionPacket p){if(!l.dimension().location().equals(p.dimension()))return;if(p.present())put(l,new Field(p.owner(),p.entityId(),p.center(),p.start(),p.end()));else remove(l,p.owner());}
+    private static synchronized boolean positionNeedsSync(ServerLevel l,Field f,long now){
+        var all=SENT.get(l);SentField previous=all==null?null:all.get(f.owner);
+        return previous==null||ShenronStage7SyncRules.fieldUpdate(now,previous.tick,
+                previous.center.distanceToSqr(f.center));
+    }
+    private static synchronized void broadcast(ServerLevel l,Field f,boolean present){
+        PacketDistributor.sendToPlayersInDimension(l,packet(l,f,present));
+        if(present)SENT.computeIfAbsent(l,k->new HashMap<>()).put(f.owner,new SentField(f.center,l.getGameTime()));
+        else {var all=SENT.get(l);if(all!=null){all.remove(f.owner);if(all.isEmpty())SENT.remove(l);}}
+    }
+    public static synchronized void accept(Level l,RealityInversionPacket p){
+        if(!l.dimension().location().equals(p.dimension()))return;
+        var perLevel=FIELDS.get(l);
+        Field existing=perLevel==null?null:perLevel.get(p.owner());
+        var stops=STOPPED.get(l);
+        StoppedField stopped=stops==null?null:stops.get(p.owner());
+        if(p.present()){
+            if(p.entityId()<0 || !ShenronStage7SyncRules.acceptFieldStart(
+                    l.getGameTime(),p.start(),p.end(),existing==null?-1:existing.start,
+                    stopped==null?-1:stopped.start))return;
+            put(l,new Field(p.owner(),p.entityId(),p.center(),p.start(),p.end()));
+        }else{
+            // A late stop from an old cast must not remove a newer cast.
+            if(existing!=null&&existing.start>p.start())return;
+            remove(l,p.owner());
+            STOPPED.computeIfAbsent(l,k->new HashMap<>()).put(p.owner(),
+                    new StoppedField(p.start(),p.end()));
+        }
+    }
     @SubscribeEvent public static void tick(LevelTickEvent.Post e){
         Level l=e.getLevel();long now=l.getGameTime();
+        if(l.isClientSide){
+            synchronized(RealityInversion.class){
+                var stopped=STOPPED.get(l);
+                if(stopped!=null){
+                    stopped.values().removeIf(v->now>=v.until);
+                    if(stopped.isEmpty())STOPPED.remove(l);
+                }
+            }
+        }
         for(Field f:fields(l)){
             if(l instanceof ServerLevel server){
                 Entity owner=server.getEntity(f.entityId);
@@ -180,8 +228,9 @@ public final class RealityInversion {
                 }
                 Field moved=new Field(f.owner,f.entityId,b.position(),f.start,f.end);put(l,moved);
                 // The owner position already arrives through vanilla entity sync.
-                // Keep late-join recovery without broadcasting 70 redundant packets.
-                if(now%10==0)broadcast(server,moved,true);
+                // Entity position is already synced by vanilla. Send at most
+                // one heartbeat per 40 world ticks, or after a 2-block move.
+                if(positionNeedsSync(server,moved,now))broadcast(server,moved,true);
                 if(now%4==0)server.sendParticles(ParticleTypes.REVERSE_PORTAL,b.getX(),b.getY()+1,b.getZ(),12,2,2,2,.1);
                 for(Entity subject:server.getEntities(b,b.getBoundingBox().inflate(18),v->!(v instanceof LivingEntity)&&affected(v))){
                     if(!subject.getPersistentData().getBoolean(TURN)){
@@ -207,10 +256,13 @@ public final class RealityInversion {
     @SubscribeEvent public static void leave(EntityLeaveLevelEvent e){
         if(e.getEntity() instanceof ShenronBossEntity b&&!e.getLevel().isClientSide){
             for(Field f:fields(e.getLevel()))if(f.owner.equals(b.getUUID())){remove(e.getLevel(),f.owner);broadcast((ServerLevel)e.getLevel(),f,false);}
+            if(b.getRemovalReason()!=Entity.RemovalReason.UNLOADED_TO_CHUNK){
+                b.getPersistentData().remove(START);b.getPersistentData().remove(END);
+            }
         }
     }
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent e){if(e.getEntity() instanceof ServerPlayer p)for(Field f:fields(p.level()))PacketDistributor.sendToPlayer(p,packet(p.level(),f,true));}
     @SubscribeEvent public static void dimension(PlayerEvent.PlayerChangedDimensionEvent e){if(e.getEntity() instanceof ServerPlayer p)for(Field f:fields(p.level()))PacketDistributor.sendToPlayer(p,packet(p.level(),f,true));}
     @SubscribeEvent public static void respawn(PlayerEvent.PlayerRespawnEvent e){if(e.getEntity() instanceof ServerPlayer p)for(Field f:fields(p.level()))PacketDistributor.sendToPlayer(p,packet(p.level(),f,true));}
-    @SubscribeEvent public static void unload(LevelEvent.Unload e){synchronized(RealityInversion.class){FIELDS.remove(e.getLevel());REVERSED.remove(e.getLevel());}}
+    @SubscribeEvent public static void unload(LevelEvent.Unload e){synchronized(RealityInversion.class){FIELDS.remove(e.getLevel());SENT.remove(e.getLevel());STOPPED.remove(e.getLevel());REVERSED.remove(e.getLevel());}}
 }

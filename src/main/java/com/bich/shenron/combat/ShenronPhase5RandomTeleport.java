@@ -24,6 +24,7 @@ public final class ShenronPhase5RandomTeleport {
     private ShenronPhase5RandomTeleport() { }
 
     public static boolean canCast(ShenronBossEntity boss, LivingEntity target) {
+        if (com.bich.shenron.command.ForceSkillTest.active(boss)) return true;
         return boss.level() instanceof ServerLevel && boss.canUseFullPhase5Skills()
                 && boss.isAlive() && !boss.isRemoved() && !boss.isAwakening()
                 && !boss.isDeathCharging() && !boss.isDeathLanding() && !boss.isDeathCinematic()

@@ -4,6 +4,33 @@ package com.bich.shenron.combat;
 public final class ShenronPhase5Rules {
     private ShenronPhase5Rules() {}
 
+    /** Stable player-facing IDs; #4 is deliberately not inherited in Phase 5. */
+    private static final String[] NUMBERED = {
+            "inherited_slash", "inherited_heal", "sky_lasers", "",
+            "giant_sword", "area_curse", "throat_grab", "phase3_clones",
+            "tornado_field", "black_hole", "air_slash_barrage", "giant_arrow",
+            "radial_slash", "reflect_shield", "phase3_beam", "absorption_punish",
+            "void_orb", "injury_punch", "lindver_shadow", "giant_shadow",
+            "lindver_shadow_ultimate", "absolute_annihilation", "temporal_dominion",
+            "thunderstorm", "phase5_mirror", "meteor_shower", "shield_restoration",
+            "random_teleport", "orbital_shields", "temporal_domain", "warden_summon",
+            "abyss_scythe", "celestial_annihilation", "absolute_command",
+            "abyss_vortex", "reality_inversion"
+    };
+
+    public static String[] commandNames() { return NUMBERED.clone(); }
+
+    public static String commandForId(int number) {
+        if (number < 1 || number > NUMBERED.length) return null;
+        String name = NUMBERED[number - 1];
+        return name.isEmpty() ? null : name;
+    }
+
+    public static boolean sameMirrorSkill(String requested, String activeOrQueued) {
+        return requested != null && (requested.equals(activeOrQueued)
+                || ("QUEUED_" + requested).equals(activeOrQueued));
+    }
+
     public static final int DURATION = 400;
     public static final int FAREWELL_END = 60;
     public static final int MATERIALIZE_END = 100;

@@ -48,7 +48,7 @@ public final class ShenronCombatDamage {
             hit = victim.hurt(boss.damageSources().mobAttack(boss),
                     (float) Math.min(physical, Float.MAX_VALUE));
         }
-        if (victim.isAlive() && Double.isFinite(magic) && magic > 0.0D) {
+        if (canUsePhaseOneDamage(boss, victim) && Double.isFinite(magic) && magic > 0.0D) {
             victim.invulnerableTime = 0;
             hit = victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss),
                     (float) Math.min(magic, Float.MAX_VALUE)) || hit;
@@ -77,7 +77,7 @@ public final class ShenronCombatDamage {
         if (!(boss.level() instanceof ServerLevel) || !boss.isAlive() || boss.isCombatSuppressed()
                 || (!boss.isPhase1() && !boss.isPhase2())
                 || victim == null || !victim.isAlive() || victim == boss
-                || boss.isAlliedTo(victim)) {
+                || boss.isAlliedTo(victim) || victim.isAlliedTo(boss)) {
             return false;
         }
         if (victim instanceof Player player && (player.isCreative() || player.isSpectator())) {
@@ -127,7 +127,7 @@ public final class ShenronCombatDamage {
             return false;
         }
 
-        if (boss.isAlliedTo(victim)) return false;
+        if (boss.isAlliedTo(victim) || victim.isAlliedTo(boss)) return false;
         // Vanilla MAGIC type, van co Entity gay ra damage de quy trach nhiem.
         DamageSource source = magic
                 ? boss.damageSources().source(DamageTypes.MAGIC, boss)
@@ -155,7 +155,8 @@ public final class ShenronCombatDamage {
         victim.invulnerableTime = 0;
         boolean registered = victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss),
                 (float) Math.min(Float.MAX_VALUE, raw));
-        return registered && (double) victim.getHealth() + victim.getAbsorptionAmount() < before;
+        return registered && (com.bich.shenron.command.CommandImmortality.enabled(victim)
+                || (double) victim.getHealth() + victim.getAbsorptionAmount() < before);
     }
 
     /** Skill 26: fixed 240 physical + 120 magic; no capped or percentage-damage helper. */
@@ -166,11 +167,12 @@ public final class ShenronCombatDamage {
         double before = (double) victim.getHealth() + victim.getAbsorptionAmount();
         victim.invulnerableTime = 0;
         boolean hit = victim.hurt(boss.damageSources().mobAttack(boss), 240.0F);
-        if (victim.isAlive()) {
+        if (canHit(boss, victim)) {
             victim.invulnerableTime = 0;
             hit = victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss), 120.0F) || hit;
         }
-        return hit && (double) victim.getHealth() + victim.getAbsorptionAmount() < before;
+        return hit && (com.bich.shenron.command.CommandImmortality.enabled(victim)
+                || (double) victim.getHealth() + victim.getAbsorptionAmount() < before);
     }
 
     /** Phase-5 skill 24: exactly 2 + 2% target maximum HP, magic per strike. */
@@ -222,13 +224,13 @@ public final class ShenronCombatDamage {
         boolean hit = false;
         victim.invulnerableTime = 0;
         hit = victim.hurt(boss.damageSources().mobAttack(boss), componentDamage);
-        if (victim.isAlive()) {
+        if (canHit(boss, victim)) {
             victim.invulnerableTime = 0;
             hit = victim.hurt(
                 boss.damageSources().source(DamageTypes.MAGIC, boss),
                     componentDamage) || hit;
         }
-        if (victim.isAlive()) {
+        if (canHit(boss, victim)) {
             victim.invulnerableTime = 0;
             hit = victim.hurt(
                     boss.damageSources().source(ModDamageTypes.SHENRON_VOID, boss),
@@ -270,9 +272,10 @@ public final class ShenronCombatDamage {
     }
 
     private static boolean canHit(ShenronBossEntity boss, LivingEntity victim) {
-        return boss.level() instanceof ServerLevel && boss.isAlive() && boss.isPhase2()
+        return boss.level() instanceof ServerLevel && boss.isAlive() && !boss.isRemoved()
+                && !boss.isCombatSuppressed() && boss.isPhase2()
                 && victim != null && victim.isAlive() && victim != boss
-                && !boss.isAlliedTo(victim)
+                && !boss.isAlliedTo(victim) && !victim.isAlliedTo(boss)
                 && !(victim instanceof Player player && (player.isCreative() || player.isSpectator()));
     }
 }

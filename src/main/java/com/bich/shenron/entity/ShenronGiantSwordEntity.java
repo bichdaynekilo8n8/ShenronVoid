@@ -94,9 +94,10 @@ public final class ShenronGiantSwordEntity extends Entity implements GeoEntity {
         int age=(int)elapsed(0);
         entityData.set(CAST_AGE,age);
         entityData.set(CAST_TIME,level.getGameTime());
-        if(caster==null||!caster.isAlive()||caster.isRemoved()||caster.isAwakening()
+        if(caster==null||!caster.isAlive()||caster.isRemoved()||caster.isCombatSuppressed()
                 ||caster.isDeathCharging()||caster.isDeathCinematic()||caster.isDeathLanding()
-                ||(!isImpacted()&&(!caster.hasShield()||!caster.isValidCombatTarget(target)))) {
+                ||(!isImpacted()&&!com.bich.shenron.command.ForceSkillTest.active(caster)
+                    &&(!caster.hasShield()||!caster.isValidCombatTarget(target)))) {
             beginDissolve();return false;
         }
         Vec3 at=initial.lerp(anchor,ShenronSwordRules.between(age,0,38));

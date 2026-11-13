@@ -19,6 +19,9 @@ class LegacyRegressionSuitesTest {
         Map<String, Runnable> regressions = new LinkedHashMap<>();
         regressions.put("ShenronTacticalRegression", () ->
                 com.bich.shenron.entity.ai.ShenronTacticalRegression.main(new String[0]));
+        regressions.put("Phase123TacticalPolicyTest", () ->
+                com.bich.shenron.entity.ai.Phase123TacticalPolicyTest.main(new String[0]));
+        regressions.put("LindverStageFourP0Regression", () -> LindverStageFourP0Regression.main(new String[0]));
         regressions.put("LindverDragonShadowFlightTest", () -> LindverDragonShadowFlightTest.main(new String[0]));
         regressions.put("LindverLateSkillRegression", () -> LindverLateSkillRegression.main(new String[0]));
         regressions.put("LindverLinkLoadingRegression", () -> LindverLinkLoadingRegression.main(new String[0]));
@@ -30,6 +33,7 @@ class LegacyRegressionSuitesTest {
         regressions.put("ShenronInjuryRulesRegression", () -> ShenronInjuryRulesRegression.main(new String[0]));
         regressions.put("ShenronFinalRageRegression", () -> ShenronFinalRageRegression.main(new String[0]));
         regressions.put("ShenronShadowRegression", () -> ShenronShadowRegression.main(new String[0]));
+        regressions.put("ShenronSovereignP0Regression", () -> ShenronSovereignP0Regression.main(new String[0]));
         regressions.put("ShenronSovereignRegression", () -> ShenronSovereignRegression.main(new String[0]));
         regressions.put("ShenronSwordRegression", () -> ShenronSwordRegression.main(new String[0]));
         regressions.put("LindverHudMotionRegression", () -> LindverHudMotionRegression.main(new String[0]));

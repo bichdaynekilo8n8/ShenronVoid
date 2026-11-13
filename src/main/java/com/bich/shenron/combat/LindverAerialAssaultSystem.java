@@ -56,7 +56,7 @@ public final class LindverAerialAssaultSystem {
                 &&caster.distanceToSqr(target)<=36.0D*36.0D&&caster.hasLineOfSight(target)?SELECTION_WEIGHT:0;
     }
     public static boolean start(ServerLevel level,LindverEntity caster,LivingEntity target) {
-        if(selectionWeight(level,caster,target)==0)return false;
+        if (!com.bich.shenron.command.ForceSkillTest.active(caster) && selectionWeight(level,caster,target)==0)return false;
         Flight f=new Flight(caster,level);f.phase=caster.getRandom().nextDouble()*Math.PI*2;
         FLIGHTS.put(caster.getUUID(),f);
         caster.getNavigation().stop();caster.setCombatAnimationActive(true);

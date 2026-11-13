@@ -16,7 +16,13 @@ public final class ShenronShadowRules {
 
     private ShenronShadowRules() { }
 
-    public static boolean isLindverAttack(int skill) { return skill >= 2 && skill <= 13; }
+    /** Shade may use an attack, never create a second summon/trap/dragon lineage. */
+    public static boolean isLindverAttack(int skill) {
+        return switch (skill) {
+            case 2, 3, 5, 6, 7, 8, 10, 11, 12 -> true;
+            default -> false;
+        };
+    }
 
     /** World-time leases remain bounded even while Temporal Dominion slows an entity. */
     public static boolean leaseExpired(long now, long born, long lifetime) {

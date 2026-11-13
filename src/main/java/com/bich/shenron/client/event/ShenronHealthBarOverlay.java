@@ -95,6 +95,8 @@ public final class ShenronHealthBarOverlay {
         boolean phaseFour = healthEventPending ? pendingPhaseFour : previousPhaseFour;
         boolean phaseFive = healthEventPending ? pendingPhaseFive : previousPhaseFive;
         healthEventPending = false;
+        int phase = phaseFive ? 5 : phaseFour ? 4 : phaseThree ? 3 : 1;
+        boolean finalRage = false;
         float shield = sanitize(shieldProgress);
         long now = System.nanoTime();
         double seconds = now / 1_000_000_000.0D;
@@ -102,9 +104,17 @@ public final class ShenronHealthBarOverlay {
         UUID shieldId = event.getBossEvent().getId();
         var client = Minecraft.getInstance();
         if (client.level != null) for (var entity : client.level.entitiesForRendering()) {
-            if (entity instanceof com.bich.shenron.entity.ShenronBossEntity rage && rage.isFinalRage()
-                    && rage.getShieldHudId().filter(shieldId::equals).isPresent()) {
-                progress = rage.getFinalRageProgress(event.getPartialTick().getGameTimeDeltaPartialTick(false));
+            if (entity instanceof com.bich.shenron.entity.ShenronBossEntity shenron
+                    && shenron.getShieldHudId().filter(shieldId::equals).isPresent()) {
+                // Each multiplayer bossbar has its own UUID. Read the synced
+                // phase from that specific actor, never from the nearest boss.
+                phase = shenron.getCombatPhase();
+                phaseThree = phase == 3;
+                phaseFive = phase == 5;
+                finalRage = shenron.isFinalRage();
+                if (finalRage)
+                    progress = shenron.getFinalRageProgress(
+                            event.getPartialTick().getGameTimeDeltaPartialTick(false));
                 break;
             }
         }
@@ -169,7 +179,7 @@ public final class ShenronHealthBarOverlay {
             graphics.pose().popPose();
         }
 
-        renderGothicTitle(graphics, event.getY(), seconds, phaseFour);
+        renderGothicTitle(graphics, event.getY(), seconds, phase, finalRage);
 
         event.setIncrement(Math.max(event.getIncrement(), height + 8));
 
@@ -385,18 +395,21 @@ public final class ShenronHealthBarOverlay {
 
     /** Lindver uses exactly Shenron's font, size, outline and title animation. */
     public static void renderLindverTitle(GuiGraphics graphics, int bossBarY, double seconds) {
-        renderGothicTitle(graphics, bossBarY, seconds, true);
+        renderGothicTitle(graphics, bossBarY, seconds, 4, false);
     }
 
     /** Small outlined Gothic pixel lettering, centered above the intact bar. */
     private static void renderGothicTitle(GuiGraphics graphics, int bossBarY,
-                                          double seconds, boolean phaseFour) {
+                                          double seconds, int phase, boolean finalRage) {
         Font font = Minecraft.getInstance().font;
-        Component title = Component.literal(phaseFour ? "LINDVER" : "SHENRON")
+        String label = ShenronPhaseHudLabels.title(phase, finalRage);
+        Component title = Component.literal(label)
                 .withStyle(ChatFormatting.BOLD);
         // Slight breathing is independent from the health-fill animation.
-        float scale = 0.715F + (float) Math.sin(seconds * 2.1D) * 0.012F;
         int textWidth = font.width(title);
+        float scale = Math.min(0.715F,
+                Math.max(0.4F, (graphics.guiWidth() - 18.0F) / Math.max(1, textWidth)))
+                + (float) Math.sin(seconds * 2.1D) * 0.008F;
         int originY = Math.max(2, bossBarY - 9);
         int x = -textWidth / 2;
 

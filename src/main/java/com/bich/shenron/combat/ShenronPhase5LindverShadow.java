@@ -31,8 +31,7 @@ public final class ShenronPhase5LindverShadow {
             new Vector3f(0.52F, 0.17F, 0.90F), 1.3F);
     private static final DustParticleOptions BLACK_SMOKE = new DustParticleOptions(
             new Vector3f(0.055F, 0.025F, 0.09F), 1.6F);
-    // Only basic attacks, skill 1 (buff) and skill 14 (ultimate) are excluded.
-    // Offensive summon skills 4, 9 and 13 retain their native child effects.
+    // The shade borrows one native attack, never a child-summoning lineage.
 
 
     private ShenronPhase5LindverShadow() { }
@@ -49,6 +48,7 @@ public final class ShenronPhase5LindverShadow {
 
     /** Shared command path cannot force the shade into a second or forbidden cast. */
     public static boolean mayBeginSelectedSkill(LindverEntity shade, int skill) {
+        if (com.bich.shenron.command.ForceSkillTest.active(shade)) return true;
         if (!shade.isPhaseFiveShadow()) return true;
         CompoundTag data = shade.getPersistentData();
         return ShenronShadowRules.isLindverAttack(skill)
@@ -63,6 +63,7 @@ public final class ShenronPhase5LindverShadow {
     }
 
     public static boolean canSummon(ShenronBossEntity owner) {
+        if (com.bich.shenron.command.ForceSkillTest.active(owner)) return true;
         if (!(owner.level() instanceof ServerLevel level) || !owner.isAlive() || owner.isRemoved()
                 || !owner.canUseFullPhase5Skills() || owner.isAwakening() || owner.isDeathCharging()
                 || owner.isDeathCinematic() || owner.isDeathLanding()) return false;
@@ -114,6 +115,7 @@ public final class ShenronPhase5LindverShadow {
         int[] weights = new int[12];
         int totalWeight = 0;
         for (int skill = 2; skill <= 13; skill++) {
+            if (!ShenronShadowRules.isLindverAttack(skill)) continue;
             weights[skill - 2] = Math.max(0, Math.min(10_000,
                     selectionWeight(level, shade, target, skill)));
             totalWeight += weights[skill - 2];
@@ -121,6 +123,7 @@ public final class ShenronPhase5LindverShadow {
         if (totalWeight <= 0) return false;
         int selected = 2 + ShenronShadowRules.weightedIndex(weights,
                 owner.getRandom().nextInt(totalWeight));
+        if (!ShenronShadowRules.isLindverAttack(selected)) return false;
         shade.getPersistentData().putInt(SELECTED, selected);
         if (!level.addFreshEntity(shade)) return false;
         state.putUUID(OWNER_ACTIVE, shade.getUUID());

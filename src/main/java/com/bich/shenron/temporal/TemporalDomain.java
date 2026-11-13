@@ -52,6 +52,7 @@ public final class TemporalDomain {
         long now=level.getGameTime();for(var f:fields(level))if(f.active(now))return true;return false;
     }
     public static boolean canStart(ShenronBossEntity boss){
+        if (com.bich.shenron.command.ForceSkillTest.active(boss)) return true;
         var f=own(boss);return !boss.isFinalRage()&&!boss.level().isClientSide&&TemporalDominion.valid(boss)
                 &&(f==null||(!f.charging()&&!f.active(boss.level().getGameTime())));
     }

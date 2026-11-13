@@ -45,6 +45,7 @@ public final class ShenronAbyssVortex {
         return b.level() instanceof ServerLevel && b.getPersistentData().getLong(UNTIL) > b.level().getGameTime();
     }
     public static boolean canSummon(ShenronBossEntity b) {
+        if (com.bich.shenron.command.ForceSkillTest.active(b)) return true;
         return b.level() instanceof ServerLevel && com.bich.shenron.temporal.TemporalDominion.valid(b)
                 && b.isValidCombatTarget(b.getTarget()) && !active(b)
                 && !ShenronPhase5Mirror.conflicts(b, "ABYSS_VORTEX");
@@ -145,11 +146,28 @@ public final class ShenronAbyssVortex {
         var n = victim.getPersistentData(); n.remove(END); n.remove(NEXT); n.remove(OWNER);
         victim.removeEffect(ModMobEffects.VORTEX);
     }
+    /** Revoke loaded statuses immediately; unloaded victims validate the owner before pulsing. */
+    public static void abort(ShenronBossEntity boss) {
+        if (!(boss.level() instanceof ServerLevel level)) return;
+        boss.getPersistentData().remove(ACTIVE);
+        boss.getPersistentData().remove(UNTIL);
+        Set<UUID> victims = VICTIMS.get(level);
+        if (victims == null) return;
+        for (UUID id : List.copyOf(victims)) {
+            if (level.getEntity(id) instanceof LivingEntity victim
+                    && victim.getPersistentData().hasUUID(OWNER)
+                    && boss.getUUID().equals(victim.getPersistentData().getUUID(OWNER))) {
+                clear(victim);
+                victims.remove(id);
+            }
+        }
+    }
     private static void status(ServerLevel level, LivingEntity victim) {
         var n = victim.getPersistentData(); long now = clock(level);
         if (!victim.isAlive() || !victim.hasEffect(ModMobEffects.VORTEX) || n.getLong(END) <= now) { clear(victim); return; }
         Entity owner = n.hasUUID(OWNER) ? level.getEntity(n.getUUID(OWNER)) : null;
-        if (owner instanceof ShenronBossEntity boss && !eligible(boss, victim)) { clear(victim); return; }
+        if (!(owner instanceof ShenronBossEntity boss) || !boss.isAlive() || boss.isRemoved()
+                || boss.isCombatSuppressed() || !eligible(boss, victim)) { clear(victim); return; }
         if (now >= n.getLong(NEXT)) {
             // Refreshing the status NEVER resets this independent periodic damage deadline.
             n.putLong(NEXT, now + AbyssVortexRules.DAMAGE_INTERVAL);

@@ -15,6 +15,7 @@ public final class ShenronPhase5GiantShadow {
     private ShenronPhase5GiantShadow() { }
 
     public static boolean canSummon(ShenronBossEntity owner) {
+        if (com.bich.shenron.command.ForceSkillTest.active(owner)) return true;
         if (!(owner.level() instanceof ServerLevel level) || !owner.isAlive()
                 || owner.isRemoved() || !owner.canUseFullPhase5Skills() || owner.isAwakening()
                 || owner.isDeathCharging() || owner.isDeathCinematic() || owner.isDeathLanding()) return false;

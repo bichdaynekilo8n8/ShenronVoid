@@ -14,7 +14,7 @@ public final class LindverHudPackets {
     public static void register(RegisterPayloadHandlersEvent event) {
         event.registrar("lindver_hud_2").playToClient(LindverHudSyncPayload.TYPE,
                 LindverHudSyncPayload.STREAM_CODEC,
-                (payload, context) -> LindverHudClientState.accept(payload));
+                (payload, context) -> context.enqueueWork(() -> LindverHudClientState.accept(payload)));
     }
 
     public static void send(ServerPlayer viewer, ServerBossEvent bar,

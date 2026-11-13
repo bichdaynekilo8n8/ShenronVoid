@@ -39,7 +39,7 @@ public final class ShenronSilverAfterglow {
 
     /** The initial skill hit is separate; reapplication refreshes, never stacks. */
     public void apply(ShenronBossEntity boss, LivingEntity victim, int duration, float strength) {
-        if (!(boss.level() instanceof ServerLevel) || boss.isAwakening()
+        if (!(boss.level() instanceof ServerLevel) || boss.isCombatSuppressed()
                 || !boss.isValidCombatTarget(victim) || duration <= 0
                 || !Float.isFinite(strength) || strength <= 0) return;
         int now = boss.tickCount;
@@ -54,8 +54,10 @@ public final class ShenronSilverAfterglow {
         }
     }
 
+    public void clear() { marks.clear(); }
+
     public void tick(ShenronBossEntity boss) {
-        if (!(boss.level() instanceof ServerLevel level) || !boss.isAlive()) {
+        if (!(boss.level() instanceof ServerLevel level) || !boss.isAlive() || boss.isRemoved() || boss.isCombatSuppressed()) {
             marks.clear();
             return;
         }

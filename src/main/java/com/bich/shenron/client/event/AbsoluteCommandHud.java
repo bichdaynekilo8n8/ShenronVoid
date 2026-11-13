@@ -37,7 +37,10 @@ public final class AbsoluteCommandHud {
         var mc = Minecraft.getInstance(); if (mc.player == null || mc.options.hideGui || NOTICES.isEmpty()) return;
         var gui = event.getGuiGraphics();
         int width = gui.guiWidth(), y = Math.max(46, gui.guiHeight() / 5);
+        double time = mc.level == null ? 0.0D : mc.level.getGameTime()
+                + event.getPartialTick().getGameTimeDeltaPartialTick(false);
         for (Notice n : NOTICES.values()) {
+            if (y + 56 > gui.guiHeight() - 8) break; // never obscure the full screen in multiplayer
             boolean command = n.stage == AbsoluteCommandPacket.COMMAND;
             int color = command ? 0xFFE9BDFF : n.stage == AbsoluteCommandPacket.SEALED ? 0xFFFF717F : 0xFF80FFCB;
             Component title = Component.translatable("absolute_command.shenronvoid.title");
@@ -46,6 +49,14 @@ public final class AbsoluteCommandHud {
             int panel = Math.min(width - 12, Math.max(250, mc.font.width(text) + 24));
             int left = (width - panel) / 2;
             gui.fill(left, y, left + panel, y + 56, 0xD512081D);
+            // The final second beats faster to warn before the sealed verdict.
+            // This is a GUI-only cue; the server still owns all 100/600 ticks.
+            double speed = command && n.ticks <= 20 ? .9D : command ? .28D : .13D;
+            float pulse = (float) (.5D + .5D * Math.sin(time * speed));
+            int warningAlpha = 30 + Math.round(pulse * 100.0F);
+            int accent = (warningAlpha << 24) | (color & 0x00FFFFFF);
+            gui.fill(left - 2, y + 4, left, y + 52, accent);
+            gui.fill(left + panel, y + 4, left + panel + 2, y + 52, accent);
             gui.fill(left, y, left + panel, y + 1, color);
             gui.drawCenteredString(mc.font, title, width / 2, y + 6, color);
             float scale = Math.min(1F, (panel - 16F) / Math.max(1, mc.font.width(text)));
@@ -56,6 +67,8 @@ public final class AbsoluteCommandHud {
                         width / 2, y + 36, color);
                 float ratio = Math.min(1F, n.ticks / (command ? 100F : 600F));
                 gui.fill(left + 4, y + 52, left + 4 + (int)((panel - 8) * ratio), y + 54, color);
+                if (command && n.ticks <= 20)
+                    gui.fill(left + 4, y + 50, left + panel - 4, y + 51, accent);
             }
             y += 62;
         }

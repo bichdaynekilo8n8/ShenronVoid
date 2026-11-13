@@ -77,7 +77,7 @@ public final class LindverShadowTrapSystem {
 
     public static boolean start(ServerLevel level, LindverEntity caster,
                                 LivingEntity target) {
-        if (selectionWeight(level, caster, target) == 0) return false;
+        if (!com.bich.shenron.command.ForceSkillTest.active(caster) && selectionWeight(level, caster, target) == 0) return false;
         Vec3 from = caster.position();
         Vec3 to = findDashDestination(level, caster, target);
         if (to == null) return false;
@@ -227,6 +227,8 @@ public final class LindverShadowTrapSystem {
 
     private static Vec3 findDashDestination(ServerLevel level, LindverEntity caster,
                                             LivingEntity target) {
+        if (com.bich.shenron.command.ForceSkillTest.active(caster))
+            return caster.position().add(Vec3.directionFromRotation(0, caster.getYRot()).scale(4));
         Vec3 from = caster.position();
         Vec3 backward = from.subtract(target.position());
         backward = new Vec3(backward.x, 0.0D, backward.z);

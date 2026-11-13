@@ -79,7 +79,7 @@ public final class LindverHomingBarrageSystem {
 
     public static boolean start(ServerLevel level, LindverEntity caster,
                                 LivingEntity target) {
-        if (selectionWeight(level, caster, target) == 0) return false;
+        if (!com.bich.shenron.command.ForceSkillTest.active(caster) && selectionWeight(level, caster, target) == 0) return false;
         Vec3 start = caster.position();
         Vec3 hover = findHover(level, caster);
         if (hover == null) return false;
@@ -266,6 +266,8 @@ public final class LindverHomingBarrageSystem {
 
     /** Find a clear, strictly vertical rise with no ghosting through ceilings. */
     private static Vec3 findHover(ServerLevel level, LindverEntity caster) {
+        if (com.bich.shenron.command.ForceSkillTest.active(caster))
+            return caster.position().add(0, 6, 0);
         Vec3 start = caster.position();
         for (double height : new double[] {5.0D, 4.0D, 3.0D}) {
             Vec3 hover = start.add(0.0D, height, 0.0D);

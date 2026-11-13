@@ -42,4 +42,45 @@ class ShenronCombatFoundationTest {
         for (int second = 1; second <= 20; second++)
             assertEquals(6400F * second * 0.05F, RealityRules.rageHealth(6400F, second * 20), 0.001F);
     }
+    @Test void rageInvalidClockCannotPoisonHealthOrBossbar() {
+        assertEquals(0F, RealityRules.rageProgress(Double.NaN));
+        assertEquals(1F, RealityRules.rageHealth(6400F, Double.NaN));
+        assertEquals(1F, RealityRules.rageHealth(6400F, -20));
+        assertEquals(6400F, RealityRules.rageHealth(6400F, Double.POSITIVE_INFINITY));
+        assertEquals(1F, RealityRules.rageHealth(Float.NaN, 20));
+    }
+
+    @Test void percentageCapCannotBeRaisedByCaller() {
+        assertEquals(60F, ShenronShieldSystem.calculateShieldDamage(100F, 500F, 1F), .0001F);
+        assertEquals(0F, ShenronShieldSystem.calculateShieldDamage(100F, Float.NaN));
+        assertEquals(0F, ShenronShieldSystem.calculateShieldDamage(100F, 1000F, Float.POSITIVE_INFINITY));
+        assertEquals(0F, ShenronShieldSystem.clampShield(Float.NaN, 1000F));
+    }
+    @Test void taskQueueKeepsConcurrentProducersAndDefersReentrantWork() throws Exception {
+        TickTaskQueue queue = new TickTaskQueue();
+        var seen = java.util.concurrent.ConcurrentHashMap.<Integer>newKeySet();
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            var futures = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for (int producer = 0; producer < 4; producer++) {
+                int offset = producer * 500;
+                futures.add(pool.submit(() -> {
+                    for (int i = 0; i < 500; i++) {
+                        int id = offset + i;
+                        queue.add(() -> assertTrue(seen.add(id), "task executed twice"));
+                    }
+                }));
+            }
+            for (var future : futures) future.get();
+        }
+        var batch = queue.takeBatch();
+        assertEquals(2000, batch.size());
+        batch.forEach(Runnable::run);
+        assertEquals(2000, seen.size());
+        assertTrue(queue.takeBatch().isEmpty());
+        queue.add(() -> queue.add(() -> seen.add(2000)));
+        queue.takeBatch().forEach(Runnable::run);
+        assertFalse(seen.contains(2000));
+        queue.takeBatch().forEach(Runnable::run);
+        assertTrue(seen.contains(2000));
+    }
 }

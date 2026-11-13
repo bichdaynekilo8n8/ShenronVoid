@@ -48,6 +48,7 @@ public final class LindverFallingSwordSystem {
 
     /** Enough vertical headroom for the sword to form above the enemy. */
     private static boolean hasCastingSpace(ServerLevel level, LindverEntity caster, Vec3 aim) {
+        if (com.bich.shenron.command.ForceSkillTest.active(caster)) return true;
         // Geometry audit: the +Y blade is 6.7 blocks; the hilt extends -2.40625.
         // Check the full swept column, including the hilt above the root after inversion.
         double halfWidth = 1.544D * LindverFallingSwordEntity.FULL_SCALE;
@@ -68,7 +69,7 @@ public final class LindverFallingSwordSystem {
     }
 
     public static boolean start(ServerLevel level, LindverEntity caster, LivingEntity target) {
-        if (selectionWeight(level, caster, target) == 0) return false;
+        if (!com.bich.shenron.command.ForceSkillTest.active(caster) && selectionWeight(level, caster, target) == 0) return false;
         int castNumber = caster.getPersistentData().getInt(CAST) + 1;
         LindverFallingSwordEntity sword = LindverFallingSwordEntity.summon(
                 level, caster, target.position(), castNumber);

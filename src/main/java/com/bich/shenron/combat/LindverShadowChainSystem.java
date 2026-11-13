@@ -89,7 +89,7 @@ public final class LindverShadowChainSystem {
     /** The original boss disappears while its full-size mirage strikes. */
     public static boolean start(ServerLevel level, LindverEntity caster,
                                 LivingEntity target) {
-        if (selectionWeight(level, caster, target) == 0) return false;
+        if (!com.bich.shenron.command.ForceSkillTest.active(caster) && selectionWeight(level, caster, target) == 0) return false;
         CompoundTag data = caster.getPersistentData();
         data.putBoolean(OLD_INVISIBLE, caster.isInvisible());
         data.putBoolean(OLD_NAME_VISIBLE, caster.isCustomNameVisible());

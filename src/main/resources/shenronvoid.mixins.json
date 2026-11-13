@@ -4,6 +4,9 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "LivingEntityMaxHealthMixin",
+    "CommandImmortalHealthMixin",
+    "CommandTestSaveMixin",
+    "EntityCombatLockMixin",
     "CelestialLightAccess",
     "ShenronSummonedWardenMixin",
     "ServerTemporalEntitiesMixin",

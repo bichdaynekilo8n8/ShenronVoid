@@ -395,6 +395,11 @@ public final class LindverImpaleSystem {
 
     private static Rush computeRush(ServerLevel level, LindverEntity boss,
                                     LivingEntity target) {
+        if (com.bich.shenron.command.ForceSkillTest.active(boss)) {
+            Vec3 forward = target.position().subtract(boss.position()).multiply(1, 0, 1);
+            if (forward.lengthSqr() < 0.001) forward = Vec3.directionFromRotation(0, boss.getYRot());
+            return new Rush(boss.position(), target.position(), forward.normalize());
+        }
         if (!LindverTacticalAI.isEnemy(level, boss, target) || isActive(boss)
                 || !boss.onGround() || target.isPassenger()
                 || target instanceof ShenronBossEntity

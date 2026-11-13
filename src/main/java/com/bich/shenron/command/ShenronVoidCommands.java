@@ -34,6 +34,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.StringJoiner;
 import java.util.UUID;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
@@ -42,15 +43,15 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 public final class ShenronVoidCommands {
     private static final double SEARCH_RANGE = 192.0D;
     private static final String DEBUG_HITBOX_TAG = "ShenronVoidDebugHitbox";
-    private static final String[] SHENRON_SKILLS = {
-            "void_slash", "abyss_strike", "void_pulse", "phase1_heal",
-            "void_teleport", "abyss_nova", "void_grasp", "dark_meteor",
-            "counter_burst", "inherited_slash", "inherited_heal", "sky_lasers",
-            "shadow_clones", "giant_sword", "area_curse", "throat_grab",
-            "phase3_clones", "tornado_field", "black_hole", "air_slash_barrage",
-            "giant_arrow", "radial_slash", "reflect_shield", "phase3_beam",
-            "absorption_punish", "void_orb", "injury_punch", "lindver_shadow", "giant_shadow", "lindver_shadow_ultimate", "absolute_annihilation", "temporal_dominion", "absolute_command", "abyss_vortex", "reality_inversion"
-    };
+    private static final String[] SHENRON_SKILLS = java.util.stream.Stream.concat(
+            java.util.stream.Stream.of("void_slash", "abyss_strike", "void_pulse", "phase1_heal",
+                    "void_teleport", "abyss_nova", "void_grasp", "dark_meteor",
+                    "counter_burst", "shadow_clones"),
+            java.util.stream.Stream.concat(
+                    java.util.Arrays.stream(com.bich.shenron.combat.ShenronPhase5Rules.commandNames()),
+                    java.util.stream.IntStream.rangeClosed(1, 36).filter(id -> id != 4)
+                            .mapToObj(Integer::toString)))
+            .filter(name -> !name.isEmpty()).distinct().toArray(String[]::new);
     private static final Map<UUID, AnalysisSession> ANALYSES = new HashMap<>();
     private static final Map<UUID, SkillTestSession> SKILL_TESTS = new HashMap<>();
 
@@ -86,6 +87,10 @@ public final class ShenronVoidCommands {
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("sv")
                 .requires(source -> source.hasPermission(2));
 
+        root.executes(context -> help(context.getSource()));
+        root.then(Commands.literal("help").executes(context -> help(context.getSource())));
+        root.then(Commands.literal("lindver").executes(ShenronVoidCommands::summonLindver));
+        addImmortalCommands(root);
         root.then(Commands.literal("summon")
                 .then(Commands.literal("shenron").executes(ShenronVoidCommands::summonShenron))
                 .then(Commands.literal("lindver").executes(ShenronVoidCommands::summonLindver)));
@@ -115,6 +120,12 @@ public final class ShenronVoidCommands {
                                         EntityArgument.getEntity(context, "boss"))))));
 
         root.then(Commands.literal("skill")
+                .then(Commands.argument("name", StringArgumentType.word())
+                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(SHENRON_SKILLS, builder))
+                        .executes(context -> shenronSkill(context, null))
+                        .then(Commands.argument("boss", EntityArgument.entity())
+                                .executes(context -> shenronSkill(context, EntityArgument.getEntity(context, "boss")))))
+                .then(Commands.literal("list").executes(context -> phaseFiveSkillList(context.getSource())))
                 .then(Commands.literal("shenron")
                         .then(Commands.argument("name", StringArgumentType.word())
                                 .suggests((context, builder) ->
@@ -124,7 +135,7 @@ public final class ShenronVoidCommands {
                                         .executes(context -> shenronSkill(context,
                                                 EntityArgument.getEntity(context, "boss"))))))
                 .then(Commands.literal("lindver")
-                        .then(Commands.argument("number", IntegerArgumentType.integer(1, 13))
+                        .then(Commands.argument("number", IntegerArgumentType.integer(1, 14))
                                 .executes(context -> lindverSkill(context, null))
                                 .then(Commands.argument("boss", EntityArgument.entity())
                                         .executes(context -> lindverSkill(context,
@@ -184,6 +195,71 @@ public final class ShenronVoidCommands {
                                                 EntityArgument.getEntity(context, "boss")))))));
 
         event.getDispatcher().register(root);
+    }
+
+    private static int help(CommandSourceStack source) {
+        source.sendSuccess(() -> Component.literal("/sv summon shenron|lindver; /sv lindver; /sv phase <1-5> [boss]; "
+                + "/sv boss info|reset|despawn [boss]; /sv skill <1-36|name> [boss]; "
+                + "/sv skill shenron <ID|name> [boss]; /sv skill lindver <1-14> [boss]; /sv skill list; "
+                + "/sv skill cooldown reset [boss]; /sv immortal [lindver|player] on|off [entity]; "
+                + "/sv immortal status [entity]; /sv ai target|weights|analyze; /sv rage set <0-100>; "
+                + "/sv ultimate lindver; /sv debug hitbox on|off; /sv test skills all. OP level 2 required."), false);
+        return 1;
+    }
+
+    private static void addImmortalCommands(LiteralArgumentBuilder<CommandSourceStack> root) {
+        var immortal = Commands.literal("immortal");
+        for (String kind : new String[]{"shenron", "lindver", "player"}) {
+            var branch = Commands.literal(kind);
+            for (boolean enabled : new boolean[]{true, false}) {
+                var toggle = Commands.literal(enabled ? "on" : "off")
+                        .executes(c -> immortal(c, kind, enabled, null))
+                        .then(Commands.argument("entity", EntityArgument.entity())
+                                .executes(c -> immortal(c, kind, enabled, EntityArgument.getEntity(c, "entity"))));
+                branch.then(toggle);
+                if (kind.equals("shenron")) immortal.then(Commands.literal(enabled ? "on" : "off")
+                        .executes(c -> immortal(c, kind, enabled, null))
+                        .then(Commands.argument("entity", EntityArgument.entity())
+                                .executes(c -> immortal(c, kind, enabled, EntityArgument.getEntity(c, "entity")))));
+            }
+            immortal.then(branch);
+        }
+        immortal.then(Commands.literal("status").executes(c -> immortalStatus(c, null))
+                .then(Commands.argument("entity", EntityArgument.entity())
+                        .executes(c -> immortalStatus(c, EntityArgument.getEntity(c, "entity")))));
+        root.then(immortal);
+    }
+
+    private static int immortal(CommandContext<CommandSourceStack> context, String kind,
+                                boolean enabled, Entity explicit) throws CommandSyntaxException {
+        var source = context.getSource();
+        Entity entity = explicit != null ? explicit : kind.equals("player") ? source.getPlayerOrException()
+                : kind.equals("lindver") ? resolveLindver(source, null) : resolveShenron(source, null);
+        if (!(entity instanceof LivingEntity living)) return fail(source, "No living entity selected.");
+        CommandImmortality.set(living, enabled);
+        return success(source, "Immortal " + (enabled ? "ON" : "OFF") + ": " + living.getUUID());
+    }
+
+    private static int immortalStatus(CommandContext<CommandSourceStack> context, Entity explicit) {
+        var source = context.getSource();
+        if (explicit instanceof LivingEntity living) return reportImmortal(source, living);
+        if (explicit != null) return fail(source, "Selected entity is not living.");
+        int found = 0;
+        ShenronBossEntity shenron = resolveShenron(source, null);
+        LindverEntity lindver = resolveLindver(source, null);
+        if (shenron != null) found += reportImmortal(source, shenron);
+        if (lindver != null) found += reportImmortal(source, lindver);
+        if (source.getEntity() instanceof LivingEntity living) found += reportImmortal(source, living);
+        return found > 0 ? 1 : fail(source, "No living entity found.");
+    }
+    private static int reportImmortal(CommandSourceStack source, LivingEntity entity) {
+        var tag = entity.getPersistentData();
+        source.sendSuccess(() -> Component.literal(entity.getName().getString() + " " + entity.getUUID()
+                + " immortal=" + CommandImmortality.enabled(entity) + " HP=" + entity.getHealth()
+                + " lastIncoming=" + tag.getFloat("ShenronImmortalLastIncoming")
+                + " lastDamage=" + tag.getFloat("ShenronImmortalLastDamage")
+                + " totalDamage=" + tag.getDouble("ShenronImmortalTotalDamage")), false);
+        return 1;
     }
 
     private static int summonShenron(CommandContext<CommandSourceStack> context) {
@@ -303,24 +379,55 @@ public final class ShenronVoidCommands {
 
     private static int shenronSkill(CommandContext<CommandSourceStack> context, Entity explicit) {
         CommandSourceStack source = context.getSource();
+        String name = StringArgumentType.getString(context, "name").toLowerCase(Locale.ROOT).replace('-', '_');
+        if (name.matches("[0-9]+")) {
+            int id;
+            try { id = Integer.parseInt(name); }
+            catch (NumberFormatException invalid) { return fail(source, "Skill ID must be 1-36."); }
+            name = com.bich.shenron.combat.ShenronPhase5Rules.commandForId(id);
+            if (name == null) return fail(source, id == 4
+                    ? "Skill 4 is not implemented in the numbered registry; no skill was cast."
+                    : "Skill ID must be 1-36.");
+        }
         ShenronBossEntity boss = resolveShenron(source, explicit);
-        if (boss == null) return fail(source, "Không tìm thấy Shenron.");
-        String name = StringArgumentType.getString(context, "name");
-        if (!boss.forceSkillForCommand(name))
-            return fail(source, "Không thể dùng skill: sai tên, sai Phase, thiếu target/cooldown hoặc boss đang bận.");
-        return success(source, "Đã yêu cầu Shenron dùng " + name.toUpperCase(Locale.ROOT) + ".");
+        if (boss == null && explicit != null) return fail(source, "Selected entity is not Shenron.");
+        if (boss == null) {
+            boss = ModEntities.SHENRON.get().create(source.getLevel());
+            if (boss == null) return fail(source, "Cannot create test Shenron.");
+            Vec3 at = source.getPosition().add(Vec3.directionFromRotation(0, source.getRotation().y).scale(4));
+            boss.moveTo(at.x, at.y, at.z, source.getRotation().y, 0);
+            if (!source.getLevel().addFreshEntity(boss)) return fail(source, "Cannot spawn test Shenron.");
+        }
+        if (!ForceSkillTest.start(source, boss, name)) return 0;
+        return success(source, "Started force-test " + name.toUpperCase(Locale.ROOT) + " on " + boss.getUUID());
+    }
+
+    private static int phaseFiveSkillList(CommandSourceStack source) {
+        String[] names = com.bich.shenron.combat.ShenronPhase5Rules.commandNames();
+        source.sendSuccess(() -> Component.literal("/sv skill <ID> [boss] ? force-test registry"), false);
+        for (int i = 0; i < names.length; i++) {
+            String row = (i + 1) + ": " + (names[i].isEmpty() ? "UNIMPLEMENTED" : names[i])
+                    + " | Phase " + (i < 2 ? "1,2,3,5" : i < 7 ? "2,3,5" : i < 17 ? "3,5" : "5")
+                    + " | " + (names[i].isEmpty() ? "unavailable" : "implemented");
+            source.sendSuccess(() -> Component.literal(row), false);
+        }
+        return 1;
     }
 
     private static int lindverSkill(CommandContext<CommandSourceStack> context, Entity explicit) {
         CommandSourceStack source = context.getSource();
         LindverEntity lindver = resolveLindver(source, explicit);
-        if (lindver == null) return fail(source, "Không tìm thấy Lindver.");
-        LivingEntity target = resolveLindverTarget(source.getLevel(), lindver);
-        if (target == null) return fail(source, "Lindver chưa có mục tiêu hợp lệ.");
+        if (lindver == null && explicit != null) return fail(source, "Selected entity is not Lindver.");
+        if (lindver == null) {
+            lindver = ModEntities.LINDVER.get().create(source.getLevel());
+            if (lindver == null) return fail(source, "Cannot create Lindver.");
+            Vec3 at = source.getPosition().add(4, 0, 0);
+            lindver.moveTo(at.x, at.y, at.z, source.getRotation().y, 0);
+            LindverCombatController.configureStandalone(lindver);
+            if (!source.getLevel().addFreshEntity(lindver)) return fail(source, "Cannot spawn Lindver.");
+        }
         int number = IntegerArgumentType.getInteger(context, "number");
-        if (!LindverCombatController.forceSkillForCommand(
-                source.getLevel(), lindver, target, number))
-            return fail(source, "Skill không thể bắt đầu: Lindver đang bận hoặc điều kiện skill chưa đạt.");
+        if (!ForceSkillTest.startLindver(source, lindver, number)) return 0;
         return success(source, "Đã ép Lindver dùng Skill " + number + " — "
                 + LindverCombatController.skillName(number) + ".");
     }
@@ -396,11 +503,7 @@ public final class ShenronVoidCommands {
         CommandSourceStack source = context.getSource();
         LindverEntity lindver = resolveLindver(source, explicit);
         if (lindver == null) return fail(source, "Không tìm thấy Lindver.");
-        LivingEntity target = resolveLindverTarget(source.getLevel(), lindver);
-        if (target == null) return fail(source, "Lindver chưa có mục tiêu hợp lệ.");
-        if (!LindverCombatController.forceUltimateForCommand(
-                source.getLevel(), lindver, target))
-            return fail(source, "Tuyệt kỹ cần đủ 100 Rage, LoS, mục tiêu hợp lệ và Lindver không bận.");
+        if (!ForceSkillTest.startLindver(source, lindver, 14)) return 0;
         return success(source, "Lindver bắt đầu tụ lực Ultimate Laser.");
     }
 
@@ -469,26 +572,20 @@ public final class ShenronVoidCommands {
     private static void tickSkillTest(ServerLevel level, LindverEntity lindver) {
         SkillTestSession session = SKILL_TESTS.get(lindver.getUUID());
         if (session == null || level.getGameTime() < session.nextAttemptTime
+                || ForceSkillTest.active(lindver)
                 || LindverCombatController.getCurrentSkillId(lindver) != 0) return;
-        if (session.nextSkill > 13) {
+        if (session.nextSkill > 14) {
             SKILL_TESTS.remove(lindver.getUUID());
             session.source.sendSuccess(() -> Component.literal(
                     "Đã hoàn tất test Skill 1–13; bỏ qua " + session.skipped
                             + " skill vì điều kiện thực chiến chưa đạt."), false);
             return;
         }
-        LivingEntity target = resolveLindverTarget(level, lindver);
-        if (target == null) {
-            SKILL_TESTS.remove(lindver.getUUID());
-            session.source.sendFailure(Component.literal("Test dừng: mục tiêu không còn hợp lệ."));
-            return;
-        }
         int skill = session.nextSkill++;
-        LindverCombatController.resetCooldownsForCommand(lindver);
-        boolean started = LindverCombatController.forceSkillForCommand(level, lindver, target, skill);
+        boolean started = ForceSkillTest.startLindver(session.source, lindver, skill);
         if (!started) session.skipped++;
         session.source.sendSuccess(() -> Component.literal("Test Skill " + skill + " — "
-                + LindverCombatController.skillName(skill) + (started ? ": START" : ": SKIP")), false);
+                + LindverCombatController.skillName(skill) + (started ? ": STARTED" : ": FAILED (see server log)")), false);
         session.nextAttemptTime = level.getGameTime() + 20L;
     }
 

@@ -58,6 +58,7 @@ public final class ShenronPhase5MeteorShower {
     }
 
     public static boolean canStart(ShenronBossEntity boss) {
+        if (com.bich.shenron.command.ForceSkillTest.active(boss)) return true;
         return valid(boss) && !active(boss)
                 && !ShenronPhase5Mirror.conflicts(boss, "METEOR_SHOWER");
     }

@@ -140,6 +140,7 @@ public final class ShenronShieldDamageHandler {
         // Phase 2 nhan damage va co the chet binh thuong.
         if (finalDamage > 0.0F && boss.isPhase1()
                 && finalDamage >= boss.getHealth()
+                && !com.bich.shenron.command.CommandImmortality.enabled(boss)
                 && boss.awakenInsteadOfDying(event.getSource())) {
             event.setNewDamage(0.0F);
             return;
@@ -148,6 +149,7 @@ public final class ShenronShieldDamageHandler {
         if (finalDamage > 0.0F && boss.isPhase2() && !boss.isPhase3()
                 && boss.getCombatPhase() == 2
                 && finalDamage >= boss.getHealth()
+                && !com.bich.shenron.command.CommandImmortality.enabled(boss)
                 && boss.enterPhaseThreeInsteadOfDying(event.getSource())) {
             event.setNewDamage(0.0F);
             return;
@@ -155,6 +157,7 @@ public final class ShenronShieldDamageHandler {
 
         if (finalDamage > 0.0F && boss.isPhase3()
                 && finalDamage >= boss.getHealth()
+                && !com.bich.shenron.command.CommandImmortality.enabled(boss)
                 && boss.enterPhaseFourInsteadOfDying(event.getSource())) {
             event.setNewDamage(0.0F);
             return;

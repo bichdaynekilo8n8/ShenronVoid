@@ -113,8 +113,10 @@ public final class ShenronPhase1ProjectileSystem {
 
         Vec3 origin = boss.getEyePosition().add(0.0D, -0.30D, 0.0D);
         Vec3 targetVelocity = target.getDeltaMovement();
+        if (targetVelocity.lengthSqr() > 0.65D * 0.65D)
+            targetVelocity = targetVelocity.normalize().scale(0.65D);
         double speed = slash ? SLASH_SPEED : 1.65D;
-        double leadTicks = Math.min(5.0D, boss.distanceTo(target) / speed * 0.35D);
+        double leadTicks = Math.min(5.0D, boss.distanceTo(target) / speed);
         Vec3 predicted = target.getEyePosition().add(targetVelocity.scale(leadTicks)).add(aimOffset);
         // Release the blade just ahead of the torso, with a small sideways fan.
         // All 1-6 blades remain independently aimed instead of visually stacking.
@@ -126,6 +128,9 @@ public final class ShenronPhase1ProjectileSystem {
             right = right.lengthSqr() > 0.0001D ? right.normalize() : new Vec3(1.0D, 0.0D, 0.0D);
             origin = origin.add(forward.scale(0.75D)).add(right.scale(lateralOffset));
         }
+        if (level.clip(new ClipContext(boss.getEyePosition().add(0, -0.30D, 0), origin,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss)).getType()
+                == HitResult.Type.BLOCK) return false;
         Vec3 direction = predicted.subtract(origin);
         if (direction.lengthSqr() < 0.0001D) return false;
 
@@ -204,6 +209,11 @@ public final class ShenronPhase1ProjectileSystem {
                 if (shot.slash && shot.hitEntities.contains(victim.getUUID())) continue;
                 AABB hitBox = victim.getBoundingBox().inflate(radius);
                 if (!hitBox.contains(from) && hitBox.clip(from, end).isEmpty()) continue;
+                // Inflated collision boxes must not extend damage through cover.
+                Vec3 contact = hitBox.contains(from) ? from : hitBox.clip(from, end).orElse(end);
+                Vec3 center = victim.getBoundingBox().getCenter();
+                if (level.clip(new ClipContext(contact, center, ClipContext.Block.COLLIDER,
+                        ClipContext.Fluid.NONE, boss)).getType() == HitResult.Type.BLOCK) continue;
                 boolean landed = shot.slash
                         ? ShenronCombatDamage.hitPhase1Mixed(
                         boss, victim, 12.0D, 0.10D, 12.0D, 0.05D)

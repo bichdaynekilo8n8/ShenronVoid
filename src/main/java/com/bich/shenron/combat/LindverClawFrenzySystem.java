@@ -67,6 +67,7 @@ public final class LindverClawFrenzySystem {
 
     /** Threshold always reads the attacking Lindver's own HP. */
     public static boolean isBelowThirtyPercent(LindverEntity caster) {
+        if (com.bich.shenron.command.ForceSkillTest.active(caster)) return true;
         if (caster == null || !caster.isAlive()) return false;
         float maxHealth = caster.getMaxHealth();
         float health = caster.getHealth();
@@ -287,6 +288,8 @@ public final class LindverClawFrenzySystem {
     /** Verify the entire straight dash and enough headroom for the last pounce. */
     private static AttackPlan makePlan(ServerLevel level, LindverEntity caster,
                                        LivingEntity target) {
+        if (com.bich.shenron.command.ForceSkillTest.active(caster))
+            return new AttackPlan(caster.position(), target.position(), 3.0D);
         if (!LindverTacticalAI.isEnemy(level, caster, target)
                 || caster.distanceToSqr(target) > MAX_START_DISTANCE * MAX_START_DISTANCE
                 || !caster.hasLineOfSight(target) || !caster.onGround()) return null;

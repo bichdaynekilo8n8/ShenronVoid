@@ -37,6 +37,7 @@ public final class TemporalDominion {
         return valid(boss) && TemporalClock.active(boss.level().getGameTime(), boss.getTemporalEndTick());
     }
     public static boolean canStart(ShenronBossEntity boss) {
+        if (com.bich.shenron.command.ForceSkillTest.active(boss)) return true;
         return !boss.isFinalRage() && !boss.level().isClientSide && valid(boss) && !active(boss);
     }
     public static boolean begin(ShenronBossEntity boss) {
@@ -162,9 +163,16 @@ public final class TemporalDominion {
         if (event.getEntity() instanceof ShenronBossEntity boss) track(boss);
     }
     @SubscribeEvent public static synchronized void left(EntityLeaveLevelEvent event) {
+        // Neither passenger deduplication nor interpolation may retain a
+        // departed entity across dimension changes or chunk reloads.
+        PASSENGER_TICKS.remove(event.getEntity());
+        FRAMES.remove(event.getEntity());
         if (event.getEntity() instanceof ShenronBossEntity boss) {
             Set<ShenronBossEntity> bosses = BOSSES.get(event.getLevel());
-            if (bosses != null) bosses.remove(boss);
+            if (bosses != null) {
+                bosses.remove(boss);
+                if (bosses.isEmpty()) BOSSES.remove(event.getLevel());
+            }
             // Chunk unload is a save boundary, not the end of the 240-tick lease.
             if (!event.getLevel().isClientSide
                     && boss.getRemovalReason() != Entity.RemovalReason.UNLOADED_TO_CHUNK)
@@ -173,6 +181,8 @@ public final class TemporalDominion {
     }
     @SubscribeEvent public static synchronized void unload(LevelEvent.Unload event) {
         BOSSES.remove(event.getLevel());
+        PASSENGER_TICKS.keySet().removeIf(entity -> entity.level() == event.getLevel());
+        FRAMES.keySet().removeIf(entity -> entity.level() == event.getLevel());
     }
     @SubscribeEvent public static void tick(LevelTickEvent.Post event) {
         if (event.getLevel().isClientSide) return;

@@ -66,7 +66,7 @@ public final class LindverSwordStormSystem {
     }
 
     public static boolean start(ServerLevel level, LindverEntity caster, LivingEntity target) {
-        if (selectionWeight(level, caster, target) == 0) return false;
+        if (!com.bich.shenron.command.ForceSkillTest.active(caster) && selectionWeight(level, caster, target) == 0) return false;
         CompoundTag data = caster.getPersistentData();
         ListTag owned = new ListTag();
         for (Tag tag : data.getList(OWNED_SWORDS, Tag.TAG_COMPOUND)) {

@@ -1,0 +1,16 @@
+allprojects {
+    afterEvaluate { project ->
+        if (project.plugins.hasPlugin('net.neoforged.moddev')) {
+            project.sourceSets.main.java.srcDir('src/commandTest/java')
+            project.sourceSets.main.resources.srcDir('src/commandTest/resources')
+            def runtimeMods = project.tasks.register('copyCommandTestRuntime', Copy) {
+                from(project.file('run/mods')) {
+                    include '*attributefix*.jar', '*bookshelf*.jar', '*prickle*.jar'
+                }
+                into(project.file('build/command-gametest/mods'))
+            }
+            project.tasks.named('runGameTestServer').configure { dependsOn(runtimeMods) }
+            project.neoForge.runs.gameTestServer.gameDirectory = project.file('build/command-gametest')
+        }
+    }
+}

@@ -40,7 +40,8 @@ checks = {
     "Reality attribute allowlist, sync, timer": (
         "combat/RealityInversion.java",
         ["Attributes.MOVEMENT_SPEED", "Attributes.ATTACK_SPEED", "Attributes.JUMP_STRENGTH",
-         "return value;", "RealityRules.reflectedRate", "PlayerEvent.PlayerRespawnEvent", "if(now%10==0)"]),
+         "return value;", "RealityRules.reflectedRate", "PlayerEvent.PlayerRespawnEvent",
+         "if(positionNeedsSync(server,moved,now))broadcast(server,moved,true)"]),
 }
 
 for label, (relative, fragments) in checks.items():

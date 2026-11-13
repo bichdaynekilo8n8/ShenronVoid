@@ -49,7 +49,6 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
     @Override
     public void tick() {
         boolean tactical = ShenronTacticalRules.enabled(boss.getCombatPhase());
-        if (!tactical) super.tick();
 
         LivingEntity target = boss.getTarget();
         if (boss.isFinalRage() || boss.isAwakening() || boss.isUltimateCasting()
@@ -59,6 +58,13 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
             return;
         }
 
+        if (boss.isBasicAttackMovementLocked()) { boss.getNavigation().stop(); return; }
+        if (!tactical) {
+            // Vanilla pursuit and the custom orbit must never enqueue paths together.
+            if (!boss.isAirborne()) super.tick();
+            else checkAndPerformAttack(target);
+            return;
+        }
         boss.getLookControl().setLookAt(target, 35.0F, 35.0F);
         if (tactical) {
             if (boss.tickCount >= nextTacticalAttackTick
@@ -66,6 +72,7 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
                     && boss.hasLineOfSight(target) && boss.beginComboAttack()) {
                 nextTacticalAttackTick = boss.tickCount + getAttackInterval();
             }
+            if (boss.isBasicAttackMovementLocked()) { boss.getNavigation().stop(); return; }
             // The flight brain runs after goals; it alone owns aerial navigation.
             if (boss.isAirborne()) return;
         }
@@ -181,7 +188,7 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
 
     @Override
     public boolean canContinueToUse() {
-        if (boss.isAwakening() || boss.isUltimateCasting()
+        if (boss.isFinalRage() || boss.isAwakening() || boss.isUltimateCasting()
                 || boss.isSpecialSkillCasting()
                 || ShenronStunHandler.isStunned(boss)) {
             return false;

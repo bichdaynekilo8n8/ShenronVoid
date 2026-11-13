@@ -41,9 +41,14 @@ public class ShenronBossRenderer
             return frustum.isVisible(entity.getBoundingBox().inflate(34, 18, 34));
         // The lying model spans horizontally and then floats 10 blocks above
         // the original hitbox. Vanilla frustum culling can otherwise remove
-        // the whole actor while its body is still on screen.
-        return entity.isDeathCharging() || entity.isDeathCinematic()
-                || super.shouldRender(entity, frustum, cameraX, cameraY, cameraZ);
+        // the whole actor while its body is still on screen. Never force it
+        // to render across the entire dimension during the long finale.
+        if (entity.isDeathCharging() || entity.isDeathCinematic())
+            return entity.distanceToSqr(cameraX, cameraY, cameraZ) <= 192.0D * 192.0D
+                    && frustum.isVisible(entity.getBoundingBox().inflate(16, 20, 16));
+        if (entity.isFinalRage())
+            return frustum.isVisible(entity.getBoundingBox().inflate(4));
+        return super.shouldRender(entity, frustum, cameraX, cameraY, cameraZ);
     }
 
     @Override
@@ -87,7 +92,10 @@ public class ShenronBossRenderer
 
     @Override
     public Color getRenderColor(ShenronBossEntity entity, float partialTick, int packedLight) {
-        if (entity.isShadowClone()) return Color.ofRGBA(255, 255, 255, 255);
+        // Ordinary clones need their arrival/dissolve tint below. Only the
+        // Phase-5 mirror intentionally retains the full-strength silhouette.
+        if (entity.isShadowClone() && entity.isPhase5Mirror())
+            return Color.ofRGBA(255, 255, 255, 255);
         if (entity.isFinalRage()) return Color.ofRGBA(255, 155, 190, 255);
         if (entity.isPhaseFiveAwakening()) {
             float opacity = com.bich.shenron.combat.ShenronPhase5Rules.materializationOpacity(
@@ -155,6 +163,7 @@ public class ShenronBossRenderer
         // not the actual skin colors or transparent portions of the texture.
         int bodyLight = entity.isDeathCharging() || entity.isDeathCinematic()
                 || entity.isPhaseFourSummoning() || entity.isPhaseFiveAwakening()
+                || entity.isFinalRage()
                 || (entity.isShadowClone() && !entity.isPhase5Mirror())
                 ? 0xF000F0 : packedLight;
         com.bich.shenron.client.temporal.TemporalAfterimages.render(entity, partialTick, buffers);
@@ -174,6 +183,7 @@ public class ShenronBossRenderer
         // Only now may extra bone geometry switch RenderTypes and close batches.
         deferredBoneRender.flush();
         com.bich.shenron.client.temporal.TemporalFieldRenderer.render(entity, partialTick, poseStack, buffers);
+        ShenronFinalRageAuraRenderer.render(entity, partialTick, poseStack, buffers);
         ShenronSovereignRenderer.render(entity, partialTick, poseStack, buffers);
         ShenronOrbitalShieldRenderer.render(entity, partialTick, poseStack, buffers);
         if (entity.isDeathCinematic()) {

@@ -21,8 +21,10 @@ public final class ShenronPhase5Mirror {
     private ShenronPhase5Mirror() { }
 
     public static boolean canSummon(ShenronBossEntity original) {
+        if (com.bich.shenron.command.ForceSkillTest.active(original)) return true;
         if (original == null || !(original.level() instanceof ServerLevel level)
                 || !original.isAlive() || original.isRemoved() || !original.isPhase5()
+                || !original.canUseFullPhase5Skills() || original.isFinalRage()
                 || original.isShadowClone() || original.isAwakening()
                 || original.isDeathCharging() || original.isDeathLanding()
                 || original.isDeathCinematic()) return false;
@@ -109,12 +111,16 @@ public final class ShenronPhase5Mirror {
             }
         }
         if (other == null) return false;
+        if ("ABSOLUTE_COMMAND".equals(skillName) && ShenronAbsoluteCommand.casting(other)) return true;
+        if ("TEMPORAL_DOMINION".equals(skillName)
+                && com.bich.shenron.temporal.TemporalDominion.active(other)) return true;
         if ("ORBITAL_SHIELDS".equals(skillName) && other.hasOrbitalShields()) return true;
         if ("TEMPORAL_DOMAIN".equals(skillName) && com.bich.shenron.temporal.TemporalDomain.active(other)) return true;
         // Skill 26 continues after its summoning pose has released the combat Goal.
         if ("REALITY_INVERSION".equals(skillName) && RealityInversion.active(other)) return true;
         if ("ABYSS_VORTEX".equals(skillName) && ShenronAbyssVortex.active(other)) return true;
         if ("METEOR_SHOWER".equals(skillName) && ShenronPhase5MeteorShower.active(other)) return true;
-        return skillName.equals(ShenronPhase2CombatGoal.getActiveSkillName(other));
+        String sibling = ShenronPhase2CombatGoal.getActiveSkillName(other);
+        return ShenronPhase5Rules.sameMirrorSkill(skillName, sibling);
     }
 }

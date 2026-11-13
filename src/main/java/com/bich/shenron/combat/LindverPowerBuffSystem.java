@@ -60,7 +60,7 @@ public final class LindverPowerBuffSystem {
     /** Only special skill currently defined: cast once when it is eligible. */
     public static boolean tryCast(ServerLevel level, LindverEntity lindver,
                                   LivingEntity target) {
-        if (selectionWeight(level, lindver, target) <= 0) return false;
+        if (!com.bich.shenron.command.ForceSkillTest.active(lindver) && selectionWeight(level, lindver, target) <= 0) return false;
         long now = com.bich.shenron.temporal.TemporalEntityTime.time(lindver);
         CompoundTag data = lindver.getPersistentData();
         data.putLong(BUFF_START_TAG, now);

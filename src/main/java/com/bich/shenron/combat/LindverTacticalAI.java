@@ -53,22 +53,28 @@ public final class LindverTacticalAI {
     public static LivingEntity selectTarget(ServerLevel level, LindverEntity boss, UUID aggressor) {
         CompoundTag data = boss.getPersistentData();
         LivingEntity victim = findById(level, aggressor);
-        if (isEnemy(level, boss, victim)) {
+        if (isEnemy(level, boss, victim) && boss.distanceToSqr(victim) <= 96.0D * 96.0D) {
             remember(data, victim);
             return victim;
         }
-        victim = data.hasUUID(FOCUS_TAG) ? findById(level, data.getUUID(FOCUS_TAG)) : null;
-        if (isEnemy(level, boss, victim)) return victim;
-        victim = boss.getTarget();
-        if (isEnemy(level, boss, victim)) {
-            remember(data, victim);
-            return victim;
-        }
-        victim = level.getEntitiesOfClass(ServerPlayer.class,
+        LivingEntity previous = data.hasUUID(FOCUS_TAG)
+                ? findById(level, data.getUUID(FOCUS_TAG)) : null;
+        if (!isEnemy(level, boss, previous)) previous = null;
+        LivingEntity current = boss.getTarget();
+        if (previous == null && isEnemy(level, boss, current)) previous = current;
+        if (previous != null && boss.distanceToSqr(previous) <= SCAN_RANGE * SCAN_RANGE
+                && boss.tickCount % 10 != 0) return previous;
+        LivingEntity nearest = level.getEntitiesOfClass(ServerPlayer.class,
                 boss.getBoundingBox().inflate(SCAN_RANGE),
                 player -> isEnemy(level, boss, player)).stream()
                 .min(Comparator.comparingDouble(player -> player.distanceToSqr(boss)))
                 .orElse(null);
+        // Hysteresis avoids rapid multiplayer target-swaps, but a nearby
+        // opponent can replace a distant/stale focus without waiting for death.
+        if (previous != null && nearest != null && boss.distanceToSqr(previous)
+                <= Math.max(64.0D, boss.distanceToSqr(nearest) * 1.6D))
+            victim = previous;
+        else victim = nearest != null ? nearest : previous;
         if (victim != null) remember(data, victim);
         else data.remove(FOCUS_TAG);
         return victim;
@@ -90,7 +96,8 @@ public final class LindverTacticalAI {
         ShenronBossEntity owner = ShenronPhase4Controller.findOwner(boss);
         UUID ownerId = boss.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG)
                 ? boss.getPersistentData().getUUID(ShenronPhase4Controller.OWNER_TAG) : null;
-        return enemy != null && enemy != boss && enemy.isAlive() && enemy.level() == level
+        return enemy != null && enemy != boss && enemy.isAlive() && !enemy.isRemoved()
+                && enemy.level() == level
                 && (!boss.isPhaseFiveShadow()
                     || (boss.isPhaseFiveUltimateShadow()
                         ? ShenronPhase5LindverUltimateShadow.mayDamage(level, boss, enemy)
@@ -229,7 +236,7 @@ public final class LindverTacticalAI {
     public static boolean blinkNear(ServerLevel level, LindverEntity boss,
                                     LivingEntity target, boolean attackBlink) {
         if (!isEnemy(level, boss, target) || !boss.isAlive()
-                || boss.isSummoning() || ShenronStunHandler.isStunned(boss)) return false;
+                || (boss.isSummoning() && !com.bich.shenron.command.ForceSkillTest.active(boss)) || ShenronStunHandler.isStunned(boss)) return false;
         Vec3 look = target.getLookAngle();
         double baseAngle = Math.atan2(-look.z, -look.x);
         double[] angleOffsets = {0.0D, Math.PI / 4, -Math.PI / 4,

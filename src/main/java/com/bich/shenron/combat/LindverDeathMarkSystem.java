@@ -45,6 +45,13 @@ public final class LindverDeathMarkSystem {
 
     private LindverDeathMarkSystem() {}
 
+    /** Ultimate Laser directly mutates HP, so no LivingDamageEvent.Post is fired. */
+    public static void onDirectVoidHit(ServerLevel level, LindverEntity caster, LivingEntity victim) {
+        if (!BURST_IN_PROGRESS.get() && victim != null && victim.isAlive()
+                && LindverTacticalAI.isEnemy(level, caster, victim))
+            addStack(level, caster, victim);
+    }
+
     /** Count confirmed non-blocked impacts, including hits absorbed by golden hearts. */
     @SubscribeEvent
     public static void onLindverHit(LivingDamageEvent.Post event) {

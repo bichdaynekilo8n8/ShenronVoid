@@ -20,11 +20,20 @@ public final class CelestialTerrain extends SavedData {
     private final List<Job> jobs=new ArrayList<>();
     private final Set<Long> lighting=new HashSet<>();
     private static final class Job {
-        UUID owner;BlockPos center;final LinkedHashMap<Long,Integer> chunks=new LinkedHashMap<>();
+        UUID owner;BlockPos center;boolean cancelled;final LinkedHashMap<Long,Integer> chunks=new LinkedHashMap<>();
         Job(UUID owner,BlockPos p){this.owner=owner;center=p;}
     }
     public static CelestialTerrain get(ServerLevel level){return level.getDataStorage().computeIfAbsent(FACTORY,"shenronvoid_celestial_terrain");}
-    public boolean pending(UUID owner){return jobs.stream().anyMatch(j->j.owner.equals(owner));}
+    public boolean pending(UUID owner){return jobs.stream().anyMatch(j->j.owner.equals(owner)&&!j.cancelled);}
+    public void cancel(UUID owner) {
+        // Stop destruction, but finish lighting for any slice already changed.
+        for (Job job : List.copyOf(jobs)) if (job.owner.equals(owner)) {
+            job.cancelled = true;
+            job.chunks.entrySet().removeIf(entry -> entry.getValue() == 0);
+            if (job.chunks.isEmpty()) jobs.remove(job);
+            setDirty();
+        }
+    }
     public void enqueue(UUID owner,BlockPos center){
         if(pending(owner))return;
         Job job=new Job(owner,center);List<ChunkPos> positions=new ArrayList<>();
@@ -49,11 +58,12 @@ public final class CelestialTerrain extends SavedData {
         if(jobs.isEmpty()||lighting.size()>=6)return;
         long deadline=System.nanoTime()+4_000_000L;int scans=0;
         outer:for(Job job:List.copyOf(jobs))for(var entry:new ArrayList<>(job.chunks.entrySet())){
+            if (!jobs.contains(job)) break;
             if(System.nanoTime()>deadline||scans>=32768||lighting.size()>=6)break outer;
             ChunkPos cp=new ChunkPos(entry.getKey());
             LevelChunk chunk=level.getChunkSource().getChunkNow(cp.x,cp.z);if(chunk==null||lighting.contains(cp.toLong()))continue;
             int cursor=entry.getValue(),total=chunk.getSectionsCount()*4096;
-            while(cursor<total&&scans<32768){
+            while(cursor<total&&scans<32768&&jobs.contains(job)&&!job.cancelled){
                 int sectionIndex=cursor>>12,local=cursor&4095;
                 var section=chunk.getSections()[sectionIndex];
                 int sx=cp.getMinBlockX(),sy=level.getMinBuildHeight()+sectionIndex*16,sz=cp.getMinBlockZ();
@@ -87,7 +97,7 @@ public final class CelestialTerrain extends SavedData {
             // A save/unload may happen between slices: never serialize stale heightmaps as correct lighting.
             Heightmap.primeHeightmaps(chunk,EnumSet.allOf(Heightmap.Types.class));
             chunk.initializeLightSources();chunk.setLightCorrect(false);
-            if(cursor>=total){
+            if(cursor>=total||job.cancelled){
                 // A negative cursor is a completion receipt, retained until asynchronous relighting finishes.
                 entry.setValue(-1);lighting.add(cp.toLong());
                 Heightmap.primeHeightmaps(chunk,EnumSet.allOf(Heightmap.Types.class));chunk.initializeLightSources();
@@ -109,13 +119,13 @@ public final class CelestialTerrain extends SavedData {
         var data=new CelestialTerrain();var list=tag.getList("Jobs",Tag.TAG_COMPOUND);
         for(int i=0;i<list.size();i++){
             var n=list.getCompound(i);if(!n.hasUUID("Owner"))continue;
-            Job job=new Job(n.getUUID("Owner"),BlockPos.of(n.getLong("Center")));var chunks=n.getList("Chunks",Tag.TAG_COMPOUND);
+            Job job=new Job(n.getUUID("Owner"),BlockPos.of(n.getLong("Center")));job.cancelled=n.getBoolean("Cancelled");var chunks=n.getList("Chunks",Tag.TAG_COMPOUND);
             for(int j=0;j<chunks.size();j++){var c=chunks.getCompound(j);job.chunks.put(c.getLong("Pos"),Math.max(0,c.getInt("Cursor")));}
             if(!job.chunks.isEmpty())data.jobs.add(job);
         }return data;
     }
     @Override public CompoundTag save(CompoundTag tag,HolderLookup.Provider registries){
-        ListTag list=new ListTag();for(Job job:jobs){var n=new CompoundTag();n.putUUID("Owner",job.owner);n.putLong("Center",job.center.asLong());ListTag chunks=new ListTag();
+        ListTag list=new ListTag();for(Job job:jobs){var n=new CompoundTag();n.putUUID("Owner",job.owner);n.putLong("Center",job.center.asLong());n.putBoolean("Cancelled",job.cancelled);ListTag chunks=new ListTag();
             job.chunks.forEach((key,cursor)->{var c=new CompoundTag();c.putLong("Pos",key);c.putInt("Cursor",Math.max(0,cursor));chunks.add(c);});n.put("Chunks",chunks);list.add(n);
         }tag.put("Jobs",list);return tag;
     }

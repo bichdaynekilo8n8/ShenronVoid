@@ -32,6 +32,8 @@ public final class ShenronCombatFoundationSmokeTest {
     private static Path checkpoint;
     private static long resumeAt,deathStarted=-1;
     private static int checks,expected;
+    private static final java.util.List<ShenronBossEntity> shieldProbes = new java.util.ArrayList<>();
+    private static long shieldBrokenAt;
     private static boolean suppressLaser, attemptForeignHeal;
     private static boolean started,restarted,chunkReloaded,deathReloaded,finished;
     private static void check(boolean pass,String message) {
@@ -70,6 +72,7 @@ public final class ShenronCombatFoundationSmokeTest {
         for(Entity actor:level.getAllEntities())if(actor instanceof ShenronBossEntity||actor instanceof Pig)old.add(actor);
         for(Entity actor:old)actor.discard();
         attacker=EntityType.PIG.create(level);check(attacker!=null,"attacker factory");
+        attacker.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);attacker.setHealth(1000);
         attacker.setPos(8,200,8);attacker.setNoAi(true);attacker.setNoGravity(true);level.addFreshEntity(attacker);
         if(Files.exists(checkpoint)) {
             var saved=NbtIo.readCompressed(checkpoint,NbtAccounter.unlimitedHeap());expected=saved.getInt("ShenronFinalRageTicks");
@@ -92,6 +95,15 @@ public final class ShenronCombatFoundationSmokeTest {
         } catch(ReflectiveOperationException e){throw new AssertionError(e);}
     }
     private static void damageAndPhaseChecks() {
+        shieldBrokenAt = level.getGameTime();
+        for (int phase : new int[]{1, 2, 3, 5}) {
+            var probe = fresh(phase);
+            probe.setShield(10);probe.getRandom().setSeed(0);
+            probe.hurt(attack(), 100);
+            near(probe.getShield(), 0, "timer fixture break phase " + phase);
+            check(probe.getShieldRegenerationDelay() == 200, "all phases regenerate in 200 ticks");
+            shieldProbes.add(probe);
+        }
         var b=fresh(1);float initial=b.getShield();b.hurt(attack(),1000000);
         near(b.getShield(),initial-100,"one shield deduction");near(b.getHealth(),1000,"no HP loss through shield");
         for(float invalid:new float[]{-1,Float.NaN,Float.POSITIVE_INFINITY})b.hurt(attack(),invalid);
@@ -108,8 +120,10 @@ public final class ShenronCombatFoundationSmokeTest {
         b.healFromDesignedMechanic(5);near(b.getHealth(),450,"authored heal preserved");
         float before=b.getShield();b.setShield(Float.NaN);near(b.getShield(),before,"NaN shield write ignored");b.discard();
         b=fresh(2);b.setShield(1000);
+        Vec3 laserTargetStart=attacker.position();attacker.setPos(12,200,12);
         suppressLaser=true;laser(b);near(b.getShield(),1000,"zero-damage laser cannot heal shield");
         suppressLaser=false;laser(b);near(b.getShield(),1130,"successful laser heals once");
+        attacker.setPos(laserTargetStart.x,laserTargetStart.y,laserTargetStart.z);
         attacker.setHealth(attacker.getMaxHealth());b.discard();
         for(int phase:new int[]{1,2,3}) {
             b=fresh(phase);expose(b,1);b.hurt(attack(),100);
@@ -119,6 +133,10 @@ public final class ShenronCombatFoundationSmokeTest {
             check(b.getCombatPhase()==phase+1,"phase reload");near(b.getHealth(),b.getMaxHealth(),"reload HP");
             near(b.getShield(),b.getMaxShield(),"reload shield");b.discard();
         }
+        b=fresh(5);hp(b, 1234.25F);b.setShield(222.5F);
+        var partial = b.saveWithoutId(new CompoundTag());b.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        b=load(partial);near(b.getHealth(),1234.25F,"partial HP roundtrip");
+        near(b.getShield(),222.5F,"partial shield roundtrip");b.discard();
         rage=fresh(5);var copy=ModEntities.SHENRON.get().create(level);check(copy!=null,"clone factory");
         copy.initializeShadowClone(rage);copy.setPos(4,200,5);level.addFreshEntity(copy);
         check(ShenronOrbitalShields.summon(rage),"orbital fixture");
@@ -130,7 +148,17 @@ public final class ShenronCombatFoundationSmokeTest {
         float allyShield=rage.getShield();rage.hurt(copy.damageSources().mobAttack(copy),100);
         near(rage.getShield(),allyShield,"allied damage blocked");
         var shot=new Snowball(level,rage);level.addFreshEntity(shot);
-        check(ShenronPhase5MeteorShower.begin(rage),"meteor fixture");expose(rage,1);rage.hurt(attack(),100);
+        check(ShenronPhase5MeteorShower.begin(rage),"meteor fixture");
+        try {
+            var apply = ShenronAbyssVortex.class.getDeclaredMethod("apply", ServerLevel.class, LivingEntity.class, ShenronBossEntity.class);
+            apply.setAccessible(true);apply.invoke(null, level, attacker, rage);
+        } catch (ReflectiveOperationException ex) { throw new AssertionError(ex); }
+        check(attacker.hasEffect(com.bich.shenron.registry.ModMobEffects.VORTEX), "vortex status fixture");
+        rage.markSilverAfterglow(attacker, 100, 1);
+        CelestialTerrain.get(level).enqueue(rage.getUUID(), rage.blockPosition());
+        expose(rage,1);rage.hurt(attack(),100);
+        check(!attacker.hasEffect(com.bich.shenron.registry.ModMobEffects.VORTEX), "vortex DoT removed immediately");
+        check(!CelestialTerrain.get(level).pending(rage.getUUID()), "terrain task cancelled");
         check(rage.isFinalRage()&&rage.getFinalRageTicks()==0,"lethal enters rage at zero");
         check(copy.isRemoved()&&shot.isRemoved(),"summon/projectile immediate cleanup");
         check(!ShenronPhase5MeteorShower.active(rage),"meteor lease erased");near(rage.getHealth(),1,"fatal retains 1HP");
@@ -138,6 +166,18 @@ public final class ShenronCombatFoundationSmokeTest {
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)public static void tick(LevelTickEvent.Post e)throws Exception {
         if(!ENABLED||finished||e.getLevel()!=level)return;
+        if (!shieldProbes.isEmpty()) {
+            long elapsed = level.getGameTime() - shieldBrokenAt;
+            for (var probe : java.util.List.copyOf(shieldProbes)) {
+                if (elapsed < 200) near(probe.getShield(), 0, "no early shield regeneration");
+                else {
+                    near(probe.getShield(), probe.getMaxShield(), "full shield exactly at 200 ticks");
+                    probe.discard();shieldProbes.remove(probe);
+                }
+                if (elapsed < 20) check(probe.isHpDamageLocked(), "break protection lasts 20 ticks");
+                else check(!probe.isHpDamageLocked(), "break protection expires at 20 ticks");
+            }
+        }
         if(!started){if(!level.isPositionEntityTicking(attacker.blockPosition()))return;started=true;damageAndPhaseChecks();return;}
         if(rage==null) {
             if(level.getGameTime()<resumeAt)return;rage=load(unloaded);unloaded=null;
@@ -145,15 +185,27 @@ public final class ShenronCombatFoundationSmokeTest {
             chunkReloaded=true;return;
         }
         if(rage.isFinalRage()) {
-            expected++;check(rage.getFinalRageTicks()==expected,"one advance per level tick");
+            expected++;
+            check(rage.getFinalRageTicks()==expected,"one advance per level tick actual="+rage.getFinalRageTicks()+" expected="+expected+" ticking="+level.isPositionEntityTicking(rage.blockPosition()));
             near(rage.getHealth(),RealityRules.rageHealth(6400,expected),"linear healing");rage.advanceFinalRage();
             check(rage.getFinalRageTicks()==expected,"duplicate callback cannot advance");
             Vec3 pos=rage.position();rage.knockback(20,1,1);rage.push(1,1,1);rage.teleportTo(100,100,100);
             check(!rage.randomTeleport(100,100,100,false),"random teleport blocked");
+            rage.setPos(90, 90, 90);rage.moveTo(80, 80, 80, 0, 0);rage.setPosRaw(70,70,70);
             check(rage.position().equals(pos)&&rage.getDeltaMovement().lengthSqr()==0,"knockback/teleport blocked");
             rage.hurt(attack(),Float.MAX_VALUE);rage.die(attack());rage.heal(999);rage.setHealth(0);
             ShenronStunHandler.stun(rage,200,10);check(!ShenronStunHandler.isStunned(rage),"stun blocked");
             check(!ShenronCombatDamage.hitLaser(rage,attacker),"attack helper blocked");
+            check(!ShenronCombatDamage.hitPhase3ThrowCollision(rage, attacker), "delayed throw blocked");
+            near(ShenronCombatDamage.hitPhase3Drain(rage, attacker), 0, "delayed drain blocked");
+            check(!ShenronCombatDamage.hitUncappedSword(rage, attacker), "delayed sword blocked");
+            check(!ShenronSwordDamage.apply(rage, attacker, 1), "raw sword blocked");
+            if (expected == 1) {
+                var annihilate=ShenronPhase5AbsoluteAnnihilation.class.getDeclaredMethod("annihilate", ServerLevel.class, ShenronBossEntity.class, LivingEntity.class);
+                annihilate.setAccessible(true);float beforeAnnihilation=attacker.getHealth();
+                annihilate.invoke(null, level, rage, attacker);
+                near(attacker.getHealth(), beforeAnnihilation, "deferred generic-kill wave blocked");
+            }
             check(!attacker.hurt(rage.damageSources().mobAttack(rage),1),"lingering damage blocked");
             near(rage.getHealth(),RealityRules.rageHealth(6400,expected),"rage health protected");
             if(expected==100&&!chunkReloaded){unloaded=rage.saveWithoutId(new CompoundTag());rage.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);rage=null;resumeAt=level.getGameTime()+20;return;}
@@ -165,6 +217,12 @@ public final class ShenronCombatFoundationSmokeTest {
             if(deathStarted<0) {
                 expected++;check(expected==400&&rage.getFinalRageTicks()==400,"death exactly at tick 400");
                 check(rage.isDeathCharging(),"rage enters existing Death");
+                check(!ShenronCombatDamage.hitLaser(rage, attacker), "no laser after rage");
+                check(!attacker.hurt(rage.damageSources().mobAttack(rage), 1), "stale attack cannot resume during Death");
+                attacker.invulnerableTime = 0;
+                float waveHealth = attacker.getHealth();
+                check(rage.dealDeathShockwaveDamage(attacker, 1), "authored Death damage preserved");
+                check(attacker.getHealth() < waveHealth, "Death wave deals real damage");
                 check(rage.saveWithoutId(new CompoundTag()).getBoolean("ShenronFinalRageUsed"),"one-shot latch saved");deathStarted=level.getGameTime();
             }
             if(!deathReloaded&&level.getGameTime()-deathStarted==40) {

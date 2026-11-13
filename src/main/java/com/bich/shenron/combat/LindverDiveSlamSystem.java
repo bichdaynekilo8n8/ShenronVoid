@@ -226,6 +226,8 @@ public final class LindverDiveSlamSystem {
     /** The launch and landing points are computed exactly once, at cast time. */
     private static JumpPlan calculateJump(ServerLevel level, LindverEntity caster,
                                           LivingEntity target) {
+        if (com.bich.shenron.command.ForceSkillTest.active(caster))
+            return new JumpPlan(caster.position(), target.position(), 5.3D);
         if (!LindverTacticalAI.isEnemy(level, caster, target)
                 || isActive(caster) || !caster.onGround()
                 || caster.distanceToSqr(target) > MAX_CAST_RANGE * MAX_CAST_RANGE

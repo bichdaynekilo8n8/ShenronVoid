@@ -130,6 +130,11 @@ dependencies {
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"
 }
 
+// ModDev supplies Minecraft to the main source set; combat regression tests
+// also exercise SavedData and NBT types from that same runtime.
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
+
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
 }

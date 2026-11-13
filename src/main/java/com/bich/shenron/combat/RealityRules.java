@@ -15,7 +15,7 @@ public final class RealityRules {
         double result = 2.0D * base - actual;
         return Double.isFinite(result) ? Math.max(0.0D, result) : actual;
     }
-    public static float rageProgress(double elapsed) { return (float)Math.max(0,Math.min(1,elapsed/RAGE_TICKS)); }
+    public static float rageProgress(double elapsed) { return Double.isNaN(elapsed) ? 0F : (float)Math.max(0,Math.min(1,elapsed/RAGE_TICKS)); }
     /** Five percent of maximum health per second for exactly twenty seconds. */
     public static float rageHealth(float maximumHealth, double elapsed) {
         if (!Float.isFinite(maximumHealth) || maximumHealth <= 0.0F) return 1.0F;

@@ -36,27 +36,38 @@ public final class LindverUltimateLaserRenderer {
         if (length <= 0) return;
         double time = age + partialTick;
         boolean fire = entity.getUltimateLaserPhase() == 2;
+        // The last pulse lands at tick 150. Release the beam over the final
+        // eight visual ticks; never shrink the locked warning/hit envelope.
+        float fade = fire ? ShenronVisualBudget.envelope(
+                time - LindverUltimateLaserRules.CHARGE_TICKS,
+                LindverUltimateLaserRules.FIRE_TICKS, 0, 8) : 1.0F;
         VertexConsumer out = buffers.getBuffer(RenderType.dragonRays());
         double radius = LindverUltimateLaserRules.RADIUS;
         // The OUTER four-sided prism is the exact server hit volume, including flat end caps.
         tube(out, stack, origin, forward, side, up, length, radius, 4,
-                fire ? 0x666D16EE : 0x20FF2948, Math.PI / 4);
+                faded(fire ? 0x666D16EE : 0x20FF2948, fade), Math.PI / 4);
         // Four bright warning rails expose the entire dodging envelope even with particles disabled.
         for (int i = 0; i < 4; i++) {
             double angle = Math.PI/4 + i*Math.PI/2;
             Vec3 rail = origin.add(side.scale(Math.cos(angle)*radius*Math.sqrt(2)))
                     .add(up.scale(Math.sin(angle)*radius*Math.sqrt(2)));
-            tube(out, stack, rail, forward, side, up, length, .025, 4, 0xA0FF486B, Math.PI/4);
+            tube(out, stack, rail, forward, side, up, length, .025, 4,
+                    faded(0xA0FF486B, fade), Math.PI/4);
         }
         if (fire) {
-            tube(out, stack, origin, forward, side, up, length, radius*.72, 12, 0xBCAE52FF, 0);
-            tube(out, stack, origin, forward, side, up, length, radius*.36, 12, 0xEEFFF0FF, 0);
+            tube(out, stack, origin, forward, side, up, length, radius*.72, 12,
+                    faded(0xBCAE52FF, fade), 0);
+            tube(out, stack, origin, forward, side, up, length, radius*.36, 12,
+                    faded(0xEEFFF0FF, fade), 0);
         } else {
             double charge = Math.min(1, time / LindverUltimateLaserRules.CHARGE_TICKS);
             tube(out, stack, origin, forward, side, up, .75, .12 + .58*charge,
                     12, 0xC0E560FF, time*.06);
             tube(out, stack, origin, forward, side, up, length, .018, 4, 0xA0FF7384, 0);
         }
+    }
+    private static int faded(int argb, float envelope) {
+        return (ShenronVisualBudget.alpha(argb >>> 24, envelope) << 24) | (argb & 0x00FFFFFF);
     }
     private static void tube(VertexConsumer out, PoseStack stack, Vec3 origin, Vec3 forward,
                               Vec3 side, Vec3 up, double length, double radius, int sides,

@@ -7,11 +7,21 @@ public final class ShenronTacticalRules {
     public static boolean enabled(int phase) { return phase == 0 || phase == 2 || phase == 3; }
     public record Situation(double distance, double horizontal, double height, boolean sight,
                             double health, double shield, boolean blocking, boolean moving,
-                            boolean airborne, ShenronCombatMemory.Profile learned) { }
+                            boolean airborne, int nearbyEnemies,
+                            ShenronCombatMemory.Profile learned) {
+        /** Preserve the signature used by older tactical tests/integrations. */
+        public Situation(double distance, double horizontal, double height, boolean sight,
+                         double health, double shield, boolean blocking, boolean moving,
+                         boolean airborne, ShenronCombatMemory.Profile learned) {
+            this(distance, horizontal, height, sight, health, shield, blocking,
+                    moving, airborne, 1, learned);
+        }
+    }
 
     /** Additional spatial gates, applied after the existing phase/resource/cooldown gates. */
     public static boolean suitable(String skill, Situation s) {
-        if (!Double.isFinite(s.distance) || !Double.isFinite(s.height)) return false;
+        if (!Double.isFinite(s.distance) || !Double.isFinite(s.height)
+                || !Double.isFinite(s.horizontal) || s.distance < 0 || s.horizontal < 0) return false;
         return switch (skill) {
             case "INHERITED_SLASH" -> s.sight && s.distance <= 28;
             case "SKY_LASERS", "SHADOW_CLONES" -> s.distance <= 32;
@@ -54,6 +64,21 @@ public final class ShenronTacticalRules {
             case "SHADOW_CLONES", "PHASE3_CLONES" -> s.shield < 0.3 || s.health < 0.5 ? 1.45 : 1;
             default -> 1;
         };
+        // A crowd is a good reason to control space; a single opponent is not.
+        if (s.nearbyEnemies >= 2 && switch (skill) {
+            case "AREA_CURSE", "ABYSS_NOVA", "COUNTER_BURST", "TORNADO_FIELD",
+                 "BLACK_HOLE", "SKY_LASERS", "RADIAL_SLASH" -> true;
+            default -> false;
+        }) factor *= 1.0D + Math.min(0.75D, 0.25D * (s.nearbyEnemies - 1));
+        // A low shield should encourage safe control/recovery, not long casts
+        // that leave Shenron surrounded without defensive options.
+        if (s.shield < 0.30D) {
+            if (skill.equals("VOID_TELEPORT") && (s.distance < 7 || !s.sight)) factor *= 1.35D;
+            if (skill.equals("INHERITED_HEAL") || skill.equals("REFLECT_SHIELD")) factor *= 1.4D;
+            if (skill.equals("THROAT_GRAB") && s.nearbyEnemies > 1) factor *= 0.65D;
+        }
+        if (!s.sight && (skill.equals("DARK_METEOR") || skill.equals("TORNADO_FIELD")))
+            factor *= 1.35D;
         if (s.shield < 0.3 && (skill.equals("GIANT_SWORD") || skill.equals("GIANT_ARROW"))) factor *= 0.6;
         return factor;
     }

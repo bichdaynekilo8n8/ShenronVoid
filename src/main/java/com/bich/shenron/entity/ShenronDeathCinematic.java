@@ -143,7 +143,7 @@ public final class ShenronDeathCinematic {
             if (!Double.isFinite(amount) || amount <= 0.0D
                     || !boss.markDeathShockwaveHit(victim.getUUID())) continue;
             victim.invulnerableTime = 0;
-            victim.hurt(boss.damageSources().source(ModDamageTypes.SHENRON_VOID, boss),
+            boss.dealDeathShockwaveDamage(victim,
                     (float) Math.min(amount, Float.MAX_VALUE));
             Vec3 away = new Vec3(offset.x, 0.0D, offset.z).normalize();
             victim.push(away.x * (2.2D + 1.5D * proximity),

@@ -9,6 +9,10 @@ public final class LindverUltimateLaserRules {
 
     public static boolean firing(long age) { return age >= CHARGE_TICKS && age < TOTAL_TICKS; }
     public static boolean pulse(long age) { return firing(age) && (age - CHARGE_TICKS) % PULSE_INTERVAL == 0; }
+    /** A vanished/dead target cancels even after the bearing was locked. */
+    public static boolean mustCancelForTarget(long age, boolean validTarget, boolean inChargeRange) {
+        return !validTarget || (age <= CHARGE_TICKS && !inChargeRange);
+    }
     public static float damage(float maximumHealth) {
         return (float) Math.min(Float.MAX_VALUE,
                 99.0D + 0.99D * (Float.isFinite(maximumHealth) ? Math.max(0.0D, maximumHealth) : 0.0D));

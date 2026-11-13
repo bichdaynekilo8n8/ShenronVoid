@@ -1,44 +1,44 @@
-# Combat Foundation P0 — 06/11/2026
+# Combat Foundation P0 — 07/11/2026
 
-Áp dụng lên đúng bản `src(20261106-074545).zip`: giải nén ZIP bản vá vào thư mục gốc dự án, chấp nhận ghi đè. Gói chỉ chứa file sửa/thêm; không có toàn bộ source, thư viện, class hay cấu hình máy kiểm thử.
+Gốc: `src(20261107-135611).zip`. Giải nén bản vá tại thư mục gốc dự án để ghi đè `src/`. Không có dependency, JAR, cấu hình máy thử hoặc source không đổi trong ZIP.
 
-## Đã sửa
+**Sửa:** hồi Shield toàn bộ Phase sau 200 tick; bảo vệ lúc vỡ đủ 20 tick; khóa helper/đòn nhiều thành phần và damage tồn đọng khi combat bị khóa; hủy Vortex, Afterglow, kiếm, sóng hủy diệt và công việc địa hình (giữ hoàn tất relight cho phần đã sửa). Bảo vệ đồng minh hai chiều. Rage chặn cả `moveTo`/`setPosRaw`; tracker không mất boss khi tạm đổi trạng thái tracking. Cleanup được chạy lại sau NBT load. Giữ pipeline Incoming/Pre sẵn có cho damage cap, Shield và kháng HP, không thêm điểm trừ damage.
 
-- Từ chối damage âm/NaN/vô hạn, miễn nhiễm và sát thương đồng minh trước mọi pool Shield; giới hạn 100 trước khi vào vanilla/Orbital Shield. Ether Shield dùng giới hạn đồng thời 100 và 12% Shield tối đa, thống nhất mọi Phase. Giữ cơ chế khóa đòn, bảo vệ lúc vỡ và lịch hồi Shield hiện có.
-- Giữ một điểm trừ Shield tại Incoming và một điểm áp dụng kháng HP tại Pre. Laser/Meteor chỉ tạo hồi Shield khi đòn thực sự làm giảm HP hoặc absorption; đòn bị hủy hoặc damage bằng 0 không tạo hồi Shield. Hồi Shield tự nhiên và kỹ năng hồi chủ động vẫn giữ nguyên.
-- Khóa MAX_HEALTH và chặn tăng HP tùy ý, kể cả listener cố chèn hồi máu vào trong sự kiện damage. Giữ hồi máu kế thừa, hút máu và hồi máu có chủ đích của Reality Inversion qua đường ghi được cho phép. Không đổi công thức damage/animation của các chiêu.
-- Final Rage lưu số tick đã chạy thay vì suy từ giờ thế giới: 400 tick mô phỏng khi boss được tick, không cộng thời gian chunk không hoạt động. Hồi tuyến tính 5% HP tối đa/20 tick, bảo vệ callback trùng, lưu cờ dùng một lần và tiến độ qua NBT. Đủ 400 tick chuyển vào chuỗi Death cũ một lần.
-- Khóa helper gây sát thương, đòn đang cast, Meteor tồn đọng, Scythe, vùng tác động và summon/projectile thuộc boss; chặn copy có owner đã vào Rage/Death hoặc đổi Phase. Rage chặn knockback, push, teleport thường, đổi dimension và randomTeleport; stun cũ được giải phóng.
-- Nạp HP từ trường Health gốc trong NBT, không dùng HP đã bị vanilla clamp tạm trong lúc load. Khôi phục theo mức tối đa của Phase để tránh mất HP khi reload các Phase trên 1024 HP. Giá trị NaN không làm vỡ Shield.
-
-## Kết quả thực tế
-
-Bản gửi chỉ có `src`, thiếu build.gradle/wrapper. Kiểm tra bằng harness Gradle tạm, Java 21.0.9, NeoForge 21.1.219 (Minecraft 1.21.1), GeckoLib 4.8.4; không đưa harness máy kiểm thử vào bản vá.
-
-| Kiểm tra | Kết quả |
+| Kiểm tra đã chạy | Kết quả |
 |---|---|
-| compileJava + compileTestJava | PASS |
-| JUnit | 38 test; 0 lỗi, 0 thất bại, 0 bỏ qua |
-| Số học 100 damage/12%, dữ liệu không hợp lệ, kháng chỉ tác động HP | PASS |
-| Server: Shield trừ một lần, vỡ không tràn HP, bảo vệ khi vỡ, kháng HP đúng một lần, listener không thể tự hồi HP | PASS |
-| Server: laser damage 0 không hồi Shield; laser trúng hồi đúng một lần; đồng minh/void không làm mất Shield | PASS |
-| Server: đòn kết liễu P1→thức tỉnh P2, P2→P3, P3→P4; HP/Shield qua NBT reload | PASS |
-| Server: Rage tick 0→400, callback trùng, khóa damage/HP/stun/push/teleport, cleanup summon/projectile/Meteor | PASS |
-| Unload/reload logic | PASS: save/load NBT và RemovalReason.UNLOADED_TO_CHUNK, có 20 world tick vắng entity ở tick Rage 100 |
-| Restart tiến trình | PASS: lưu checkpoint NBT tại tick 200, dừng JVM, tiến trình server mới nạp lại tick 200 và tiếp tục |
-| Death sau Rage + reload khi đang Death | PASS: vào Death tại tick 400, reload lúc đang charge, boss bị xóa ở cuối chuỗi; không Rage lần hai |
-| Init script kiểm thử | PASS cấu hình Gradle |
-| runClient | ĐÃ THỬ, chưa vào game: DevLaunch 1.0.2 không có trong cache offline; launcher báo ClassNotFoundException: net.neoforged.devlaunch.Main |
+| `./gradlew clean build --stacktrace --console=plain` | PASS; 41 JUnit test, 0 fail/error/skip |
+| Combat Foundation: cap, Shield, kháng HP, dữ liệu lỗi, Rage, queue đồng thời/reentrant | 7/7 JUnit PASS |
+| Server NeoForge: immunity, đồng minh, Shield không tràn HP, khóa MAX_HEALTH, laser trúng/hủy, P1→P2→P3→P4, HP/Shield NBT | PASS |
+| Server: Shield bảo vệ 20 tick/hồi đầy đúng 200 tick ở P1/2/3/5 | PASS |
+| Server: Rage 400 tick, khóa kỹ năng/raw sword/generic-kill wave/knockback/teleport/setPosRaw, unload/reload NBT, restart ở tick 200, Death/reload/removed một lần | PASS |
+| Python regression | 9/10 PASS; harness Phase 4 có 63 lỗi stub, tái hiện đúng 63 lỗi trên ZIP gốc |
 
-Log marker server của lượt cuối: `COMBAT_P0_DAMAGE_PHASE_PASS checks=67`, `COMBAT_P0_RESTART_CHECKPOINT checks=1871`, `COMBAT_P0_RESTART_RESUMED ticks=200`, `COMBAT_P0_PASS checks=2506 rageTicks=400 restart=true deathRemoved=true`. Đây là số assertion trong vòng lặp, không phải số test độc lập.
+Marker thực tế: `COMBAT_P0_DAMAGE_PHASE_PASS checks=97`; `COMBAT_P0_RESTART_CHECKPOINT checks=4302`; `COMBAT_P0_RESTART_RESUMED ticks=200`; `COMBAT_P0_PASS checks=3306 rageTicks=400 restart=true deathRemoved=true`. Số checks là assertion, không phải số test độc lập.
 
-**Giới hạn cần phân biệt:** server thực có chạy cả hai tiến trình, nhưng fixture tạm bỏ yêu cầu AttributeFix trong metadata sinh ra vì máy không có dependency đó; khóa MAX_HEALTH của chính mod vẫn chạy. Metadata/dependency trong source gửi lại không bị đổi. Chưa xác minh cả modpack có AttributeFix, việc unload chunk tự nhiên/khôi phục entity trực tiếp từ file chunk, nhiều người chơi, bossbar/animation trên client và tương tác với mọi mod bên ngoài. Restart đã kiểm tra qua checkpoint NBT của entity, không chứng nhận mọi đường lưu world/chunk.
+**Môi trường/giới hạn:** ZIP chỉ có `src`, nên build bằng harness tạm: Java 21.0.13, NeoForge 21.1.219, GeckoLib 4.8.4, AttributeFix 21.1.3 + Bookshelf 21.1.81 + Prickle 21.1.11. Có fallback nhận diện đường dẫn Java cho NeoForm trong sandbox; không sửa mã Minecraft hay đưa harness vào ZIP. Restart kiểm tra bằng checkpoint NBT entity giữa hai JVM; unload kiểm tra qua `UNLOADED_TO_CHUNK` và 20 world tick vắng entity. Chưa xác minh unload chunk tự nhiên/tái nạp trực tiếp từ chunk, client/bossbar/animation, multiplayer hoặc mọi mod bên ngoài. Harness Phase 4 cũ còn lỗi stub nêu trên; production code biên dịch thành công.
 
-## Chạy lại trong dự án đầy đủ
+**Chạy lại trong dự án đầy đủ:** `./gradlew -I src/test/combat-foundation.gradle test`; chạy `./gradlew -I src/test/combat-foundation.gradle -PcombatP0Smoke=true runCombatP0` hai lần trên world thử mới (lần 1 dừng ở checkpoint, lần 2 hoàn tất). Không bật property smoke khi build bản chơi.
 
-```powershell
-.\gradlew.bat -I src/test/combat-foundation.gradle test
-.\gradlew.bat -I src/test/combat-foundation.gradle -PcombatP0Smoke=true runCombatP0
+**File thêm/sửa:**
+
+```text
+src/main/java/com/bich/shenron/combat/CelestialTerrain.java
+src/main/java/com/bich/shenron/combat/RealityRules.java
+src/main/java/com/bich/shenron/combat/ShenronAbyssVortex.java
+src/main/java/com/bich/shenron/combat/ShenronCombatDamage.java
+src/main/java/com/bich/shenron/combat/ShenronFinalRage.java
+src/main/java/com/bich/shenron/combat/ShenronIntegrityHandler.java
+src/main/java/com/bich/shenron/combat/ShenronPhase3SkillSystem.java
+src/main/java/com/bich/shenron/combat/ShenronPhase5AbsoluteAnnihilation.java
+src/main/java/com/bich/shenron/combat/ShenronSilverAfterglow.java
+src/main/java/com/bich/shenron/combat/ShenronSwordDamage.java
+src/main/java/com/bich/shenron/entity/ShenronBossEntity.java
+src/main/java/com/bich/shenron/entity/ShenronDeathCinematic.java
+src/main/java/com/bich/shenron/entity/ShenronGiantSwordEntity.java
+src/main/java/com/bich/shenron/mixin/EntityCombatLockMixin.java
+src/main/resources/shenronvoid.mixins.json
+src/smokeTest/java/com/bich/shenron/combat/ShenronCombatFoundationSmokeTest.java
+src/test/COMBAT_FOUNDATION_P0.md
+src/test/java/com/bich/shenron/combat/ShenronCombatFoundationTest.java
+src/test/python/ultimate_laser_harness.py
 ```
-
-Lệnh server tạo run `combatP0` trong `run-combat-p0`, chỉ dùng world thử nghiệm. Sau checkpoint tick 200 và server tự dừng, chạy lại chính lệnh đó để hoàn thành bài test restart/Death. Muốn chạy từ đầu, dùng thư mục world thử nghiệm mới. Cần dependency, EULA và cấu hình chạy server thông thường của dự án. Init script không thay thế build.gradle, chỉ thêm JUnit/classpath và nguồn smoke khi bật property; không dùng property smoke khi build bản chơi.

@@ -1,6 +1,7 @@
 package com.bich.shenron.client.event;
 
 import com.bich.shenron.combat.RealityInversion;
+import com.bich.shenron.client.renderer.ShenronVisualBudget;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -12,6 +13,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import java.util.Comparator;
 
 /** Counter-rotating 3D lattice with the actual 36x36 boundary; no world/shader mutation. */
 @EventBusSubscriber(modid="shenronvoid",value=Dist.CLIENT)
@@ -24,9 +26,16 @@ public final class RealityInversionVisuals {
         var buffers=mc.renderBuffers().bufferSource();VertexConsumer out=buffers.getBuffer(RenderType.dragonRays());
         float partial=e.getPartialTick().getGameTimeDeltaPartialTick(false);double now=mc.level.getGameTime()+partial;
         Vec3 camera=e.getCamera().getPosition();PoseStack stack=e.getPoseStack();
-        for(var f:fields){
-            if(now>=f.end()||f.center().distanceToSqr(camera)>160D*160D)continue;
-            double fade=Math.max(0,Math.min(1,Math.min((now-f.start())/8,(f.end()-now)/8)));
+        // Multiplayer: cap the expensive inner lattice to three nearest fields.
+        // Authoritative server inversion and the 36-block boundary are untouched.
+        for(var f:fields.stream().filter(field -> now >= field.start() && now < field.end())
+                .filter(field -> field.center().distanceToSqr(camera) <= 160D * 160D)
+                .sorted(Comparator.comparingDouble(
+                        field -> field.center().distanceToSqr(camera))).limit(3).toList()){
+            int detail=ShenronVisualBudget.segments(f.center().distanceToSqr(camera));
+            if(now>=f.end()||detail==0)continue;
+            float fade=ShenronVisualBudget.envelope(now-f.start(),f.end()-f.start(),8,8);
+            if(fade<=0)continue;
             Vec3 center=f.center();var owner=mc.level.getEntity(f.entityId());if(owner!=null)center=owner.getPosition(partial);
             stack.pushPose();stack.translate(center.x-camera.x,center.y-camera.y,center.z-camera.z);
             int color=((int)(155*fade)<<24)|0xBCA3FF;
@@ -37,8 +46,9 @@ public final class RealityInversionVisuals {
                 if(y==-18)line(out,stack,new Vec3(Math.cos(a)*18*Math.sqrt(2),-18,Math.sin(a)*18*Math.sqrt(2)),
                     new Vec3(Math.cos(a)*18*Math.sqrt(2),18,Math.sin(a)*18*Math.sqrt(2)),.055,color);
             }
-            for(int plane=0;plane<3;plane++)for(int i=0;i<48;i++){
-                double a=i*Math.PI/24+now*(plane==1?-.045:.035),b=a+Math.PI/24;
+            int segments=detail>=64?48:detail>=32?24:12;
+            for(int plane=0;plane<3;plane++)for(int i=0;i<segments;i++){
+                double a=i*Math.PI*2/segments+now*(plane==1?-.045:.035),b=a+Math.PI*2/segments;
                 Vec3 p=orbit(a,plane),q=orbit(b,plane);line(out,stack,p,q,.035,color);
             }
             stack.popPose();

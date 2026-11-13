@@ -22,6 +22,7 @@ public final class ShenronOrbitalShields {
                 && !boss.isDeathLanding() && !boss.isDeathCinematic();
     }
     public static boolean canSummon(ShenronBossEntity boss) {
+        if (com.bich.shenron.command.ForceSkillTest.active(boss)) return true;
         return !boss.level().isClientSide && valid(boss) && !boss.hasOrbitalShields();
     }
     public static boolean summon(ShenronBossEntity boss) {
