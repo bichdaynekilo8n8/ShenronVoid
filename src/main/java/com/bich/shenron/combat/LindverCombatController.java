@@ -72,7 +72,7 @@ public final class LindverCombatController {
     private static final String RECOVERY_TARGET_TAG = "ShenronVoidLindverRecoveryTarget";
     public static final String OWNER_MISSING_TICKS_TAG = "ShenronVoidLindverOwnerMissingTicks";
     private static final String MODE_COOLDOWN_PREFIX = "ShenronVoidLindverModeCooldown";
-    private static final String MISSED_SKILL_PREFIX = "ShenronVoidLindverEligibleMisses";
+
     private static final String LATE_CAST_START = "ShenronVoidLindverLateCastStart";
     private static final String LATE_CAST_DEADLINE = "ShenronVoidLindverLateCastDeadline";
     private static final String MID_CAST_DEADLINE = "ShenronVoidLindverMidCastDeadline";
@@ -918,6 +918,7 @@ public final class LindverCombatController {
                 .eligible(14,LindverTacticalAI.context(lindver,target),decisionTime))
                 &&LindverUltimateLaserSystem.canStart(level, lindver, target)
                 && LindverUltimateLaserSystem.start(level, lindver, target)) {
+            recordCoverage(lindver,"14");
             data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
             data.putInt(ATTACK_MODE_TAG, ATTACK_ULTIMATE_LASER);
             data.putDouble(ATTACK_TIME_TAG, 0.0D);
@@ -994,16 +995,27 @@ public final class LindverCombatController {
                 impaleWeight, aerialWeight, dragonShadowWeight, buffWeight, meleeWeight};
         int totalWeight = LindverSkillSelectionRules.totalWeight(weights);
         if (totalWeight <= 0) return;
-        int[] misses = new int[weights.length];
-        for (int i = 0; i < weights.length; i++)
-            misses[i] = data.getInt(MISSED_SKILL_PREFIX + i);
-        int selected = LindverSkillSelectionRules.choosePriority(weights, misses);
-        if (selected < 0) return;
-        for (int i = 0; i < weights.length; i++) {
-            if (weights[i] > 0) data.putInt(MISSED_SKILL_PREFIX + i,
-                    i == selected ? 0 : Math.min(4096, Math.max(0, misses[i]) + 1));
-            else data.remove(MISSED_SKILL_PREFIX + i);
+        SkillCoverage coverage=SkillCoverageData.load(data.getCompound(SkillCoverageData.TAG),lindver.getUUID());
+        int selected;
+        if(lindver.isPhaseFiveShadow()){
+            // Copies retain their original selector, independently of the boss's coverage.
+            int[] misses=new int[weights.length];
+            String prefix="ShenronVoidLindverEligibleMisses";
+            for(int i=0;i<weights.length;i++)misses[i]=data.getInt(prefix+i);
+            selected=LindverSkillSelectionRules.choosePriority(weights,misses);
+            if(selected<0)return;
+            for(int i=0;i<weights.length;i++){
+                if(weights[i]>0)data.putInt(prefix+i,i==selected?0:Math.min(4096,Math.max(0,misses[i])+1));
+                else data.remove(prefix+i);
+            }
+        }else{
+            selected=LindverSkillSelectionRules.chooseCoverage(weights,coverage,
+                    LindverTacticalAI.adaptive(lindver)&&LindverTacticalAI.behavior(lindver).next()!=0);
+            data.put(SkillCoverageData.TAG,SkillCoverageData.save(coverage,lindver.getUUID()));
         }
+        if(selected<0)return;
+        // Starts may reject a changed condition. Only a committed native mode counts.
+        try {
         switch (selected) {
             case 0 -> { startAirSlash(lindver, target, data); return; }
             case 1 -> { startDragonVolley(level, lindver, target, data); return; }
@@ -1022,6 +1034,7 @@ public final class LindverCombatController {
             default -> { return; }
         }
         if (selected == 12 && LindverPowerBuffSystem.tryCast(level, lindver, target)) {
+            recordCoverage(lindver,"1");
             if(LindverTacticalAI.adaptive(lindver)){
                 LindverTacticalAI.behavior(lindver).started(1,now);
                 LindverTacticalAI.behavior(lindver).finished(1,true,now);
@@ -1062,6 +1075,19 @@ public final class LindverCombatController {
         lindver.setCombatAnimationActive(true);
         lindver.animateSpearStrike();
         LindverRageSystem.onSkillCast(lindver);
+        } finally {
+            int skill=getCurrentSkillId(lindver);
+            if(selected<12 && skill==selected+2)recordCoverage(lindver,Integer.toString(skill));
+            if(selected==13 && skill==-1)recordCoverage(lindver,"MELEE");
+        }
+    }
+
+    private static void recordCoverage(LindverEntity boss,String skill){
+        if(boss.isPhaseFiveShadow()||com.bich.shenron.command.ForceSkillTest.active(boss))return;
+        var data=boss.getPersistentData();
+        var coverage=SkillCoverageData.load(data.getCompound(SkillCoverageData.TAG),boss.getUUID());
+        coverage.started(skill);
+        data.put(SkillCoverageData.TAG,SkillCoverageData.save(coverage,boss.getUUID()));
     }
 
     private static int tacticalWeight(LindverEntity lindver, LivingEntity target,

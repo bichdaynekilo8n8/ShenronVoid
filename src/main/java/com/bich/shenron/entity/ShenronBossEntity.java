@@ -612,6 +612,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     private UUID tacticalSlashTarget;
     private int tacticalSlashUntil;
     private com.bich.shenron.entity.ai.ShenronPhase1TacticalRules.Action lastPhase1Action;
+    private final java.util.Map<Integer,com.bich.shenron.combat.SkillCoverage> phaseCoverage=new java.util.HashMap<>();
+    public com.bich.shenron.combat.SkillCoverage getSkillCoverage(){
+        if(isPhase1())return phase1Brain.coverage();
+        return phaseCoverage.computeIfAbsent(getCombatPhase(),key->new com.bich.shenron.combat.SkillCoverage());
+    }
     private final ShenronPhase1TacticalRules phase1Brain=new ShenronPhase1TacticalRules();
     private final ShenronTacticalRules.Phase2 phase2Brain=new ShenronTacticalRules.Phase2();
     private final ShenronTacticalRules.Phase3 phase3Brain=new ShenronTacticalRules.Phase3();
@@ -4469,6 +4474,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        var coverageTag=new CompoundTag();
+        coverageTag.put("1",com.bich.shenron.combat.SkillCoverageData.save(phase1Brain.coverage(),getUUID()));
+        phaseCoverage.forEach((phase,progress)->coverageTag.put(Integer.toString(phase),
+                com.bich.shenron.combat.SkillCoverageData.save(progress,getUUID())));
+        tag.put(com.bich.shenron.combat.SkillCoverageData.TAG,coverageTag);
         tag.putBoolean("ShenronFinalRageUsed", this.finalRageUsed);
         tag.putBoolean("ShenronFinalRageActive", this.isFinalRage());
         tag.putInt("ShenronFinalRageTicks", this.getFinalRageTicks());
@@ -4722,6 +4732,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.phase4BodyLastPos = tag.contains("ShenronPhase4BodyPos")
                 ? BlockPos.of(tag.getLong("ShenronPhase4BodyPos")) : this.blockPosition();
         super.readAdditionalSaveData(tag);
+        phaseCoverage.clear();
+        var coverageTag=tag.getCompound(com.bich.shenron.combat.SkillCoverageData.TAG);
+        phase1Brain.restoreCoverage(com.bich.shenron.combat.SkillCoverageData.load(coverageTag.getCompound("1"),getUUID()));
+        for(int phase=2;phase<=5;phase++)phaseCoverage.put(phase,
+                com.bich.shenron.combat.SkillCoverageData.load(coverageTag.getCompound(Integer.toString(phase)),getUUID()));
         this.temporalOffset(tag.contains("ShenronBossTemporalOffset") ? tag.getLong("ShenronBossTemporalOffset")
                 : this.getPersistentData().getLong("ShenronTemporalSkippedTicks"));
         for (int i = 0; i < DATA_ORBITAL_SHIELDS.size(); i++)

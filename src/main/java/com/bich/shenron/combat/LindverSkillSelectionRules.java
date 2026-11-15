@@ -110,6 +110,21 @@ public final class LindverSkillSelectionRules {
         public void interrupted(long now){next=combo=0;state=CombatState.RECOVER;until=now+RECOVERY_TICKS;}
     }
 
+    // Existing controller pool: skills 2..13, buff #1, basic melee.
+    public static String coverageSkill(int index) {
+        return index<12?Integer.toString(index+2):index==12?"1":"MELEE";
+    }
+    public static int chooseCoverage(int[] weights, SkillCoverage coverage, boolean comboPending) {
+        if(!comboPending){
+            String[] names=new String[weights.length];
+            boolean[] rare=new boolean[weights.length];
+            for(int i=0;i<names.length;i++){names[i]=coverageSkill(i);rare[i]=i==6;}
+            int covered=coverage.choose(names,weights,rare);
+            if(covered>=0)return covered;
+        }
+        return choosePriority(weights,new int[weights.length]);
+    }
+
     public static int eligibleWeight(int base, int eligibility, boolean offCooldown) {
         return eligibility > 0 && offCooldown ? Math.max(0, base) : 0;
     }

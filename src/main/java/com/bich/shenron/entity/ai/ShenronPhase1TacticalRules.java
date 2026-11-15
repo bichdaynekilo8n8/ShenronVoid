@@ -19,6 +19,9 @@ public final class ShenronPhase1TacticalRules {
                           boolean moving, boolean retreating, boolean healing, boolean still,
                           int dodges, double lateralBias, boolean healReady, boolean busy) { }
     public record Cooldowns(int pulse,int strike,int teleport) { }
+    private com.bich.shenron.combat.SkillCoverage coverage = new com.bich.shenron.combat.SkillCoverage();
+    public com.bich.shenron.combat.SkillCoverage coverage(){return coverage;}
+    public void restoreCoverage(com.bich.shenron.combat.SkillCoverage value){coverage=value;}
     private State state=State.IDLE;
     private Combo combo=Combo.NONE;
     private Teleport teleport=Teleport.NONE;
@@ -95,12 +98,16 @@ public final class ShenronPhase1TacticalRules {
         // Context dominates; a small weighted choice among competitive candidates avoids a script.
         int best=Math.max(slash,Math.max(strike,pulse));
         if(best==0){state=State.APPROACH;return;}
+        int covered=coverage.choose(new String[]{"VOID_SLASH","ABYSS_STRIKE","VOID_PULSE"},
+                new int[]{slash,strike,pulse},new boolean[3]);
+        if(covered>=0){offer(Action.values()[covered]);return;}
         if(slash<best*.65)slash=0;if(strike<best*.65)strike=0;if(pulse<best*.65)pulse=0;
         int pick=(int)(Math.max(0,Math.min(.999999,Double.isFinite(roll)?roll:0))*(slash+strike+pulse));
         offer(pick<slash?Action.VOID_SLASH:pick<slash+strike?Action.ABYSS_STRIKE:Action.VOID_PULSE);
     }
     private void offer(Action action){offered=action;teleport=Teleport.NONE;}
     public void started(Action action,Context c,long now){
+        coverage.started(action.name());
         previous=action;offered=null;state=State.ATTACK;
         if(action!=Action.PHASE1_HEAL)attacks++;
         if(action==Action.VOID_PULSE){pulseReady=now+PULSE_COOLDOWN;
