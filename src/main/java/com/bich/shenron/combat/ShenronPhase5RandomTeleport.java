@@ -46,6 +46,7 @@ public final class ShenronPhase5RandomTeleport {
         // Do not award Injury if a teleport hook prevented/redirected the actual relocation.
         if (target.level() != level || target.position().distanceToSqr(destination) > 0.01D)
             return false;
+        ShenronStunHandler.moveStunnedAnchor(target,destination);
         target.setDeltaMovement(Vec3.ZERO);
         target.fallDistance = 0.0F;
         target.hurtMarked = true;
@@ -87,7 +88,7 @@ public final class ShenronPhase5RandomTeleport {
         return null; // No safe destination: do not move or debuff anyone.
     }
 
-    private static boolean safe(ServerLevel level, LivingEntity target, Vec3 point) {
+    public static boolean safe(ServerLevel level, LivingEntity target, Vec3 point) {
         if (target.position().distanceToSqr(point) < 1.0D) return false;
         AABB box = target.getBoundingBox().move(point.subtract(target.position()));
         var border = level.getWorldBorder();

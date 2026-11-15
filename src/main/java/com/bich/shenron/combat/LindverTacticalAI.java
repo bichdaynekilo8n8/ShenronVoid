@@ -29,7 +29,200 @@ import java.util.UUID;
  * Server-only tactical layer. This class moves the boss BETWEEN skills only.
  * It never steers the body or teleports after a spear combo has been committed.
  */
+@net.neoforged.fml.common.EventBusSubscriber(modid="shenronvoid")
 public final class LindverTacticalAI {
+    private static final net.minecraft.server.level.TicketType<UUID> PURSUIT_TICKET=
+            net.minecraft.server.level.TicketType.create("lindver_pursuit",UUID::compareTo,60);
+    private static final java.util.Map<ServerLevel,java.util.Map<UUID,Pursuit>> PURSUERS=new java.util.WeakHashMap<>();
+    private static final int SAMPLE=5, FAR_DELAY=20, RETRY=20, WAKE_LEASE=80, WAKE_BACKOFF=100, CAST_LEASE=240;
+    private static final double FAR=28, URGENT=64;
+    private static final String HOVER_UNTIL="LindverPursuitHoverUntil";
+    private static final class Pursuit {
+        BlockPos last,ownerPosition;UUID target;net.minecraft.world.level.ChunkPos ticket,ownerTicket,destinationTicket;
+        long retry,observed,wakeStarted,wakeRetry,farSince=-1,ownerWakeStarted,ownerWakeRetry,destinationSince,attackWaitSince;
+        final java.util.Map<String,Long> logged=new java.util.HashMap<>();
+        String status="TARGET_MISSING";
+    }
+    private static java.util.Map<UUID,Pursuit> pursuers(ServerLevel level) {
+        return PURSUERS.computeIfAbsent(level,world->{
+            var result=new java.util.HashMap<UUID,Pursuit>();
+            for(var saved:PhaseFourEncounterData.get(world).pursuits())if(saved.dimension().equals(world.dimension().location())){
+                Pursuit p=new Pursuit();p.last=saved.position();p.target=saved.target();p.ownerPosition=saved.ownerPosition();result.put(saved.body(),p);
+            }
+            return result;
+        });
+    }
+    private static void rememberPursuer(ServerLevel level,LindverEntity body){
+        if(body.isPhaseFiveShadow())return;
+        Pursuit p=pursuers(level).computeIfAbsent(body.getUUID(),k->new Pursuit());
+        p.last=body.blockPosition();p.observed=level.getGameTime();
+        var data=body.getPersistentData();
+        if(data.hasUUID(FOCUS_TAG))p.target=data.getUUID(FOCUS_TAG);
+        if(data.contains(ShenronPhase4Controller.OWNER_POS_TAG))p.ownerPosition=BlockPos.of(data.getLong(ShenronPhase4Controller.OWNER_POS_TAG));
+        if(p.target!=null)PhaseFourEncounterData.get(level).rememberPursuit(new PhaseFourEncounterData.PursuitLocation(
+                body.getUUID(),level.dimension().location(),p.last,p.target,p.ownerPosition));
+    }
+    private static void releaseTickets(ServerLevel level,UUID id,Pursuit p){
+        if(p.ticket!=null)level.getChunkSource().removeRegionTicket(PURSUIT_TICKET,p.ticket,2,id);
+        if(p.ownerTicket!=null)level.getChunkSource().removeRegionTicket(PURSUIT_TICKET,p.ownerTicket,2,id);
+        if(p.destinationTicket!=null)level.getChunkSource().removeRegionTicket(PURSUIT_TICKET,p.destinationTicket,2,id);
+        p.ticket=p.ownerTicket=p.destinationTicket=null;
+        p.destinationSince=0;
+        p.attackWaitSince=0;
+    }
+    private static void status(ServerLevel level,UUID id,Pursuit p,String reason){
+        p.status=reason;
+        if(level.getGameTime()>=p.logged.getOrDefault(reason,Long.MIN_VALUE)){
+            p.logged.put(reason,level.getGameTime()+100);
+            com.bich.shenron.ShenronMod.LOGGER.debug("[Lindver/Pursuit] state={} caster={} target={} source={} retryAt={}",reason,id,p.target,p.last,p.retry);
+        }
+    }
+    public static String describePursuit(LindverEntity body){
+        if(!(body.level() instanceof ServerLevel level))return "";
+        return describePursuit(level,body.getUUID());
+    }
+    public static String describePursuit(ServerLevel level,UUID body){
+        var map=PURSUERS.get(level);var p=map==null?null:map.get(body);
+        return " | Pursuit "+(p==null?"TARGET_MISSING":p.status)+" | Focus "+(p==null?"-":p.target)
+                +" | Retry "+(p==null?0:Math.max(0,p.retry-level.getGameTime()))+"t"
+                +" | Tickets "+(p==null?0:(p.ticket==null?0:1)+(p.ownerTicket==null?0:1)+(p.destinationTicket==null?0:1));
+    }
+    /** Read-only diagnostics remain available to the remembered player while the body is cold. */
+    public static String describeUnloadedPursuit(ServerLevel level,UUID player){
+        for(var entry:pursuers(level).entrySet()){
+            var p=entry.getValue();
+            if(player.equals(p.target)&&level.getEntity(entry.getKey())==null)
+                return "Lindver "+entry.getKey()+" (unloaded)"+describePursuit(level,entry.getKey())+" | Last position "+p.last;
+        }
+        return null;
+    }
+    /** A bounded arrival cushion over verified ground, never an attack or permanent flight mode. */
+    public static boolean pursuitHoverActive(LindverEntity body){
+        long until=body.getPersistentData().getLong(HOVER_UNTIL);
+        return until>0&&body.level().getGameTime()<until&&!body.isSummoning()&&!ShenronStunHandler.isStunned(body)
+                &&body.level() instanceof ServerLevel level&&isEnemy(level,body,body.getTarget());
+    }
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void joined(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent event){
+        if(event.getLevel() instanceof ServerLevel level&&event.getEntity() instanceof LindverEntity body)rememberPursuer(level,body);
+    }
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void observed(net.neoforged.neoforge.event.tick.EntityTickEvent.Post event){
+        if(event.getEntity() instanceof LindverEntity body&&body.level() instanceof ServerLevel level&&body.tickCount%5==0)rememberPursuer(level,body);
+    }
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void left(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent event){
+        if(!(event.getEntity() instanceof LindverEntity body)||!(event.getLevel() instanceof ServerLevel level))return;
+        // Section tracking can stop BEFORE removal, with a null reason. It is not deletion.
+        Entity.RemovalReason removal=body.getRemovalReason();
+        if(removal==null||removal==Entity.RemovalReason.UNLOADED_TO_CHUNK){
+            rememberPursuer(level,body);var retained=pursuers(level).get(body.getUUID());
+            if(retained!=null)status(level,body.getUUID(),retained,"CHUNK_UNLOADED");return;
+        }
+        var map=PURSUERS.get(level);Pursuit p=map==null?null:map.remove(body.getUUID());
+        PhaseFourEncounterData.get(level).forgetPursuit(body.getUUID());
+        if(p!=null)ServerWorldTasks.enqueue(level,()->releaseTickets(level,body.getUUID(),p));
+    }
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void unload(net.neoforged.neoforge.event.level.LevelEvent.Unload event){PURSUERS.remove(event.getLevel());}
+    /** World-clock rescue continues when the entity itself is outside simulation distance. */
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void pursuitTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post event){
+        if(!(event.getLevel() instanceof ServerLevel level)||level.getGameTime()%SAMPLE!=0)return;
+        var map=pursuers(level);if(map.isEmpty())return;long now=level.getGameTime();
+        for(var entry:java.util.List.copyOf(map.entrySet())){
+            UUID id=entry.getKey();Pursuit p=entry.getValue();
+            LindverEntity body=level.getEntity(id) instanceof LindverEntity b?b:null;
+            if(body!=null){
+                rememberPursuer(level,body);
+                if(!body.isAlive()||body.isPhaseFiveShadow()){releaseTickets(level,id,p);map.remove(id);PhaseFourEncounterData.get(level).forgetPursuit(id);continue;}
+                if(!adaptive(body)||body.isNoAi()||body.isSummoning()){releaseTickets(level,id,p);continue;}
+                var data=body.getPersistentData();
+                UUID aggressor=data.hasUUID("ShenronVoidLindverLastAttacker")?data.getUUID("ShenronVoidLindverLastAttacker"):null;
+                LivingEntity focus=selectTarget(level,body,aggressor);
+                if(focus!=null){
+                    if(!focus.getUUID().equals(p.target))p.farSince=-1;
+                    remember(data,focus);p.target=focus.getUUID();if(!LindverCombatController.hasActiveAttack(body))body.setTarget(focus);
+                }
+            }
+            Entity found=p.target==null?null:level.getServer().getPlayerList().getPlayer(p.target);
+            if(found==null&&p.target!=null)found=level.getEntity(p.target);
+            if(!(found instanceof LivingEntity target)||!target.isAlive()||target.isRemoved()
+                    ||target instanceof Player player&&(player.isCreative()||player.isSpectator())){
+                releaseTickets(level,id,p);p.farSince=-1;status(level,id,p,"TARGET_MISSING");continue;
+            }
+            if(target.level()!=level){releaseTickets(level,id,p);p.farSince=-1;status(level,id,p,"TARGET_MISSING");continue;} // Retain UUID for a returning player.
+            double distance=body==null?Double.POSITIVE_INFINITY:body.distanceToSqr(target);
+            if(distance>FAR*FAR){if(p.farSince<0)p.farSince=now;}else p.farSince=-1;
+            boolean rescue=body==null||!level.isPositionEntityTicking(body.blockPosition())
+                    ||distance>URGENT*URGENT||p.farSince>=0&&now-p.farSince>=FAR_DELAY||Math.abs(body.getY()-target.getY())>8
+                    ||body.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG)&&ShenronPhase4Controller.findOwner(body)==null
+                    ||body.getPersistentData().getInt(LOST_SIGHT_TAG)>=40||body.getPersistentData().getInt(STUCK_TICKS_TAG)>=35;
+            if(!rescue){releaseTickets(level,id,p);continue;}
+            if(p.last!=null&&(body==null||!level.isPositionEntityTicking(body.blockPosition()))){
+                if(now<p.wakeRetry)continue;
+                if(p.wakeStarted==0)p.wakeStarted=now;
+                if(now-p.wakeStarted>=WAKE_LEASE){releaseTickets(level,id,p);p.wakeStarted=0;p.wakeRetry=now+WAKE_BACKOFF;status(level,id,p,"CHUNK_UNLOADED");continue;}
+                var chunk=new net.minecraft.world.level.ChunkPos(p.last);
+                if(p.ticket!=null&&!p.ticket.equals(chunk))releaseTickets(level,id,p);
+                p.ticket=chunk;level.getChunkSource().addRegionTicket(PURSUIT_TICKET,chunk,2,id);
+            }
+            if(body==null){status(level,id,p,"CHUNK_UNLOADED");continue;}
+            if(level.isPositionEntityTicking(body.blockPosition()))p.wakeStarted=0;
+            if(body.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG)&&ShenronPhase4Controller.findOwner(body)==null){
+                status(level,id,p,"OWNER_UNRESOLVED");
+                if(now<p.ownerWakeRetry)continue;
+                if(p.ownerWakeStarted==0)p.ownerWakeStarted=now;
+                if(now-p.ownerWakeStarted>=WAKE_LEASE){releaseTickets(level,id,p);p.ownerWakeStarted=0;p.ownerWakeRetry=now+WAKE_BACKOFF;continue;}
+                if(p.ownerPosition!=null){
+                    var at=new net.minecraft.world.level.ChunkPos(p.ownerPosition);
+                    if(p.ownerTicket!=null&&!p.ownerTicket.equals(at))level.getChunkSource().removeRegionTicket(PURSUIT_TICKET,p.ownerTicket,2,id);
+                    p.ownerTicket=at;level.getChunkSource().addRegionTicket(PURSUIT_TICKET,at,2,id);
+                }continue;
+            }
+            p.ownerWakeStarted=0;
+            if(!isEnemy(level,body,target)){releaseTickets(level,id,p);p.target=null;continue;}
+            // Waking source/owner chunks is allowed immediately; a 28..64-block teleport
+            // still requires the full observation window, including stalled/occluded paths.
+            if(distance>FAR*FAR&&distance<=URGENT*URGENT&&now-p.farSince<FAR_DELAY)continue;
+            if(ShenronStunHandler.isStunned(body)||now<p.retry)continue;
+            if(LindverCombatController.hasActiveAttack(body)){
+                status(level,id,p,"ATTACK_LOCK");
+                // Only real escape triggers an interrupt. Laser retains its committed charge/fire;
+                // it has a bounded 160-world-tick lifecycle, then rescue proceeds immediately.
+                if(distance<=FAR*FAR)continue;
+                if(p.attackWaitSince==0)p.attackWaitSince=now;
+                if(!LindverCombatController.interruptForPursuit(level,body,now-p.attackWaitSince>=CAST_LEASE)){
+                    // A finite committed action must keep simulating, even after its player leaves.
+                    // Refresh only inside this bounded wait; expired actions use the same native finish.
+                    var source=new net.minecraft.world.level.ChunkPos(body.blockPosition());
+                    if(p.ticket!=null&&!p.ticket.equals(source))level.getChunkSource().removeRegionTicket(PURSUIT_TICKET,p.ticket,2,id);
+                    p.ticket=source;level.getChunkSource().addRegionTicket(PURSUIT_TICKET,source,2,id);continue;
+                }
+            }
+            p.attackWaitSince=0;
+            // Independent of attack cooldown, tactical recovery and ground navigation ownership.
+            p.retry=now+RETRY;
+            var destination=new net.minecraft.world.level.ChunkPos(target.blockPosition());
+            if(p.destinationTicket!=null&&!p.destinationTicket.equals(destination)){
+                level.getChunkSource().removeRegionTicket(PURSUIT_TICKET,p.destinationTicket,2,id);p.destinationSince=0;
+            }
+            if(p.destinationSince==0)p.destinationSince=now;
+            if(now-p.destinationSince>=WAKE_LEASE){releaseTickets(level,id,p);p.retry=now+WAKE_BACKOFF;status(level,id,p,"CHUNK_UNLOADED");continue;}
+            p.destinationTicket=destination;level.getChunkSource().addRegionTicket(PURSUIT_TICKET,destination,2,id);
+            if(!level.isPositionEntityTicking(target.blockPosition())){status(level,id,p,"CHUNK_UNLOADED");continue;}
+            if(emergencyTeleport(level,body,target)){
+                p.last=body.blockPosition();body.setTarget(target);body.getPersistentData().putInt(LOST_SIGHT_TAG,0);body.getPersistentData().putInt(STUCK_TICKS_TAG,0);
+                ShenronBossEntity owner=ShenronPhase4Controller.findOwner(body);if(owner!=null)owner.trackPhaseFourBody(body);
+                rememberPursuer(level,body);p.farSince=-1;status(level,id,p,"TELEPORT_SUCCESS");
+                releaseTickets(level,id,p);
+            }else{
+                status(level,id,p,level.isPositionEntityTicking(target.blockPosition())?"NO_SAFE_POSITION":"CHUNK_UNLOADED");
+                // Every failed attempt is a bounded lease. Never keep source/owner chunks ticking while retrying.
+                releaseTickets(level,id,p);
+            }
+        }
+    }
     private static final String FOCUS_TAG = "ShenronVoidLindverFocus";
     private static final String BLINK_READY_TAG = "ShenronVoidLindverBlinkReady";
     private static final String LOST_SIGHT_TAG = "ShenronVoidLindverLostSight";
@@ -46,6 +239,39 @@ public final class LindverTacticalAI {
     private static final double SCAN_RANGE = 128.0D;
     private static final double SPEAR_REACH = 5.0D;
     private static final double MAX_LEAD = 1.2D;
+    private static final java.util.Map<LindverEntity,LindverSkillSelectionRules.Behavior> BRAINS=new java.util.WeakHashMap<>();
+    public static boolean adaptive(LindverEntity boss){return !boss.isPhaseFiveShadow()
+            &&!com.bich.shenron.command.ForceSkillTest.active(boss);}
+    public static LindverSkillSelectionRules.Behavior behavior(LindverEntity boss){
+        return BRAINS.computeIfAbsent(boss,ignored->new LindverSkillSelectionRules.Behavior());
+    }
+    public static void clear(LindverEntity boss){BRAINS.remove(boss);}
+    public static LindverSkillSelectionRules.Context context(LindverEntity boss,LivingEntity target){
+        if(target==null)return null;
+        boolean sight=boss.hasLineOfSight(target);Vec3 delta=target.position().subtract(boss.position());
+        Vec3 radial=delta.multiply(1,0,1).normalize(),motion=sight?target.getDeltaMovement():Vec3.ZERO;
+        if(!Double.isFinite(motion.lengthSqr()))motion=Vec3.ZERO;
+        float yaw=(float)Math.toDegrees(Math.atan2(-delta.x,delta.z));
+        boolean healing=sight&&target.isUsingItem()&&(target.getUseItem().getUseAnimation()==net.minecraft.world.item.UseAnim.EAT
+                ||target.getUseItem().getUseAnimation()==net.minecraft.world.item.UseAnim.DRINK);
+        double side=motion.x*radial.z-motion.z*radial.x;
+        return new LindverSkillSelectionRules.Context(target.getUUID(),delta.length(),delta.y,sight,
+                motion.horizontalDistanceSqr()>.01,sight&&target.isBlocking(),healing,motion.dot(radial)>.06,
+                Math.abs(side)>.06?Math.signum(side):0,boss.getHealth()/Math.max(1F,boss.getMaxHealth()),
+                LindverRageSystem.getRage(boss),LindverDeathMarkSystem.stacks(boss,target),
+                ShenronStunHandler.isStunned(target),Math.abs(Mth.wrapDegrees(yaw-boss.getYRot())));
+    }
+    public static void observe(LindverEntity boss){
+        if(!adaptive(boss))return;
+        if(boss.tickCount%LindverSkillSelectionRules.SAMPLE_TICKS!=0)return;
+        long now=com.bich.shenron.temporal.TemporalEntityTime.time(boss);
+        LivingEntity target=boss.getTarget();
+        if(!(boss.level() instanceof ServerLevel level)||!isEnemy(level,boss,target)){behavior(boss).lost(now);return;}
+        behavior(boss).observe(context(boss,target),LindverCombatController.hasActiveAttack(boss),now);
+    }
+    public static void trapHit(LindverEntity boss,LivingEntity victim){
+        if(adaptive(boss))behavior(boss).trapHit(victim.getUUID(),com.bich.shenron.temporal.TemporalEntityTime.time(boss));
+    }
 
     private LindverTacticalAI() {}
 
@@ -53,7 +279,7 @@ public final class LindverTacticalAI {
     public static LivingEntity selectTarget(ServerLevel level, LindverEntity boss, UUID aggressor) {
         CompoundTag data = boss.getPersistentData();
         LivingEntity victim = findById(level, aggressor);
-        if (isEnemy(level, boss, victim) && boss.distanceToSqr(victim) <= 96.0D * 96.0D) {
+        if (isEnemy(level, boss, victim)) {
             remember(data, victim);
             return victim;
         }
@@ -62,21 +288,15 @@ public final class LindverTacticalAI {
         if (!isEnemy(level, boss, previous)) previous = null;
         LivingEntity current = boss.getTarget();
         if (previous == null && isEnemy(level, boss, current)) previous = current;
-        if (previous != null && boss.distanceToSqr(previous) <= SCAN_RANGE * SCAN_RANGE
-                && boss.tickCount % 10 != 0) return previous;
+        if(previous!=null)return previous;
         LivingEntity nearest = level.getEntitiesOfClass(ServerPlayer.class,
                 boss.getBoundingBox().inflate(SCAN_RANGE),
                 player -> isEnemy(level, boss, player)).stream()
                 .min(Comparator.comparingDouble(player -> player.distanceToSqr(boss)))
                 .orElse(null);
-        // Hysteresis avoids rapid multiplayer target-swaps, but a nearby
-        // opponent can replace a distant/stale focus without waiting for death.
-        if (previous != null && nearest != null && boss.distanceToSqr(previous)
-                <= Math.max(64.0D, boss.distanceToSqr(nearest) * 1.6D))
-            victim = previous;
-        else victim = nearest != null ? nearest : previous;
+        victim = nearest;
         if (victim != null) remember(data, victim);
-        else data.remove(FOCUS_TAG);
+        // An offline/unloaded target is temporarily unresolved, not forgotten.
         return victim;
     }
 
@@ -112,7 +332,9 @@ public final class LindverTacticalAI {
                 && (owner == null || !owner.isAlliedTo(enemy))
                 && !boss.isAlliedTo(enemy)
                 && !(enemy instanceof Player player
-                        && (player.isCreative() || player.isSpectator()));
+                        && (player.isCreative() || player.isSpectator()))
+                &&(!(enemy instanceof ServerPlayer player)||!adaptive(boss)
+                    ||level.getServer().getPlayerList().getPlayer(player.getUUID())==player);
     }
 
     /**
@@ -134,6 +356,7 @@ public final class LindverTacticalAI {
         }
         CompoundTag data = boss.getPersistentData();
         long now = com.bich.shenron.temporal.TemporalEntityTime.time(boss);
+        LindverSkillSelectionRules.Behavior brain=adaptive(boss)?behavior(boss):null;
         boolean visible = boss.hasLineOfSight(target);
         int lost = visible ? 0 : Math.min(100, data.getInt(LOST_SIGHT_TAG) + 1);
         data.putInt(LOST_SIGHT_TAG, lost);
@@ -158,6 +381,13 @@ public final class LindverTacticalAI {
         State next = LindverMovementPolicy.choose(previous, distance,
                 target.getY() - boss.getY(), visible,
                 now < data.getLong(DODGE_UNTIL_TAG), now < data.getLong(ORBIT_UNTIL_TAG));
+        if(brain!=null){
+            if(brain.state()==LindverSkillSelectionRules.CombatState.REPOSITION
+                    ||brain.intent()==LindverSkillSelectionRules.Intent.FLANK
+                    ||brain.intent()==LindverSkillSelectionRules.Intent.RAGE_PREPARE)next=State.ORBIT;
+            if(brain.intent()==LindverSkillSelectionRules.Intent.DISENGAGE)next=State.RETREAT;
+            if(brain.intent()==LindverSkillSelectionRules.Intent.PURSUE)next=State.APPROACH;
+        }
         boss.setMovementState(next);
         // Only the head follows the enemy; MoveControl owns the walking direction.
         boss.getLookControl().setLookAt(target, 20.0F, 25.0F);
@@ -177,7 +407,8 @@ public final class LindverTacticalAI {
         boolean escaped = boss.distanceToSqr(target) > 28.0D * 28.0D;
         boolean obstructed = lost >= 40;
         boolean stuck = data.getInt(STUCK_TICKS_TAG) >= 35;
-        if ((escaped || obstructed || stuck) && now >= data.getLong(BLINK_READY_TAG)) {
+        // Long-distance rescue belongs exclusively to the world-clock coordinator.
+        if (!escaped && (obstructed || stuck) && now >= data.getLong(BLINK_READY_TAG)) {
             data.putLong(BLINK_READY_TAG, now + 60 + boss.getRandom().nextInt(31));
             if (blinkNear(level, boss, target, false)) {
                 data.putInt(LOST_SIGHT_TAG, 0);
@@ -196,7 +427,7 @@ public final class LindverTacticalAI {
         if (next == previous && now < data.getLong(NEXT_PATH_TAG)) return;
         data.putLong(NEXT_PATH_TAG, now + (next == State.EVADE ? 8 : 10));
 
-        Vec3 future = target.position().add(lead(target, 2.0D));
+        Vec3 future = target.position().add(visible?lead(target, 2.0D):Vec3.ZERO);
         Vec3 radial = boss.position().subtract(future).multiply(1.0D, 0.0D, 1.0D);
         if (radial.horizontalDistanceSqr() < 0.0025D)
             radial = new Vec3(-target.getLookAngle().x, 0.0D, -target.getLookAngle().z);
@@ -209,8 +440,11 @@ public final class LindverTacticalAI {
             double cos = Math.cos(offset), sin = Math.sin(offset);
             double rx = radial.x * cos - radial.z * sin;
             double rz = radial.x * sin + radial.z * cos;
-            double x = future.x + rx * 5.5D;
-            double z = future.z + rz * 5.5D;
+            double spacing=brain!=null&&(brain.intent()==LindverSkillSelectionRules.Intent.RAGE_PREPARE
+                    ||brain.intent()==LindverSkillSelectionRules.Intent.ULTIMATE)?12:
+                    brain!=null&&brain.intent()==LindverSkillSelectionRules.Intent.DISENGAGE?8:brain!=null?5:5.5;
+            double x = future.x + rx * spacing;
+            double z = future.z + rz * spacing;
             double y = findStandingY(level, boss, x, z, target.getY());
             if (!Double.isFinite(y)) continue;
             var path = boss.getNavigation().createPath(BlockPos.containing(x, y, z), 0);
@@ -231,19 +465,56 @@ public final class LindverTacticalAI {
 
     /**
      * Deterministic collision-checked formation: behind, flanks, then front.
-     * Never appears in solid blocks or behind a wall relative to the victim.
+     * Emergency positioning deliberately permits occluded destinations; geometry still decides safety.
      */
+    private static boolean emergencyTeleport(ServerLevel level,LindverEntity body,LivingEntity target){
+        if(!isEnemy(level,body,target)||!body.isAlive()||body.isSummoning()||ShenronStunHandler.isStunned(body))return false;
+        double angle=Math.atan2(body.getZ()-target.getZ(),body.getX()-target.getX());
+        for(double radius:new double[]{6,8,10})for(int side=0;side<8;side++){
+            double a=angle+side*Math.PI/4,x=target.getX()+Math.cos(a)*radius,z=target.getZ()+Math.sin(a)*radius;
+            BlockPos column=BlockPos.containing(x,target.getY(),z);
+            if(!level.hasChunkAt(column)||!level.isPositionEntityTicking(column))continue;
+            double y=findStandingY(level,body,x,z,target.getY(),24);
+            if(!Double.isFinite(y)){
+                int ground=level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,Mth.floor(x),Mth.floor(z));
+                y=findStandingY(level,body,x,z,ground,3);
+            }
+            // Air arrivals require a real, fully supported safe landing below the entire footprint.
+            // Never appear over void, lava, outside the border, or inside a wall/ceiling.
+            if(!Double.isFinite(y)||y>target.getY()+5)continue;
+            boolean air=target.getY()-y>5;
+            double arrivalY=air?target.getY():y;
+            AABB box=body.getBoundingBox().move(x-body.getX(),arrivalY-body.getY(),z-body.getZ());
+            if(box.minY<=level.getMinBuildHeight()+1||box.maxY>=level.getMaxBuildHeight()
+                    ||!level.noCollision(body,box)||level.containsAnyLiquid(box))continue;
+            boolean safe=true;
+            for(BlockPos cell:BlockPos.betweenClosed(BlockPos.containing(box.minX,box.minY,box.minZ),BlockPos.containing(box.maxX,box.maxY,box.maxZ))){
+                if(!level.hasChunkAt(cell)||!level.getWorldBorder().isWithinBounds(cell)||isHazard(level,cell)){safe=false;break;}
+            }
+            if(!safe)continue;
+            body.getNavigation().stop();body.setTarget(target);body.teleportTo(x,arrivalY,z);
+            body.setDeltaMovement(Vec3.ZERO);body.setZza(0);body.setXxa(0);body.fallDistance=0;
+            if(air){body.getPersistentData().putLong(HOVER_UNTIL,level.getGameTime()+40);body.setNoGravity(true);}
+            else{body.getPersistentData().remove(HOVER_UNTIL);body.refreshMovementOwnership();}
+            level.sendParticles(ParticleTypes.PORTAL,x,arrivalY+1,z,18,.4,.8,.4,.09);
+            aimAt(body,target,0,false);return true;
+        }
+        return false;
+    }
+
+    /** Combat/skill blink retains its original LOS and attack spacing rules. */
     public static boolean blinkNear(ServerLevel level, LindverEntity boss,
                                     LivingEntity target, boolean attackBlink) {
         if (!isEnemy(level, boss, target) || !boss.isAlive()
                 || (boss.isSummoning() && !com.bich.shenron.command.ForceSkillTest.active(boss)) || ShenronStunHandler.isStunned(boss)) return false;
         Vec3 look = target.getLookAngle();
-        double baseAngle = Math.atan2(-look.z, -look.x);
+        double baseAngle = adaptive(boss)?Math.atan2(boss.getZ()-target.getZ(),boss.getX()-target.getX())
+                :Math.atan2(-look.z, -look.x);
         double[] angleOffsets = {0.0D, Math.PI / 4, -Math.PI / 4,
                 Math.PI / 2, -Math.PI / 2, Math.PI * 3 / 4,
                 -Math.PI * 3 / 4, Math.PI};
         double[] radii = attackBlink ? new double[]{3.3D, 4.0D, 4.5D}
-                : new double[]{5.5D, 5.0D, 6.0D};
+                : new double[]{6.0D, 7.0D, 8.0D, 5.5D};
         Vec3 predicted = target.position().add(lead(target, attackBlink ? 1.5D : 2.0D));
         for (double radius : radii) {
             for (double offset : angleOffsets) {
@@ -253,12 +524,17 @@ public final class LindverTacticalAI {
                 double y = findStandingY(level, boss, x, z, target.getY());
                 if (!Double.isFinite(y) && !attackBlink)
                     y = findStandingY(level, boss, x, z, target.getY(), 24);
+                if(!Double.isFinite(y)&&!attackBlink&&level.hasChunkAt(BlockPos.containing(x,target.getY(),z))){
+                    int ground=level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,Mth.floor(x),Mth.floor(z));
+                    y=findStandingY(level,boss,x,z,ground,3);
+                }
                 // No airborne fallback: ground pursuit never teleports over an abyss.
                 if (!Double.isFinite(y)) continue;
                 if (Math.hypot(x - target.getX(), z - target.getZ())
                         < (attackBlink ? 3.0D : 4.8D)) continue;
                 if (y <= level.getMinBuildHeight() + 1
                         || y >= level.getMaxBuildHeight() - 3) continue;
+                if(!attackBlink&&!level.isPositionEntityTicking(BlockPos.containing(x,y,z)))continue;
                 Vec3 shift = new Vec3(x - boss.getX(), y - boss.getY(), z - boss.getZ());
                 AABB box = boss.getBoundingBox().move(shift);
                 if (!level.noCollision(boss, box)) continue;
@@ -349,6 +625,7 @@ public final class LindverTacticalAI {
     /** Returns the same yaw used by Minecraft's body renderer and hit arc. */
     public static float aimAt(LindverEntity boss, LivingEntity target,
                               double leadTicks, boolean instant) {
+        if(adaptive(boss))instant=false;
         Vec3 future = target.position().add(lead(target, leadTicks));
         double dx = future.x - boss.getX();
         double dz = future.z - boss.getZ();
@@ -379,6 +656,7 @@ public final class LindverTacticalAI {
         return lengthSq > MAX_LEAD * MAX_LEAD
                 ? horizontal.scale(MAX_LEAD / Math.sqrt(lengthSq)) : horizontal;
     }
+    public static Vec3 boundedLead(LivingEntity target,double ticks){return lead(target,Math.min(2,ticks));}
 
     /** Closest-point hitbox range, instead of inaccurate entity-center range. */
     public static boolean inSpearArc(LindverEntity boss, LivingEntity enemy, float lockedYaw) {

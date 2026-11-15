@@ -4,6 +4,53 @@ package com.bich.shenron.combat;
 public final class ShenronPhase5Rules {
     private ShenronPhase5Rules() {}
 
+    public static final int PLAN_TIMEOUT=260, PLAN_COOLDOWN=300, DEFENSE_WINDOW=240,
+            DEFENSE_OPENING=120, THUNDER_WARNING=10, RAGE_RECOVERY=6;
+    public static final int SHIELD_BREAK_DELAY=480, SHIELD_MEND_INTERVAL=10;
+    public static final float SHIELD_HIT_CAP=.10F, HEALTH_HIT_CAP=.05F, SHIELD_MEND=2F;
+    public static boolean cloneOffense(String skill) {
+        return switch(skill) {
+            case "INHERITED_SLASH","VOID_TELEPORT","SKY_LASERS","TORNADO_FIELD","BLACK_HOLE",
+                    "AIR_SLASH_BARRAGE","RADIAL_SLASH","REFLECT_SHIELD","PHASE3_BEAM",
+                    "ABSORPTION_PUNISH","THUNDERSTORM","METEOR_SHOWER","ABYSS_VORTEX" -> true;
+            default -> false;
+        };
+    }
+
+    public static boolean ultimate(String skill) {
+        return switch(skill) {
+            case "ABSOLUTE_ANNIHILATION", "CELESTIAL_ANNIHILATION", "LINDVER_SHADOW_ULTIMATE" -> true;
+            default -> false;
+        };
+    }
+    public static boolean hardControl(String skill) {
+        return switch(skill) {
+            case "AREA_CURSE", "THROAT_GRAB", "BLACK_HOLE", "ABYSS_VORTEX", "INJURY_PUNCH", "TEMPORAL_DOMAIN" -> true;
+            default -> false;
+        };
+    }
+    public static boolean defense(String skill) {
+        return skill.equals("REFLECT_SHIELD")||skill.equals("ORBITAL_SHIELDS")||skill.equals("SHIELD_RESTORATION");
+    }
+    /** Symmetric constraints over active leases, including the other member of a mirror pair. */
+    public static boolean allowed(String skill, java.util.Set<String> active, boolean controlled) {
+        if (ultimate(skill) && (active.contains("TEMPORAL_DOMAIN") || active.contains("TEMPORAL_DOMINION") || controlled
+                || active.stream().anyMatch(ShenronPhase5Rules::ultimate)
+                || active.stream().anyMatch(ShenronPhase5Rules::hardControl))) return false;
+        if (skill.equals("TEMPORAL_DOMAIN") && (active.contains("TEMPORAL_DOMINION")
+                || active.stream().anyMatch(ShenronPhase5Rules::ultimate))) return false;
+        if (skill.equals("TEMPORAL_DOMINION") && active.contains("TEMPORAL_DOMAIN")) return false;
+        if (hardControl(skill) && (active.contains("ABSOLUTE_COMMAND")||active.contains("REALITY_INVERSION")
+                ||active.stream().anyMatch(ShenronPhase5Rules::ultimate)||controlled
+                ||active.stream().anyMatch(ShenronPhase5Rules::hardControl))) return false;
+        if (skill.equals("ABSOLUTE_COMMAND") && (controlled||active.stream().anyMatch(ShenronPhase5Rules::hardControl))) return false;
+        if (skill.equals("REALITY_INVERSION") && (controlled||active.stream().anyMatch(ShenronPhase5Rules::hardControl))) return false;
+        if(skill.equals("THUNDERSTORM")&&(controlled||active.stream().anyMatch(ShenronPhase5Rules::hardControl)))return false;
+        if ((skill.equals("METEOR_SHOWER")||skill.equals("ABYSS_VORTEX")||skill.equals("PHASE5_MIRROR"))
+                && (active.contains("METEOR_SHOWER")||active.contains("ABYSS_VORTEX")||active.contains("PHASE5_MIRROR"))) return false;
+        return true;
+    }
+
     /** Stable player-facing IDs; #4 is deliberately not inherited in Phase 5. */
     private static final String[] NUMBERED = {
             "inherited_slash", "inherited_heal", "sky_lasers", "",

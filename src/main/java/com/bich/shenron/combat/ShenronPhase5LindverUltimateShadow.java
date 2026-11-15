@@ -21,7 +21,7 @@ public final class ShenronPhase5LindverUltimateShadow {
     private ShenronPhase5LindverUltimateShadow() { }
 
     private static boolean validOwner(ShenronBossEntity owner) {
-        return owner.isAlive() && !owner.isRemoved() && owner.canUseFullPhase5Skills()
+        return owner.isAlive() && !owner.isRemoved() && !owner.isFinalRage() && owner.canUseFullPhase5Skills()
                 && !owner.isAwakening() && !owner.isDeathCharging()
                 && !owner.isDeathCinematic() && !owner.isDeathLanding();
     }

@@ -9,7 +9,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import java.util.UUID;
 
-/** Explicit raw-damage contract for Phase-5 swords only. No fourth compensation hit.
+/** Explicit raw-damage contract for inherited Giant Sword. No fourth compensation hit.
  * Three independently attributed full budgets in one server tick, one terminal death callback.
  * Direct health/absorption application bypasses hurt caps, DPS/i-frame gates and reflection hooks.
  */
@@ -21,9 +21,11 @@ public final class ShenronSwordDamage {
     }
     public static boolean apply(ShenronBossEntity boss,LivingEntity victim,double multiplier) {
         if(!(boss.level() instanceof ServerLevel level)||!boss.isAlive()||boss.isAwakening()
-                ||boss.isCombatSuppressed()||!boss.canUseFullPhase5Skills()||!boss.isValidCombatTarget(victim)
+                ||boss.isCombatSuppressed()||!boss.isPhase2()||!boss.isValidCombatTarget(victim)
                 ||victim.isAlliedTo(boss))return false;
-        float amount=(float)ShenronSwordRules.componentDamage(victim.getMaxHealth(),boss.getMaxHealth(),multiplier);
+        float amount=(float)ShenronSwordRules.componentDamage(victim.getMaxHealth(),boss.getMaxHealth(),
+                multiplier * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale()
+                        * (boss.isFinalRage() ? 2D : 1D));
         if(amount<=0||!Float.isFinite(amount))return false;
         DamageSource[] sources={boss.damageSources().mobAttack(boss),
                 boss.damageSources().source(DamageTypes.MAGIC,boss),

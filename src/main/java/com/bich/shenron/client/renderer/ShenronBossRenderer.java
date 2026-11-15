@@ -156,7 +156,7 @@ public class ShenronBossRenderer
     public void render(ShenronBossEntity entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
         if (entity.isPhase4() && !entity.isPhaseFourSummoning()) return;
-        if (entity.isShadowClone()) buffers = ShadowOpacity.half(buffers);
+        if (entity.isShadowClone()) buffers = ShadowOpacity.translucent(buffers);
 
         // A boss defeated in the dark End can otherwise look completely black
         // after we turn off the bright armor. Full-bright affects lighting,
@@ -211,6 +211,8 @@ public class ShenronBossRenderer
                         || (boss.isPhaseFiveAwakening() && boss.getPhaseFiveAwakeningTicks() < 100)) {
                     return null;
                 }
+                if (boss.isShadowClone()) return RenderType.entityTranslucentEmissive(
+                        software.bernie.geckolib.cache.texture.AutoGlowingTexture.getEmissiveResource(getTextureResource(boss)));
                 return super.getRenderType(boss, bufferSource);
             }
         });

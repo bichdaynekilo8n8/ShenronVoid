@@ -48,10 +48,10 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
 
     @Override
     public void tick() {
-        boolean tactical = ShenronTacticalRules.enabled(boss.getCombatPhase());
+        boolean tactical = ShenronTacticalRules.enabled(boss.getCombatPhase())||boss.usesPhase5Tactics();
 
         LivingEntity target = boss.getTarget();
-        if (boss.isFinalRage() || boss.isAwakening() || boss.isUltimateCasting()
+        if (boss.isAwakening() || boss.isUltimateCasting()
                 || boss.isSpecialSkillCasting()
                 || (tactical && ShenronStunHandler.isStunned(boss))
                 || !boss.isValidCombatTarget(target)) {
@@ -65,7 +65,7 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
             else checkAndPerformAttack(target);
             return;
         }
-        boss.getLookControl().setLookAt(target, 35.0F, 35.0F);
+        boss.getLookControl().setLookAt(target,boss.isPhase1()?(float)ShenronPhase1TacticalRules.TURN_RATE:35F,35F);
         if (tactical) {
             if (boss.tickCount >= nextTacticalAttackTick
                     && boss.distanceToSqr(target) <= 28.0D * 28.0D
@@ -104,9 +104,19 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
             stalledTicks = 0;
         }
 
-        double leadTicks = Mth.clamp(distance * 0.38D, 1.5D, 6.0D);
+        boolean limitedPrediction=boss.isPhase1()||boss.usesTacticalController();
+        if(boss.usesTacticalController()&&(!boss.hasLineOfSight(target)||!Double.isFinite(movement.lengthSqr())))movement=Vec3.ZERO;
+        double leadTicks = limitedPrediction?Math.min(ShenronPhase1TacticalRules.MAX_LEAD,distance*.2)
+                :Mth.clamp(distance * 0.38D, 1.5D, 6.0D);
+        if(limitedPrediction&&movement.horizontalDistanceSqr()*leadTicks*leadTicks>
+                ShenronPhase1TacticalRules.MAX_LEAD_DISTANCE*ShenronPhase1TacticalRules.MAX_LEAD_DISTANCE)
+            movement=movement.normalize().scale(ShenronPhase1TacticalRules.MAX_LEAD_DISTANCE/Math.max(.01,leadTicks));
         Vec3 predictedPosition = target.position().add(
                 movement.x * leadTicks, 0.0D, movement.z * leadTicks);
+        if(boss.isPhase1()&&!boss.hasLineOfSight(target)&&boss.getPhase1LastSeen()!=null)
+            predictedPosition=boss.getPhase1LastSeen();
+        if(boss.usesTacticalController()&&!boss.hasLineOfSight(target)&&boss.getPhase2LastSeen()!=null)
+            predictedPosition=boss.getPhase2LastSeen();
 
         // Phase/sundered-Ether movement bonuses are applied once on attributes.
         double pursuitMultiplier = 1.0D;
@@ -117,7 +127,7 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
                 ? Mth.clamp(target.getY() + Math.max(2.8D, target.getBbHeight() + 1.2D),
                         boss.level().getMinBuildHeight() + 2.0D,
                         boss.level().getMaxBuildHeight() - 4.0D)
-                : target.getY();
+                : boss.isPhase1()?predictedPosition.y:target.getY();
 
         Vec3 fromTarget = boss.position().subtract(predictedPosition);
         double horizontal = Math.hypot(fromTarget.x, fromTarget.z);
@@ -134,6 +144,8 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
         if (tactical) desiredRange = boss.hasTacticalSlashRequest() ? 2.2D
                 : ShenronTacticalRules.desiredGroundRange(boss.getCombatPhase(),
                     boss.getShieldRatio(), boss.getCombatMemory().profile(target.getUUID(), boss.tickCount));
+        if(boss.isPhase1())desiredRange=boss.getPhase1Brain().desiredRange();
+        if(boss.usesTacticalController())desiredRange=boss.getCombatBrain().desiredRange();
         double moveX;
         double moveZ;
 
@@ -153,9 +165,25 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
             moveX = predictedPosition.x + radialX * 1.7D;
             moveZ = predictedPosition.z + radialZ * 1.7D;
         }
+        if(boss.isPhase1()&&boss.getPhase1Brain().state()==ShenronPhase1TacticalRules.State.REPOSITION){
+            moveX=boss.getX()+tangentX*2.2D+radialX*.8D;
+            moveZ=boss.getZ()+tangentZ*2.2D+radialZ*.8D;
+        }else if(boss.isPhase1()){
+            // The shared 2.2-block orbit tangent sits outside vanilla's melee box.
+            // Approach a real melee position; larger sidesteps belong to REPOSITION.
+            moveX=predictedPosition.x+radialX*desiredRange+tangentX*ShenronPhase1TacticalRules.STRAFE_STEP;
+            moveZ=predictedPosition.z+radialZ*desiredRange+tangentZ*ShenronPhase1TacticalRules.STRAFE_STEP;
+        }
+        if(boss.usesTacticalController()&&boss.getCombatBrain().state()==ShenronPhase1TacticalRules.State.REPOSITION){
+            moveX=boss.getX()+tangentX*2.2+radialX;
+            moveZ=boss.getZ()+tangentZ*2.2+radialZ;
+        }else if(boss.usesTacticalController()&&boss.getCombatBrain().strategy()==ShenronTacticalRules.Strategy.PRESSURE){
+            moveX=predictedPosition.x+radialX*desiredRange+tangentX*ShenronPhase1TacticalRules.STRAFE_STEP;
+            moveZ=predictedPosition.z+radialZ*desiredRange+tangentZ*ShenronPhase1TacticalRules.STRAFE_STEP;
+        }
         boolean path = boss.getNavigation().moveTo(moveX, pursuitY, moveZ,
                 basePursuitSpeed * pursuitMultiplier);
-        if (tactical && !path) {
+        if (tactical && !path && (!boss.isPhase1()||boss.hasLineOfSight(target))) {
             // Let the ground pathfinder route around the actual obstacle rather
             // than constantly retrying an unreachable orbit waypoint.
             boss.getNavigation().moveTo(target, basePursuitSpeed);
@@ -175,7 +203,7 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
 
     @Override
     public boolean canUse() {
-        if (boss.isFinalRage() || boss.isAwakening() || boss.isUltimateCasting()
+        if (boss.isAwakening() || boss.isUltimateCasting()
                 || boss.isSpecialSkillCasting()
                 || ShenronStunHandler.isStunned(boss)) {
             return false;
@@ -188,7 +216,7 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
 
     @Override
     public boolean canContinueToUse() {
-        if (boss.isFinalRage() || boss.isAwakening() || boss.isUltimateCasting()
+        if (boss.isAwakening() || boss.isUltimateCasting()
                 || boss.isSpecialSkillCasting()
                 || ShenronStunHandler.isStunned(boss)) {
             return false;

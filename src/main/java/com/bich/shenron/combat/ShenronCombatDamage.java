@@ -11,9 +11,17 @@ import net.minecraft.world.entity.player.Player;
 
 /** Damage authority. Mixed Phase-1 attacks deliberately use one physical and one magic hit. */
 public final class ShenronCombatDamage {
-    private static final double GIANT_SWORD_FLAT_DAMAGE = 1000.0D;
-    private static final double GIANT_SWORD_TARGET_MAX_HEALTH_RATIO = 1.0D;
-    private static final double GIANT_SWORD_BOSS_MAX_HEALTH_RATIO = 1.0D;
+    private static final ThreadLocal<DamageSource> EXACT_BUDGET = new ThreadLocal<>();
+
+    /** A reflected/remembered budget already includes its input's strength scaling.
+     * Only prevents applying the caster's Rage multiplier a second time; ordinary defenses and mod hooks remain.
+     */
+    public static <T> T exactBudget(DamageSource source, java.util.function.Supplier<T> damage) {
+        DamageSource previous=EXACT_BUDGET.get();EXACT_BUDGET.set(source);
+        try { return damage.get(); }
+        finally { if(previous==null)EXACT_BUDGET.remove();else EXACT_BUDGET.set(previous); }
+    }
+    public static boolean exactBudgetActive(DamageSource source) { return EXACT_BUDGET.get()==source; }
 
     public enum Kind {
         PHYSICAL,
@@ -53,6 +61,7 @@ public final class ShenronCombatDamage {
             hit = victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss),
                     (float) Math.min(magic, Float.MAX_VALUE)) || hit;
         }
+        if(hit&&boss.usesPhase5Tactics())com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.confirmedPhase5Hit(boss,"INHERITED_SLASH",victim);
         return hit;
     }
 
@@ -161,15 +170,16 @@ public final class ShenronCombatDamage {
 
     /** Skill 26: fixed 240 physical + 120 magic; no capped or percentage-damage helper. */
     public static boolean hitMeteorShower(ShenronBossEntity boss, LivingEntity victim) {
-        if (!(boss.level() instanceof ServerLevel) || !boss.canUseFullPhase5Skills()
+        if (!(boss.level() instanceof ServerLevel) || !boss.canUsePhase5Offense()
                 || !boss.isAlive() || boss.isCombatSuppressed() || boss.isAwakening() || !boss.isValidCombatTarget(victim)
                 || victim.isAlliedTo(boss)) return false;
         double before = (double) victim.getHealth() + victim.getAbsorptionAmount();
         victim.invulnerableTime = 0;
-        boolean hit = victim.hurt(boss.damageSources().mobAttack(boss), 240.0F);
+        double scale=boss.getAttackGrowthMultiplier()*boss.getAttackOutputScale();
+        boolean hit = victim.hurt(boss.damageSources().mobAttack(boss), (float)Math.min(Float.MAX_VALUE,240.0F*scale));
         if (canHit(boss, victim)) {
             victim.invulnerableTime = 0;
-            hit = victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss), 120.0F) || hit;
+            hit = victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss), (float)Math.min(Float.MAX_VALUE,120.0F*scale)) || hit;
         }
         return hit && (com.bich.shenron.command.CommandImmortality.enabled(victim)
                 || (double) victim.getHealth() + victim.getAbsorptionAmount() < before);
@@ -177,7 +187,7 @@ public final class ShenronCombatDamage {
 
     /** Phase-5 skill 24: exactly 2 + 2% target maximum HP, magic per strike. */
     public static boolean hitThunderstorm(ShenronBossEntity boss, LivingEntity victim) {
-        if (!boss.canUseFullPhase5Skills() || !canHit(boss, victim)) return false;
+        if (!boss.canUsePhase5Offense() || !canHit(boss, victim)) return false;
         double raw = (2.0D + victim.getMaxHealth() * 0.02D)
                 * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
         if (!Double.isFinite(raw) || raw <= 0.0D) return false;
@@ -202,45 +212,7 @@ public final class ShenronCombatDamage {
                                            double damageMultiplier) {
         if (!canHit(boss, victim) || !Double.isFinite(damageMultiplier)
                 || damageMultiplier <= 0.0D) return false;
-        if(boss.canUseFullPhase5Skills())
-            return ShenronSwordDamage.apply(boss,victim,damageMultiplier);
-        // Clones only have 10% of the owner's Max HP. Their inherited sword
-        // still uses Shenron's actual Max HP in the formula, then applies the
-        // clone's attack-output multiplier exactly once.
-        double shenronMaxHp = boss.getMaxHealth();
-        if (boss.isPhase3Clone() && boss.getShadowOwnerUUID() != null
-                && boss.level() instanceof ServerLevel serverLevel
-                && serverLevel.getEntity(boss.getShadowOwnerUUID())
-                instanceof ShenronBossEntity original && original.isAlive()) {
-            shenronMaxHp = original.getMaxHealth();
-        }
-        double total = (GIANT_SWORD_FLAT_DAMAGE
-                + victim.getMaxHealth() * GIANT_SWORD_TARGET_MAX_HEALTH_RATIO
-                + shenronMaxHp * GIANT_SWORD_BOSS_MAX_HEALTH_RATIO)
-                * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale() * damageMultiplier;
-        if (!Double.isFinite(total) || total <= 0.0D) return false;
-
-        float componentDamage = finiteDamageComponent(total);
-        boolean hit = false;
-        victim.invulnerableTime = 0;
-        hit = victim.hurt(boss.damageSources().mobAttack(boss), componentDamage);
-        if (canHit(boss, victim)) {
-            victim.invulnerableTime = 0;
-            hit = victim.hurt(
-                boss.damageSources().source(DamageTypes.MAGIC, boss),
-                    componentDamage) || hit;
-        }
-        if (canHit(boss, victim)) {
-            victim.invulnerableTime = 0;
-            hit = victim.hurt(
-                    boss.damageSources().source(ModDamageTypes.SHENRON_VOID, boss),
-                    componentDamage) || hit;
-        }
-        if (victim instanceof Player player && hit) {
-            player.getFoodData().setFoodLevel(0);
-            player.getFoodData().setSaturation(0.0F);
-        }
-        return hit;
+        return ShenronSwordDamage.apply(boss, victim, damageMultiplier);
     }
 
     private static float finiteDamageComponent(double damage) {

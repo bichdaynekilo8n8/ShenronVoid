@@ -42,7 +42,7 @@ public final class ShenronScythe {
     public static int tick(ShenronBossEntity boss,LivingEntity focus){
         int age=(int)boss.scytheAge(0);State state=STATES.get(boss);
         if(state==null||age<0)return 0;
-        if(age<CHARGE){boss.setPos(state.anchor);boss.setDeltaMovement(Vec3.ZERO);
+        if(age<CHARGE){if(!boss.isFinalRage()){boss.setPos(state.anchor);boss.setDeltaMovement(Vec3.ZERO);}
             if(boss.isValidCombatTarget(focus))boss.setScytheYaw((float)Math.toDegrees(Math.atan2(-(focus.getX()-boss.getX()),focus.getZ()-boss.getZ())));}
         boss.setYRot(boss.getScytheYaw());boss.yBodyRot=boss.getScytheYaw();boss.yHeadRot=boss.getScytheYaw();
         if(state.last==age)return Math.max(0,END-age);

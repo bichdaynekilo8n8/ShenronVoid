@@ -29,7 +29,7 @@ public final class LindverEnderDragonShadowRenderer extends EntityRenderer<Lindv
     @Override
     public void render(LindverEnderDragonShadowEntity shadow, float yaw, float partialTick,
                        PoseStack poses, MultiBufferSource buffers, int packedLight) {
-        float opacity = Math.min(1F, shadow.getOpacity(partialTick) / .56F) * .5F;
+        float opacity = Math.min(1F, shadow.getOpacity(partialTick) / .56F) * ShadowOpacity.MULTIPLIER;
         if (opacity <= 0.0F) return;
         poses.pushPose();
         // The baked model faces -Z; these rotations align it with the server's fixed flight vector.

@@ -15,6 +15,8 @@ import com.bich.shenron.registry.ModEntities;
 import com.bich.shenron.entity.ai.ShenronMeleeAttackGoal;
 import com.bich.shenron.entity.ai.ShenronPhase2CombatGoal;
 import com.bich.shenron.entity.ai.ShenronUltimateGoal;
+import com.bich.shenron.entity.ai.ShenronPhase1TacticalRules;
+import com.bich.shenron.entity.ai.ShenronTacticalRules;
 import com.bich.shenron.particle.VoidSlashSwingOptions;
 import com.bich.shenron.particle.ShenronHealOptions;
 import com.bich.shenron.particle.CounterBurstOptions;
@@ -98,7 +100,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     public static final float PHASE_ONE_MAX_HEALTH = 1000.0F;
     public static final float PHASE_TWO_MAX_HEALTH = 1200.0F;
     public static final float PHASE_THREE_MAX_HEALTH = 2400.0F;
-    public static final float PHASE_FOUR_MAX_HEALTH = 3000.0F;
+    public static final float PHASE_FOUR_MAX_HEALTH = 3600.0F;
     public static final float PHASE_FIVE_MAX_HEALTH = 6400.0F;
     public static final float MAX_HEALTH = PHASE_ONE_MAX_HEALTH;
     private static final float LEGACY_MAX_HEALTH = 400.0F;
@@ -147,9 +149,22 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Integer> DATA_FINAL_RAGE_TICKS =
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Float> DATA_COMBAT_PLAYBACK =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.FLOAT);
+    public float getCombatPlaybackRate(){return isFinalRage()?(isSpecialSkillCasting()?entityData.get(DATA_COMBAT_PLAYBACK):2F):1F;}
+    public void setCombatPlaybackRate(float rate){entityData.set(DATA_COMBAT_PLAYBACK,rate);}
     private boolean finalRageUsed, finalRageHealthWrite;
     private boolean finalRageCleanupPending, deathShockwaveDamage;
-    private Vec3 finalRageAnchor;
+
+    public enum FinalLifeState { NORMAL, FINAL_RAGE, DEATH_CINEMATIC, DEAD }
+
+    /** Derived from the existing synchronized flags; no second competing state machine. */
+    public FinalLifeState getFinalLifeState() {
+        if (this.isRemoved() || this.dead) return FinalLifeState.DEAD;
+        if (this.isDeathCharging() || this.isDeathLanding() || this.isDeathCinematic())
+            return FinalLifeState.DEATH_CINEMATIC;
+        return this.isFinalRage() ? FinalLifeState.FINAL_RAGE : FinalLifeState.NORMAL;
+    }
 
     public boolean isDeathShockwaveDamage() { return this.deathShockwaveDamage; }
 
@@ -172,20 +187,26 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     public boolean isFinalRage() { return this.entityData.get(DATA_FINAL_RAGE); }
     public float getFinalRageProgress(float partial) {
         double elapsed = this.getFinalRageTicks() + Mth.clamp(partial, 0.0F, 1.0F);
+        if (this.level().isClientSide && this.isFinalRage()) {
+            // Entity metadata can arrive every few ticks; interpolate from the server clock.
+            elapsed = Mth.clamp(this.level().getGameTime() - this.entityData.get(DATA_FINAL_RAGE_START)
+                    + Mth.clamp(partial, 0.0F, 1.0F), elapsed, elapsed + 3D);
+        }
         return com.bich.shenron.combat.RealityRules.rageProgress(elapsed);
     }
     public int getFinalRageTicks() { return this.entityData.get(DATA_FINAL_RAGE_TICKS); }
 
     /** No attack helper may outlive its cast or the current combat phase. */
     public boolean isCombatSuppressed() {
-        if (this.isAwakening() || this.isPhase4() || this.isFinalRage()
+        if (this.isAwakening() || this.isPhase4()
                 || this.isDeathCharging() || this.isDeathLanding() || this.isDeathCinematic()) return true;
         if (this.isShadowClone() && this.level() instanceof ServerLevel level) {
             return this.shadowOwner == null
                     || !(level.getEntity(this.shadowOwner) instanceof ShenronBossEntity owner)
-                    || !owner.isAlive() || owner.isRemoved() || owner.isFinalRage()
+                    || !owner.isAlive() || owner.isRemoved()
                     || owner.isAwakening() || owner.isDeathCharging() || owner.isDeathLanding()
-                    || owner.isDeathCinematic() || owner.getCombatPhase() != this.shadowOwnerPhase;
+                    || owner.isDeathCinematic() || owner.getCombatPhase() != this.shadowOwnerPhase
+                    || stalePhase3Formation(owner);
         }
         return false;
     }
@@ -193,7 +214,6 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     private boolean beginFinalRage(DamageSource source) {
         if (this.level().isClientSide || !this.isPhase5() || this.isShadowClone() || this.finalRageUsed) return false;
         this.finalRageUsed = true;
-        this.finalRageAnchor = this.position();
         this.finalRageSource = source;
         this.entityData.set(DATA_FINAL_RAGE_START, this.level().getGameTime());
         this.entityData.set(DATA_FINAL_RAGE, true);
@@ -203,50 +223,28 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.finalRageHealthWrite = true;
         try { this.setHealthFromBossLogic(1F); } finally { this.finalRageHealthWrite = false; }
         this.setInvulnerable(true);
-        this.setNoAi(true);
-        this.setNoGravity(true);
-        this.setDeltaMovement(Vec3.ZERO);
-        this.cancelCombatForFinalRage();
+        this.cancelSpecialsForFinalRage();
         com.bich.shenron.combat.ShenronFinalRage.track(this);
         if (this.level() instanceof ServerLevel level) level.playSound(null, this.blockPosition(),
                 SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 2.5F, .55F);
         return true;
     }
-    /** Idempotent: no stale cast, mark or summon can resume after NBT reload. */
-    private void cancelCombatForFinalRage() {
-        this.stopRiding();
-        this.ejectPassengers();
-        this.removeAllEffects();
-        this.silverAfterglow.clear();
-        com.bich.shenron.combat.ShenronAbyssVortex.abort(this);
-        if (this.level() instanceof ServerLevel level)
-            com.bich.shenron.combat.CelestialTerrain.get(level).cancel(this.getUUID());
-        this.getNavigation().stop();
-        com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.abortForBoss(this);
-        this.stopTriggeredAnim("attack_controller", null);
-        this.cancelComboAttack();
-        this.setTargetFromBossLogic(null);
-        this.clearRelentlessPursuitTarget();
-        this.phase1Projectiles.clear();
-        this.phase2SkillCasting = false;
-        ShenronPhase3SkillSystem.clearForBoss(this);
+    /** Only special leases are revoked. Ordinary casts, combos and targets survive. */
+    private void cancelSpecialsForFinalRage() {
+        // A committed Celestial terrain impact keeps its bounded saved work queue.
+        com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.abortSpecialForBoss(this);
         com.bich.shenron.combat.ShenronAbsoluteCommand.abort(this);
         com.bich.shenron.combat.RealityInversion.abort(this);
         com.bich.shenron.combat.CelestialAnnihilation.abort(this);
         com.bich.shenron.combat.ShenronPhase5AbsoluteAnnihilation.cancelAll(this);
         com.bich.shenron.temporal.TemporalDomain.abort(this);
-        com.bich.shenron.combat.ShenronPhase5MeteorShower.cancel(this);
-        com.bich.shenron.combat.ShenronScythe.stop(this);
         com.bich.shenron.combat.ShenronStunHandler.release(this);
-        this.dismissOwnedCombatSummons();
         this.setTemporalEndTick(this.level().getGameTime());
         this.entityData.set(DATA_ULTIMATE_CASTING, false); this.ultimateCastTicks = 0;
+        this.setNoAi(false);
+        this.noPhysics = false;
         this.setPhase2FlightMovementLocked(false);
-        for (int i = 0; i < DATA_ORBITAL_SHIELDS.size(); i++) this.setOrbitalShieldDurability(i, 0);
-        this.setNoAi(true);
-        this.setNoGravity(true);
         this.setInvulnerable(true);
-        this.setDeltaMovement(Vec3.ZERO);
     }
 
     public void advanceFinalRage() {
@@ -265,7 +263,6 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.updateBossBar();
         if (progress >= 1F) {
             this.entityData.set(DATA_FINAL_RAGE, false);
-            this.finalRageAnchor = null;
             this.enforceCombatAttributes();
             DamageSource source = this.finalRageSource != null ? this.finalRageSource : this.damageSources().genericKill();
             this.finalRageSource = null;
@@ -358,6 +355,14 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     // A clone releases its slot only when it actually dies / is removed.
     private final Set<UUID> ownedPhase2Clones = new HashSet<>();
     private final Set<UUID> ownedPhase3Clones = new HashSet<>();
+    // The owner deliberately receives a new token on load; clone tokens persist in ForgeData.
+    private final UUID phase3FormationGeneration=UUID.randomUUID();
+    private static final String PHASE3_FORMATION="ShenronPhase3Formation";
+    private boolean stalePhase3Formation(ShenronBossEntity owner){
+        return isPhase3Clone()&&shadowOwnerPhase==3
+                &&(!getPersistentData().hasUUID(PHASE3_FORMATION)
+                    ||!owner.phase3FormationGeneration.equals(getPersistentData().getUUID(PHASE3_FORMATION)));
+    }
 
     public int getActivePhase2CloneCount(ServerLevel level) {
         if (this.isShadowClone()) return 0;
@@ -383,12 +388,13 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         }
     }
 
-    /** Preserve the four Phase-3 slots across chunk unload and server reload. */
+    /** Preserve unloaded clone slots within the current owner lifetime. */
     public int getActivePhase3CloneCount(ServerLevel level) {
         if (this.isShadowClone()) return 0;
         for (ShenronBossEntity copy : level.getEntitiesOfClass(ShenronBossEntity.class,
                 this.getBoundingBox().inflate(96.0D),
                 e -> e.isAlive() && e.isPhase3Clone()
+                        &&(!usesPhase3Tactics()||!e.stalePhase3Formation(this))
                         && this.getUUID().equals(e.getShadowOwnerUUID()))) {
             ownedPhase3Clones.add(copy.getUUID());
         }
@@ -396,14 +402,27 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             Entity found = level.getEntity(id);
             return found != null && (!(found instanceof ShenronBossEntity clone)
                     || !clone.isAlive() || !clone.isPhase3Clone()
+                    ||(usesPhase3Tactics()&&clone.stalePhase3Formation(this))
                     || !this.getUUID().equals(clone.getShadowOwnerUUID()));
         });
         return ownedPhase3Clones.size();
     }
 
     public void registerPhase3Clone(UUID id) {
-        if (!this.isShadowClone() && id != null && ownedPhase3Clones.size() < 4)
-            ownedPhase3Clones.add(id);
+        if (!this.isShadowClone() && id != null && ownedPhase3Clones.size() < 4
+                &&ownedPhase3Clones.add(id)&&usesPhase3Tactics()){
+            // Reuse the vacant slot, including when another clone is unloaded.
+            for(int slot=0;slot<4;slot++){
+                String key="ShenronPhase3FormationSlot"+slot;
+                if(getPersistentData().hasUUID(key)&&ownedPhase3Clones.contains(getPersistentData().getUUID(key)))continue;
+                getPersistentData().putUUID(key,id);
+                if(level() instanceof ServerLevel server&&server.getEntity(id) instanceof ShenronBossEntity copy){
+                    copy.getPersistentData().putInt("ShenronPhase3Slot",slot);
+                    copy.getPersistentData().putInt("ShenronPhase3Role",slot%3);
+                }
+                break;
+            }
+        }
     }
 
     private void unregisterFromShadowOwner() {
@@ -413,6 +432,15 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             owner.ownedPhase2Clones.remove(this.getUUID());
             owner.ownedPhase3Clones.remove(this.getUUID());
         }
+    }
+    /** Bounded registered formation lookup; never scans entities during skill selection. */
+    public java.util.List<ShenronBossEntity> phase3CombatClones() {
+        if(!(level() instanceof ServerLevel level))return java.util.List.of();
+        java.util.List<ShenronBossEntity> result=new java.util.ArrayList<>(4);
+        for(UUID id:java.util.List.copyOf(ownedPhase3Clones))
+            if(level.getEntity(id) instanceof ShenronBossEntity copy&&copy.isAlive()&&!copy.isRemoved()
+                    &&copy.isPhase3Clone()&&getUUID().equals(copy.getShadowOwnerUUID()))result.add(copy);
+        return result;
     }
 
     /** Server-owned cosmetic departure event. Does not deal damage or grant XP. */
@@ -460,6 +488,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     }
 
     public long getPhase5MirrorExpiresAt() { return phase5MirrorExpiresAt; }
+    /** Skill-8 copies borrow offensive, uncharged Phase-5 spells without gaining full boss privileges. */
+    public boolean canUsePhase5Offense() {
+        return canUseFullPhase5Skills() || isPhase5() && isPhase3Clone() && !isCombatSuppressed()
+                && !isDeathCharging() && !isDeathLanding() && !isDeathCinematic();
+    }
 
     /** Exact Phase-5 duplicate. Other Phase-2/3 shadow variants remain unchanged. */
     public void initializePhase5Mirror(ShenronBossEntity original, LivingEntity focus, long expiresAt) {
@@ -480,6 +513,10 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         copyShadowAttribute(original, Attributes.ATTACK_DAMAGE, 1.0F);
         copyShadowAttribute(original, Attributes.MOVEMENT_SPEED, 1.0F);
         copyShadowAttribute(original, Attributes.FLYING_SPEED, 1.0F);
+        copyShadowAttribute(original, Attributes.ATTACK_SPEED, 1.0F);
+        copyShadowAttribute(original, Attributes.ATTACK_KNOCKBACK, 1.0F);
+        copyShadowAttribute(original, Attributes.ARMOR, 1.0F);
+        copyShadowAttribute(original, Attributes.ARMOR_TOUGHNESS, 1.0F);
         copyShadowAttribute(original, Attributes.KNOCKBACK_RESISTANCE, 1.0F);
         copyShadowAttribute(original, Attributes.SCALE, 1.0F);
         this.entityData.set(DATA_SHIELD, original.getShield());
@@ -510,6 +547,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.entityData.set(DATA_PHASE, original.isPhase3() ? PHASE_THREE : PHASE_TWO);
         this.shadowOwner = original.getUUID();
         this.shadowOwnerPhase = original.getCombatPhase();
+        this.getPersistentData().putLong("ShenronPhase2ShadowExpiresAt",
+                this.level().getGameTime() + ShenronTacticalRules.Phase2.SHADOW_LIFETIME);
         this.aliveGrowthTicks = original.aliveGrowthTicks;
         this.entityData.set(DATA_SHIELD, 0.0F);
         this.enforceMaximumHealth();
@@ -535,6 +574,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.entityData.set(DATA_PHASE, original.isPhase5() ? PHASE_FIVE : PHASE_THREE);
         this.shadowOwner = original.getUUID();
         this.shadowOwnerPhase = original.getCombatPhase();
+        this.getPersistentData().putLong("ShenronPhase2ShadowExpiresAt",
+                this.level().getGameTime() + ShenronTacticalRules.Phase2.SHADOW_LIFETIME);
+        if(original.getCombatPhase()==3)getPersistentData().putUUID(PHASE3_FORMATION,original.phase3FormationGeneration);
         // Inherit the owner's growth before applying the clone damage factor.
         this.aliveGrowthTicks = original.aliveGrowthTicks;
         this.entityData.set(DATA_SHIELD, 0.0F);
@@ -570,14 +612,187 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     private UUID tacticalSlashTarget;
     private int tacticalSlashUntil;
     private com.bich.shenron.entity.ai.ShenronPhase1TacticalRules.Action lastPhase1Action;
+    private final ShenronPhase1TacticalRules phase1Brain=new ShenronPhase1TacticalRules();
+    private final ShenronTacticalRules.Phase2 phase2Brain=new ShenronTacticalRules.Phase2();
+    private final ShenronTacticalRules.Phase3 phase3Brain=new ShenronTacticalRules.Phase3();
+    private final ShenronTacticalRules.Phase5 phase5Brain=new ShenronTacticalRules.Phase5();
+    private Vec3 phase3AimPoint;
+    private int phase3NextGroupAttack;
+    public boolean usesPhase3Tactics(){return getCombatPhase()==3&&!isAwakening()
+            &&(!isShadowClone()||shadowOwnerPhase==3)&&!com.bich.shenron.command.ForceSkillTest.active(this);}
+    public boolean usesPhase5Tactics(){return isPhase5()&&!isAwakening()&&!isCombatSuppressed()
+            &&!com.bich.shenron.command.ForceSkillTest.active(this);}
+    public boolean usesBattlefieldTactics(){return usesPhase3Tactics()||usesPhase5Tactics();}
+    public boolean usesTacticalController(){return usesPhase2Tactics()||usesBattlefieldTactics();}
+    public ShenronTacticalRules.Phase2 getCombatBrain(){return usesPhase5Tactics()?phase5Brain:usesPhase3Tactics()?phase3Brain:phase2Brain;}
+    public ShenronTacticalRules.Phase5 getPhase5Brain(){return phase5Brain;}
+    public ShenronTacticalRules.Phase3 getPhase3Brain(){return phase3Brain;}
+    public Vec3 getPhase3AimPoint(){return usesBattlefieldTactics()?phase3AimPoint:null;}
+    public void setPhase3AimPoint(Vec3 point){phase3AimPoint=point;}
+    public int getPhase3CloneRole(){return getPersistentData().getInt("ShenronPhase3Role");}
+    public boolean phase3GroupReady(){
+        if(!usesBattlefieldTactics())return true;
+        ShenronBossEntity owner=this;
+        if(isShadowClone()){
+            if(!(level() instanceof ServerLevel server)||shadowOwner==null
+                    ||!(server.getEntity(shadowOwner) instanceof ShenronBossEntity original))return false;
+            owner=original;
+            if((!owner.usesBattlefieldTactics()&&!com.bich.shenron.command.ForceSkillTest.active(owner))
+                    ||owner.isCombatSuppressed()||owner.isUltimateCasting()||stalePhase3Formation(owner))return false;
+            String active=ShenronPhase2CombatGoal.getActiveSkillName(owner);
+            if(isPhase5Mirror()&&"MIRROR".equals(owner.phase5Brain.combo())
+                    &&("VOID_ORB".equals(owner.phase5Brain.next())||active.equals("VOID_ORB")))return false;
+            if(ShenronTacticalRules.Phase3.controlSkill(active)||active.equals("GIANT_SWORD"))return false;
+            if(usesPhase5Tactics()&&(com.bich.shenron.combat.ShenronPhase5Rules.ultimate(active)
+                    ||com.bich.shenron.combat.ShenronPhase5Rules.hardControl(active)
+                    ||active.equals("ABSOLUTE_COMMAND")))return false;
+        }
+        return owner.isAlive()&&owner.tickCount>=owner.phase3NextGroupAttack;
+    }
+    public boolean claimPhase3Attack(){
+        if(!usesBattlefieldTactics())return true;
+        if(!phase3GroupReady())return false;
+        ShenronBossEntity owner=isShadowClone()?(ShenronBossEntity)((ServerLevel)level()).getEntity(shadowOwner):this;
+        owner.phase3NextGroupAttack=owner.tickCount+ShenronTacticalRules.Phase3.GROUP_INTERVAL;
+        return true;
+    }
+    private int nextPhase2Sample,phase2NextShadowAttack;
+    private Vec3 phase2LastSeen,phase2CommittedAim;
+    private UUID phase2ObservedTarget;
+    public Vec3 getPhase2CommittedAim(){return usesTacticalController()?phase2CommittedAim:null;}
+    public void setPhase2CommittedAim(Vec3 aim){phase2CommittedAim=aim;}
+    public boolean usesPhase2Tactics(){return getCombatPhase()==2&&!isAwakening()
+            &&(!isShadowClone()||shadowOwnerPhase==2)
+            &&!com.bich.shenron.command.ForceSkillTest.active(this);}
+    public ShenronTacticalRules.Phase2 getPhase2Brain(){return phase2Brain;}
+    public Vec3 getPhase2LastSeen(){return phase2LastSeen;}
+    public int getPhase2ShadowRole(){return getPersistentData().getInt("ShenronPhase2Flank");}
+    public boolean claimPhase2ShadowAttack(){
+        if(!usesPhase2Tactics()||!isShadowClone())return true;
+        if(!(level() instanceof ServerLevel server)||shadowOwner==null
+                ||!(server.getEntity(shadowOwner) instanceof ShenronBossEntity owner)||!owner.usesPhase2Tactics()
+                ||!owner.isAlive()||owner.isCombatSuppressed()||owner.isUltimateCasting()
+                ||owner.tickCount<owner.phase2NextShadowAttack)return false;
+        String skill=ShenronPhase2CombatGoal.getActiveSkillName(owner);
+        if(skill.equals("VOID_GRASP")||skill.equals("AREA_CURSE")||skill.equals("ABYSS_NOVA")||skill.equals("GIANT_SWORD"))return false;
+        owner.phase2NextShadowAttack=owner.tickCount+ShenronTacticalRules.Phase2.SHADOW_INTERVAL;return true;
+    }
+    private void samplePhase2(LivingEntity focus){
+        if(tickCount<nextPhase2Sample)return;nextPhase2Sample=tickCount+ShenronTacticalRules.Phase2.SAMPLE_TICKS;
+        if(!focus.getUUID().equals(phase2ObservedTarget)){
+            phase2ObservedTarget=focus.getUUID();phase2LastSeen=null;
+        }
+        boolean sight=hasLineOfSight(focus);
+        Vec3 delta=focus.position().subtract(position()),radial=delta.multiply(1,0,1).normalize();
+        Vec3 motion=sight?focus.getDeltaMovement():Vec3.ZERO;
+        if(!Double.isFinite(motion.lengthSqr()))motion=Vec3.ZERO;
+        boolean healing=sight&&focus.isUsingItem()&&(focus.getUseItem().getUseAnimation()==net.minecraft.world.item.UseAnim.EAT
+                ||focus.getUseItem().getUseAnimation()==net.minecraft.world.item.UseAnim.DRINK);
+        if(sight){
+            phase2LastSeen=focus.position();double lateral=motion.x*radial.z-motion.z*radial.x;
+            combatMemory.observeHabits(focus.getUUID(),tickCount,Math.abs(lateral)>.06?Math.signum(lateral):0,
+                    motion.dot(radial)>.06,healing,motion.horizontalDistanceSqr()<.0025);
+        }
+        var context=new ShenronTacticalRules.Situation(delta.length(),Math.sqrt(delta.horizontalDistanceSqr()),delta.y,sight,
+                getHealth()/Math.max(1F,getMaxHealth()),getShieldRatio(),sight&&focus.isBlocking(),
+                motion.horizontalDistanceSqr()>.01,!focus.onGround()&&Math.abs(delta.y)>2,
+                combatMemory.profile(focus.getUUID(),tickCount));
+        if(usesPhase3Tactics())phase3Brain.evidence(focus.getAbsorptionAmount()>0,
+                combatMemory.rangedPressure(focus.getUUID(),tickCount));
+        if(usesPhase5Tactics()){
+            phase5Brain.evidence(focus.getAbsorptionAmount()>0,combatMemory.rangedPressure(focus.getUUID(),tickCount));
+            phase5Brain.sovereignEvidence(isFinalRage(),healing,sight?focus.getArmorValue():0);
+        }
+        getCombatBrain().observe(focus.getUUID(),context,combatMemory.habits(focus.getUUID(),tickCount),healing,
+                ShenronStunHandler.isStunned(focus),phase1AngleTo(focus),isComboAttackActive()||isSpecialSkillCasting()||isUltimateCasting(),
+                hasCounterattackRequest(),tickCount);
+    }
+    private ShenronPhase1TacticalRules.Context phase1Context;
+    private int nextPhase1Sample;
+    private Vec3 phase1Aim, phase1AttackOrigin, phase1LastSeen;
+    private float phase1LockedYaw;
+    private float phase1FacingYaw;
+    private int phase1TurnTick=Integer.MIN_VALUE;
+    private boolean phase1AimLocked;
+    private float phase1ObservedHealth=Float.NaN;
+
+    public ShenronPhase1TacticalRules getPhase1Brain(){return phase1Brain;}
+    public Vec3 getPhase1CommittedAim(){return isPhase1()&&phase1AimLocked?phase1Aim:null;}
+    public Vec3 getPhase1LastSeen(){return phase1LastSeen;}
+    public boolean wantsPhase1Teleport(){return isPhase1()&&phase1Brain.teleport()!=ShenronPhase1TacticalRules.Teleport.NONE;}
+    public boolean phase1EscapeTeleport(){return phase1Brain.teleport()==ShenronPhase1TacticalRules.Teleport.ESCAPE;}
+    public void phase1TeleportStarted(){phase1Brain.teleportStarted(tickCount);}
+    public void phase1TeleportFinished(boolean landed,boolean escape){phase1Brain.teleportFinished(tickCount,landed,escape);}
+
+    private double phase1AngleTo(LivingEntity focus){
+        float yaw=(float)Math.toDegrees(Math.atan2(-(focus.getX()-getX()),focus.getZ()-getZ()));
+        return Math.abs(Mth.wrapDegrees(yaw-getYRot()));
+    }
+    /** Navigation may face a strafe waypoint; combat facing advances only once per entity tick. */
+    private void turnPhase1Toward(float yaw){
+        if(phase1TurnTick==Integer.MIN_VALUE)phase1FacingYaw=getYRot();
+        if(phase1TurnTick!=tickCount){
+            phase1FacingYaw=Mth.approachDegrees(phase1FacingYaw,yaw,(float)ShenronPhase1TacticalRules.TURN_RATE);
+            phase1TurnTick=tickCount;
+        }
+        setYRot(phase1FacingYaw);yBodyRot=phase1FacingYaw;setYHeadRot(phase1FacingYaw);
+    }
+    private void samplePhase1(LivingEntity focus){
+        if(tickCount<nextPhase1Sample)return;
+        nextPhase1Sample=tickCount+ShenronPhase1TacticalRules.SAMPLE_INTERVAL;
+        boolean same=phase1Context!=null&&phase1Context.target().equals(focus.getUUID());
+        if(!same){phase1LastSeen=null;phase1ObservedHealth=Float.NaN;}
+        boolean visible=hasLineOfSight(focus);
+        if(visible)phase1LastSeen=focus.position();
+        Vec3 radial=focus.position().subtract(position()).multiply(1,0,1).normalize();
+        Vec3 motion=visible?focus.getDeltaMovement():Vec3.ZERO;
+        if(!Double.isFinite(motion.lengthSqr()))motion=Vec3.ZERO;
+        double retreat=motion.dot(radial),side=motion.x*radial.z-motion.z*radial.x;
+        boolean healing=focus.isUsingItem()&&(focus.getUseItem().getUseAnimation()==net.minecraft.world.item.UseAnim.EAT
+                ||focus.getUseItem().getUseAnimation()==net.minecraft.world.item.UseAnim.DRINK);
+        healing|=same&&Float.isFinite(phase1ObservedHealth)&&focus.getHealth()>phase1ObservedHealth+.01F;
+        if(visible)phase1ObservedHealth=focus.getHealth();
+        boolean facing=focus.getLookAngle().dot(position().subtract(focus.position()).normalize())>.1;
+        if(visible)combatMemory.observePhase1(focus.getUUID(),tickCount,Math.signum(side)*(Math.abs(side)>.06?1:0),
+                retreat>.06,healing,motion.horizontalDistanceSqr()<.0025);
+        var habits=combatMemory.habits(focus.getUUID(),tickCount);
+        var learned=combatMemory.profile(focus.getUUID(),tickCount);
+        phase1Context=new ShenronPhase1TacticalRules.Context(focus.getUUID(),distanceTo(focus),focus.getY()-getY(),
+                visible,isWithinMeleeAttackRange(focus),phase1AngleTo(focus),
+                getHealth()/Math.max(1F,getMaxHealth()),getShieldRatio(),(visible&&focus.isBlocking()&&facing)||learned.blocking()>=.35,
+                motion.horizontalDistanceSqr()>.01,retreat>.06||habits.retreating()>.4,
+                (visible&&healing)||habits.healing()>.35,habits.still()>.35,learned.dodges(),habits.lateralBias(),
+                phase1HealCooldownTicks<=0&&canRestoreExactInheritedHeal(),isComboAttackActive()||isSpecialSkillCasting());
+        phase1Brain.update(phase1Context,tickCount,getRandom().nextDouble());
+    }
+
+    private boolean beginPhase1Decision(){
+        var action=phase1Brain.offered();LivingEntity focus=getTarget();
+        if(action==null||phase1Context==null||!isAlive()||isCombatSuppressed()||!isValidCombatTarget(focus)
+                ||!focus.getUUID().equals(phase1Context.target())||attackTicksRemaining>0||comboRecoveryTicks>0)return false;
+        if(action==ShenronPhase1TacticalRules.Action.PHASE1_HEAL){
+            if(distanceTo(focus)<ShenronPhase1TacticalRules.SAFE_HEAL_RANGE||phase1HealCooldownTicks>0
+                    ||!canRestoreExactInheritedHeal())return false;
+        }else if(!hasLineOfSight(focus)||distanceTo(focus)>ShenronPhase1TacticalRules.RANGED_RANGE)return false;
+        if(action==ShenronPhase1TacticalRules.Action.VOID_SLASH
+                &&(!isWithinMeleeAttackRange(focus)||phase1AngleTo(focus)>ShenronPhase1TacticalRules.START_ANGLE))return false;
+        comboQueue.clear();comboFinisherArmed=false;
+        startAttack(AttackType.valueOf(action.name()),false);
+        if(attackTicksRemaining<=0)return false;
+        phase1Brain.started(action,phase1Context,tickCount);return true;
+    }
 
     public com.bich.shenron.entity.ai.ShenronCombatMemory getCombatMemory() { return combatMemory; }
 
     private boolean usesPhase123Tactics() {
-        return com.bich.shenron.entity.ai.ShenronTacticalRules.enabled(getCombatPhase());
+        return com.bich.shenron.entity.ai.ShenronTacticalRules.enabled(getCombatPhase())||usesPhase5Tactics();
     }
 
     private void clearPhase123Tactics() {
+        phase5Brain.reset();
+        phase3Brain.reset();phase3AimPoint=null;
+        phase2Brain.reset();phase2LastSeen=null;phase2CommittedAim=null;nextPhase2Sample=0;
+        phase1Brain.reset();phase1Context=null;phase1Aim=null;phase1LastSeen=null;nextPhase1Sample=0;phase1TurnTick=Integer.MIN_VALUE;
         combatMemory.clear();
         tacticalSlashTarget = null;
         tacticalIdleTicks = 0;
@@ -594,18 +809,27 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             return;
         }
         if (tacticalMemoryPhase != getCombatPhase()) {
+            phase5Brain.reset();
+            phase3Brain.reset();phase3AimPoint=null;
+            phase2Brain.reset();phase2LastSeen=null;phase2CommittedAim=null;nextPhase2Sample=0;
+            phase1Brain.reset();phase1Context=null;nextPhase1Sample=0;
             tacticalSlashTarget = null;
             combatMemory.cancelMelee();
             ShenronPhase2CombatGoal.resetTactics(this);
             tacticalMemoryPhase = getCombatPhase();
         }
         if (isAwakening() || isNoAi() || ShenronStunHandler.isStunned(this)) {
+            if(isAwakening()||usesPhase2Tactics())phase2Brain.reset();
+            if(isAwakening())phase3Brain.reset();else if(usesPhase3Tactics())phase3Brain.lostTarget(tickCount);
+            if((isPhase1()||isAwakening())&&!com.bich.shenron.command.ForceSkillTest.active(this))phase1Brain.reset();
             tacticalSlashTarget = null;
             combatMemory.cancelMelee();
             return;
         }
         LivingEntity focus = getTarget();
         if (!isValidCombatTarget(focus) || focus.level() != level() || distanceToSqr(focus) > 96 * 96) {
+            if(usesTacticalController()){getCombatBrain().lostTarget(tickCount);phase2LastSeen=null;nextPhase2Sample=0;}
+            if(isPhase1()){phase1Brain.lostTarget();phase1Context=null;phase1LastSeen=null;nextPhase1Sample=0;}
             tacticalSlashTarget = null;
             combatMemory.expire(tickCount);
             if (++tacticalIdleTicks == 200) clearPhase123Tactics();
@@ -615,9 +839,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         boolean usingRanged = focus.isUsingItem()
                 && (focus.getUseItem().getItem() instanceof net.minecraft.world.item.ProjectileWeaponItem
                     || focus.getUseItem().getItem() instanceof net.minecraft.world.item.TridentItem);
-        combatMemory.observe(focus.getUUID(), tickCount, focus.isBlocking(), usingRanged,
+        if((!isPhase1()&&!usesTacticalController())||hasLineOfSight(focus))combatMemory.observe(focus.getUUID(), tickCount, focus.isBlocking(), usingRanged,
                 !focus.onGround() && (focus.isFallFlying() || focus.getY() - getY() > 2.5D));
-        if (hasTacticalSlashRequest()) tryTacticalSlash();
+        if(isPhase1())samplePhase1(focus);
+        else if(usesTacticalController()){samplePhase2(focus);if(hasTacticalSlashRequest())tryTacticalSlash();}
+        else if (hasTacticalSlashRequest()) tryTacticalSlash();
     }
 
     public void queueTacticalSlash(LivingEntity focus) {
@@ -643,10 +869,13 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                 || attackTicksRemaining > 0 || comboRecoveryTicks > 0) return false;
         LivingEntity focus = getTarget();
         if (!hasLineOfSight(focus) || !isWithinMeleeAttackRange(focus)) return false;
+        if(usesTacticalController()&&(!getCombatBrain().ready(tickCount)||phase1AngleTo(focus)>ShenronPhase1TacticalRules.START_ANGLE
+                ||!claimPhase2ShadowAttack()||!claimPhase3Attack()))return false;
         tacticalSlashTarget = null;
         comboQueue.clear();
         comboFinisherArmed = false;
         startAttack(AttackType.VOID_SLASH, false);
+        if(usesTacticalController())getCombatBrain().started("BASIC",tickCount);
         return true;
     }
 
@@ -874,6 +1103,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         }
 
         Vec3 focusMotion = focus.getDeltaMovement();
+        if(usesBattlefieldTactics()&&(!hasLineOfSight(focus)||!Double.isFinite(focusMotion.lengthSqr())))focusMotion=Vec3.ZERO;
         double motionSpeed = Math.sqrt(
                 focusMotion.x * focusMotion.x + focusMotion.z * focusMotion.z);
         if (motionSpeed > 0.75D) {
@@ -882,9 +1112,17 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         double rawHorizontalDistance = Math.sqrt(
                 this.distanceToSqr(focus.getX(), this.getY(), focus.getZ()));
         double leadTicks = Mth.clamp(rawHorizontalDistance * 0.28D, 1.5D, 5.5D);
+        if(usesBattlefieldTactics()){
+            leadTicks=Math.min(leadTicks,ShenronTacticalRules.Phase2.PREDICTION_TICKS);
+            if(focusMotion.lengthSqr()*leadTicks*leadTicks>ShenronTacticalRules.Phase2.MAX_LEAD*ShenronTacticalRules.Phase2.MAX_LEAD)
+                focusMotion=focusMotion.normalize().scale(ShenronTacticalRules.Phase2.MAX_LEAD/leadTicks);
+        }
         double predictedX = focus.getX() + focusMotion.x * leadTicks;
         double predictedZ = focus.getZ() + focusMotion.z * leadTicks;
         double predictedY = focus.getY() + Mth.clamp(focusMotion.y * 2.5D, -2.0D, 2.0D);
+        if(usesBattlefieldTactics()&&!hasLineOfSight(focus)&&phase2LastSeen!=null){
+            predictedX=phase2LastSeen.x;predictedY=phase2LastSeen.y;predictedZ=phase2LastSeen.z;
+        }
 
         double relativeX = this.getX() - predictedX;
         double relativeZ = this.getZ() - predictedZ;
@@ -913,6 +1151,12 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                     : ((this.getId() & 1) == 0 ? 1.0D : -1.0D);
             double orbitAngle = this.tickCount * 0.052D * orbitDirection
                     + this.getId() * 1.618D;
+            if(usesPhase2Tactics()&&isShadowClone())orbitAngle=this.tickCount*.052D*orbitDirection+getPhase2ShadowRole()*Math.PI;
+            if(usesBattlefieldTactics()&&isShadowClone()){
+                int role=getPhase3CloneRole();orbitAngle=this.tickCount*.025D*(role==1?-1:1)
+                        +getPersistentData().getInt("ShenronPhase3Slot")*Math.PI/2;
+                orbitRadius=role==0?3:role==1?8:11;
+            }
             aimX = predictedX + Math.cos(orbitAngle) * orbitRadius;
             aimZ = predictedZ + Math.sin(orbitAngle) * orbitRadius;
             if (!this.hasLineOfSight(focus)) {
@@ -1291,6 +1535,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     private static final int ATTACK_GROWTH_TICKS_PER_SECOND = 20;
     private static final double ATTACK_GROWTH_PER_SECOND = 0.00001D;
     private long aliveGrowthTicks = 0L;
+    private long lastCombatWorldTick = Long.MIN_VALUE;
 
     // Nho ke vua danh Shenron, ke ca don bi Void Armor hap thu.
     private LivingEntity lastAttackerTarget;
@@ -1466,9 +1711,10 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     private int attackTicksRemaining = 0;
     private LivingEntity basicAttackTarget;
 
-    public boolean isBasicAttackMovementLocked() { return attackTicksRemaining > 0; }
+    public boolean isBasicAttackMovementLocked() { return attackTicksRemaining > 0 && !isFinalRage(); }
 
     private void holdBasicAttackPosition() {
+        if (isFinalRage()) return;
         getNavigation().stop();
         getMoveControl().setWantedPosition(getX(), getY(), getZ(), 0.0D);
         Vec3 velocity = getDeltaMovement();
@@ -1476,15 +1722,19 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     }
 
     private void faceBasicAttackTarget() {
+        boolean tacticalAim=isPhase1()||usesTacticalController();
+        if(tacticalAim&&phase1AimLocked){phase1FacingYaw=phase1LockedYaw;phase1TurnTick=tickCount;
+            setYRot(phase1LockedYaw);yBodyRot=phase1LockedYaw;setYHeadRot(phase1LockedYaw);return;}
         if (!isValidCombatTarget(basicAttackTarget) || currentAttackImpactResolved) return;
         double dx = basicAttackTarget.getX() - getX();
         double dz = basicAttackTarget.getZ() - getZ();
         if (dx * dx + dz * dz < 1.0E-6D) return;
         float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-        setYRot(Mth.rotateIfNecessary(getYRot(), yaw, 35.0F));
+        if(tacticalAim)turnPhase1Toward(yaw);
+        else setYRot(Mth.rotateIfNecessary(getYRot(), yaw, 35.0F));
         yBodyRot = getYRot();
         setYHeadRot(getYRot());
-        getLookControl().setLookAt(basicAttackTarget, 35.0F, 35.0F);
+        if(!tacticalAim)getLookControl().setLookAt(basicAttackTarget, 35.0F, 35.0F);
     }
 
     // Ngay 22: ghi nhan cac don danh lien tuc de kich hoat phan cong.
@@ -1535,6 +1785,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                 || this.isSpecialSkillCasting()) {
             return false;
         }
+
+        if(isPhase1()&&!com.bich.shenron.command.ForceSkillTest.active(this))return beginPhase1Decision();
+
+        if(usesTacticalController()&&(!getCombatBrain().basicReady(tickCount)||!isValidCombatTarget(getTarget())
+                ||!isWithinMeleeAttackRange(getTarget())||phase1AngleTo(getTarget())>45))return false;
 
         if (usesPhase123Tactics() && hasTacticalSlashRequest()) return tryTacticalSlash();
 
@@ -1612,6 +1867,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             );
         }
 
+        if(usesTacticalController()){
+            if(!claimPhase2ShadowAttack()||!claimPhase3Attack())return false;
+            while(comboQueue.size()>1)comboQueue.removeLast();
+            getCombatBrain().started("BASIC",tickCount);
+        }
         startAttack(firstAttack, false);
 
         return true;
@@ -1627,6 +1887,14 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             return;
         }
         basicAttackTarget = focus;
+        if(usesBattlefieldTactics()){
+            // A ranged cast may have changed yaw since the preceding basic attack.
+            phase1FacingYaw=getYRot();phase1TurnTick=tickCount;
+        }
+        if(isPhase1()||usesTacticalController()){
+            phase1Aim=null;phase1AimLocked=false;phase1AttackOrigin=focus.position();
+            if(usesTacticalController())phase2CommittedAim=null;
+        }
         currentAttackImpactResolved = false;
         holdBasicAttackPosition();
         faceBasicAttackTarget();
@@ -1652,6 +1920,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         };
         this.triggerAnim("attack_controller", animationTrigger);
         if (attack == AttackType.PHASE1_HEAL && !finisher) {
+            if(isPhase1())phase1HealCooldownTicks=PHASE1_HEAL_COOLDOWN;
             this.emitPhase1HealCharge();
         }
     }
@@ -1688,6 +1957,12 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     /** Huy don danh thuong khi mot tuyet ky uu tien cao bat dau. */
     public void cancelComboAttack() {
+        if(usesTacticalController()&&attackTicksRemaining>0)getCombatBrain().interrupted(tickCount);
+        if(isPhase1()&&attackTicksRemaining>0&&!com.bich.shenron.command.ForceSkillTest.active(this)){
+            phase1Brain.interrupted(tickCount);stopTriggeredAnim("attack_controller",null);
+        }
+        phase1Aim=null;phase1AimLocked=false;
+        if(usesTacticalController())phase2CommittedAim=null;
         if (combatMemory != null) combatMemory.cancelMelee();
         this.attackTicksRemaining = 0;
         this.basicAttackTarget = null;
@@ -1708,8 +1983,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     /** Lock used by skills that position both Shenron and another entity. */
     public void setPhase2FlightMovementLocked(boolean locked) {
         if (!this.level().isClientSide) {
-            this.phase2FlightMovementLocked = locked;
-            if (locked) {
+            this.phase2FlightMovementLocked = locked && !this.isFinalRage();
+            if (this.phase2FlightMovementLocked) {
                 this.getNavigation().stop();
                 this.getMoveControl().setWantedPosition(
                         this.getX(), this.getY(), this.getZ(), 0.0D);
@@ -1757,7 +2032,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     /** Target selector/mod ngoai khong the doi con moi sau khi UUID da khoa. */
     @Override
     public void setTarget(LivingEntity candidate) {
-        if (!this.level().isClientSide && this.healthIntegrityArmed
+        if (!this.level().isClientSide && !this.isPhase1() && this.healthIntegrityArmed
                 && this.targetMutationAuthorizationDepth <= 0) {
             if (this.isAwakening()) return;
             if (this.relentlessPursuitTargetUuid != null) {
@@ -1803,6 +2078,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     /** Khong chen Ultimate vao giua mot skill P2 dang thuc hien. */
     public boolean canStartVoidUltimate() {
+        if(usesPhase3Tactics()&&(isShadowClone()||!phase3GroupReady()
+                ||!com.bich.shenron.combat.ShenronPhase3SkillSystem.tacticalCapacity(this,"ULTIMATE")))return false;
         return !this.level().isClientSide
                 && this.isAlive()
                 && !this.isShadowClone()
@@ -1813,6 +2090,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                 && !this.isSpecialSkillCasting()
                 && !this.isComboAttackActive()
                 && this.phase2GlobalSkillCooldownTicks <= 0
+                && (!usesTacticalController()||(getCombatBrain().ready(tickCount)&&getCombatBrain().controlOpen(tickCount)
+                    &&getCombatBrain().next()==null&&isValidCombatTarget(getTarget())&&!ShenronStunHandler.isStunned(getTarget())))
                 && this.ultimateCooldownTicks <= 0;
     }
 
@@ -1869,7 +2148,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             this.lastAttackerTargetUuid = attacker.getUUID();
             if (this.isPhase4()) return;
             // Ke vua tan cong Shenron luon tro thanh muc tieu truy duoi uu tien.
-            this.lockRelentlessPursuitTarget(attacker, true);
+            if(!isPhase1())this.lockRelentlessPursuitTarget(attacker, true);
             this.addCombatThreat(attacker, 28.0D);
             this.nextTacticalTargetTick = 0;
             this.tickSmartTargetAim();
@@ -1917,6 +2196,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
         if (this.tickCount - this.lastIncomingHitTick > COUNTER_HIT_WINDOW) {
             this.recentIncomingHits = 0;
+            if(usesPhase2Tactics())this.counterattackRequested=false;
         }
 
         this.lastIncomingHitTick = this.tickCount;
@@ -2209,6 +2489,22 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             return;
         }
 
+        if(isPhase1()&&!com.bich.shenron.command.ForceSkillTest.active(this)){
+            LivingEntity focus=getTarget();
+            if(tickCount>=nextTacticalTargetTick){
+                nextTacticalTargetTick=tickCount+TARGET_REASSESS_INTERVAL;
+                decayCombatThreat();
+                LivingEntity best=selectBestThreatTarget(isValidCombatTarget(focus)?focus:null);
+                if(best!=null){setTargetFromBossLogic(best);focus=best;}
+                else if(!isValidCombatTarget(focus)){setTargetFromBossLogic(null);focus=null;}
+            }
+            if(isValidCombatTarget(focus)&&hasLineOfSight(focus)){
+                float yaw=(float)Math.toDegrees(Math.atan2(-(focus.getX()-getX()),focus.getZ()-getZ()));
+                turnPhase1Toward(yaw);
+            }
+            return;
+        }
+
         // TargetSelector co the vua tim thay mot player moi. Khoa ngay UUID cua
         // muc tieu dau tien de khoang cach, mat tam nhin va doi chieu khong xoa no.
         LivingEntity current = this.getTarget();
@@ -2259,6 +2555,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     /** Anti-escape dung chung cho moi phase. */
     private void tickRelentlessPursuit() {
         if (this.level().isClientSide || !this.isAlive()) return;
+        if(isPhase1())return; // The Phase-1 FSM owns bounded, telegraphed relocation.
         if (this.pursuitTeleportCooldownTicks > 0) this.pursuitTeleportCooldownTicks--;
 
         LivingEntity current = this.getTarget();
@@ -2451,11 +2748,12 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     }
 
     public boolean hasCounterattackRequest() {
-        return this.counterattackRequested;
+        return this.counterattackRequested
+                &&(!usesPhase2Tactics()||tickCount-lastIncomingHitTick<=COUNTER_HIT_WINDOW);
     }
 
     public boolean consumeCounterattackRequest() {
-        if (!this.counterattackRequested) {
+        if (!this.hasCounterattackRequest()) {
             return false;
         }
         this.counterattackRequested = false;
@@ -2521,7 +2819,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     private static final int PHASE_THREE = 3;
     private static final int PHASE_FOUR = 4;
     private static final int PHASE_FIVE = 5;
-    private static final float PHASE_FOUR_MAX_SHIELD = 2500.0F;
+    private static final float PHASE_FOUR_MAX_SHIELD = 24000.0F;
     private static final float PHASE_TWO_MAX_SHIELD = 6000.0F;
     private static final float PHASE_THREE_MAX_SHIELD = 12000.0F;
     // Phase 5 uses its dedicated 64,000-point Ether shield.
@@ -2534,6 +2832,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     private LindverEntity phase4BodyHandle;
     private BlockPos phase4BodyLastPos;
     private BlockPos phase4RecoveryTicket;
+    private long phase4RecoveryStarted,phase4RecoveryRetry;
     private long phase4NextSpawnTick;
 
     // Dong bo trang thai tu Server sang Client
@@ -2651,37 +2950,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     public float getScytheYaw(){return entityData.get(DATA_SCYTHE_YAW);}
     public double scytheAge(float partial){long start=entityData.get(DATA_SCYTHE_START);return start<0?-1:level().getGameTime()-start+partial;}
     public boolean isScytheCharging(){double age=scytheAge(0);return age>=0&&age<120;}
-    @Override public boolean randomTeleport(double x, double y, double z, boolean particles) {
-        return !this.isFinalRage() && super.randomTeleport(x, y, z, particles);
-    }
-    /** Shared by vanilla's final setPosRaw hook, including external control mods. */
-    public boolean blocksFinalRagePosition(double x, double y, double z) {
-        return this.finalRageAnchor != null && !this.level().isClientSide && this.isFinalRage()
-                && (x != this.finalRageAnchor.x || y != this.finalRageAnchor.y || z != this.finalRageAnchor.z);
-    }
-    @Override
-    public void setPos(double x, double y, double z) {
-        // Also covers moveTo and mod control paths that bypass teleportTo.
-        if (this.finalRageAnchor != null && !this.level().isClientSide && this.isFinalRage()) {
-            super.setPos(this.finalRageAnchor.x, this.finalRageAnchor.y, this.finalRageAnchor.z);
-            return;
-        }
-        super.setPos(x, y, z);
-    }
-    @Override
-    public void moveTo(double x, double y, double z, float yaw, float pitch) {
-        // Vanilla calls final setPosRaw BEFORE setPos here; reject before chunk callbacks run.
-        if (this.finalRageAnchor != null && !this.level().isClientSide && this.isFinalRage()) return;
-        super.moveTo(x, y, z, yaw, pitch);
-    }
-    @Override
-    public void absMoveTo(double x, double y, double z) {
-        if (this.finalRageAnchor != null && !this.level().isClientSide && this.isFinalRage()) return;
-        super.absMoveTo(x, y, z);
-    }
-    @Override public void teleportTo(double x,double y,double z){if(!isScytheCharging()&&!isFinalRage())super.teleportTo(x,y,z);}
+    @Override public void teleportTo(double x,double y,double z){if(!isScytheCharging())super.teleportTo(x,y,z);}
     @Override public boolean teleportTo(ServerLevel level,double x,double y,double z,java.util.Set<net.minecraft.world.entity.RelativeMovement> relatives,float yaw,float pitch){
-        return !isScytheCharging()&&!isFinalRage()&&super.teleportTo(level,x,y,z,relatives,yaw,pitch);
+        return !isScytheCharging()&&super.teleportTo(level,x,y,z,relatives,yaw,pitch);
     }
 
     public java.util.Optional<UUID> getShieldHudId() { return this.entityData.get(DATA_SHIELD_BAR_UUID); }
@@ -2696,6 +2967,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     private int phase5PullTicks;
     private int phase5ShieldMendTicks;
     private long phase5ShieldBrokenAt = Long.MIN_VALUE;
+    private long phase5LastShieldWorldTick = Long.MIN_VALUE;
 
     public int getPhaseFiveAwakeningTicks() {
         return this.isPhaseFiveAwakening()
@@ -2708,7 +2980,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     }
 
     public int getShieldRegenerationDelay() {
-        return ShenronShieldSystem.REGEN_DELAY_TICKS;
+        return isPhase5()?com.bich.shenron.combat.ShenronPhase5Rules.SHIELD_BREAK_DELAY:ShenronShieldSystem.REGEN_DELAY_TICKS;
     }
 
     private void tickPhaseFiveAwakening() {
@@ -2784,6 +3056,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         return Monster.createMonsterAttributes()
                 .add(Attributes.MAX_HEALTH, MAX_HEALTH)
                 .add(Attributes.ATTACK_DAMAGE, 8.0D)
+                .add(Attributes.ATTACK_SPEED, 4.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.29D)
                 // FlyingMoveControl queries this attribute when Shenron takes off.
                 // Monster does not register it by default, unlike vanilla flying mobs.
@@ -2925,7 +3198,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         return attackTicksRemaining > 0;
     }
 
-    public void prepareCommandSkillTest(LivingEntity focus) {
+    public void clearCommandSkillTestEffects() {
         ShenronPhase2CombatGoal.abortForBoss(this);
         com.bich.shenron.combat.ShenronAbsoluteCommand.abort(this);
         com.bich.shenron.combat.RealityInversion.abort(this);
@@ -2935,9 +3208,17 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         com.bich.shenron.combat.ShenronPhase5MeteorShower.cancel(this);
         com.bich.shenron.combat.ShenronScythe.stop(this);
         com.bich.shenron.combat.ShenronPhase3SkillSystem.clearForBoss(this);
+        com.bich.shenron.combat.ShenronPhase5Thunderstorm.clear(this);
+        com.bich.shenron.combat.ShenronAbyssVortex.abort(this);
+        this.setTemporalEndTick(this.level().getGameTime());
         phase1Projectiles.clear();
         cancelComboAttack();
         finishVoidUltimate();
+        dismissOwnedCombatSummons();
+    }
+
+    public void prepareCommandSkillTest(LivingEntity focus) {
+        clearCommandSkillTestEffects();
         this.entityData.set(DATA_PHASE, PHASE_FIVE);
         this.entityData.set(DATA_PHASE3_AWAKENING, false);
         this.entityData.set(DATA_PHASE5_AWAKENING_TICKS, 0);
@@ -3162,6 +3443,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     }
 
     private void releasePhaseFourRecoveryTicket() {
+        this.phase4RecoveryStarted=0;
         if (this.phase4RecoveryTicket != null && this.level() instanceof ServerLevel level) {
             BlockPos released = this.phase4RecoveryTicket;
             this.phase4RecoveryTicket = null;
@@ -3195,7 +3477,13 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         }
         // A missing lookup, even in a loaded region, is not proof of death or deletion.
         // Retain the identity indefinitely; never spawn a second boss on a timeout.
-        if (this.phase4RecoveryTicket != null && level.getGameTime() % 20 != 0) return;
+        long recoveryNow=level.getGameTime();
+        if(recoveryNow<this.phase4RecoveryRetry)return;
+        if(this.phase4RecoveryStarted==0)this.phase4RecoveryStarted=recoveryNow;
+        if(recoveryNow-this.phase4RecoveryStarted>=80){
+            releasePhaseFourRecoveryTicket();this.phase4RecoveryRetry=recoveryNow+100;return;
+        }
+        if (this.phase4RecoveryTicket != null && recoveryNow % 20 != 0) return;
         BlockPos at = this.phase4BodyLastPos == null ? this.blockPosition() : this.phase4BodyLastPos;
         if (!at.equals(this.phase4RecoveryTicket)) releasePhaseFourRecoveryTicket();
         this.phase4RecoveryTicket = at.immutable();
@@ -3815,11 +4103,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     /** One shared cap for shield deduction and counterattack bookkeeping. */
     public float calculateIncomingShieldDamage(float incomingDamage) {
         return ShenronShieldSystem.calculateShieldDamage(incomingDamage, this.getMaxShield(),
-                ShenronShieldSystem.DAMAGE_CAP_PERCENT);
+                isPhase5()?com.bich.shenron.combat.ShenronPhase5Rules.SHIELD_HIT_CAP:ShenronShieldSystem.DAMAGE_CAP_PERCENT);
     }
 
     /**
-     * Raw shield damage, capped at 100 and 12% of the current phase maximum.
+     * Raw shield damage, capped at 10% of the current phase maximum.
      * True nghia la don nay da duoc Shield hap thu va HP phai duoc bao ve.
      * Chi goi tu LivingIncomingDamageEvent tren server (khong goi trong hurt()).
      */
@@ -3860,6 +4148,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     private void tickShieldRegeneration() {
         if (this.level().isClientSide || (this.isShadowClone() && !this.isPhase5Mirror())
                 || this.isAwakening() || this.isPhase4()) return;
+        if(isPhase5()){
+            long now=level().getGameTime();
+            if(phase5LastShieldWorldTick==now)return;
+            phase5LastShieldWorldTick=now;
+        }
         if (this.shieldRegenTicks > 0) {
             if (this.phase5ShieldBrokenAt == this.level().getGameTime()) return;
             this.phase5ShieldMendTicks = 0;
@@ -3867,9 +4160,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             return;
         }
         if (this.isPhase5() && this.hasShield() && this.getShield() < this.getMaxShield()) {
-            if (++this.phase5ShieldMendTicks >= 10) {
+            if (++this.phase5ShieldMendTicks >= com.bich.shenron.combat.ShenronPhase5Rules.SHIELD_MEND_INTERVAL) {
                 this.phase5ShieldMendTicks = 0;
-                this.healShield(2.0F);
+                this.healShield(com.bich.shenron.combat.ShenronPhase5Rules.SHIELD_MEND);
             }
         } else {
             this.phase5ShieldMendTicks = 0;
@@ -4139,6 +4432,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(DATA_FINAL_RAGE, false);
+        builder.define(DATA_COMBAT_PLAYBACK, 1F);
         builder.define(DATA_FINAL_RAGE_TICKS, 0);
         builder.define(DATA_FINAL_RAGE_START, 0L);
 
@@ -4236,7 +4530,30 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         tag.putInt("ShenronUltimateCooldownTicks", this.ultimateCooldownTicks);
         tag.putInt("ShenronPhase1SpecialCooldownTicks", this.phase1SpecialCooldownTicks);
         tag.putInt("ShenronPhase1HealCooldownTicks", this.phase1HealCooldownTicks);
+        if(isPhase1()){
+            var cooldowns=phase1Brain.cooldowns(tickCount);
+            tag.putInt("ShenronPhase1PulseDelay",cooldowns.pulse());
+            tag.putInt("ShenronPhase1StrikeDelay",cooldowns.strike());
+            tag.putInt("ShenronPhase1TeleportDelay",cooldowns.teleport());
+        }
         tag.putIntArray("ShenronPhase2SkillCooldowns", this.phase2SkillCooldownTicks);
+        if(usesPhase5Tactics()){
+            var delays=phase5Brain.cooldowns(tickCount);
+            tag.putInt("ShenronPhase5ComboDelay",delays.combo());tag.putInt("ShenronPhase5ControlDelay",delays.control());
+            tag.putInt("ShenronPhase5SlashDelay",delays.slash());tag.putIntArray("ShenronPhase5DefenseDelay",phase5Brain.defenseCooldowns(tickCount));
+        }
+        if(usesPhase3Tactics()){
+            var delays=phase3Brain.cooldowns(tickCount);
+            tag.putInt("ShenronPhase3ComboDelay",delays.combo());
+            tag.putInt("ShenronPhase3ControlDelay",delays.control());
+            tag.putInt("ShenronPhase3SlashDelay",delays.slash());
+        }
+        if(usesPhase2Tactics()){
+            var delays=phase2Brain.cooldowns(tickCount);
+            tag.putInt("ShenronPhase2ComboDelay",delays.combo());
+            tag.putInt("ShenronPhase2ControlDelay",delays.control());
+            tag.putInt("ShenronPhase2SlashDelay",delays.slash());
+        }
         tag.putInt("ShenronPhase2GlobalCooldown", this.phase2GlobalSkillCooldownTicks);
         tag.putInt("ShenronPhase2AntiCheeseCooldown", this.phase2AntiCheeseCooldownTicks);
 
@@ -4252,6 +4569,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         tag.putInt("ShenronPhase5PullTicks", this.phase5PullTicks);
         tag.putInt("ShenronPhase5MendTicks", this.phase5ShieldMendTicks);
         tag.putLong("ShenronPhase5ShieldBrokenAt", this.phase5ShieldBrokenAt);
+        tag.putLong("ShenronPhase5ShieldWorldTick",this.phase5LastShieldWorldTick);
         tag.putInt("ShenronPhase4SummonTicks", this.getPhaseFourSummonTicks());
         int phaseToSave = this.entityData.get(DATA_PHASE) == AWAKENING
                 ? PHASE_TWO
@@ -4331,26 +4649,32 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     public boolean hurt(DamageSource source, float amount) {
         if (this.level().isClientSide) return false;
         if (!level().isClientSide && usesPhase123Tactics() && Float.isFinite(amount) && amount > 0
-                && source.is(net.minecraft.tags.DamageTypeTags.IS_PROJECTILE)
+                && (source.is(net.minecraft.tags.DamageTypeTags.IS_PROJECTILE)
+                    ||usesPhase3Tactics()&&(source.is(DamageTypes.MAGIC)||source.is(DamageTypes.INDIRECT_MAGIC)))
                 && source.getEntity() instanceof LivingEntity attacker && isValidCombatTarget(attacker))
             combatMemory.incomingRanged(attacker.getUUID(), tickCount);
         if (this.isFinalRage()) return false;
         if(com.bich.shenron.combat.ShenronSwordDamage.blocksReturn(this,source)) return false;
         if (this.isPhase4()) return false;
         if (this.isDeathCharging() || this.isDeathCinematic() || this.isDeathLanding()) return false;
-        // Reject invalid/immune/ally hits before touching any shield pool.
+        // Reject invalid/ally hits before touching any shield pool.
         if (!Float.isFinite(amount) || amount <= 0.0F) return false;
-        if (ShenronDamageRules.isImmuneDamage(source)
-                || ShenronDamageRules.isSelfInflicted(source, this)) {
+        if (ShenronDamageRules.isSelfInflicted(source, this)) {
             this.rememberLastAttacker(source);
             return false;
         }
         if (this.isAwakening() && !source.is(DamageTypes.GENERIC_KILL)) return false;
-        if (!source.is(DamageTypes.GENERIC_KILL)) amount = ShenronDamageRules.capIncomingDamage(amount);
+        // Preserve the original hit for orbital shields, Ether and reflection.
+        // Only the HP pipeline below is capped to 100.
         float unabsorbed = com.bich.shenron.combat.ShenronOrbitalShields.absorb(this, source, amount);
         if (Float.isFinite(amount) && unabsorbed < amount) {
             if (unabsorbed <= 0.0F) return true;
             amount = unabsorbed;
+        }
+        // Magic must be allowed to break an orbital ward even when the body is immune.
+        if (ShenronDamageRules.isImmuneDamage(source)) {
+            this.rememberLastAttacker(source);
+            return false;
         }
         if (this.isPhase5Mirror()) return false;
         if (this.isAnnihilationCharging()) return false;
@@ -4450,6 +4774,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.phase5ShieldMendTicks = Mth.clamp(tag.getInt("ShenronPhase5MendTicks"), 0, 9);
         this.phase5ShieldBrokenAt = tag.contains("ShenronPhase5ShieldBrokenAt")
                 ? tag.getLong("ShenronPhase5ShieldBrokenAt") : Long.MIN_VALUE;
+        this.phase5LastShieldWorldTick=tag.contains("ShenronPhase5ShieldWorldTick")?tag.getLong("ShenronPhase5ShieldWorldTick"):Long.MIN_VALUE;
         boolean resumePhase3Awakening = savedPhase == PHASE_THREE
                 && !this.isShadowClone() && tag.getBoolean("ShenronPhase3Awakening");
         this.entityData.set(DATA_PHASE3_AWAKENING, resumePhase3Awakening);
@@ -4707,15 +5032,46 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             try { this.setHealthFromBossLogic(com.bich.shenron.combat.RealityRules.rageHealth(
                     this.getConfiguredMaximumHealth(), savedRageTicks)); }
             finally { this.finalRageHealthWrite = false; }
-            this.setNoAi(true); this.setNoGravity(true); this.setInvulnerable(true);
-            this.setDeltaMovement(Vec3.ZERO);
+            this.setNoAi(false); this.setInvulnerable(true);
             this.finalRageCleanupPending = true;
-            this.finalRageAnchor = this.position();
+        }
+        if(usesPhase5Tactics()){
+            phase5Brain.reset();phase3AimPoint=null;phase2LastSeen=null;nextPhase2Sample=0;
+            phase5Brain.restoreCooldowns(tickCount,tag.getInt("ShenronPhase5ComboDelay"),
+                    tag.getInt("ShenronPhase5ControlDelay"),tag.getInt("ShenronPhase5SlashDelay"));
+            phase5Brain.restoreDefense(tickCount,tag.getIntArray("ShenronPhase5DefenseDelay"));
+            tacticalMemoryPhase=getCombatPhase();
+        }
+        if(isPhase1()){
+            phase1Brain.reset();phase1Context=null;phase1LastSeen=null;phase1Aim=null;phase1AimLocked=false;
+            phase1TurnTick=Integer.MIN_VALUE;
+            phase1Brain.restoreCooldowns(tickCount,tag.getInt("ShenronPhase1PulseDelay"),
+                    tag.getInt("ShenronPhase1StrikeDelay"),tag.getInt("ShenronPhase1TeleportDelay"));
+            tacticalMemoryPhase=getCombatPhase();nextPhase1Sample=0;
+        }
+        if(usesPhase2Tactics()){
+            phase2Brain.reset();phase2LastSeen=null;phase2CommittedAim=null;phase2ObservedTarget=null;nextPhase2Sample=0;
+            phase2Brain.restoreCooldowns(tickCount,tag.getInt("ShenronPhase2ComboDelay"),
+                    tag.getInt("ShenronPhase2ControlDelay"),tag.getInt("ShenronPhase2SlashDelay"));
+            tacticalMemoryPhase=getCombatPhase();
+        }
+        if(usesPhase3Tactics()){
+            phase3Brain.reset();phase3AimPoint=null;phase2LastSeen=null;nextPhase2Sample=0;
+            if(!isShadowClone())ownedPhase3Clones.clear();
+            phase3Brain.restoreCooldowns(tickCount,tag.getInt("ShenronPhase3ComboDelay"),
+                    tag.getInt("ShenronPhase3ControlDelay"),tag.getInt("ShenronPhase3SlashDelay"));
+            tacticalMemoryPhase=getCombatPhase();
         }
         this.healthIntegrityArmed = true;
     }
     @Override
     public void tick() {
+        if(!level().isClientSide&&isShadowClone()&&!isPhase5Mirror()){
+            long expiry=getPersistentData().getLong("ShenronPhase2ShadowExpiresAt");
+            if(expiry<=0)getPersistentData().putLong("ShenronPhase2ShadowExpiresAt",
+                    level().getGameTime()+ShenronTacticalRules.Phase2.SHADOW_LIFETIME);
+            else if(level().getGameTime()>=expiry){dissipateShadowClone();return;}
+        }
         if (!this.level().isClientSide && this.isPhase5Mirror()
                 && (this.level().getGameTime() >= this.phase5MirrorExpiresAt
                     || this.phase5MirrorExpiresAt <= 0L)) {
@@ -4733,7 +5089,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         }
         if (!this.level().isClientSide) {
             this.enforceMaximumHealth();
-            if (this.isPhase4() || this.isPhaseFiveAwakening() || this.isFinalRage()) {
+            if (this.isPhase4() || this.isPhaseFiveAwakening()) {
                 // Enforce BEFORE vanilla goals/movement, not one tick afterwards.
                 this.setNoAi(true);
                 this.setNoGravity(true);
@@ -4772,14 +5128,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             if (this.isFinalRage()) {
                 if (this.finalRageCleanupPending) {
                     this.finalRageCleanupPending = false;
-                    this.cancelCombatForFinalRage();
+                    this.cancelSpecialsForFinalRage();
                 }
-                this.removeAllEffects();
-                this.stopRiding();
-                this.setDeltaMovement(Vec3.ZERO);
-                this.getNavigation().stop();
-                this.updateBossBar();
-                return;
             }
             if (this.isDeathCharging()) {
                 this.tickDeathCharge();
@@ -4796,14 +5146,17 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         }
 
         if (!this.level().isClientSide && this.isAlive()) {
+            boolean worldCombatStep = this.lastCombatWorldTick != this.level().getGameTime();
+            if (worldCombatStep) this.lastCombatWorldTick = this.level().getGameTime();
             if (this.isShadowClone()) {
                 if (this.shadowOwner == null
                         || !(this.level() instanceof ServerLevel currentLevel)
                         || !(currentLevel.getEntity(this.shadowOwner) instanceof ShenronBossEntity owner)
-                        || !owner.isAlive() || owner.isFinalRage()
+                        || !owner.isAlive()
                         || owner.isDeathCharging() || owner.isDeathLanding() || owner.isDeathCinematic()
                         || (owner.isShadowClone() && !owner.isPhase5Mirror())
                         || owner.getCombatPhase() != this.shadowOwnerPhase
+                        || stalePhase3Formation(owner)
                         || (this.isPhase5Mirror() && (owner.isAwakening()
                             || owner.isDeathCharging() || owner.isDeathCinematic()
                             || owner.isDeathLanding()))) {
@@ -4812,9 +5165,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                 }
             }
             if (this.isPhase4() && this.level() instanceof ServerLevel serverLevel) {
-                if (this.aliveGrowthTicks < Long.MAX_VALUE) this.aliveGrowthTicks++;
-                if (this.hpDamageLockTicks > 0 && this.phase5ShieldBrokenAt != this.level().getGameTime()) this.hpDamageLockTicks--;
-                if (this.shieldDamageLockTicks > 0) this.shieldDamageLockTicks--;
+                if (worldCombatStep && this.aliveGrowthTicks < Long.MAX_VALUE) this.aliveGrowthTicks++;
+                if (worldCombatStep && this.hpDamageLockTicks > 0 && this.phase5ShieldBrokenAt != this.level().getGameTime()) this.hpDamageLockTicks--;
+                if (worldCombatStep && this.shieldDamageLockTicks > 0) this.shieldDamageLockTicks--;
                 tickPhaseFour(serverLevel);
                 tickShieldRegeneration();
                 updateBossMusicFlag();
@@ -4841,17 +5194,17 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             tickPhase2Flight();
 
             // Dem tick tren server, khong tran so nguyen neu ton tai rat lau.
-            if (this.aliveGrowthTicks < Long.MAX_VALUE) {
+            if (worldCombatStep && this.aliveGrowthTicks < Long.MAX_VALUE) {
                 this.aliveGrowthTicks++;
             }
 
-            if (this.shieldHitFxCooldownTicks > 0) {
+            if (worldCombatStep && this.shieldHitFxCooldownTicks > 0) {
                 this.shieldHitFxCooldownTicks--;
             }
-            if (this.shieldDamageLockTicks > 0) this.shieldDamageLockTicks--;
+            if (worldCombatStep && this.shieldDamageLockTicks > 0) this.shieldDamageLockTicks--;
 
             // Khoa HP trong 20 tick sau lan mat HP gan nhat; Shield khong bi khoa.
-            if (this.hpDamageLockTicks > 0 && this.phase5ShieldBrokenAt != this.level().getGameTime()) {
+            if (worldCombatStep && this.hpDamageLockTicks > 0 && this.phase5ShieldBrokenAt != this.level().getGameTime()) {
                 this.hpDamageLockTicks--;
             }
 
@@ -5042,7 +5395,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                     return state.setAndContinue(
                             state.isMoving() ? WALK_ANIMATION : IDLE_ANIMATION);
                 }
-        ));
+        ).setAnimationSpeedHandler(state -> this.isFinalRage()?2D:1D));
 
         controllers.add(new AnimationController<>(
                 this,
@@ -5155,15 +5508,16 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                         .triggerableAnim("injury_punch", RawAnimation.begin().thenPlay("animation.shenron.injury_punch"))
                         .triggerableAnim("absolute_annihilation", RawAnimation.begin()
                                 .thenPlayAndHold("animation.shenron.absolute_annihilation"))
+                        .setAnimationSpeedHandler(state -> (double)this.getCombatPlaybackRate())
         );
     }
     private boolean voidRageActive = false;
     public boolean isVoidRage() {
-        return this.voidRageActive;
+        return this.isFinalRage() || this.voidRageActive;
     }
     private void tickVoidRage() {
 
-        if (this.level().isClientSide || !this.isPhase2() || this.isShadowClone()) {
+        if (this.level().isClientSide || !this.isPhase2() || this.isShadowClone() || this.isFinalRage()) {
             return;
         }
 
@@ -5229,14 +5583,16 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         }
 
         if (usesPhase123Tactics()) combatMemory.resolveMelee(target.getUUID(), tickCount,
-                !isWithinMeleeAttackRange(target) || !hasLineOfSight(target));
+                !isWithinMeleeAttackRange(target) || !hasLineOfSight(target)
+                        ||((isPhase1()||usesTacticalController())&&phase1AngleTo(target)>ShenronPhase1TacticalRules.SLASH_HALF_ANGLE));
         // Seven-frame silver swing replaces this skill's CLOUD/POOF VFX.
         spawnVoidSlashSwing(target);
 
         Vec3 toward = target.position().subtract(position());
         Vec3 facing = Vec3.directionFromRotation(0.0F, getYRot());
         if (!this.isWithinMeleeAttackRange(target)
-                || toward.x * facing.x + toward.z * facing.z < 0.0D) {
+                || toward.x * facing.x + toward.z * facing.z < (isPhase1()||usesTacticalController()
+                ? Math.hypot(toward.x,toward.z)*Math.cos(Math.toRadians(ShenronPhase1TacticalRules.SLASH_HALF_ANGLE)):0.0D)) {
             return;
         }
 
@@ -5314,6 +5670,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     /** Phase 1 skill 2: restore exactly 10% maximum health. */
     private void performPhase1Heal() {
+        if(isPhase1()&&!com.bich.shenron.command.ForceSkillTest.active(this)
+                &&(!isValidCombatTarget(basicAttackTarget)||distanceTo(basicAttackTarget)<ShenronPhase1TacticalRules.SAFE_HEAL_RANGE))return;
         if ((!this.isPhase1() && !this.isPhase2()) || this.level().isClientSide || !this.isAlive()) {
             return;
         }
@@ -5357,10 +5715,12 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     /** AI chi chon heal khi con thieu du 10% de khong lam tron/thua mau. */
     public boolean canCastInheritedPhase2Heal() {
+        if(usesTacticalController()&&(!isValidCombatTarget(getTarget())||distanceTo(getTarget())<ShenronTacticalRules.Phase2.SAFE_HEAL_RANGE))return false;
         return this.isPhase2() && this.canRestoreExactInheritedHeal();
     }
 
     private boolean canRestoreExactInheritedHeal() {
+        if (isPhase3Clone() && !isPhase5Mirror()) return false;
         if (com.bich.shenron.command.ForceSkillTest.active(this)) return true;
         float maximum = this.getMaxHealth();
         return this.isAlive() && !this.isCombatSuppressed()
@@ -6208,6 +6568,12 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             return;
         }
 
+        tickBasicCombat();
+        if(this.isFinalRage())tickBasicCombat();
+    }
+
+    private void tickBasicCombat() {
+
         if (this.comboRecoveryTicks > 0) {
             this.comboRecoveryTicks--;
         }
@@ -6223,7 +6589,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         }
 
         if (!isValidCombatTarget(basicAttackTarget) || isCombatSuppressed()
-                || com.bich.shenron.combat.ShenronStunHandler.isStunned(this)) {
+                || com.bich.shenron.combat.ShenronStunHandler.isStunned(this)
+                ||((isPhase1()||usesTacticalController())&&getTarget()!=basicAttackTarget)) {
             cancelComboAttack();
             return;
         }
@@ -6246,6 +6613,16 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             case VOID_PULSE -> PULSE_HIT_TICK;
             case PHASE1_HEAL -> HEAL_HIT_TICK;
         };
+
+        if((isPhase1()||usesTacticalController())&&!phase1AimLocked&&attackTicksRemaining<=impactTick+ShenronPhase1TacticalRules.AIM_LOCK_BEFORE_IMPACT){
+            phase1AimLocked=true;phase1LockedYaw=getYRot();
+            Vec3 lead=basicAttackTarget.getDeltaMovement().scale(Math.min(ShenronPhase1TacticalRules.MAX_LEAD,
+                    distanceTo(basicAttackTarget)/3D));
+            if(lead.lengthSqr()>ShenronPhase1TacticalRules.MAX_LEAD_DISTANCE*ShenronPhase1TacticalRules.MAX_LEAD_DISTANCE)
+                lead=lead.normalize().scale(ShenronPhase1TacticalRules.MAX_LEAD_DISTANCE);
+            phase1Aim=basicAttackTarget.getEyePosition().add(lead);
+            if(usesTacticalController())phase2CommittedAim=phase1Aim;
+        }
 
         // Mot animation -> mot impact tick -> toi da mot lan gay damage.
         if (!this.currentAttackImpactResolved
@@ -6273,6 +6650,16 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             return;
         }
 
+        if(isPhase1()){
+            boolean escaped=!isValidCombatTarget(basicAttackTarget)||!hasLineOfSight(basicAttackTarget)
+                    ||(currentAttack==AttackType.VOID_SLASH&&(!isWithinMeleeAttackRange(basicAttackTarget)
+                        ||phase1AngleTo(basicAttackTarget)>ShenronPhase1TacticalRules.SLASH_HALF_ANGLE))
+                    ||(phase1AttackOrigin!=null&&basicAttackTarget.position().distanceToSqr(phase1AttackOrigin)>4);
+            phase1Brain.finished(tickCount,escaped);comboQueue.clear();comboFinisherArmed=false;
+            comboRecoveryTicks=ShenronPhase1TacticalRules.RECOVERY_TICKS;phase1Aim=null;phase1AimLocked=false;
+            return;
+        }
+
         LivingEntity target = this.getTarget();
         double continueRange = this.isPhase2() ? 6.5D : 4.5D;
         boolean targetEscaped = target == null
@@ -6282,6 +6669,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
         // Combo Break bang ne: ra khoi tam/duong nhin truoc don tiep theo.
         if (targetEscaped || this.comboQueue.isEmpty()) {
+            if(usesTacticalController())getCombatBrain().finished("BASIC",!targetEscaped,false,false,tickCount);
             this.comboQueue.clear();
             this.comboFinisherArmed = false;
             this.currentAttackIsFinisher = false;

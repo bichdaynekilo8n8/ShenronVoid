@@ -37,9 +37,19 @@ public final class RealityInversion {
     private static final Map<Level,Set<UUID>> REVERSED=new WeakHashMap<>();
     private static final Map<net.neoforged.neoforge.common.damagesource.DamageContainer,Float> BLOCKS=new WeakHashMap<>();
     private static final ThreadLocal<Integer> RAW=ThreadLocal.withInitial(()->0),BYPASS=ThreadLocal.withInitial(()->0);
+    private static final Map<ResourceLocation,java.util.function.ToDoubleBiFunction<LivingEntity,Double>> ATTRIBUTE_ADAPTERS=new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Set<ResourceLocation> FAILED_ADAPTERS=java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final String START="ShenronInversionStart",END="ShenronInversionEnd",TURN="ShenronInversionVelocity";
     public static final ResourceKey<DamageType> DAMAGE=ResourceKey.create(net.minecraft.core.registries.Registries.DAMAGE_TYPE,ResourceLocation.fromNamespaceAndPath("shenronvoid","inversion"));
     private RealityInversion(){ }
+    /** Opt-in integration: a mod specifies its attribute's combat semantics without mutating saved state.
+     * Register on both logical sides for attributes also used by client prediction.
+     */
+    public static void registerAttributeAdapter(ResourceLocation attribute,
+            java.util.function.ToDoubleBiFunction<LivingEntity,Double> inversion) {
+        ATTRIBUTE_ADAPTERS.put(Objects.requireNonNull(attribute),Objects.requireNonNull(inversion));
+        FAILED_ADAPTERS.remove(attribute);
+    }
     public static <T>T raw(Supplier<T> action){RAW.set(RAW.get()+1);try{return action.get();}finally{RAW.set(RAW.get()-1);}}
     public static <T>T bypass(Supplier<T> action){BYPASS.set(BYPASS.get()+1);try{return action.get();}finally{BYPASS.set(BYPASS.get()-1);}}
     public static boolean bypassed(){return BYPASS.get()>0;}
@@ -51,6 +61,7 @@ public final class RealityInversion {
     }
     public static boolean active(ShenronBossEntity b){return fields(b.level()).stream().anyMatch(f->f.owner.equals(b.getUUID())&&b.level().getGameTime()<f.end);}
     public static boolean canStart(ShenronBossEntity b){
+        if (b == null || b.level().isClientSide || b.isFinalRage()) return false;
         if (com.bich.shenron.command.ForceSkillTest.active(b)) return true;return !b.level().isClientSide&&!b.isFinalRage()&&com.bich.shenron.temporal.TemporalDominion.valid(b)&&!active(b)&&!ShenronPhase5Mirror.conflicts(b,"REALITY_INVERSION");}
     public static boolean begin(ShenronBossEntity b){
         if(!canStart(b))return false;var l=(ServerLevel)b.level();long now=l.getGameTime();
@@ -99,9 +110,22 @@ public final class RealityInversion {
         return owner==null?value:attribute(owner,instance.getAttribute(),value);
     }
     public static double attribute(LivingEntity e,Holder<Attribute> a,double value){
+        if (!Double.isFinite(value)) return 0;
         if(RAW.get()>0)return value;
         if(e instanceof ShenronBossEntity boss&&boss.isFinalRage()&&power(a))return finite(value*2);
         if(!affected(e))return value;
+        ResourceLocation key=a.unwrapKey().map(k->k.location()).orElse(null);
+        var adapter=key==null?null:ATTRIBUTE_ADAPTERS.get(key);
+        if(adapter!=null&&!FAILED_ADAPTERS.contains(key)) {
+            try {
+                double inverted=raw(()->adapter.applyAsDouble(e,value));
+                if(Double.isFinite(inverted))return inverted;
+                throw new IllegalArgumentException("non-finite attribute result");
+            } catch(RuntimeException failure) {
+                if(FAILED_ADAPTERS.add(key))ShenronMod.LOGGER.warn("Reality Inversion disabled attribute adapter {}: {}",key,failure.toString());
+                return value;
+            }
+        }
         if(a.equals(Attributes.ARMOR)||a.equals(Attributes.ARMOR_TOUGHNESS)||a.equals(Attributes.ATTACK_DAMAGE)
             ||a.equals(Attributes.ATTACK_KNOCKBACK)||a.equals(Attributes.KNOCKBACK_RESISTANCE)||a.equals(Attributes.LUCK))return -value;
         // Explicit vanilla allowlist: never reflect MAX_HEALTH, SCALE, GRAVITY,
@@ -134,21 +158,19 @@ public final class RealityInversion {
         healAttack(target,Math.abs(amount));p.resetAttackStrengthTicker();e.setCanceled(true);
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)public static void heal(LivingHealEvent e){
-        if(e.isCanceled()||e.getEntity().level().isClientSide||bypassed()||!affected(e.getEntity())||e.getAmount()<=0)return;
+        if(e.isCanceled()||e.getEntity().level().isClientSide||bypassed()||!affected(e.getEntity())||!Float.isFinite(e.getAmount())||e.getAmount()<=0)return;
         float amount=e.getAmount();e.setCanceled(true);
         bypass(()->{
-            LivingEntity victim=e.getEntity();DamageSource source=reversedHealing(victim);
-            float before=victim.getHealth();com.bich.shenron.command.CommandImmortality.record(victim,amount);victim.setHealth(Math.max(0,before-amount));
-            victim.getCombatTracker().recordDamage(source,Math.min(before,amount));
-            victim.gameEvent(net.minecraft.world.level.gameevent.GameEvent.ENTITY_DAMAGE);
-            if(victim.getHealth()<=0)victim.die(source);
+            // Use the ordinary damage pipeline so invulnerability and other mods still work.
+            LivingEntity victim=e.getEntity();
+            victim.hurt(reversedHealing(victim),amount);
             return null;
         });
     }
     @SubscribeEvent(priority=EventPriority.LOWEST)public static void incoming(LivingIncomingDamageEvent e){
-        if(e.isCanceled()||bypassed()||e.getEntity().level().isClientSide)return;
+        if(e.isCanceled()||bypassed()||e.getEntity().level().isClientSide||!Float.isFinite(e.getAmount())||e.getAmount()<=0)return;
         Entity source=e.getSource().getEntity();
-        if(source instanceof ShenronBossEntity boss&&boss.isFinalRage())e.setAmount(Math.min(Float.MAX_VALUE,e.getAmount()*2F));
+        if(source instanceof ShenronBossEntity boss&&boss.isFinalRage()&&!ShenronCombatDamage.exactBudgetActive(e.getSource()))e.setAmount(Math.min(Float.MAX_VALUE,e.getAmount()*2F));
         if(source!=e.getEntity()&&source!=null&&affected(source)
                 &&!source.isAlliedTo(e.getEntity())&&!e.getEntity().isAlliedTo(source)){
             healAttack(e.getEntity(),Math.abs(e.getAmount()));e.setCanceled(true);return;
@@ -167,7 +189,7 @@ public final class RealityInversion {
     @SubscribeEvent(priority=EventPriority.LOWEST)public static void damage(LivingDamageEvent.Pre e){
         if(bypassed()||!affected(e.getEntity()))return;
         float raw=e.getOriginalDamage(),normal=e.getNewDamage();
-        float original=e.getSource().getEntity() instanceof ShenronBossEntity boss&&boss.isFinalRage()
+        float original=e.getSource().getEntity() instanceof ShenronBossEntity boss&&boss.isFinalRage()&&!ShenronCombatDamage.exactBudgetActive(e.getSource())
                 ? Math.min(Float.MAX_VALUE,raw*2F):raw;
         Float blocked=BLOCKS.remove(e.getContainer());
         if(blocked!=null&&raw>0)normal*=Math.max(0,1-blocked/raw);
@@ -254,15 +276,34 @@ public final class RealityInversion {
         if(entity.getPersistentData().getBoolean(TURN))REVERSED.computeIfAbsent(l,k->new HashSet<>()).add(entity.getUUID());
     }
     @SubscribeEvent public static void leave(EntityLeaveLevelEvent e){
+        restoreVelocity(e.getEntity());
+        var reversed=REVERSED.get(e.getLevel());
+        if(reversed!=null)reversed.remove(e.getEntity().getUUID());
         if(e.getEntity() instanceof ShenronBossEntity b&&!e.getLevel().isClientSide){
             for(Field f:fields(e.getLevel()))if(f.owner.equals(b.getUUID())){remove(e.getLevel(),f.owner);broadcast((ServerLevel)e.getLevel(),f,false);}
-            if(b.getRemovalReason()!=Entity.RemovalReason.UNLOADED_TO_CHUNK){
-                b.getPersistentData().remove(START);b.getPersistentData().remove(END);
-            }
+            b.getPersistentData().remove(START);b.getPersistentData().remove(END);
+            if(e.getLevel() instanceof ServerLevel server && reversed!=null)
+                for(UUID id:List.copyOf(reversed)){
+                    Entity subject=server.getEntity(id);
+                    if(subject==null){reversed.remove(id);continue;}
+                    if(!affected(subject)){restoreVelocity(subject);reversed.remove(id);}
+                }
         }
     }
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent e){if(e.getEntity() instanceof ServerPlayer p)for(Field f:fields(p.level()))PacketDistributor.sendToPlayer(p,packet(p.level(),f,true));}
     @SubscribeEvent public static void dimension(PlayerEvent.PlayerChangedDimensionEvent e){if(e.getEntity() instanceof ServerPlayer p)for(Field f:fields(p.level()))PacketDistributor.sendToPlayer(p,packet(p.level(),f,true));}
     @SubscribeEvent public static void respawn(PlayerEvent.PlayerRespawnEvent e){if(e.getEntity() instanceof ServerPlayer p)for(Field f:fields(p.level()))PacketDistributor.sendToPlayer(p,packet(p.level(),f,true));}
-    @SubscribeEvent public static void unload(LevelEvent.Unload e){synchronized(RealityInversion.class){FIELDS.remove(e.getLevel());SENT.remove(e.getLevel());STOPPED.remove(e.getLevel());REVERSED.remove(e.getLevel());}}
+    private static void restoreVelocity(Entity entity){
+        if(!entity.level().isClientSide && entity.getPersistentData().getBoolean(TURN)){
+            entity.setDeltaMovement(entity.getDeltaMovement().scale(-1));entity.hasImpulse=true;
+            entity.getPersistentData().remove(TURN);
+        }
+    }
+    @SubscribeEvent public static void unload(LevelEvent.Unload e){synchronized(RealityInversion.class){
+        if(e.getLevel() instanceof ServerLevel server){
+            var reversed=REVERSED.get(server);
+            if(reversed!=null)for(UUID id:reversed){Entity entity=server.getEntity(id);if(entity!=null)restoreVelocity(entity);}
+        }
+        FIELDS.remove(e.getLevel());SENT.remove(e.getLevel());STOPPED.remove(e.getLevel());REVERSED.remove(e.getLevel());
+    }}
 }

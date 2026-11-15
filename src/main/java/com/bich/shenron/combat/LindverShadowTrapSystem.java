@@ -213,7 +213,8 @@ public final class LindverShadowTrapSystem {
             if (LindverCombatController.dealAttributedDamage(caster, target,
                     caster.damageSources().source(ModDamageTypes.SHENRON_VOID, caster), 8.0F)) {
                 rewardHit(caster, cast);
-            }
+                LindverTacticalAI.trapHit(caster,target);
+            }else if(ShenronStunHandler.isStunned(target))LindverTacticalAI.trapHit(caster,target);
         }
     }
 

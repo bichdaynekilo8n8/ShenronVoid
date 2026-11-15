@@ -1,0 +1,15 @@
+// Opt-in integration tests; source and test mods never enter the release build.
+allprojects {
+    afterEvaluate { project ->
+        if (project.plugins.hasPlugin('net.neoforged.moddev')) {
+            project.sourceSets.main.java.srcDir('src/phase5Test/java')
+            project.sourceSets.main.resources.srcDir('src/commandTest/resources')
+            def runtimeMods=project.tasks.register('copyPhase5Runtime',Copy) {
+                from(project.file('run/mods')) { include '*attributefix*.jar','*bookshelf*.jar','*prickle*.jar' }
+                into(project.file('build/phase5-gametest/mods'))
+            }
+            project.tasks.named('runGameTestServer').configure { dependsOn(runtimeMods) }
+            project.neoForge.runs.gameTestServer.gameDirectory=project.file('build/phase5-gametest')
+        }
+    }
+}

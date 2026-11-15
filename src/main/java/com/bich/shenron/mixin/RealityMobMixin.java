@@ -13,7 +13,8 @@ public abstract class RealityMobMixin {
     @WrapMethod(method="doHurtTarget")
     private boolean shenron$reverseAttack(Entity victim,Operation<Boolean> original){
         Mob mob=(Mob)(Object)this;
-        if(!mob.level().isClientSide&&RealityInversion.affected(mob)&&victim instanceof LivingEntity living){
+        if(!mob.level().isClientSide&&!RealityInversion.bypassed()&&RealityInversion.affected(mob)&&victim instanceof LivingEntity living
+                &&!mob.isAlliedTo(living)&&!living.isAlliedTo(mob)){
             float amount=(float)Math.abs(RealityInversion.raw(()->mob.getAttributeValue(Attributes.ATTACK_DAMAGE)));
             RealityInversion.healAttack(living,amount);return true;
         }

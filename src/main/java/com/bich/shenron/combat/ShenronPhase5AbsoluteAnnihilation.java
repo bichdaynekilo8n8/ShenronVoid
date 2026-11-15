@@ -51,6 +51,7 @@ public final class ShenronPhase5AbsoluteAnnihilation {
             new Vector3f(0.54F, 0.19F, 0.99F), 1.6F);
 
     private ShenronPhase5AbsoluteAnnihilation() { }
+    public static boolean active(ShenronBossEntity boss){return CHARGES.containsKey(boss)||WAVES.containsKey(boss);}
 
     public static boolean canStart(ShenronBossEntity boss) {
         if (com.bich.shenron.command.ForceSkillTest.active(boss)) return true;

@@ -1,0 +1,14 @@
+allprojects {
+    afterEvaluate { project ->
+        if (project.plugins.hasPlugin('net.neoforged.moddev')) {
+            project.sourceSets.main.java.srcDir('src/phase2Test/java')
+            project.sourceSets.main.resources.srcDir('src/commandTest/resources')
+            def mods=project.tasks.register('copyPhase2Runtime',Copy) {
+                from(project.file('run/mods')) { include '*attributefix*.jar','*bookshelf*.jar','*prickle*.jar' }
+                into(project.file('build/phase2-gametest/mods'))
+            }
+            project.tasks.named('runGameTestServer').configure { dependsOn(mods) }
+            project.neoForge.runs.gameTestServer.gameDirectory=project.file('build/phase2-gametest')
+        }
+    }
+}

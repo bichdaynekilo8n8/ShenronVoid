@@ -57,6 +57,35 @@ public final class ShenronPhase1ProjectileSystem {
     private static final DustParticleOptions PULSE_CYAN_DUST =
             new DustParticleOptions(new Vector3f(0.17F, 0.84F, 1.0F), 0.95F);
     private final List<Shot> shots = new ArrayList<>();
+    /** Existing virtual bolts participate in the Phase-3 formation pressure budget. */
+    public static int formationProjectileCount(ShenronBossEntity boss){
+        UUID owner=boss.isShadowClone()?boss.getShadowOwnerUUID():boss.getUUID();int count=0;
+        if(owner==null)return 0;
+        for(var entry:ACTIVE.entrySet()){
+            ShenronBossEntity source=entry.getKey();
+            UUID sourceOwner=source.isShadowClone()?source.getShadowOwnerUUID():source.getUUID();
+            if(source.level()==boss.level()&&owner.equals(sourceOwner))count+=entry.getValue().shots.size();
+        }
+        return count;
+    }
+    /** Conservative swept forecast for Phase-3 escape planning; does not redirect a shot. */
+    public static boolean threatensEscape(ShenronBossEntity boss,AABB body,double ticksAhead){
+        UUID owner=boss.isShadowClone()?boss.getShadowOwnerUUID():boss.getUUID();
+        if(owner==null)return false;
+        AABB threat=body.inflate(.75);
+        for(var entry:ACTIVE.entrySet()){
+            ShenronBossEntity source=entry.getKey();
+            UUID sourceOwner=source.isShadowClone()?source.getShadowOwnerUUID():source.getUUID();
+            if(source.level()!=boss.level()||!owner.equals(sourceOwner))continue;
+            for(Shot shot:entry.getValue().shots){
+                if(ticksAhead>shot.ticksLeft+1.5)continue;
+                Vec3 from=shot.position.add(shot.velocity.scale(Math.max(0,ticksAhead-1.5)));
+                Vec3 to=shot.position.add(shot.velocity.scale(ticksAhead+1.5));
+                if(threat.contains(from)||threat.clip(from,to).isPresent())return true;
+            }
+        }
+        return false;
+    }
 
     private static final class Shot {
         private final com.bich.shenron.temporal.TemporalWorkClock clock = new com.bich.shenron.temporal.TemporalWorkClock();
@@ -117,7 +146,8 @@ public final class ShenronPhase1ProjectileSystem {
             targetVelocity = targetVelocity.normalize().scale(0.65D);
         double speed = slash ? SLASH_SPEED : 1.65D;
         double leadTicks = Math.min(5.0D, boss.distanceTo(target) / speed);
-        Vec3 predicted = target.getEyePosition().add(targetVelocity.scale(leadTicks)).add(aimOffset);
+        Vec3 committed=boss.usesTacticalController()?boss.getPhase2CommittedAim():boss.getPhase1CommittedAim();
+        Vec3 predicted = (committed==null?target.getEyePosition().add(targetVelocity.scale(leadTicks)):committed).add(aimOffset);
         // Release the blade just ahead of the torso, with a small sideways fan.
         // All 1-6 blades remain independently aimed instead of visually stacking.
         Vec3 initialAim = predicted.subtract(origin);

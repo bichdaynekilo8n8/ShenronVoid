@@ -3,6 +3,7 @@ package com.bich.shenron.combat;
 /** Pure rules shared by the live channel, renderer and standalone regressions. */
 public final class LindverUltimateLaserRules {
     public static final int CHARGE_TICKS = 100, FIRE_TICKS = 60, TOTAL_TICKS = 160;
+    public static final int NATIVE_AIM_LOCK_TICKS=CHARGE_TICKS-10;
     public static final int PULSE_INTERVAL = 10, COOLDOWN_TICKS = 200;
     public static final double RANGE = 36.0D, RADIUS = 1.35D;
     private LindverUltimateLaserRules() { }

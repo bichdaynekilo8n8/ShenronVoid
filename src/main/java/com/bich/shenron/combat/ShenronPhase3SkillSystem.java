@@ -2,6 +2,7 @@ package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ShenronSilverTornadoEntity;
+import com.bich.shenron.entity.ai.ShenronTacticalRules;
 import com.bich.shenron.particle.BlackHoleOptions;
 import com.bich.shenron.registry.ModDamageTypes;
 import net.minecraft.core.BlockPos;
@@ -57,6 +58,124 @@ public final class ShenronPhase3SkillSystem {
     private static final Map<ShenronBossEntity, Integer> REFLECTION_END_TICK =
             new WeakHashMap<>();
     private static boolean reflectingDamage;
+    private record Escape(UUID target,Vec3 start,Vec3 direction,long sampled) { }
+    private static final Map<ShenronBossEntity,Escape> ESCAPES=new WeakHashMap<>();
+
+    private static boolean sameFormation(ShenronBossEntity a,ShenronBossEntity b){
+        if(a.level()!=b.level())return false;
+        UUID first=a.isShadowClone()?a.getShadowOwnerUUID():a.getUUID();
+        UUID second=b.isShadowClone()?b.getShadowOwnerUUID():b.getUUID();
+        return first!=null&&first.equals(second);
+    }
+    private static int formationCount(ShenronBossEntity boss,Map<ShenronBossEntity,? extends List<?>> map){
+        int count=0;
+        for(var entry:map.entrySet())if(sameFormation(boss,entry.getKey()))count+=entry.getValue().size();
+        return count;
+    }
+    public static int tacticalZones(ShenronBossEntity boss){return formationCount(boss,TORNADOES)
+            +formationCount(boss,BLACK_HOLES)+formationCount(boss,VOID_ORBS);}
+    public static boolean needsEscape(String skill){return skill.equals("TORNADO_FIELD")
+            ||skill.equals("BLACK_HOLE")||skill.equals("VOID_ORB");}
+    /** Formation-wide limits apply to autonomous Phase 3 only. */
+    public static boolean tacticalCapacity(ShenronBossEntity boss,String skill){
+        if(!boss.usesBattlefieldTactics())return true;
+        int zones=tacticalZones(boss), projectiles=formationCount(boss,PROJECTILES)
+                +ShenronPhase1ProjectileSystem.formationProjectileCount(boss);
+        if(skill.equals("ULTIMATE")||boss.usesPhase5Tactics()&&ShenronPhase5Rules.ultimate(skill))return zones==0&&projectiles==0;
+        if(boss.usesPhase5Tactics()&&(skill.equals("RANDOM_TELEPORT")||skill.equals("ABSOLUTE_COMMAND")
+                ||skill.equals("REALITY_INVERSION")||skill.equals("TEMPORAL_DOMAIN")))return zones==0&&projectiles==0;
+        if(ShenronTacticalRules.Phase3.controlSkill(skill)&&(zones>0||projectiles>0))return false;
+        return switch(skill){
+            case "TORNADO_FIELD" -> zones==0;
+            case "BLACK_HOLE","VOID_ORB" -> zones==0;
+            case "AIR_SLASH_BARRAGE" -> projectiles+AIR_SLASH_COUNT<=ShenronTacticalRules.Phase3.MAX_PROJECTILES;
+            case "RADIAL_SLASH" -> projectiles+64<=ShenronTacticalRules.Phase3.MAX_PROJECTILES;
+            case "GIANT_ARROW" -> projectiles+1<=ShenronTacticalRules.Phase3.MAX_PROJECTILES;
+            default -> true;
+        };
+    }
+    /** Eight bounded swept-body probes, cached for ten ticks; no pathfinder or entity scan. */
+    public static Vec3 prepareEscape(ShenronBossEntity boss,LivingEntity target,boolean refresh){
+        if(!(boss.level() instanceof ServerLevel)||!boss.usesBattlefieldTactics()
+                ||!boss.isValidCombatTarget(target)||ShenronStunHandler.isStunned(target))return null;
+        Escape cached=ESCAPES.get(boss);
+        if(!refresh&&cached!=null&&cached.target.equals(target.getUUID())
+                &&boss.tickCount-cached.sampled<ShenronTacticalRules.Phase3.ROUTE_CACHE
+                &&target.position().distanceToSqr(cached.start)<1)return cached.direction;
+        Vec3 outward=target.position().subtract(boss.position()).multiply(1,0,1).normalize();
+        if(outward.lengthSqr()<.01)outward=new Vec3(0,0,1);
+        for(int i=0;i<8;i++){
+            int turn=i==0?0:(i+1)/2*(i%2==1?1:-1);
+            Vec3 direction=outward.yRot((float)(turn*Math.PI/4));
+            if(clearEscape(boss,target,direction)){
+                ESCAPES.put(boss,new Escape(target.getUUID(),target.position(),direction,boss.tickCount));return direction;
+            }
+        }
+        ESCAPES.remove(boss);return null;
+    }
+    private static boolean clearEscape(ShenronBossEntity boss,LivingEntity target,Vec3 direction){
+        ServerLevel level=(ServerLevel)boss.level();Vec3 start=target.position();
+        boolean flying=target.isNoGravity()||target.isFallFlying()
+                ||target instanceof Player player&&player.getAbilities().flying;
+        var speedAttribute=target.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+        if(speedAttribute==null)return false;
+        double speed=speedAttribute.getValue()*2.15;
+        if(boss.usesPhase5Tactics())speed*=com.bich.shenron.temporal.TemporalDominion.rate(target);
+        if(target.isCrouching())speed*=.3;
+        if(target.isUsingItem())speed*=.2;
+        if(!Double.isFinite(speed)||speed<.07)return false;
+        String active=com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.getActiveSkillName(boss);
+        Vec3 proposed=boss.getPhase3AimPoint();
+        double previous=proposed==null?0:start.distanceToSqr(proposed);
+        for(double d=ShenronTacticalRules.Phase3.ROUTE_STEP;d<=ShenronTacticalRules.Phase3.ESCAPE_DISTANCE;d+=ShenronTacticalRules.Phase3.ROUTE_STEP){
+            Vec3 at=start.add(direction.scale(d));BlockPos block=BlockPos.containing(at);
+            AABB body=target.getBoundingBox().move(at.subtract(start));
+            if(!level.hasChunkAt(block)||!level.getWorldBorder().isWithinBounds(body)
+                    ||!level.noCollision(target,body)||level.containsAnyLiquid(body))return false;
+            if(!flying){
+                BlockPos floor=BlockPos.containing(at.add(0,-.1,0));var state=level.getBlockState(floor);
+                if(!state.isFaceSturdy(level,floor,net.minecraft.core.Direction.UP)
+                        ||state.is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)
+                        ||state.is(net.minecraft.world.level.block.Blocks.CACTUS))return false;
+            }
+            double arrival=d/speed;
+            if(ShenronPhase1ProjectileSystem.threatensEscape(boss,body,arrival)
+                    ||projectilesThreatenEscape(boss,body,arrival))return false;
+            for(var entry:TORNADOES.entrySet())if(sameFormation(boss,entry.getKey()))
+                for(Tornado hazard:entry.getValue())if(at.distanceToSqr(hazard.center)<25)return false;
+            for(var entry:BLACK_HOLES.entrySet())if(sameFormation(boss,entry.getKey()))
+                for(BlackHole hazard:entry.getValue())if(at.distanceToSqr(hazard.center)<81)return false;
+            for(var entry:VOID_ORBS.entrySet())if(sameFormation(boss,entry.getKey()))
+                for(VoidOrb hazard:entry.getValue())if(at.distanceToSqr(hazard.position)<49)return false;
+            if(proposed!=null&&active.equals("BLACK_HOLE")){
+                double distance=at.distanceToSqr(proposed);
+                if(distance<previous||d/speed>120)return false;
+                previous=distance;
+            }
+        }
+        return true;
+    }
+    private static boolean projectilesThreatenEscape(ShenronBossEntity boss,AABB body,double arrival){
+        for(var entry:PROJECTILES.entrySet())if(sameFormation(boss,entry.getKey())){
+            for(VirtualProjectile projectile:entry.getValue()){
+                double delay=Math.max(0,projectile.startTick-entry.getKey().tickCount);
+                if(arrival+1.5<delay)continue;
+                double speed=projectileSpeed(projectile.kind),flight=Math.max(0,arrival-delay);
+                if(flight>projectile.remainingDistance/speed+1.5)continue;
+                Vec3 from=projectile.position.add(projectile.direction.scale(Math.max(0,flight-1.5)*speed));
+                Vec3 to=projectile.position.add(projectile.direction.scale((flight+1.5)*speed));
+                AABB threat=body.inflate(projectile.kind==ProjectileKind.GIANT_ARROW?1.45:.95);
+                if(threat.contains(from)||threat.clip(from,to).isPresent())return true;
+            }
+        }
+        return false;
+    }
+    private static double projectileSpeed(ProjectileKind kind){return switch(kind){
+        case AIR_SLASH -> 3.2D;case RADIAL_SLASH -> 2.5D;case GIANT_ARROW -> 6D;
+    };}
+    private static Vec3 tacticalAim(ShenronBossEntity boss,LivingEntity target){
+        return boss.getPhase3AimPoint()!=null?boss.getPhase3AimPoint():target.getEyePosition();
+    }
 
     private enum ProjectileKind {
         AIR_SLASH,
@@ -83,7 +202,7 @@ public final class ShenronPhase3SkillSystem {
         private final com.bich.shenron.temporal.TemporalWorkClock clock = new com.bich.shenron.temporal.TemporalWorkClock();
         private final Vec3 center;
         private int remainingTicks;
-        private final Set<Integer> capturedEntities = new HashSet<>();
+        private final Set<UUID> capturedEntities = new HashSet<>();
         private double damageDealt;
 
         private BlackHole(Vec3 center, int endTick) {
@@ -161,6 +280,9 @@ public final class ShenronPhase3SkillSystem {
 
     public static void spawnTornadoField(ShenronBossEntity boss) {
         if (!canCast(boss) || !canSpawnCloneTornadoField(boss)) return;
+        if(boss.usesBattlefieldTactics()){
+            spawnTacticalTornadoes(boss);return;
+        }
         ServerLevel level = (ServerLevel) boss.level();
         List<Tornado> list = TORNADOES.computeIfAbsent(boss, ignored -> new ArrayList<>());
         int available = ShenronHazardCapacity.available(list.size(), ShenronHazardCapacity.TORNADOES);
@@ -179,6 +301,29 @@ public final class ShenronPhase3SkillSystem {
             if (visual == null || !level.addFreshEntity(visual)) continue;
             list.add(new Tornado(center, ShenronSilverTornadoEntity.DURATION_TICKS,
                     visual));
+        }
+    }
+    private static void spawnTacticalTornadoes(ShenronBossEntity boss){
+        LivingEntity target=boss.getTarget();
+        if(!tacticalCapacity(boss,"TORNADO_FIELD"))return;
+        Vec3 escape=prepareEscape(boss,target,true);if(escape==null)return;
+        ServerLevel level=(ServerLevel)boss.level();
+        Vec3 side=new Vec3(-escape.z,0,escape.x);
+        for(int i=0;i<ShenronTacticalRules.Phase3.MAX_TORNADOES;i++){
+            double offset=(i%2==0?1:-1)*(1+i/2)*ShenronTacticalRules.Phase3.TORNADO_LANE_OFFSET;
+            Vec3 point=target.position().add(side.scale(offset)).add(escape);
+            // Keep all four authored columns inside the boss-centred 36x36 field.
+            point=new Vec3(Math.max(boss.getX()-17,Math.min(boss.getX()+17,point.x)),point.y,
+                    Math.max(boss.getZ()-17,Math.min(boss.getZ()+17,point.z)));
+            BlockPos column=BlockPos.containing(point);if(!level.hasChunkAt(column))continue;
+            double floor=level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,column.getX(),column.getZ());
+            Vec3 center=new Vec3(point.x,floor,point.z);
+            AABB volume=new AABB(center,center).inflate(1,2,1).move(0,2,0);
+            if(Math.abs(floor-target.getY())>3||!level.getWorldBorder().isWithinBounds(volume)
+                    ||!level.noCollision(volume)||level.containsAnyLiquid(volume))continue;
+            ShenronSilverTornadoEntity visual=ShenronSilverTornadoEntity.create(level,boss,center.x,center.y,center.z);
+            if(visual!=null&&level.addFreshEntity(visual))TORNADOES.computeIfAbsent(boss,ignored->new ArrayList<>())
+                    .add(new Tornado(center,ShenronSilverTornadoEntity.DURATION_TICKS,visual));
         }
     }
 
@@ -201,6 +346,12 @@ public final class ShenronPhase3SkillSystem {
                 || !isValidTarget(boss, target)) return;
         Vec3 center = target.position().add(0.0D,
                 target.getBbHeight() * 0.45D, 0.0D);
+        if(boss.usesBattlefieldTactics()){
+            if(!tacticalCapacity(boss,"BLACK_HOLE")||prepareEscape(boss,target,true)==null||boss.getPhase3AimPoint()==null)return;
+            center=boss.getPhase3AimPoint();
+            // Spawn outside the current capture radius; moving into the warned zone remains punishable.
+            if(target.position().distanceToSqr(center)<20.25)return;
+        }
         BLACK_HOLES.computeIfAbsent(boss, ignored -> new ArrayList<>())
                 .add(new BlackHole(center, 140));
         // One visual packet; the entire 140-tick vortex is client animated.
@@ -216,7 +367,8 @@ public final class ShenronPhase3SkillSystem {
         List<VirtualProjectile> list =
                 PROJECTILES.computeIfAbsent(boss, ignored -> new ArrayList<>());
         Vec3 origin = boss.getEyePosition().add(0.0D, -0.2D, 0.0D);
-        Vec3 baseDirection = target.getEyePosition().subtract(origin);
+        if(boss.usesBattlefieldTactics()&&!tacticalCapacity(boss,"AIR_SLASH_BARRAGE"))return;
+        Vec3 baseDirection = tacticalAim(boss,target).subtract(origin);
         if (baseDirection.lengthSqr() < 0.001D) baseDirection = boss.getLookAngle();
         baseDirection = baseDirection.normalize();
         for (int i = 0; i < AIR_SLASH_COUNT; i++) {
@@ -234,6 +386,7 @@ public final class ShenronPhase3SkillSystem {
 
     public static void launchRadialSlashes(ShenronBossEntity boss) {
         if (!canCast(boss)) return;
+        if(boss.usesBattlefieldTactics()&&!tacticalCapacity(boss,"RADIAL_SLASH"))return;
         List<VirtualProjectile> list =
                 PROJECTILES.computeIfAbsent(boss, ignored -> new ArrayList<>());
         Vec3 origin = boss.position().add(0.0D, boss.getBbHeight() * 0.55D, 0.0D);
@@ -252,6 +405,10 @@ public final class ShenronPhase3SkillSystem {
         if (!canCast(boss) || !isValidTarget(boss, target)) return;
         Vec3 origin = boss.getEyePosition();
         Vec3 predicted = target.getEyePosition().add(target.getDeltaMovement().scale(3.0D));
+        if(boss.usesBattlefieldTactics()){
+            if(!boss.hasLineOfSight(target)||!tacticalCapacity(boss,"GIANT_ARROW"))return;
+            predicted=tacticalAim(boss,target);
+        }
         Vec3 direction = predicted.subtract(origin);
         if (direction.lengthSqr() < 0.001D) direction = boss.getLookAngle();
         PROJECTILES.computeIfAbsent(boss, ignored -> new ArrayList<>())
@@ -262,9 +419,20 @@ public final class ShenronPhase3SkillSystem {
     /** Skill 17: an expanding sphere with a fixed launch heading. */
     public static void launchVoidOrb(ShenronBossEntity boss, LivingEntity target) {
         if (!canCast(boss) || !isValidTarget(boss, target)) return;
-        Vec3 direction = target.getEyePosition().subtract(boss.getEyePosition());
+        if(boss.usesBattlefieldTactics()&&(!tacticalCapacity(boss,"VOID_ORB")||prepareEscape(boss,target,true)==null))return;
+        Vec3 direction = tacticalAim(boss,target).subtract(boss.getEyePosition());
         if (direction.lengthSqr() < 0.0001D) direction = boss.getLookAngle();
         direction = direction.normalize();
+        if(boss.usesBattlefieldTactics()){
+            Vec3 escape=prepareEscape(boss,target,true),origin=boss.getEyePosition(),segment=direction.scale(24);
+            if(escape==null||boss.getPhase3AimPoint()==null)return;
+            for(double d=0;d<=ShenronTacticalRules.Phase3.ESCAPE_DISTANCE;d+=ShenronTacticalRules.Phase3.ROUTE_STEP){
+                Vec3 point=target.position().add(escape.scale(d));
+                double t=net.minecraft.util.Mth.clamp(point.subtract(origin).dot(segment)/segment.lengthSqr(),0,1);
+                if(point.distanceToSqr(origin.add(segment.scale(t)))<ShenronTacticalRules.Phase3.ORB_ESCAPE_MARGIN
+                        *ShenronTacticalRules.Phase3.ORB_ESCAPE_MARGIN)return;
+            }
+        }
         Vec3 start = boss.getEyePosition().add(direction.scale(1.6D));
         VOID_ORBS.computeIfAbsent(boss, ignored -> new ArrayList<>())
                 .add(new VoidOrb(start, direction));
@@ -296,13 +464,14 @@ public final class ShenronPhase3SkillSystem {
         }
         if (attacker != null && attacker.isAlive() && attacker != boss
                 && !boss.isAlliedTo(attacker)) {
-            double reflected = incomingDamage * 3.0D
-                    * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
+            double reflected = incomingDamage * 3.0D;
             reflectingDamage = true;
             try {
                 attacker.invulnerableTime = 0;
-                attacker.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss),
-                        safeFloat(reflected));
+                LivingEntity recipient=attacker;
+                DamageSource reflectionSource=boss.damageSources().source(DamageTypes.MAGIC,boss);
+                ShenronCombatDamage.exactBudget(reflectionSource,()->recipient.hurt(reflectionSource,
+                        safeFloat(reflected)));
             } finally {
                 reflectingDamage = false;
             }
@@ -314,7 +483,7 @@ public final class ShenronPhase3SkillSystem {
         if (!canCast(boss) || !isValidTarget(boss, target)
                 || !(boss.level() instanceof ServerLevel level)) return;
         Vec3 start = boss.getEyePosition();
-        Vec3 direction = target.getEyePosition().subtract(start);
+        Vec3 direction = tacticalAim(boss,target).subtract(start);
         if (direction.lengthSqr() < 0.001D) direction = boss.getLookAngle();
         direction = direction.normalize();
         double loadedRange = 0;
@@ -343,7 +512,8 @@ public final class ShenronPhase3SkillSystem {
                     == net.minecraft.world.phys.HitResult.Type.BLOCK) continue;
             double raw = (2.0D + victim.getHealth() * 0.02D) * damageScale(boss);
             victim.invulnerableTime = 0;
-            victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss), safeFloat(raw));
+            if(victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss), safeFloat(raw))&&boss.usesPhase5Tactics())
+                com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.confirmedPhase5Hit(boss,"PHASE3_BEAM",victim);
         }
     }
 
@@ -390,7 +560,7 @@ public final class ShenronPhase3SkillSystem {
         owners.addAll(PROJECTILES.keySet()); owners.addAll(VOID_ORBS.keySet());
         for (ShenronBossEntity boss : owners) {
             if (boss.level() != level) continue;
-            if (!boss.isAlive() || boss.isRemoved() || boss.isFinalRage() || !boss.hasAdvancedCombatSkills()
+            if (!boss.isAlive() || boss.isRemoved() || !boss.hasAdvancedCombatSkills()
                     || boss.isCombatSuppressed()) { clearBoss(boss); continue; }
             tickTornadoes(level, boss); tickBlackHoles(level, boss);
             tickProjectiles(level, boss); tickVoidOrbs(level, boss);
@@ -409,7 +579,7 @@ public final class ShenronPhase3SkillSystem {
                 continue;
             }
             if (!tornado.clock.advance(boss, tornado.center)) continue;
-            if (--tornado.remainingTicks <= 0) {
+            if (--tornado.remainingTicks < 0) {
                 discardVisual(boss, tornado);
                 iterator.remove();
                 continue;
@@ -431,11 +601,23 @@ public final class ShenronPhase3SkillSystem {
                             .add(horizontal.x, 0.035D, horizontal.z));
                     victim.hurtMarked = true;
                 }
+                double coreDistance=AbyssVortexRules.horizontalDistanceSqr(tornado.center.x,tornado.center.z,
+                        victim.getBoundingBox().minX,victim.getBoundingBox().maxX,
+                        victim.getBoundingBox().minZ,victim.getBoundingBox().maxZ);
+                if(coreDistance<=ShenronPhase3HazardRules.TORNADO_CORE_RADIUS*ShenronPhase3HazardRules.TORNADO_CORE_RADIUS) {
+                    victim.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                            net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 200, 0));
+                    ShenronAbyssVortex.applyVortex(level, victim, boss);
+                }
                 if (tornado.remainingTicks % 10 == 0) {
                     victim.invulnerableTime = 0;
                     victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss),
                             safeFloat(6.0D * damageScale(boss)));
                 }
+            }
+            if (tornado.remainingTicks == 0) {
+                discardVisual(boss, tornado);
+                iterator.remove();
             }
         }
         if (list.isEmpty()) TORNADOES.remove(boss);
@@ -452,7 +634,7 @@ public final class ShenronPhase3SkillSystem {
                 continue;
             }
             if (!hole.clock.advance(boss, hole.center)) continue;
-            if (--hole.remainingTicks <= 0) {
+            if (--hole.remainingTicks < 0) {
                 explodeBlackHole(level, boss, hole);
                 iterator.remove();
                 continue;
@@ -470,10 +652,8 @@ public final class ShenronPhase3SkillSystem {
                 double distance = Math.max(0.35D, delta.length());
                 Vec3 pull = delta.scale(Math.min(0.42D, 0.15D + 0.55D / distance) / distance);
                 entity.setDeltaMovement(entity.getDeltaMovement().scale(0.62D).add(pull));
+                hole.capturedEntities.add(entity.getUUID());
                 if (entity instanceof LivingEntity victim && isValidTarget(boss, victim)) {
-                    // Only real enemy combatants increase the detonation. Items,
-                    // projectiles and decorative entities must not amplify it.
-                    hole.capturedEntities.add(victim.getId());
                     float beforeHealth = victim.getHealth();
                     float beforeAbsorption = victim.getAbsorptionAmount();
                     victim.invulnerableTime = 0;
@@ -492,6 +672,10 @@ public final class ShenronPhase3SkillSystem {
                     victim.hurtMarked = true;
                 }
             }
+            if (hole.remainingTicks == 0) {
+                explodeBlackHole(level, boss, hole);
+                iterator.remove();
+            }
         }
         if (list.isEmpty()) BLACK_HOLES.remove(boss);
     }
@@ -499,7 +683,7 @@ public final class ShenronPhase3SkillSystem {
     private static void explodeBlackHole(ServerLevel level, ShenronBossEntity boss,
                                          BlackHole hole) {
         // Account for actual HP/absorption loss exactly once, then apply the
-        // authored 20% bonus for each distinct captured opponent.
+        // authored 40% bonus for each distinct captured entity/object.
         double total = ShenronPhase3HazardRules.explosionDamage(
                 damageScale(boss), hole.damageDealt, hole.capturedEntities.size());
         AABB area = new AABB(hole.center.x - 8.0D, hole.center.y - 8.0D,
@@ -509,10 +693,8 @@ public final class ShenronPhase3SkillSystem {
                 LivingEntity.class, area, entity -> isValidTarget(boss, entity))) {
                 if (!canCast(boss)) return;
             if (victim.position().distanceToSqr(hole.center) > 64.0D) continue;
-            // Final impact: 50% magic + 50% actual EXPLOSION damage.
-            // The continuous pull phase above stays MAGIC + SHENRON_VOID.
-            float component = safeFloat(
-                    LindverCombatRules.blackHoleDamageComponent(total));
+            // Both independently attributed components receive the full authored budget.
+            float component = safeFloat(total);
             victim.invulnerableTime = 0;
             victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss), component);
             if (victim.isAlive()) {
@@ -614,11 +796,7 @@ public final class ShenronPhase3SkillSystem {
             if (!list.contains(projectile)) continue;
             if (boss.tickCount < projectile.startTick) continue;
             if (!projectile.clock.advance(boss, projectile.position)) continue;
-            double speed = switch (projectile.kind) {
-                case AIR_SLASH -> 3.2D;
-                case RADIAL_SLASH -> 2.5D;
-                case GIANT_ARROW -> 6.0D;
-            };
+            double speed = projectileSpeed(projectile.kind);
             boolean remove = false;
             double movement = Math.min(speed, projectile.remainingDistance);
             double radius = projectile.kind == ProjectileKind.GIANT_ARROW ? 1.2D : 0.7D;
@@ -665,7 +843,10 @@ public final class ShenronPhase3SkillSystem {
                         if (!canCast(boss) || PROJECTILES.get(boss) != list) return;
                         if (!projectile.hitEntities.add(victim.getId())) continue;
                         if (projectile.kind == ProjectileKind.AIR_SLASH) {
+                            float before=victim.getHealth()+victim.getAbsorptionAmount();
                             hitMagic(boss, victim, AIR_SLASH_MAGIC_DAMAGE);
+                            if(boss.usesPhase5Tactics()&&victim.getHealth()+victim.getAbsorptionAmount()<before)
+                                com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.confirmedPhase5Hit(boss,"AIR_SLASH_BARRAGE",victim);
                         } else {
                             hitRadialSlash(boss, victim);
                         }
@@ -698,6 +879,7 @@ public final class ShenronPhase3SkillSystem {
                 LivingEntity.class, area, entity -> isValidTarget(boss, entity))) {
                 if (!canCast(boss)) return;
             if (victim.position().distanceToSqr(center) > 12.25D) continue;
+            float healthBefore=victim.getHealth()+victim.getAbsorptionAmount();
             double scale = damageScale(boss);
             double maximumHealth = Math.max(0.0D, victim.getMaxHealth());
             victim.invulnerableTime = 0;
@@ -708,6 +890,8 @@ public final class ShenronPhase3SkillSystem {
                 victim.hurt(boss.damageSources().source(DamageTypes.EXPLOSION, boss),
                         safeFloat((60.0D + maximumHealth * 0.03D) * scale));
             }
+            if(boss.usesPhase5Tactics()&&victim.getHealth()+victim.getAbsorptionAmount()<healthBefore)
+                com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.confirmedPhase5Hit(boss,"GIANT_ARROW",victim);
         }
         level.sendParticles(ParticleTypes.EXPLOSION_EMITTER,
                 center.x, center.y, center.z, 3, 1.2D, 1.2D, 1.2D, 0.08D);
@@ -766,6 +950,7 @@ public final class ShenronPhase3SkillSystem {
     }
 
     private static void clearBoss(ShenronBossEntity boss) {
+        ESCAPES.remove(boss);
         List<Tornado> oldTornadoes = TORNADOES.remove(boss);
         if (oldTornadoes != null) {
             for (Tornado tornado : oldTornadoes) {

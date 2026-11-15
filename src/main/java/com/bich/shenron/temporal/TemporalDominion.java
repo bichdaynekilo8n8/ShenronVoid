@@ -73,6 +73,7 @@ public final class TemporalDominion {
         return f==null?rate:Math.min(rate,TemporalDomainClock.rate(level.getGameTime()-f.activeStart()));
     }
     public static double rate(Entity entity) {
+        if(entity instanceof ShenronBossEntity boss&&boss.isFinalRage())return 1;
         if(TemporalDomain.ownerActive(entity))return 1;
         boolean immune23=entity instanceof ShenronBossEntity boss&&active(boss);
         double rate=!immune23&&containsDominion23(entity.level(),entity.getX(),entity.getY(),entity.getZ())?.5D:1D;
@@ -99,6 +100,7 @@ public final class TemporalDominion {
     private static final Map<Entity,Frame> FRAMES=new WeakHashMap<>();
     private static final class Frame {long last=Long.MIN_VALUE;int next=1;}
     public static synchronized boolean skip(Entity entity) {
+        if(entity instanceof ShenronBossEntity boss&&boss.isFinalRage()){FRAMES.remove(entity);return false;}
         if(TemporalDomain.ownerActive(entity)){FRAMES.remove(entity);return false;}
         long now=entity.level().getGameTime();
         boolean immune23=entity instanceof ShenronBossEntity boss&&active(boss);
@@ -113,6 +115,7 @@ public final class TemporalDominion {
         return skip;
     }
     public static synchronized float partial(Entity entity,float partial) {
+        if(entity instanceof ShenronBossEntity boss&&boss.isFinalRage())return partial;
         if(TemporalDomain.ownerActive(entity))return partial;
         var f=TemporalDomain.strongest(entity.level(),entity.getX(),entity.getZ(),entity);
         if(f==null)return slowed(entity)?(TemporalClock.advances(entity.level().getGameTime()-1)?0:.5F)+partial*.5F:partial;

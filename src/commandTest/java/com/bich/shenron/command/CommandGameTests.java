@@ -118,11 +118,21 @@ public final class CommandGameTests {
         var caster = ModEntities.LINDVER.get().create(helper.getLevel());
         LindverCombatController.configureStandalone(caster);
         helper.getLevel().addFreshEntity(caster);
-        helper.assertTrue(LindverCombatController.dealUltimateVoidDamage(caster, player,
-                caster.damageSources().source(com.bich.shenron.registry.ModDamageTypes.SHENRON_VOID, caster),
-                50000), "raw Void reports a hit");
-        helper.assertTrue(player.getHealth() == 20 && player.isAlive(), "raw Void respects immortal");
-        caster.discard();
+        // Native targeting accepts only the current online ServerPlayer instance.
+        var onlineField = net.minecraft.server.players.PlayerList.class.getDeclaredField("playersByUUID");
+        onlineField.setAccessible(true);
+        @SuppressWarnings("unchecked") var online = (java.util.Map<java.util.UUID, net.minecraft.server.level.ServerPlayer>)
+                onlineField.get(helper.getLevel().getServer().getPlayerList());
+        online.put(player.getUUID(), player);
+        try {
+            helper.assertTrue(LindverCombatController.dealUltimateVoidDamage(caster, player,
+                    caster.damageSources().source(com.bich.shenron.registry.ModDamageTypes.SHENRON_VOID, caster),
+                    50000), "raw Void reports a hit");
+            helper.assertTrue(player.getHealth() == 20 && player.isAlive(), "raw Void respects immortal");
+        } finally {
+            online.remove(player.getUUID());
+            caster.discard();
+        }
         CommandImmortality.set(player, false);
         player.invulnerableTime = 0;
         player.hurt(player.damageSources().genericKill(), 5);

@@ -1,0 +1,180 @@
+package com.bich.shenron.combat;
+
+import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.entity.ai.ShenronPhase2CombatGoal;
+import com.bich.shenron.registry.ModEntities;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/** Real NeoForge/mixin regression. Opt in with -I src/test/phase5.gradle runGameTestServer. */
+@GameTestHolder("shenronvoid")
+@PrefixGameTestTemplate(false)
+public final class Phase5GameTests {
+    private static void hp(ShenronBossEntity boss, float value) {
+        try {
+            var method=ShenronBossEntity.class.getDeclaredMethod("setHealthFromBossLogic",float.class);
+            method.setAccessible(true);method.invoke(boss,value);
+        } catch(ReflectiveOperationException ex) { throw new AssertionError(ex); }
+    }
+
+    @GameTest(template="empty", timeoutTicks=2200)
+    public static void inversionThenFightingRage(GameTestHelper h) {
+        var level=h.getLevel();
+        level.getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL,true);
+        var at=h.absolutePos(new BlockPos(3,4,3));
+        for(int x=-64;x<=64;x++)for(int z=-64;z<=64;z++)
+            level.setBlock(at.offset(x,-1,z),Blocks.STONE.defaultBlockState(),2);
+        for(int x=(at.getX()-64)>>4;x<=(at.getX()+64)>>4;x++)
+            for(int z=(at.getZ()-64)>>4;z<=(at.getZ()+64)>>4;z++)level.setChunkForced(x,z,true);
+        var boss=ModEntities.SHENRON.get().create(level);
+        h.assertTrue(boss!=null&&boss.configurePhaseForCommand(5,null),"Phase 5 fixture");
+        boss.setPos(at.getX(),at.getY(),at.getZ());boss.setNoAi(true);level.addFreshEntity(boss);
+        var enemy=EntityType.HUSK.create(level);
+        enemy.setPos(boss.getX()+8,boss.getY(),boss.getZ());enemy.setNoAi(true);enemy.setNoGravity(true);
+        enemy.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);enemy.setHealth(500);
+        enemy.getAttribute(Attributes.ARMOR).setBaseValue(100);
+        enemy.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(1000);level.addFreshEntity(enemy);
+        var patient=EntityType.PIG.create(level);
+        patient.setPos(boss.getX()+10,boss.getY(),boss.getZ());patient.setNoAi(true);patient.setNoGravity(true);
+        patient.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);patient.setHealth(100);level.addFreshEntity(patient);
+        var modifier=new AttributeModifier(ResourceLocation.fromNamespaceAndPath("shenronvoid","inversion_probe"),
+                3,AttributeModifier.Operation.ADD_VALUE);
+        enemy.getAttribute(Attributes.ATTACK_DAMAGE).addTransientModifier(modifier);
+        h.assertTrue(RealityInversion.begin(boss),"Skill 36 starts");
+        long inversionStart=level.getGameTime();
+        h.assertTrue(!RealityInversion.affected(boss),"caster excluded");
+        h.assertTrue(enemy.getAttributeValue(Attributes.ARMOR)==-100,"100 armor becomes -100");
+        h.assertTrue(enemy.getAttributeValue(Attributes.ATTACK_DAMAGE)==-1003,"signed attack view");
+        h.assertTrue(enemy.getAttribute(Attributes.ATTACK_DAMAGE).getBaseValue()==1000,"base untouched");
+        enemy.heal(20);h.assertTrue(enemy.getHealth()==480,"heal becomes corresponding damage");
+        enemy.setHealth(490);h.assertTrue(enemy.getHealth()==470,"direct healing becomes damage once");
+        enemy.heal(Float.NaN);h.assertTrue(Float.isFinite(enemy.getHealth()),"NaN healing ignored");
+        enemy.doHurtTarget(patient);h.assertTrue(patient.getHealth()>100,"inverted attack heals victim");
+        Vec3 before=enemy.position();enemy.setNoAi(false);enemy.setSpeed(.25F);enemy.setYRot(0);
+        enemy.setDeltaMovement(Vec3.ZERO);
+        enemy.travel(new Vec3(0,0,1));enemy.setNoAi(true);
+        h.assertTrue(enemy.getDeltaMovement().z<0,"travel input reversed: velocity="+enemy.getDeltaMovement()
+                +" speed="+enemy.getSpeed()+" affected="+RealityInversion.affected(enemy));enemy.setPos(before);enemy.setDeltaMovement(Vec3.ZERO);
+        enemy.getAttribute(Attributes.ARMOR).setBaseValue(0);
+        enemy.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE,100,0));
+        RealityInversion.bypass(()->{enemy.setHealth(500);return null;});enemy.invulnerableTime=0;
+        enemy.hurt(boss.damageSources().mobAttack(boss),10);
+        h.assertTrue(Math.abs(enemy.getHealth()-488)<.01,"20 percent damage reduction becomes 20 percent amplification");
+        enemy.removeAllEffects();enemy.getAttribute(Attributes.ARMOR).setBaseValue(100);
+        var ally=ModEntities.SHENRON.get().create(level);ally.initializeShadowClone(boss);
+        ally.setPos(boss.position());ally.setNoAi(true);level.addFreshEntity(ally);
+        h.assertTrue(!RealityInversion.affected(ally),"allied clone excluded");ally.discard();
+        var originalAttack=enemy.getAttribute(Attributes.ATTACK_DAMAGE).getModifiers();
+        h.runAfterDelay(140,()->{
+            h.assertTrue(level.getGameTime()-inversionStart>=140&&!RealityInversion.affected(enemy),"expires at seven seconds");
+            h.assertTrue(enemy.getAttributeValue(Attributes.ARMOR)==100,"armor restored exactly");
+            h.assertTrue(enemy.getAttributeValue(Attributes.ATTACK_DAMAGE)==1003
+                    &&enemy.getAttribute(Attributes.ATTACK_DAMAGE).getModifiers().equals(originalAttack),"modifiers preserved");
+            h.assertTrue(RealityInversion.begin(boss),"second independent cast: alive="+boss.isAlive()
+                    +" phase="+boss.getCombatPhase()+" suppressed="+boss.isCombatSuppressed()
+                    +" active="+RealityInversion.active(boss)+" fields="+RealityInversion.fields(level)
+                    +" rage="+boss.isFinalRage()+" hp="+boss.getHealth());
+            boss.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            h.assertTrue(!RealityInversion.affected(enemy),"unload immediately restores victims");
+            enemy.discard();patient.discard();
+        });
+        h.startSequence().thenIdle(145).thenExecute(()->runRage(h,at));
+    }
+
+    private static void runRage(GameTestHelper h,BlockPos at) {
+        var level=h.getLevel();
+        var boss=ModEntities.SHENRON.get().create(level);boss.configurePhaseForCommand(5,null);
+        boss.setPos(at.getX(),at.getY(),at.getZ());level.addFreshEntity(boss);
+        var target=EntityType.PIG.create(level);target.setPos(boss.getX()+14,boss.getY(),boss.getZ());
+        target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000000);target.setHealth(target.getMaxHealth());
+        target.setNoAi(true);target.setNoGravity(true);level.addFreshEntity(target);boss.setTarget(target);
+        double attack=RealityInversion.raw(()->boss.getAttributeValue(Attributes.ATTACK_DAMAGE));
+        double move=RealityInversion.raw(()->boss.getAttributeValue(Attributes.MOVEMENT_SPEED));
+        double speed=RealityInversion.raw(()->boss.getAttributeValue(Attributes.ATTACK_SPEED));
+        hp(boss,1);boss.hurt(boss.damageSources().genericKill(),10000);
+        h.assertTrue(boss.isFinalRage()&&!boss.isNoAi()&&!boss.isCombatSuppressed(),"fatal hit enters fighting Rage: hp="
+                +boss.getHealth()+" shield="+boss.getShield()+" dead="+boss.isDeadOrDying());
+        h.assertTrue(boss.getAttributeValue(Attributes.ATTACK_DAMAGE)==attack*2,"strength doubles once");
+        h.assertTrue(boss.getAttributeValue(Attributes.MOVEMENT_SPEED)==move*2
+                &&boss.getAttributeValue(Attributes.ATTACK_SPEED)==speed*2,"movement and attack speed double exactly once");
+        h.assertTrue(!RealityInversion.begin(boss),"special rejected during Rage");
+        h.assertTrue(!ShenronPhase2CombatGoal.requestForcedSkill(boss,"36"),"forced special rejected");
+        var source=level.getServer().createCommandSourceStack().withLevel(level).withPermission(2);
+        h.assertTrue(!com.bich.shenron.command.ForceSkillTest.start(source,boss,"REALITY_INVERSION")
+                &&boss.isFinalRage(),"debug command cannot reset Rage to cast a special");
+        h.assertTrue(com.bich.shenron.command.ForceSkillTest.start(source,boss,"INHERITED_SLASH")
+                &&boss.isFinalRage()&&!boss.isNoAi(),"ordinary forced cast preserves Rage and AI");
+        float targetHealth=target.getHealth();target.invulnerableTime=0;
+        target.hurt(boss.damageSources().mobAttack(boss),10);
+        h.assertTrue(Math.abs(targetHealth-target.getHealth()-20)<.1,"outgoing damage doubles exactly once");
+        // The raw Giant Sword can legitimately kill even a million-HP dummy.
+        // Preserve a live opponent for the full 400 ticks while recording accepted damage.
+        com.bich.shenron.command.CommandImmortality.set(target,true);
+        var timeCaster=ModEntities.SHENRON.get().create(level);timeCaster.configurePhaseForCommand(5,null);
+        timeCaster.setPos(boss.position().add(25,0,0));timeCaster.setNoAi(true);timeCaster.setNoGravity(true);level.addFreshEntity(timeCaster);
+        h.assertTrue(com.bich.shenron.temporal.TemporalDomain.beginCharge(timeCaster),"external time-stop fixture starts");
+        Vec3 origin=boss.position();long start=level.getGameTime();
+        var state=new Object(){ShenronBossEntity current=boss;int moved,casts,hits,lastSecond;long previousHits;boolean resumed;Vec3 last=origin;};
+        h.onEachTick(()->{
+            var b=state.current;
+            long age=level.getGameTime()-start;
+            if(age<=165)com.bich.shenron.temporal.TemporalDomain.chargeTick(timeCaster);
+            if(b.isFinalRage()) {
+                h.assertTrue(!b.isNoAi()&&!b.isCombatSuppressed(),"AI enabled throughout Rage");
+                h.assertTrue(!b.isBasicAttackMovementLocked(),"ordinary Rage attacks never acquire a movement lock");
+                h.assertTrue(com.bich.shenron.temporal.TemporalDominion.rate(b)==1
+                        &&!com.bich.shenron.temporal.TemporalDominion.skip(b),"Final Rage cannot be frozen by an external time field");
+                h.assertTrue(b.getFinalRageTicks()<=400,"clock bounded");
+                float expected=RealityRules.rageHealth(b.getMaxHealth(),b.getFinalRageTicks());
+                h.assertTrue(Math.abs(b.getHealth()-expected)<.01,"server recovery follows clock");
+                b.hurt(b.damageSources().genericKill(),Float.MAX_VALUE);b.setHealth(0);b.die(b.damageSources().genericKill());
+                h.assertTrue(b.getHealth()==expected&&b.isFinalRage(),"damage/direct writes/death cannot interrupt Rage");
+                h.assertTrue(b.getAttributeValue(Attributes.ATTACK_DAMAGE)==attack*2,"no stacking");
+                if(b.position().distanceToSqr(state.last)>.0001)state.moved++;
+                state.last=b.position();
+                String skill=ShenronPhase2CombatGoal.getActiveSkillName(b);
+                h.assertTrue(!RealityRules.special(skill.replace("QUEUED_","")),"only ordinary casts");
+                if(!skill.equals("IDLE")||b.isComboAttackActive())state.casts++;
+                // Released projectiles/fields continue offense after their casting pose ends.
+                long acceptedHits=target.getPersistentData().getLong("ShenronImmortalHits");
+                if(b.getFinalRageTicks()>=380&&(!skill.equals("IDLE")||b.isComboAttackActive()||acceptedHits>state.previousHits))state.lastSecond++;
+                state.previousHits=acceptedHits;
+                if(b.getFinalRageTicks()%20==0){
+                    b.setTarget(target);
+                    target.setPos(at.getX()+Math.sin(age*.03)*12,at.getY()+2,at.getZ()+Math.cos(age*.03)*12);
+                }
+                if(b.getFinalRageTicks()==200&&!state.resumed){
+                    CompoundTag tag=b.saveWithoutId(new CompoundTag());b.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+                    var restored=ModEntities.SHENRON.get().create(level);restored.load(tag);level.addFreshEntity(restored);
+                    restored.setTarget(target);state.current=restored;state.resumed=true;
+                    h.assertTrue(restored.isFinalRage()&&!restored.isNoAi(),"reload resumes fighting Rage");
+                }
+                h.assertTrue(age<405,"Rage cannot stall indefinitely");
+            } else if(!b.isRemoved()) {
+                h.assertTrue(b.getFinalRageTicks()==400&&b.isCombatSuppressed(),"tick 400 enters existing Death");
+                h.assertTrue(!com.bich.shenron.command.ForceSkillTest.start(source,b,"INHERITED_SLASH")
+                        &&b.isCombatSuppressed(),"manual test cannot resurrect an active Death Cinematic");
+                h.assertTrue(state.moved>40&&state.casts>30,"sustained pursuit and ordinary skills");
+                h.assertTrue(state.lastSecond>0,"offense continues in the final second");
+                h.assertTrue(target.getPersistentData().getLong("ShenronImmortalHits")>0,"Rage attacks reached the native damage pipeline");
+                h.assertTrue(b.saveWithoutId(new CompoundTag()).getBoolean("ShenronFinalRageUsed"),"one-shot latch persists");
+                b.die(b.damageSources().genericKill());h.assertTrue(!b.isFinalRage(),"Death cannot trigger Rage twice");
+            } else {
+                h.assertTrue(state.resumed,"reload covered");target.discard();timeCaster.discard();
+                System.out.println("PHASE5_PASS ticks=400 moved="+state.moved+" ordinaryCastTicks="+state.casts);
+                h.succeed();
+            }
+        });
+    }
+}

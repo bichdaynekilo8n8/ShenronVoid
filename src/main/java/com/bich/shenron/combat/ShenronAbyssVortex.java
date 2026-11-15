@@ -34,7 +34,8 @@ public final class ShenronAbyssVortex {
             net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DAMAGE_TYPE,
                     net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("shenronvoid", "vortex_magic"));
     private static final String ACTIVE = "ShenronAbyssVortex", UNTIL = "ShenronAbyssVortexUntil";
-    private static final String END = "ShenronVortexEnd", NEXT = "ShenronVortexNext", OWNER = "ShenronVortexOwner";
+    private static final String END = "ShenronVortexEnd", NEXT = "ShenronVortexNext", OWNER = "ShenronVortexOwner",
+            MEMORY = "ShenronVortexDamageMemory", CORE_UNTIL = "ShenronVortexCoreUntil";
     private static final Map<ServerLevel, Set<UUID>> STORMS = new WeakHashMap<>(), VICTIMS = new WeakHashMap<>();
     private ShenronAbyssVortex() { }
     private static long clock(ServerLevel level) { return level.getServer().overworld().getGameTime(); }
@@ -44,9 +45,12 @@ public final class ShenronAbyssVortex {
     public static boolean active(ShenronBossEntity b) {
         return b.level() instanceof ServerLevel && b.getPersistentData().getLong(UNTIL) > b.level().getGameTime();
     }
+    private static boolean validFieldOwner(ShenronBossEntity b) {
+        return b!=null&&b.isAlive()&&!b.isRemoved()&&b.canUsePhase5Offense();
+    }
     public static boolean canSummon(ShenronBossEntity b) {
         if (com.bich.shenron.command.ForceSkillTest.active(b)) return true;
-        return b.level() instanceof ServerLevel && com.bich.shenron.temporal.TemporalDominion.valid(b)
+        return b.level() instanceof ServerLevel && validFieldOwner(b)
                 && b.isValidCombatTarget(b.getTarget()) && !active(b)
                 && !ShenronPhase5Mirror.conflicts(b, "ABYSS_VORTEX");
     }
@@ -80,7 +84,7 @@ public final class ShenronAbyssVortex {
         long now = level.getGameTime();
         Entity entity = storm.ownerUUID() == null ? null : level.getEntity(storm.ownerUUID());
         if (now >= storm.end() || !(entity instanceof ShenronBossEntity b)
-                || !com.bich.shenron.temporal.TemporalDominion.valid(b)) { storm.discard(); return; }
+                || !validFieldOwner(b)) { storm.discard(); return; }
         // The stored lease also prevents duplicate summons after a save or a chunk unload.
         b.getPersistentData().putUUID(ACTIVE, storm.getUUID()); b.getPersistentData().putLong(UNTIL, storm.end());
         LivingEntity target = b.getTarget();
@@ -124,8 +128,10 @@ public final class ShenronAbyssVortex {
             if (victim instanceof ServerPlayer p) p.connection.send(new ClientboundSetEntityMotionPacket(p));
             if (victim instanceof LivingEntity living && AbyssVortexRules.coreIntersects(distanceSqr,
                     box.minY - storm.getY(), box.maxY - storm.getY(), visible)) {
-                living.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 24, 1, false, true, true));
+                living.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, AbyssVortexRules.EFFECT_DURATION, 1, false, true, true));
                 apply(level, living, b);
+                // The field owns its 12-damage pulse. The shared Vortex status only remembers damage.
+                living.getPersistentData().putLong(CORE_UNTIL, now + 5);
             }
         }
     }
@@ -138,12 +144,16 @@ public final class ShenronAbyssVortex {
         victim.addEffect(new MobEffectInstance(ModMobEffects.VORTEX, AbyssVortexRules.EFFECT_DURATION, 0, false, true, true));
         if (!victim.hasEffect(ModMobEffects.VORTEX)) return;
         n.putLong(END, now + AbyssVortexRules.EFFECT_DURATION); n.putUUID(OWNER, owner.getUUID());
-        // First pulse on application gives exactly 20 pulses during a fresh 200-tick status.
-        if (fresh) n.putLong(NEXT, now);
+        if (fresh) { n.putLong(NEXT, now); n.putDouble(MEMORY, 0); n.remove(CORE_UNTIL); }
         track(VICTIMS, level, victim.getUUID());
+    }
+    /** Shared ten-second Vortex status for the original Tornado Field. */
+    public static void applyVortex(ServerLevel level, LivingEntity victim, ShenronBossEntity owner) {
+        apply(level, victim, owner);
     }
     private static void clear(LivingEntity victim) {
         var n = victim.getPersistentData(); n.remove(END); n.remove(NEXT); n.remove(OWNER);
+        n.remove(MEMORY); n.remove(CORE_UNTIL);
         victim.removeEffect(ModMobEffects.VORTEX);
     }
     /** Revoke loaded statuses immediately; unloaded victims validate the owner before pulsing. */
@@ -164,16 +174,43 @@ public final class ShenronAbyssVortex {
     }
     private static void status(ServerLevel level, LivingEntity victim) {
         var n = victim.getPersistentData(); long now = clock(level);
-        if (!victim.isAlive() || !victim.hasEffect(ModMobEffects.VORTEX) || n.getLong(END) <= now) { clear(victim); return; }
+        if (!victim.isAlive()) { clear(victim); return; }
         Entity owner = n.hasUUID(OWNER) ? level.getEntity(n.getUUID(OWNER)) : null;
         if (!(owner instanceof ShenronBossEntity boss) || !boss.isAlive() || boss.isRemoved()
                 || boss.isCombatSuppressed() || !eligible(boss, victim)) { clear(victim); return; }
-        if (now >= n.getLong(NEXT)) {
+        if (!victim.hasEffect(ModMobEffects.VORTEX) || n.getLong(END) <= now) {
+            double remembered=n.getDouble(MEMORY);
+            clear(victim); // Revoke BEFORE damage callbacks: the burst cannot remember itself.
+            if(Double.isFinite(remembered)&&remembered>0) {
+                int previous=victim.invulnerableTime;victim.invulnerableTime=0;
+                var burstSource=boss.damageSources().source(net.minecraft.world.damagesource.DamageTypes.MAGIC,boss);
+                try { ShenronCombatDamage.exactBudget(burstSource,()->victim.hurt(burstSource,
+                        (float)Math.min(Float.MAX_VALUE,remembered*.85D))); }
+                finally { if(victim.isAlive())victim.invulnerableTime=Math.max(previous,victim.invulnerableTime); }
+            }
+            return;
+        }
+        if (now < n.getLong(CORE_UNTIL) && now >= n.getLong(NEXT)) {
             // Refreshing the status NEVER resets this independent periodic damage deadline.
             n.putLong(NEXT, now + AbyssVortexRules.DAMAGE_INTERVAL);
             var type = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.DAMAGE_TYPE).getHolderOrThrow(VORTEX_DAMAGE);
-            victim.hurt(new net.minecraft.world.damagesource.DamageSource(type, owner), AbyssVortexRules.DAMAGE);
+            int previous=victim.invulnerableTime;victim.invulnerableTime=0;
+            double amount=AbyssVortexRules.DAMAGE*boss.getAttackGrowthMultiplier()*boss.getAttackOutputScale();
+            try { victim.hurt(new net.minecraft.world.damagesource.DamageSource(type, owner), (float)Math.min(Float.MAX_VALUE,amount)); }
+            finally { if(victim.isAlive())victim.invulnerableTime=Math.max(previous,victim.invulnerableTime); }
         }
+    }
+    @SubscribeEvent(priority=net.neoforged.bus.api.EventPriority.LOWEST)
+    public static void rememberDamage(net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post event) {
+        LivingEntity victim=event.getEntity();
+        if(!(victim.level() instanceof ServerLevel level)||!victim.isAlive()||!victim.hasEffect(ModMobEffects.VORTEX))return;
+        var data=victim.getPersistentData();
+        if(!data.hasUUID(OWNER)||data.getLong(END)<=clock(level))return;
+        double actual=Math.max(0,event.getNewDamage())+Math.max(0,event.getReduction(
+                net.neoforged.neoforge.common.damagesource.DamageContainer.Reduction.ABSORPTION));
+        double previous=data.getDouble(MEMORY);
+        if(Double.isFinite(actual)&&actual>0)data.putDouble(MEMORY,Math.min(Float.MAX_VALUE,
+                (Double.isFinite(previous)?Math.max(0,previous):0)+actual));
     }
     @SubscribeEvent public static void tick(LevelTickEvent.Post e) {
         if (!(e.getLevel() instanceof ServerLevel level)) return;

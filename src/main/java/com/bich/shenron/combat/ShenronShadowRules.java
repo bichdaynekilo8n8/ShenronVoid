@@ -16,12 +16,9 @@ public final class ShenronShadowRules {
 
     private ShenronShadowRules() { }
 
-    /** Shade may use an attack, never create a second summon/trap/dragon lineage. */
+    /** Native skills 2-13 are offensive, including chain, trap and dragon shadow. */
     public static boolean isLindverAttack(int skill) {
-        return switch (skill) {
-            case 2, 3, 5, 6, 7, 8, 10, 11, 12 -> true;
-            default -> false;
-        };
+        return skill >= 2 && skill <= 13;
     }
 
     /** World-time leases remain bounded even while Temporal Dominion slows an entity. */

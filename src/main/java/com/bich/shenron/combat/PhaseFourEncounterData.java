@@ -11,12 +11,21 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** Durable death receipts survive the owner's chunk unloading before Lindver dies. */
+/** Durable encounter receipts and native Lindver pursuit locations; no permanent chunk tickets. */
 public final class PhaseFourEncounterData extends SavedData {
     private static final Factory<PhaseFourEncounterData> FACTORY = new Factory<>(
             PhaseFourEncounterData::new, PhaseFourEncounterData::load);
     private final Map<UUID, UUID> deaths = new HashMap<>();
     private final Map<UUID, UUID> discards = new HashMap<>();
+    public record PursuitLocation(UUID body, net.minecraft.resources.ResourceLocation dimension,
+            net.minecraft.core.BlockPos position, UUID target, net.minecraft.core.BlockPos ownerPosition) { }
+    private final Map<UUID,PursuitLocation> pursuits = new HashMap<>();
+
+    public java.util.Collection<PursuitLocation> pursuits() { return java.util.List.copyOf(pursuits.values()); }
+    public void rememberPursuit(PursuitLocation location) {
+        if (!location.equals(pursuits.put(location.body(), location))) setDirty();
+    }
+    public void forgetPursuit(UUID body) { if (pursuits.remove(body) != null) setDirty(); }
 
     public static PhaseFourEncounterData get(ServerLevel level) {
         return level.getServer().overworld().getDataStorage().computeIfAbsent(
@@ -55,6 +64,14 @@ public final class PhaseFourEncounterData extends SavedData {
             if (entry.hasUUID("Lindver") && entry.hasUUID("Shenron"))
                 data.discards.put(entry.getUUID("Lindver"), entry.getUUID("Shenron"));
         }
+        for (Tag value : tag.getList("Pursuits", Tag.TAG_COMPOUND)) {
+            CompoundTag entry=(CompoundTag)value;
+            var dimension=net.minecraft.resources.ResourceLocation.tryParse(entry.getString("Dimension"));
+            if(entry.hasUUID("Body") && entry.hasUUID("Target") && dimension!=null)
+                data.rememberPursuit(new PursuitLocation(entry.getUUID("Body"),dimension,
+                        net.minecraft.core.BlockPos.of(entry.getLong("Position")),entry.getUUID("Target"),
+                        entry.contains("OwnerPosition")?net.minecraft.core.BlockPos.of(entry.getLong("OwnerPosition")):null));
+        }
         return data;
     }
 
@@ -76,6 +93,14 @@ public final class PhaseFourEncounterData extends SavedData {
             removed.add(entry);
         });
         tag.put("Discards", removed);
+        ListTag pursuitList=new ListTag();
+        pursuits.values().forEach(location->{
+            CompoundTag entry=new CompoundTag();entry.putUUID("Body",location.body());entry.putUUID("Target",location.target());
+            entry.putString("Dimension",location.dimension().toString());entry.putLong("Position",location.position().asLong());
+            if(location.ownerPosition()!=null)entry.putLong("OwnerPosition",location.ownerPosition().asLong());
+            pursuitList.add(entry);
+        });
+        tag.put("Pursuits",pursuitList);
         return tag;
     }
 }

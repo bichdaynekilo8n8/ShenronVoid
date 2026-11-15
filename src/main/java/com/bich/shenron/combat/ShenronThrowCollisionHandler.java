@@ -32,8 +32,8 @@ public final class ShenronThrowCollisionHandler {
 
     public static void launch(ShenronBossEntity boss, LivingEntity victim,
                               Vec3 horizontalDirection, double distance) {
-        if (!(boss.level() instanceof ServerLevel level) || !boss.isPhase3()
-                || !victim.isAlive() || victim == boss) return;
+        if (!(boss.level() instanceof ServerLevel level) || !boss.hasAdvancedCombatSkills()
+                || !boss.isValidCombatTarget(victim)) return;
         Vec3 direction = new Vec3(horizontalDirection.x, 0.0D, horizontalDirection.z);
         if (direction.lengthSqr() < 0.001D) return;
         direction = direction.normalize();
@@ -61,7 +61,7 @@ public final class ShenronThrowCollisionHandler {
 
         Entity owner = level.getEntity(data.getUUID(OWNER));
         if (!(owner instanceof ShenronBossEntity boss) || !boss.isAlive()
-                || !boss.isPhase3() || !victim.isAlive()
+                || !boss.hasAdvancedCombatSkills() || !boss.isValidCombatTarget(victim)
                 || LindverCombatRules.timerExpired(
                 com.bich.shenron.temporal.TemporalEntityTime.time(victim), data.getLong(EXPIRES))) {
             clear(data);

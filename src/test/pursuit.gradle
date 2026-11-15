@@ -1,0 +1,16 @@
+allprojects {
+    afterEvaluate { project ->
+        if (project.plugins.hasPlugin('net.neoforged.moddev')) {
+            project.sourceSets.main.java.srcDir('src/pursuitTest/java')
+            project.sourceSets.main.resources.srcDir('src/commandTest/resources')
+            def world = project.findProperty('pursuitWorld') ?: 'build/pursuit-gametest'
+            def mods=project.tasks.register('copyPursuitRuntime',Copy) {
+                from(project.file('run/mods')) { include '*attributefix*.jar','*bookshelf*.jar','*prickle*.jar' }
+                into(project.file(world + '/mods'))
+            }
+            project.tasks.named('runGameTestServer').configure { dependsOn(mods) }
+            project.neoForge.runs.gameTestServer.gameDirectory=project.file(world)
+            project.neoForge.runs.gameTestServer.systemProperty 'shenron.pursuitRestart', project.findProperty('pursuitRestart') ?: ''
+        }
+    }
+}

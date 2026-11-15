@@ -120,6 +120,10 @@ public final class LindverHomingOrbEntity extends Entity {
                 // Smooth steering each server tick. This is intentionally the
                 // ONLY homing mechanic in Skill 10; the final slam locks aim.
                 double turn = Math.min(0.56D, 0.32D * caster.getAccelerationMultiplier());
+                if(com.bich.shenron.combat.LindverTacticalAI.adaptive(caster)){
+                    double angle=Math.acos(net.minecraft.util.Mth.clamp(direction.dot(desired.normalize()),-1,1));
+                    turn=angle<1e-6?1:Math.min(1,Math.toRadians(com.bich.shenron.combat.LindverSkillSelectionRules.ORB_TURN_DEGREES)/angle);
+                }
                 Vec3 steered = direction.scale(1.0D - turn)
                         .add(desired.normalize().scale(turn));
                 if (steered.lengthSqr() > 1.0E-6D)

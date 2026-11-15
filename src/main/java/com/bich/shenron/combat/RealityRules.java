@@ -23,9 +23,9 @@ public final class RealityRules {
     }
     public static boolean special(String name) {
         return switch(name) {
-            case "ABSOLUTE_COMMAND","REALITY_INVERSION","ABSOLUTE_ANNIHILATION",
-                 "CELESTIAL_ANNIHILATION","TEMPORAL_DOMAIN","TEMPORAL_DOMINION",
-                 "LINDVER_SHADOW_ULTIMATE","VOID_ANNIHILATION" -> true;
+            // Only these two skills carry the special marker in id23_note.txt.
+            // Other casts retain their own HP/lifecycle/technical eligibility rules.
+            case "ABSOLUTE_COMMAND","REALITY_INVERSION" -> true;
             default -> false;
         };
     }

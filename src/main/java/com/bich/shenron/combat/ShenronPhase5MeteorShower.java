@@ -46,7 +46,7 @@ public final class ShenronPhase5MeteorShower {
 
     private static boolean valid(ShenronBossEntity boss) {
         return boss != null && boss.level() instanceof ServerLevel
-                && boss.isAlive() && !boss.isRemoved() && boss.canUseFullPhase5Skills()
+                && boss.isAlive() && !boss.isRemoved() && boss.canUsePhase5Offense()
                 && !boss.isAwakening() && !boss.isDeathCharging()
                 && !boss.isDeathLanding() && !boss.isDeathCinematic();
     }

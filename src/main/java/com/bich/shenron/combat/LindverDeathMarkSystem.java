@@ -44,6 +44,12 @@ public final class LindverDeathMarkSystem {
             ThreadLocal.withInitial(() -> false);
 
     private LindverDeathMarkSystem() {}
+    public static int stacks(LindverEntity caster,LivingEntity target){
+        CompoundTag mark=target.getPersistentData().getCompound(MARK_KEY);
+        return mark.hasUUID(CASTER_KEY)&&mark.getUUID(CASTER_KEY).equals(caster.getUUID())
+                &&com.bich.shenron.temporal.TemporalEntityTime.time(target)<mark.getLong(EXPIRES_KEY)
+                ?Math.max(0,Math.min(6,mark.getInt(STACK_KEY))):0;
+    }
 
     /** Ultimate Laser directly mutates HP, so no LivingDamageEvent.Post is fired. */
     public static void onDirectVoidHit(ServerLevel level, LindverEntity caster, LivingEntity victim) {

@@ -52,22 +52,15 @@ public final class ShenronShieldDamageHandler {
             return;
         }
 
-        // Apply the global cap before reflection, dodge or shield deduction.
+        // Ether and reflection consume the original budget. The 100-point cap is HP-only.
         float incomingDamage = event.getAmount();
         if (!Float.isFinite(incomingDamage) || incomingDamage <= 0.0F) {
             event.setCanceled(true);
             return;
         }
 
-        float cappedDamage = ShenronDamageRules.capIncomingDamage(incomingDamage);
-        if (cappedDamage <= 0.0F) {
-            event.setCanceled(true);
-            return;
-        }
-        event.setAmount(cappedDamage);
-
         if (ShenronPhase3SkillSystem.tryReflectDamage(
-                boss, event.getSource(), cappedDamage)) {
+                boss, event.getSource(), incomingDamage)) {
             event.setCanceled(true);
             return;
         }
@@ -80,7 +73,7 @@ public final class ShenronShieldDamageHandler {
         // Shield does not receive the HP damage-reduction passive.
         if (boss.hasShield()) {
             float before = boss.getShield();
-            boss.tryAbsorbIncomingDamage(cappedDamage);
+            boss.tryAbsorbIncomingDamage(incomingDamage);
             float actualShieldDamage = Math.max(0.0F, before - boss.getShield());
             if (actualShieldDamage > 0.0F) boss.recordIncomingAttack(event.getSource(), actualShieldDamage);
             // Shield du chi 1 diem cung hap thu tron don danh, khong tran sang HP.
@@ -94,7 +87,7 @@ public final class ShenronShieldDamageHandler {
         if (boss.isHpDamageLocked() || boss.hasSpecialHpProtection()) {
             event.setCanceled(true);
         } else {
-            event.setAmount(cappedDamage);
+            event.setAmount(ShenronDamageRules.capIncomingDamage(incomingDamage));
         }
     }
 

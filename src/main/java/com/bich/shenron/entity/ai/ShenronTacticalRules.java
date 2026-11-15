@@ -3,6 +3,340 @@ package com.bich.shenron.entity.ai;
 /** Pure tactical policy. Existing weights, damage, animations and cooldowns remain authoritative. */
 public final class ShenronTacticalRules {
     private ShenronTacticalRules() { }
+
+    public enum Strategy { PRESSURE, ZONE_CONTROL, TRAP, PUNISH, COUNTER, RECOVER, REPOSITION }
+
+    /** Phase 2 extends the Phase-1 lifecycle and memory, retaining the existing skill executor. */
+    public static class Phase2 {
+        public static final int SAMPLE_TICKS=ShenronPhase1TacticalRules.SAMPLE_INTERVAL,
+                OBSERVE_TICKS=ShenronPhase1TacticalRules.OBSERVE_TICKS,
+                RECOVERY_TICKS=ShenronPhase1TacticalRules.RECOVERY_TICKS,
+                REPOSITION_TICKS=ShenronPhase1TacticalRules.REPOSITION_TICKS,
+                COMBO_TICKS=160, COMBO_COOLDOWN=240, CONTROL_GRACE=160,
+                SHADOW_INTERVAL=32, SHADOW_LIFETIME=1800, SLASH_INTERVAL=70;
+        public static final double SAFE_HEAL_RANGE=ShenronPhase1TacticalRules.SAFE_HEAL_RANGE,
+                PREDICTION_TICKS=ShenronPhase1TacticalRules.MAX_LEAD,
+                MAX_LEAD=ShenronPhase1TacticalRules.MAX_LEAD_DISTANCE, AIM_ERROR=.35;
+        private static final Strategy[] STRATEGIES=Strategy.values();
+        private static final double PRESSURE_WEIGHT=1.4, ZONE_WEIGHT=3.2, TRAP_WEIGHT=2.4,
+                PUNISH_WEIGHT=2.8, RECOVER_WEIGHT=4, COUNTER_WEIGHT=6, REPOSITION_WEIGHT=2.2;
+        private ShenronPhase1TacticalRules.State state=ShenronPhase1TacticalRules.State.IDLE;
+        private Strategy strategy=Strategy.PRESSURE;
+        private java.util.UUID target;
+        private long nextSample, slashReady;
+        protected long until, comboUntil, comboReady, controlReady;
+        private int casts;
+        protected String next, combo, last="";
+        private Situation context;
+        private ShenronCombatMemory.Habits habits=ShenronCombatMemory.Habits.EMPTY;
+        private boolean controlled, counter;
+
+        public Strategy strategy(){return strategy;}
+        public ShenronPhase1TacticalRules.State state(){return state;}
+        public String next(){return next;}
+        public String combo(){return combo;}
+        public record Cooldowns(int combo,int control,int slash) { }
+        public Cooldowns cooldowns(long now){return new Cooldowns((int)Math.max(0,comboReady-now),
+                (int)Math.max(0,controlReady-now),(int)Math.max(0,slashReady-now));}
+        public void restoreCooldowns(long now,int combo,int control,int slash){
+            comboReady=now+Math.max(0,Math.min(COMBO_COOLDOWN,combo));
+            controlReady=now+Math.max(0,Math.min(CONTROL_GRACE,control));
+            slashReady=now+Math.max(0,Math.min(SLASH_INTERVAL,slash));
+        }
+        public void reset(){state=ShenronPhase1TacticalRules.State.IDLE;target=null;context=null;next=combo=null;
+            nextSample=until=comboUntil=comboReady=controlReady=slashReady=0;casts=0;last="";
+            habits=ShenronCombatMemory.Habits.EMPTY;controlled=counter=false;strategy=Strategy.PRESSURE;}
+        protected void cancelPlan(){next=combo=null;comboUntil=0;}
+        public void lostTarget(long now){cancelPlan();target=null;context=null;casts=0;
+            habits=ShenronCombatMemory.Habits.EMPTY;controlled=counter=false;
+            state=ShenronPhase1TacticalRules.State.IDLE;nextSample=now;}
+        public boolean controlOpen(long now){return now>=controlReady&&!controlled;}
+        public boolean ready(long now){return context!=null&&(state==ShenronPhase1TacticalRules.State.OBSERVE
+                ||state==ShenronPhase1TacticalRules.State.APPROACH)&&now>=until;}
+        public boolean basicReady(long now){return ready(now)&&next==null&&strategy==Strategy.PRESSURE;}
+        public double desiredRange(){return strategy==Strategy.RECOVER?SAFE_HEAL_RANGE+2
+                :strategy==Strategy.PRESSURE?ShenronPhase1TacticalRules.MELEE_SPACING:strategy==Strategy.TRAP?5.5:7;}
+
+        public void observe(java.util.UUID id,Situation sample,ShenronCombatMemory.Habits memory,
+                            boolean healing,boolean controlled,double angle,boolean busy,boolean counter,long now){
+            if(id==null||sample==null||!Double.isFinite(sample.distance)||sample.distance>96
+                    ||!Double.isFinite(sample.horizontal)||!Double.isFinite(sample.height)||!Double.isFinite(angle)){
+                lostTarget(now);return;
+            }
+            if(!id.equals(target)){cancelPlan();target=id;casts=0;nextSample=now;
+                if(!busy){state=ShenronPhase1TacticalRules.State.APPROACH;until=Math.max(until,now+OBSERVE_TICKS);}}
+            if(now<nextSample)return;nextSample=now+SAMPLE_TICKS;
+            this.context=sample;this.habits=memory;this.controlled=controlled;this.counter=counter;
+            // Strategy belongs to the sampled context, not to a single deadline tick.
+            // The scheduler may start a cast between two observation samples.
+            strategy=choose(sample,memory,healing,counter);
+            if(next!=null&&now>comboUntil)cancelPlan();
+            if(busy){state=ShenronPhase1TacticalRules.State.ATTACK;return;}
+            if(state==ShenronPhase1TacticalRules.State.ATTACK){interrupted(now);return;}
+            if(now<until)return;
+            if(state==ShenronPhase1TacticalRules.State.RECOVERY){
+                state=ShenronPhase1TacticalRules.State.REPOSITION;until=now+REPOSITION_TICKS;return;
+            }
+            if(state==ShenronPhase1TacticalRules.State.REPOSITION){
+                state=ShenronPhase1TacticalRules.State.OBSERVE;until=now+OBSERVE_TICKS;return;
+            }
+            state=sample.sight?ShenronPhase1TacticalRules.State.OBSERVE:ShenronPhase1TacticalRules.State.APPROACH;
+        }
+        public static Strategy choose(Situation s,ShenronCombatMemory.Habits h,boolean healing,boolean counter){
+            Strategy best=Strategy.PRESSURE;double score=0;
+            for(Strategy candidate:STRATEGIES){
+                double weight=switch(candidate){
+                    case PRESSURE -> PRESSURE_WEIGHT+(s.horizontal<=6?.2:0);
+                    case ZONE_CONTROL -> !s.sight||s.airborne||s.distance>14?ZONE_WEIGHT:0;
+                    case TRAP -> s.learned.dodges()>=2||Math.abs(h.lateralBias())>.4||h.retreating()>.4
+                            ?TRAP_WEIGHT+Math.abs(h.lateralBias())*.4+h.retreating()*.4:0;
+                    case PUNISH -> healing||s.blocking||h.still()>.55?PUNISH_WEIGHT+(healing?.6:0):0;
+                    case COUNTER -> counter&&s.horizontal<=6.5?COUNTER_WEIGHT:0;
+                    case RECOVER -> s.health<.65&&(s.shield<.35||s.health<.4)?RECOVER_WEIGHT+(1-s.health):0;
+                    case REPOSITION -> s.horizontal<3&&s.shield<.3?REPOSITION_WEIGHT:0;
+                };
+                if(weight>score){score=weight;best=candidate;}
+            }
+            return best;
+        }
+        public boolean eligible(String skill,Situation s,boolean controlled,double angle,long now){
+            if(!suitable(skill,s))return false;
+            if((skill.equals("AREA_CURSE")||skill.equals("VOID_GRASP"))&&(now<controlReady||controlled))return false;
+            return switch(skill){
+                case "INHERITED_HEAL" -> s.health<=.75&&s.distance>=SAFE_HEAL_RANGE&&!controlled;
+                case "INHERITED_SLASH" -> now>=slashReady&&s.sight&&s.distance<=12&&angle<=45;
+                case "ABYSS_NOVA" -> s.sight&&s.horizontal<=5.8;
+                case "VOID_GRASP" -> s.sight&&s.horizontal>=3&&s.horizontal<=7;
+                case "GIANT_SWORD" -> s.sight&&!controlled&&now>=controlReady
+                        &&(!s.moving||s.blocking||habits.still()>.55);
+                case "COUNTER_BURST" -> counter;
+                default -> true;
+            };
+        }
+        public double weight(String skill,Situation s,long now){
+            double factor=1;
+            factor*=switch(strategy){
+                case PRESSURE -> skill.equals("VOID_TELEPORT")||skill.equals("INHERITED_SLASH")?1.5:1;
+                case ZONE_CONTROL -> skill.equals("DARK_METEOR")||skill.equals("SKY_LASERS")||skill.equals("AREA_CURSE")?2.2:.65;
+                case TRAP -> skill.equals("DARK_METEOR")||skill.equals("VOID_GRASP")||skill.equals("ABYSS_NOVA")?2:.8;
+                case PUNISH -> skill.equals("GIANT_SWORD")||skill.equals("SKY_LASERS")||skill.equals("INHERITED_SLASH")?1.8:1;
+                case COUNTER -> skill.equals("COUNTER_BURST")?3:1;
+                case RECOVER -> skill.equals("INHERITED_HEAL")?3:skill.equals("VOID_TELEPORT")?2.5:.65;
+                case REPOSITION -> skill.equals("VOID_TELEPORT")?2:.75;
+            };
+            if(skill.equals("INHERITED_SLASH"))factor*=.55;
+            if(skill.equals(last))factor*=.4;
+            if(skill.equals(next)&&now<=comboUntil)factor*=3;
+            return factor;
+        }
+        public boolean plannedNova(){return "ABYSS_NOVA".equals(next)&&"VOID_GRASP".equals(last);}
+        public void started(String skill,long now){
+            if(next!=null&&!next.equals(skill))cancelPlan();
+            if(skill.equals(next))next=null;
+            state=ShenronPhase1TacticalRules.State.ATTACK;casts++;
+            if(skill.equals("INHERITED_SLASH"))slashReady=now+SLASH_INTERVAL;
+            if(skill.equals("VOID_GRASP")||skill.equals("AREA_CURSE"))controlReady=now+CONTROL_GRACE;
+        }
+        protected void plan(String name,String skill,long now){combo=name;next=skill;comboUntil=now+COMBO_TICKS;}
+        public void finished(String skill,boolean completed,boolean landed,boolean reacted,long now){
+            last=skill;
+            if(!completed){interrupted(now);return;}
+            if(skill.equals("VOID_GRASP")){
+                if(landed)plan("MOVEMENT_TRAP","ABYSS_NOVA",now);else cancelPlan();
+            }else if(next==null&&now>=comboReady){
+                switch(skill){
+                    case "DARK_METEOR" -> {if(reacted){plan("MOVEMENT_TRAP","VOID_GRASP",now);comboReady=now+COMBO_COOLDOWN;}}
+                    case "SHADOW_CLONES" -> {plan("RANGED_COUNTER","VOID_TELEPORT",now);comboReady=now+COMBO_COOLDOWN;}
+                    case "SKY_LASERS" -> {plan("HEAVY_RISK","GIANT_SWORD",now);comboReady=now+COMBO_COOLDOWN;}
+                    case "VOID_TELEPORT" -> {if(landed&&"RANGED_COUNTER".equals(combo))plan(combo,"INHERITED_SLASH",now);}
+                    default -> cancelPlan();
+                }
+            }
+            if(skill.equals("VOID_TELEPORT")&&landed&&"RANGED_COUNTER".equals(combo))plan(combo,"INHERITED_SLASH",now);
+            if(skill.equals("VOID_TELEPORT")&&!landed)cancelPlan();
+            if(skill.equals("AREA_CURSE"))cancelPlan();
+            if(skill.equals("INHERITED_SLASH")||skill.equals("GIANT_SWORD")||skill.equals("ABYSS_NOVA"))cancelPlan();
+            state=ShenronPhase1TacticalRules.State.RECOVERY;
+            until=now+(casts>=2?ShenronPhase1TacticalRules.TURN_RECOVERY_TICKS:RECOVERY_TICKS);
+            if(casts>=2)casts=0;
+        }
+        public void interrupted(long now){cancelPlan();casts=0;strategy=Strategy.REPOSITION;
+            state=ShenronPhase1TacticalRules.State.RECOVERY;until=now+RECOVERY_TICKS;}
+    }
+    /** Phase 3 specializes the existing lifecycle; casts, cooldowns and memory stay shared. */
+    public static class Phase3 extends Phase2 {
+        public enum Tactic { ANALYZE, ZONE_CONTROL, ENCIRCLE, PREDICT, PUNISH, COUNTER, RECOVER, REPOSITION }
+        public static final int TACTIC_HOLD=60, EVIDENCE_TICKS=15, GROUP_INTERVAL=40,
+                ROUTE_CACHE=10, REFLECT_TELEGRAPH=10, THROW_RECOVERY=36, CURSE_RECOVERY=90,
+                MAX_PROJECTILES=88, MAX_TORNADOES=4;
+        public static final double GRAB_RANGE=3.2, ESCAPE_DISTANCE=10, ROUTE_STEP=.5,
+                TORNADO_LANE_OFFSET=7, BLACK_HOLE_OFFSET=6, ORB_LANE_OFFSET=8, ORB_ESCAPE_MARGIN=6.5;
+        private Tactic tactic=Tactic.ANALYZE, candidate=Tactic.ANALYZE;
+        private long candidateSince, tacticUntil;
+        private java.util.UUID observedTarget;
+        private boolean absorption, rangedPressure;
+        public Tactic tactic(){return tactic;}
+        public void evidence(boolean absorption,boolean rangedPressure){
+            this.absorption=absorption;this.rangedPressure=rangedPressure;
+        }
+        @Override public void reset(){super.reset();observedTarget=null;tactic=candidate=Tactic.ANALYZE;
+            candidateSince=tacticUntil=0;absorption=rangedPressure=false;}
+        @Override public void lostTarget(long now){super.lostTarget(now);observedTarget=null;
+            tactic=candidate=Tactic.ANALYZE;candidateSince=tacticUntil=now;absorption=rangedPressure=false;}
+        @Override public void observe(java.util.UUID id,Situation s,ShenronCombatMemory.Habits h,
+                boolean healing,boolean controlled,double angle,boolean busy,boolean counter,long now){
+            super.observe(id,s,h,healing,controlled,angle,busy,counter,now);
+            if(state()==ShenronPhase1TacticalRules.State.IDLE)return;
+            if(!id.equals(observedTarget)){observedTarget=id;tactic=candidate=Tactic.ANALYZE;candidateSince=now;tacticUntil=now;}
+            Tactic desired=s.health<.4?Tactic.RECOVER:rangedPressure?Tactic.COUNTER:
+                    !s.sight||s.airborne||s.distance>18?Tactic.ZONE_CONTROL:
+                    healing||s.blocking||h.still()>.6||absorption?Tactic.PUNISH:
+                    Math.abs(h.lateralBias())>.45||s.learned.dodges()>=2?Tactic.PREDICT:
+                    h.retreating()>.45?Tactic.ENCIRCLE:Tactic.ANALYZE;
+            if(desired!=candidate){candidate=desired;candidateSince=now;}
+            if(now>=tacticUntil&&now-candidateSince>=EVIDENCE_TICKS){tactic=candidate;tacticUntil=now+TACTIC_HOLD;}
+        }
+        public static boolean controlSkill(String skill){return switch(skill){
+            case "THROAT_GRAB","AREA_CURSE","VOID_GRASP","BLACK_HOLE","VOID_ORB" -> true;
+            default -> false;
+        };}
+        @Override public boolean eligible(String skill,Situation s,boolean controlled,double angle,long now){
+            if(!super.eligible(skill,s,controlled,angle,now))return false;
+            if(controlSkill(skill)&&(controlled||now<controlReady))return false;
+            return switch(skill){
+                case "THROAT_GRAB" -> s.sight&&s.distance<=GRAB_RANGE&&angle<=45;
+                case "REFLECT_SHIELD" -> rangedPressure;
+                case "ABSORPTION_PUNISH" -> absorption&&s.sight&&s.distance<=28;
+                case "GIANT_ARROW" -> s.sight&&(s.distance>=9||s.airborne);
+                case "VOID_ORB" -> s.sight&&s.distance>=12;
+                case "RADIAL_SLASH" -> s.horizontal<=7||s.learned.dodges()>=2&&s.horizontal<=12;
+                default -> true;
+            };
+        }
+        @Override public double desiredRange(){return tactic==Tactic.RECOVER?10:tactic==Tactic.ANALYZE?3:7;}
+        @Override public boolean basicReady(long now){return ready(now)&&next==null
+                &&(tactic==Tactic.ANALYZE||tactic==Tactic.PUNISH||tactic==Tactic.COUNTER);}
+        @Override public void interrupted(long now){super.interrupted(now);tactic=Tactic.REPOSITION;tacticUntil=now+TACTIC_HOLD;}
+        @Override public double weight(String skill,Situation s,long now){
+            double weight=switch(tactic){
+                case ZONE_CONTROL -> switch(skill){case "TORNADO_FIELD","BLACK_HOLE","VOID_ORB","GIANT_ARROW","PHASE3_BEAM","DARK_METEOR" -> 2.5;default -> .75;};
+                case ENCIRCLE -> skill.equals("PHASE3_CLONES")||skill.equals("TORNADO_FIELD")?2.7:1;
+                case PREDICT -> skill.equals("RADIAL_SLASH")||skill.equals("VOID_ORB")||skill.equals("AIR_SLASH_BARRAGE")?2.2:1;
+                case PUNISH -> skill.equals("PHASE3_BEAM")||skill.equals("ABSORPTION_PUNISH")||skill.equals("THROAT_GRAB")?2.3:1;
+                case COUNTER -> skill.equals("REFLECT_SHIELD")?3:skill.equals("VOID_TELEPORT")?2:1;
+                case RECOVER -> skill.equals("INHERITED_HEAL")||skill.equals("VOID_TELEPORT")?3:.7;
+                default -> 1;
+            };
+            if(s.airborne&&(skill.equals("GIANT_ARROW")||skill.equals("PHASE3_BEAM")||skill.equals("SKY_LASERS")))weight*=1.6;
+            if(skill.equals("PHASE3_CLONES")&&tactic!=Tactic.RECOVER&&tactic!=Tactic.COUNTER)weight*=1.8;
+            if(skill.equals("INHERITED_SLASH"))weight*=.5;
+            if(skill.equals(last))weight*=.35;
+            if(skill.equals(next)&&now<=comboUntil)weight*=3;
+            return weight;
+        }
+        @Override public void started(String skill,long now){super.started(skill,now);
+            if(controlSkill(skill))controlReady=now+CONTROL_GRACE;
+        }
+        @Override public void finished(String skill,boolean completed,boolean landed,boolean reacted,long now){
+            String previousCombo=combo;boolean canOpen=now>=comboReady;
+            super.finished(skill,completed,landed,reacted,now);
+            if(!completed)return;
+            // Phase-3 follow-ups are suggestions after recovery, never immediate chained casts.
+            switch(skill){
+                case "PHASE3_CLONES" -> {cancelPlan();if(canOpen){plan("ENCIRCLE","TORNADO_FIELD",now);comboReady=now+COMBO_COOLDOWN;}}
+                case "TORNADO_FIELD" -> {cancelPlan();if(landed&&"ENCIRCLE".equals(previousCombo))plan("ENCIRCLE","AIR_SLASH_BARRAGE",now);}
+                case "THROAT_GRAB" -> {cancelPlan();until=Math.max(until,now+THROW_RECOVERY);
+                    if(landed&&canOpen){plan("THROW","AIR_SLASH_BARRAGE",now);comboReady=now+COMBO_COOLDOWN;}}
+                case "AREA_CURSE" -> {cancelPlan();until=Math.max(until,now+CURSE_RECOVERY);
+                    controlReady=now+CURSE_RECOVERY;
+                    if(landed&&canOpen){plan("ZONE","BLACK_HOLE",now);comboReady=now+COMBO_COOLDOWN;}}
+                case "AIR_SLASH_BARRAGE","BLACK_HOLE" -> cancelPlan();
+                default -> { }
+            }
+        }
+    }
+    /** Sovereign extends the shared lifecycle, observations and Phase-3 spatial policy. */
+    public static final class Phase5 extends Phase3 {
+        public enum Step { ANALYZE, PLAN, POSITION, EXECUTE, EVALUATE, ADAPT, RECOVER }
+        private Step step=Step.ANALYZE;
+        private final java.util.Map<String,Double> failures=new java.util.HashMap<>();
+        private long decayAt, defenseUntil, defenseWindow;
+        private int defenses;
+        private boolean rage, healing;
+        private double targetArmor;
+        public Step step(){return step;}
+        public int[] defenseCooldowns(long now){return new int[]{defenses,(int)Math.max(0,defenseUntil-now),(int)Math.max(0,defenseWindow-now)};}
+        public void restoreDefense(long now,int[] saved){if(saved.length==3){defenses=Math.max(0,Math.min(2,saved[0]));defenseUntil=now+Math.max(0,Math.min(120,saved[1]));defenseWindow=now+Math.max(0,Math.min(240,saved[2]));}}
+        public void confirmedHit(String skill){failures.computeIfPresent(skill,(k,v)->Math.max(0,v-.75));}
+        public void sovereignEvidence(boolean rage,boolean healing,double armor){this.rage=rage;this.healing=healing;targetArmor=armor;}
+        @Override public void reset(){super.reset();failures.clear();step=Step.ANALYZE;decayAt=defenseUntil=defenseWindow=0;defenses=0;rage=healing=false;}
+        @Override public void lostTarget(long now){super.lostTarget(now);step=Step.ANALYZE;}
+        @Override public void observe(java.util.UUID id,Situation s,ShenronCombatMemory.Habits h,
+                boolean healing,boolean controlled,double angle,boolean busy,boolean counter,long now){
+            super.observe(id,s,h,healing,controlled,angle,busy,counter,now);
+            if(id==null||s==null){step=Step.ANALYZE;return;}
+            if(rage&&!busy&&(state()==ShenronPhase1TacticalRules.State.REPOSITION
+                    ||state()==ShenronPhase1TacticalRules.State.OBSERVE))until=Math.min(until,now+2);
+            if(now>=decayAt){failures.replaceAll((k,v)->v*.8);decayAt=now+80;}
+            if(busy)step=Step.EXECUTE;
+            else if(step==Step.EVALUATE)step=Step.ADAPT;
+            else if(state()==ShenronPhase1TacticalRules.State.RECOVERY)step=Step.RECOVER;
+            else if(state()==ShenronPhase1TacticalRules.State.REPOSITION||!s.sight)step=Step.POSITION;
+            else step=next==null?Step.PLAN:Step.POSITION;
+        }
+        @Override public boolean eligible(String skill,Situation s,boolean controlled,double angle,long now){
+            if(!super.eligible(skill,s,controlled,angle,now))return false;
+            if(rage&&(skill.equals("INHERITED_HEAL")||com.bich.shenron.combat.ShenronPhase5Rules.defense(skill)))return false;
+            if(com.bich.shenron.combat.ShenronPhase5Rules.defense(skill)&&now<defenseUntil)return false;
+            return switch(skill){
+                case "INHERITED_SLASH" -> s.distance<=6&&angle<=45;
+                case "INJURY_PUNCH" -> s.sight&&s.distance<=12&&!controlled&&controlOpen(now);
+                case "REALITY_INVERSION" -> !controlled&&(healing||s.learned.ranged()>.35||targetArmor>=15);
+                case "RANDOM_TELEPORT" -> !controlled&&controlOpen(now);
+                default -> true;
+            };
+        }
+        @Override public double desiredRange(){return rage?2.8:super.desiredRange();}
+        @Override public boolean basicReady(long now){return rage?ready(now):super.basicReady(now);}
+        @Override public double weight(String skill,Situation s,long now){
+            double weight=super.weight(skill,s,now)/(1+failures.getOrDefault(skill,0D));
+            if(skill.equals(next)&&now<=comboUntil)weight*=2;
+            if(rage)weight*=switch(skill){case "INHERITED_SLASH","AIR_SLASH_BARRAGE","RADIAL_SLASH","GIANT_ARROW","VOID_TELEPORT" -> 3;default -> .6;};
+            if(healing&&skill.equals("REALITY_INVERSION"))weight*=4;
+            return weight;
+        }
+        @Override public void started(String skill,long now){super.started(skill,now);step=Step.EXECUTE;
+            if(com.bich.shenron.combat.ShenronPhase5Rules.defense(skill)){
+                if(now>=defenseWindow){defenses=0;defenseWindow=now+com.bich.shenron.combat.ShenronPhase5Rules.DEFENSE_WINDOW;}
+                if(++defenses>=2)defenseUntil=now+com.bich.shenron.combat.ShenronPhase5Rules.DEFENSE_OPENING;
+            }
+        }
+        @Override public void finished(String skill,boolean completed,boolean landed,boolean reacted,long now){
+            String previous=combo;boolean mayOpen=now>=comboReady;
+            super.finished(skill,completed,landed,reacted,now);cancelPlan();step=Step.EVALUATE;
+            if(!completed)return;
+            // Observed outcome only; delayed projectiles report through the shared hit callback.
+            if(switch(skill){case "INHERITED_SLASH","THROAT_GRAB","INJURY_PUNCH","AIR_SLASH_BARRAGE","GIANT_ARROW","PHASE3_BEAM" -> true;default -> false;})
+                failures.merge(skill,landed?-.5:reacted?1D:.5,(a,b)->Math.max(0,Math.min(4,a+b)));
+            String follow=switch(skill){
+                case "VOID_ORB" -> !landed?null:"TIME".equals(previous)?"PHASE3_BEAM":"MIRROR".equals(previous)?null:"AIR_SLASH_BARRAGE";
+                case "AIR_SLASH_BARRAGE" -> "CHASE".equals(previous)&&landed?"INHERITED_SLASH":null;
+                case "LINDVER_SHADOW" -> mayOpen&&landed?"TORNADO_FIELD":null;
+                case "TORNADO_FIELD" -> "FORMATION".equals(previous)&&landed?"SKY_LASERS":null;
+                case "TEMPORAL_DOMINION","PHASE5_MIRROR" -> mayOpen&&landed?"VOID_ORB":null;
+                case "REALITY_INVERSION" -> mayOpen&&landed?"VOID_ORB":null;
+                case "ORBITAL_SHIELDS" -> mayOpen&&landed?"RANDOM_TELEPORT":null;
+                case "RANDOM_TELEPORT" -> "DEFENSE_BREAK".equals(previous)&&landed?"INJURY_PUNCH":null;
+                default -> null;
+            };
+            if(follow!=null&&(mayOpen||previous!=null)){
+                String name=previous!=null?previous:switch(skill){case "LINDVER_SHADOW" -> "FORMATION";case "TEMPORAL_DOMINION" -> "TIME";case "PHASE5_MIRROR" -> "MIRROR";case "ORBITAL_SHIELDS" -> "DEFENSE_BREAK";case "REALITY_INVERSION" -> "INVERT";default -> "CHASE";};
+                plan(name,follow,now);comboUntil=now+com.bich.shenron.combat.ShenronPhase5Rules.PLAN_TIMEOUT;
+                if(mayOpen)comboReady=now+com.bich.shenron.combat.ShenronPhase5Rules.PLAN_COOLDOWN;
+            }
+            if(rage)until=now+com.bich.shenron.combat.ShenronPhase5Rules.RAGE_RECOVERY;
+        }
+    }
     // Shenron's internal phase IDs are 0 (Phase 1), 2, 3, 4, 5; ID 1 is Awakening.
     public static boolean enabled(int phase) { return phase == 0 || phase == 2 || phase == 3; }
     public record Situation(double distance, double horizontal, double height, boolean sight,

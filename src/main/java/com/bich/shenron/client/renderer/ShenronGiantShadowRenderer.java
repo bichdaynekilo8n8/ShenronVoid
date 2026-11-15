@@ -31,7 +31,7 @@ public final class ShenronGiantShadowRenderer extends GeoEntityRenderer<ShenronG
     }
     @Override public void render(ShenronGiantShadowEntity entity,float yaw,float partial,
             com.mojang.blaze3d.vertex.PoseStack stack,MultiBufferSource buffers,int light){
-        MultiBufferSource faded = ShadowOpacity.half(buffers);
+        MultiBufferSource faded = ShadowOpacity.translucent(buffers);
         deferredBoneRender.beginFrame();
         try {
             super.render(entity,yaw,partial,stack,faded,light);

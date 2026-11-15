@@ -69,7 +69,7 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
             MultiBufferSource buffers,
             int packedLight
     ) {
-        if (entity.isPhaseFiveShadow()) buffers = ShadowOpacity.half(buffers);
+        if (entity.isPhaseFiveShadow()) buffers = ShadowOpacity.translucent(buffers);
         float progress = entity.getSummonProgress(partialTick);
 
         progress = progress * progress * (3.0F - 2.0F * progress);

@@ -35,7 +35,7 @@ public final class LindverShadeRenderer extends GeoEntityRenderer<LindverShadeEn
         poses.pushPose();
         float scale = entity.getChainScale();
         poses.scale(scale, scale, scale);
-        super.render(entity, yaw, partialTick, poses, ShadowOpacity.half(buffers), light);
+        super.render(entity, yaw, partialTick, poses, ShadowOpacity.translucent(buffers), light);
         poses.popPose();
     }
 

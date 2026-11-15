@@ -37,14 +37,15 @@ public abstract class RealityLivingMixin {
     @WrapMethod(method="setHealth")
     private void shenron$directHealing(float value,Operation<Void> original){
         LivingEntity entity=(LivingEntity)(Object)this;
+        if (!Float.isFinite(value) && RealityInversion.affected(entity)) return;
         boolean reverse=!entity.level().isClientSide&&!RealityInversion.bypassed()&&RealityInversion.affected(entity)&&value>entity.getHealth();
         if(reverse){
             if (!shenron$healingLogged) {
                 shenron$healingLogged = true;
                 ShenronMod.LOGGER.debug("[P0/Mixin] LivingEntity inverted healing hook active");
             }
-            float next=Math.max(0,entity.getHealth()-(value-entity.getHealth()));original.call(next);
-            if(next<=0)entity.die(RealityInversion.reversedHealing(entity));
+            float amount=value-entity.getHealth();
+            RealityInversion.bypass(()->entity.hurt(RealityInversion.reversedHealing(entity),amount));
         }else original.call(value);
     }
 }

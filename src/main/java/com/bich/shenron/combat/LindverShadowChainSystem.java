@@ -45,6 +45,7 @@ public final class LindverShadowChainSystem {
     private static final String VISUALS = "ShenronVoidLindverShadowChainVisuals";
     private static final String IX = "ImpactX", IY = "ImpactY", IZ = "ImpactZ";
     private static final String LINES = "ShenronVoidLindverShadowChainLines";
+    private static final String STAGE_AIM="ShenronVoidLindverShadowChainAim";
     private static final String BLADES = "ShenronVoidLindverShadowChainBlades";
     private static final String SEQUENCE = "ShenronVoidLindverShadowChainSequence";
     private static final String REWARDED = "ShenronVoidLindverShadowChainRewarded";
@@ -96,6 +97,7 @@ public final class LindverShadowChainSystem {
         data.putBoolean(ACTIVE, true);
         data.putInt(SEQUENCE, data.getInt(SEQUENCE) + 1);
         data.remove(LINES);
+        for(int stage=1;stage<=5;stage++)data.remove(STAGE_AIM+stage);
         caster.getNavigation().stop();
         caster.setInvisible(true);
         caster.setCustomNameVisible(false);
@@ -113,11 +115,16 @@ public final class LindverShadowChainSystem {
                                double previous, double elapsed) {
         if (!caster.getPersistentData().getBoolean(ACTIVE)) return;
         if (!caster.isAlive() || caster.isRemoved() || ShenronStunHandler.isStunned(caster)
-                || !LindverTacticalAI.isEnemy(level, caster, target)) {
+                || !LindverTacticalAI.isEnemy(level, caster, target)
+                || LindverTacticalAI.adaptive(caster)
+                && (caster.distanceToSqr(target)>28.0D*28.0D || !caster.hasLineOfSight(target))) {
             cancel(level, caster);
             return;
         }
         for (int stage = 1; stage <= 5; stage++) {
+            if(LindverTacticalAI.adaptive(caster)&&!caster.getPersistentData().contains(STAGE_AIM+stage)
+                    &&elapsed>=Math.max(0,LindverEarlySkillRules.stageHit(stage)-LindverSkillSelectionRules.SHADOW_WARNING_TICKS*caster.getAccelerationMultiplier()))
+                warnStage(level,caster,target,stage);
             if (cross(previous, elapsed, LindverEarlySkillRules.stageSpawn(stage)))
                 spawnStage(level, caster, target, stage);
             if (cross(previous, elapsed, LindverEarlySkillRules.stageHit(stage))) {
@@ -125,6 +132,15 @@ public final class LindverShadowChainSystem {
                 damageStage(level, caster, target, stage);
                 if (center != null) launchBlades(level, caster, center);
             }
+        }
+    }
+    private static void warnStage(ServerLevel level,LindverEntity caster,LivingEntity target,int stage){
+        Vec3 point=target.position().add(LindverTacticalAI.boundedLead(target,1));
+        CompoundTag aim=new CompoundTag();aim.putDouble(X,point.x);aim.putDouble(Y,point.y);aim.putDouble(Z,point.z);
+        aim.putFloat("Yaw",target.getYRot());caster.getPersistentData().put(STAGE_AIM+stage,aim);
+        for(int i=0;i<8;i++){
+            double angle=i*Math.PI/4;
+            level.sendParticles(EDGE,point.x+Math.cos(angle)*1.25,point.y+.15,point.z+Math.sin(angle)*1.25,1,0,0,0,0);
         }
     }
 
@@ -147,6 +163,10 @@ public final class LindverShadowChainSystem {
         // Use body yaw, not pitch-dependent look direction: looking straight
         // up or down must not rotate the four-sided formation unpredictably.
         double yaw = Math.toRadians(target.getYRot());
+        if(LindverTacticalAI.adaptive(caster)&&data.contains(STAGE_AIM+stage)){
+            CompoundTag aim=data.getCompound(STAGE_AIM+stage);
+            origin=new Vec3(aim.getDouble(X),aim.getDouble(Y),aim.getDouble(Z));yaw=Math.toRadians(aim.getFloat("Yaw"));
+        }
         Vec3 front = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw));
         Vec3 right = new Vec3(front.z, 0.0D, -front.x);
         ListTag lines = new ListTag();
@@ -207,6 +227,10 @@ public final class LindverShadowChainSystem {
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster));
         if (wall.getType() != HitResult.Type.MISS) return;
         Vec3 impactFeet = target.position().add(0.0D, stage == 5 ? 0.2D : 0.0D, 0.0D);
+        if(LindverTacticalAI.adaptive(caster)&&caster.getPersistentData().contains(STAGE_AIM+stage)){
+            CompoundTag aim=caster.getPersistentData().getCompound(STAGE_AIM+stage);
+            impactFeet=new Vec3(aim.getDouble(X),aim.getDouble(Y)+(stage==5?.2:0),aim.getDouble(Z));
+        }
         LindverShadeEntity visual = LindverShadeEntity.chainDash(level, caster, from, impactFeet, to,
                 stage, shadow);
         if (visual == null) return;
@@ -287,6 +311,7 @@ public final class LindverShadowChainSystem {
         caster.setInvisible(data.getBoolean(OLD_INVISIBLE));
         caster.setCustomNameVisible(data.getBoolean(OLD_NAME_VISIBLE));
         data.remove(ACTIVE);
+        for(int stage=1;stage<=5;stage++)data.remove(STAGE_AIM+stage);
         data.remove(OLD_INVISIBLE);
         data.remove(OLD_NAME_VISIBLE);
         data.remove(LINES);

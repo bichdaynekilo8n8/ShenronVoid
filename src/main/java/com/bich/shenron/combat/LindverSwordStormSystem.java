@@ -197,6 +197,7 @@ public final class LindverSwordStormSystem {
                 continue;
             Vec3 future = target.getBoundingBox().getCenter()
                     .add(target.getDeltaMovement().scale(2.0D));
+            if(LindverTacticalAI.adaptive(caster))future=target.getBoundingBox().getCenter().add(LindverTacticalAI.boundedLead(target,2));
             Vec3 direction = future.subtract(sword.position());
             if (sword.launch(direction)) {
                 level.sendParticles(ParticleTypes.END_ROD,

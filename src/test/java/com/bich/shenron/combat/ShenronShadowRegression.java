@@ -15,8 +15,8 @@ public final class ShenronShadowRegression {
         check(!ShenronShadowRules.isLindverAttack(1), "no buff");
         check(!ShenronShadowRules.isLindverAttack(14), "no ultimate");
         for (int skill=2; skill<=13; skill++)
-            check(ShenronShadowRules.isLindverAttack(skill) != (skill==4 || skill==9 || skill==13),
-                    "no summon-chain skill " + skill);
+            check(ShenronShadowRules.isLindverAttack(skill),
+                    "native offensive skill " + skill);
         check(ShenronShadowRules.GIANT_SCALE == 18.0F, "absolute model scale");
         check(ShenronShadowRules.RANGE == 450.0D && ShenronShadowRules.VERTICAL_RANGE == 450.0D, "15x native dimensions");
         check(ShenronShadowRules.MULTIPLIER == 15.0D, "15x damage only once");

@@ -94,12 +94,24 @@ public final class LindverEnderDragonShadowSystem {
             Vec3 origin = new Vec3(caster.getX(), caster.getY() + caster.getBbHeight() * 0.72D, caster.getZ());
             direction = target.getBoundingBox().getCenter()
                     .add(target.getDeltaMovement().scale(1.5D)).subtract(origin);
+            if(LindverTacticalAI.adaptive(caster))direction=target.getBoundingBox().getCenter()
+                    .add(LindverTacticalAI.boundedLead(target,1.5)).subtract(origin);
         }
         if (!validDirection(direction)) direction = new Vec3(
                 data.getDouble(AIM_X), data.getDouble(AIM_Y), data.getDouble(AIM_Z));
         if (!validDirection(direction)) direction = caster.getLookAngle();
         if (!validDirection(direction)) direction = new Vec3(0.0D, 0.0D, 1.0D);
         direction = direction.normalize();
+        if(LindverTacticalAI.adaptive(caster)){
+            Vec3 previous=new Vec3(data.getDouble(AIM_X),data.getDouble(AIM_Y),data.getDouble(AIM_Z));
+            if(!validDirection(previous))previous=caster.getLookAngle();
+            if(validDirection(previous)){
+                previous=previous.normalize();
+                double angle=Math.acos(net.minecraft.util.Mth.clamp(previous.dot(direction),-1,1));
+                double blend=angle<1e-6?1:Math.min(1,Math.toRadians(LindverSkillSelectionRules.AIM_TURN_DEGREES)/angle);
+                Vec3 next=previous.lerp(direction,blend);if(validDirection(next))direction=next.normalize();
+            }
+        }
         data.putDouble(AIM_X, direction.x);
         data.putDouble(AIM_Y, direction.y);
         data.putDouble(AIM_Z, direction.z);

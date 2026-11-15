@@ -138,6 +138,10 @@ public final class LindverDragonVolleySystem {
             double cosAngle = 1.0D - boss.getRandom().nextDouble()
                     * (1.0D - Math.cos(CONE_HALF_ANGLE_RADIANS));
             double sinAngle = Math.sqrt(Math.max(0.0D, 1.0D - cosAngle * cosAngle));
+            if(LindverTacticalAI.adaptive(boss)){
+                double offset=(i<3?i-3:i-2)*CONE_HALF_ANGLE_RADIANS/3;
+                cosAngle=Math.cos(offset);sinAngle=Math.sin(offset);azimuth=0;
+            }
             Vec3 direction = forward.scale(cosAngle)
                     .add(sideways.scale(sinAngle * Math.cos(azimuth)))
                     .add(upward.scale(sinAngle * Math.sin(azimuth))).normalize();

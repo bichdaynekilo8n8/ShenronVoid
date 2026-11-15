@@ -28,11 +28,4 @@ final class LindverCombatRules {
         return now >= expiry;
     }
 
-    static double blackHoleDamageComponent(double totalDamage) {
-        return Math.max(0.0D, totalDamage) * 0.5D;
-    }
-
-    static double blackHoleCapturedMultiplier(int capturedEnemies) {
-        return 1.0D + Math.min(10, Math.max(0, capturedEnemies)) * 0.40D;
-    }
 }

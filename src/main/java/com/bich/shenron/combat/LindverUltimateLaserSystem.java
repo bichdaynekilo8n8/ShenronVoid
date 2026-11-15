@@ -96,6 +96,8 @@ public final class LindverUltimateLaserSystem {
         Vec3 origin = caster.position().add(0, (float) (caster.getBbHeight() * 0.65D), 0);
         Vec3 aim = target.getBoundingBox().getCenter().subtract(origin);
         if (!Double.isFinite(aim.lengthSqr()) || aim.lengthSqr() < 1.0E-5D) return false;
+        if(LindverTacticalAI.adaptive(caster)&&Double.isFinite(caster.getLookAngle().lengthSqr())
+                &&caster.getLookAngle().lengthSqr()>.01)aim=caster.getLookAngle();
         if (!shadow && !com.bich.shenron.command.ForceSkillTest.active(caster) && !LindverRageSystem.consumeUltimate(caster)) return false;
         // Spending 100 Rage and earning +2 for the committed cast are two
         // distinct operations. Shade casts never affect the native resource.
@@ -172,15 +174,24 @@ public final class LindverUltimateLaserSystem {
         if (!beam.locked) {
             // Sample after entity movement, once per world tick, including the release boundary.
             // If a tick was skipped, retain the last charge sample rather than track during fire.
-            if (!beam.fixedAim && age <= CHARGE_TICKS) {
+            boolean nativeAI=LindverTacticalAI.adaptive(caster);
+            long lock=nativeAI?LindverUltimateLaserRules.NATIVE_AIM_LOCK_TICKS:CHARGE_TICKS;
+            if (!beam.fixedAim && age <= lock) {
                 if (level.getEntity(beam.victim) instanceof LivingEntity target) {
                     Vec3 aim = target.getBoundingBox().getCenter().subtract(beam.origin);
                     // An overlapping target has no unique bearing: preserve the last valid direction.
                     if (Double.isFinite(aim.lengthSqr()) && aim.lengthSqr() >= 1.0E-5D)
-                        beam.aim(aim.normalize());
+                        if(!nativeAI)beam.aim(aim.normalize());
+                        else if(caster.hasLineOfSight(target)){
+                            Vec3 desired=aim.normalize();
+                            double angle=Math.acos(net.minecraft.util.Mth.clamp(beam.direction.dot(desired),-1,1));
+                            double blend=angle<1e-6?1:Math.min(1,Math.toRadians(LindverSkillSelectionRules.AIM_TURN_DEGREES)/angle);
+                            Vec3 next=beam.direction.lerp(desired,blend);
+                            if(next.lengthSqr()>1e-8)beam.aim(next.normalize());
+                        }
                 }
             }
-            if (age >= CHARGE_TICKS) beam.locked = true;
+            if (age >= lock) beam.locked = true;
         }
         hold(caster, beam);
         Vec3 end = visibleEnd(beam);

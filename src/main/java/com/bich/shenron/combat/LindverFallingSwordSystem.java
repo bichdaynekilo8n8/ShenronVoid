@@ -93,7 +93,7 @@ public final class LindverFallingSwordSystem {
                                double previous, double elapsed) {
         if (!isActive(caster)) return;
         if (!LindverMidSkillSupport.validCaster(level, caster, target)) { finish(level, caster); return; }
-        Entity found = level.getEntity(caster.getPersistentData().getInt(SWORD_ID));
+        Entity found = caster.getPersistentData().hasUUID(SWORD_UUID)?level.getEntity(caster.getPersistentData().getUUID(SWORD_UUID)):null;
         if (!(found instanceof LindverFallingSwordEntity sword)
                 || !sword.isOwnedBy(caster)) {
             finish(level, caster);
@@ -103,6 +103,7 @@ public final class LindverFallingSwordSystem {
             // While charging, its telegraph may FOLLOW a moving target.
             // From the release tick onward the drop is fully LOCKED.
             Vec3 aim = target.position();
+            if(LindverTacticalAI.adaptive(caster)&&previous>=CHARGE_TICKS-LindverSkillSelectionRules.FALL_WARNING_TICKS)aim=sword.getAim();
             boolean releaseFrame = elapsed >= CHARGE_TICKS;
             if ((caster.tickCount % 3 == 0 || releaseFrame) && hasCastingSpace(level, caster, aim))
                 sword.chargeAt(aim, elapsed / CHARGE_TICKS);
@@ -149,29 +150,31 @@ public final class LindverFallingSwordSystem {
     public static void impact(ServerLevel level, LindverEntity caster, Vec3 point,
                               int castNumber, java.util.UUID swordUUID) {
         CompoundTag cast = caster.getPersistentData();
-        if (!isActive(caster) || !caster.isAlive() || caster.level() != level
-                || ShenronStunHandler.isStunned(caster) || cast.getBoolean(IMPACTED)
-                || cast.getInt(CAST) != castNumber || !cast.hasUUID(SWORD_UUID)
-                || !cast.getUUID(SWORD_UUID).equals(swordUUID)) return;
-        cast.putBoolean(IMPACTED, true); // Reentrant calls cannot duplicate the AoE.
-        caster.setMidSkillPose(LindverMidSkillRules.FALL_RELEASE);
+        if (!caster.isAlive() || caster.isRemoved()||caster.level() != level
+                ||!(level.getEntity(swordUUID) instanceof LindverFallingSwordEntity sword)
+                ||!sword.isOwnedBy(caster)||sword.getCastNumber()!=castNumber||!sword.claimImpactDamage())return;
+        if(cast.getInt(CAST)==castNumber){
+            cast.putBoolean(IMPACTED,true);
+            if(isActive(caster))caster.setMidSkillPose(LindverMidSkillRules.FALL_RELEASE);
+        }
         AABB area = new AABB(point.x - HALF_IMPACT_WIDTH, point.y - 5.0D,
                 point.z - HALF_IMPACT_WIDTH, point.x + HALF_IMPACT_WIDTH,
                 point.y + 5.0D, point.z + HALF_IMPACT_WIDTH);
+        int targetCount=0,blocked=0;double attempted=0,applied=0;
         for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, area,
                 possible -> LindverTacticalAI.isEnemy(level, caster, possible))) {
             // An exact 10x10 X/Z square with a 10-block-high hit column.
-            if (Math.abs(victim.getX() - point.x) > HALF_IMPACT_WIDTH
-                    || Math.abs(victim.getZ() - point.z) > HALF_IMPACT_WIDTH) continue;
+            targetCount++;
             Vec3 from = point.add(0.0D, 0.3D, 0.0D);
             Vec3 to = victim.getBoundingBox().getCenter();
             if (level.clip(new ClipContext(from, to,
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster))
-                    .getType() != HitResult.Type.MISS) continue;
+                    .getType() != HitResult.Type.MISS){blocked++;continue;}
             double maxHp = Math.max(0.0D, victim.getMaxHealth());
             float physical = (float) Math.min(Float.MAX_VALUE, 120.0D + 0.10D * maxHp);
             float magic = (float) Math.min(Float.MAX_VALUE, 0.12D * maxHp);
             int oldFrames = victim.invulnerableTime;
+            double before=victim.getHealth()+victim.getAbsorptionAmount();attempted+=physical+magic;
             boolean hitPhysical;
             boolean hitMagic = false;
             try {
@@ -188,9 +191,10 @@ public final class LindverFallingSwordSystem {
             } finally {
                 victim.invulnerableTime = Math.max(oldFrames, victim.invulnerableTime);
             }
-            if (!hitPhysical && !hitMagic) continue;
-            if (cast.getInt(REWARDED) != cast.getInt(CAST)) {
-                cast.putInt(REWARDED, cast.getInt(CAST));
+            double actual=Math.max(0,before-victim.getHealth()-victim.getAbsorptionAmount());applied+=actual;
+            if(actual<=0)continue;
+            if (cast.getInt(CAST)==castNumber&&cast.getInt(REWARDED)!=castNumber) {
+                cast.putInt(REWARDED,castNumber);
                 LindverRageSystem.onSkillHit(caster);
             }
             Vec3 velocity = victim.getDeltaMovement();
@@ -201,6 +205,8 @@ public final class LindverFallingSwordSystem {
             level.sendParticles(ParticleTypes.CRIT, at.x, at.y, at.z,
                     25, 0.5D, 0.8D, 0.5D, 0.12D);
         }
+        com.bich.shenron.ShenronMod.LOGGER.debug("[Skill] skillId=L6 castId={} phase={} caster={} target=area state=IMPACT reason={} targetCount={} blockedReason=occlusion:{} damageAttempted={} damageApplied={}",
+                castNumber,caster.isPhaseFourBoss()?4:0,caster.getUUID(),applied>0?"hit":"miss_or_blocked",targetCount,blocked,attempted,applied);
         // Never call explode()/destroyBlock(): fully cosmetic shockwave.
         level.sendParticles(ParticleTypes.EXPLOSION,
                 point.x, point.y + 0.2D, point.z, 10, 1.6D, 0.1D, 1.6D, 0.1D);
@@ -215,10 +221,11 @@ public final class LindverFallingSwordSystem {
     /** Cleanup on a finished or interrupted channel; keep the short fadeout. */
     public static void finish(ServerLevel level, LindverEntity caster) {
         CompoundTag data = caster.getPersistentData();
-        if (data.contains(SWORD_ID)) {
-            Entity entity = level.getEntity(data.getInt(SWORD_ID));
+        if (data.hasUUID(SWORD_UUID) || data.contains(SWORD_ID)) {
+            Entity entity = data.hasUUID(SWORD_UUID) ? level.getEntity(data.getUUID(SWORD_UUID))
+                    : level.getEntity(data.getInt(SWORD_ID));
             if (entity instanceof LindverFallingSwordEntity sword
-                    && sword.isOwnedBy(caster) && !sword.hasImpacted())
+                    && sword.isOwnedBy(caster) && !sword.hasImpacted()&&!sword.isDropping())
                 sword.discard();
         }
         data.remove(ACTIVE);

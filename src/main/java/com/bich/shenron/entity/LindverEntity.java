@@ -349,8 +349,8 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         if (!level().isClientSide) phaseFourOwner = owner;
     }
 
-    public static final float PHASE_FOUR_HEALTH = 3000.0F;
-    public static final float PHASE_FOUR_SHIELD = 2500.0F;
+    public static final float PHASE_FOUR_HEALTH = 3600.0F;
+    public static final float PHASE_FOUR_SHIELD = 24000.0F;
     private float bossShield;
     private int shieldRegenTicks;
 
@@ -375,9 +375,17 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         if (isPhaseFourBoss() && getPersistentData().getBoolean("ShenronVoidIndependentLindver")) {
             // Loading a world can restore stale attributes from an older version.
             // Repair the ceiling without restoring HP, shield or skill cooldowns.
+            float previousMaximum = getBossMaximumHealth();
+            float ratio = getHealth() / Math.max(1.0F, previousMaximum);
+            setBossMaximumHealth(PHASE_FOUR_HEALTH);
             var maximum = getAttribute(Attributes.MAX_HEALTH);
             if (maximum != null && maximum.getBaseValue() != PHASE_FOUR_HEALTH)
                 maximum.setBaseValue(PHASE_FOUR_HEALTH);
+            if (previousMaximum != PHASE_FOUR_HEALTH)
+                setHealth(Mth.clamp(ratio, 0.0F, 1.0F) * PHASE_FOUR_HEALTH);
+            // Migrate the former 3000/2500 avatar without refilling a damaged/broken pool.
+            if (previousMaximum == 3000.0F)
+                bossShield = Mth.clamp(bossShield / 2500.0F, 0.0F, 1.0F) * PHASE_FOUR_SHIELD;
             return;
         }
         float ratio = getHealth() / Math.max(1.0F, getMaxHealth());
@@ -524,7 +532,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         this.entityData.set(DATA_SKILL_FLIGHT, flight);
         if (!flight && !com.bich.shenron.combat.LindverUltimateLaserSystem.isActive(this)
                 && !LindverShadowTrapSystem.isActive(this) && !LindverImpaleSystem.isRushing(this))
-            setNoGravity(false);
+            setNoGravity(com.bich.shenron.combat.LindverTacticalAI.pursuitHoverActive(this));
         if (!isGroundMovementAllowed()) {
             getNavigation().stop();
             setZza(0.0F);

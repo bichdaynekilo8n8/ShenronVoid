@@ -14,7 +14,7 @@ class ShenronPhaseContractsTest {
         assertEquals(1000.0F, ShenronBossEntity.PHASE_ONE_MAX_HEALTH);
         assertEquals(1200.0F, ShenronBossEntity.PHASE_TWO_MAX_HEALTH);
         assertEquals(2400.0F, ShenronBossEntity.PHASE_THREE_MAX_HEALTH);
-        assertEquals(3000.0F, ShenronBossEntity.PHASE_FOUR_MAX_HEALTH);
+        assertEquals(3600.0F, ShenronBossEntity.PHASE_FOUR_MAX_HEALTH);
         assertEquals(6400.0F, ShenronBossEntity.PHASE_FIVE_MAX_HEALTH);
     }
 
@@ -59,13 +59,12 @@ class ShenronPhaseContractsTest {
     }
 
     @Test
-    void shieldAndHealthShareSameHundredDamageLimit() {
+    void etherAndHealthUseSeparateCaps() {
         assertEquals(100.0F, ShenronDamageRules.capIncomingDamage(1000000.0F));
-        assertEquals(100.0F, ShenronShieldSystem.calculateShieldDamage(
-                ShenronDamageRules.capIncomingDamage(1000000.0F), 6400.0F, 0.06F));
+        assertEquals(640.0F, ShenronShieldSystem.calculateShieldDamage(1000000.0F, 6400.0F, 0.10F));
         assertEquals(0.0F, ShenronDamageRules.capIncomingDamage(Float.NaN));
         assertEquals(0.0F, ShenronDamageRules.capIncomingDamage(-1.0F));
         assertEquals(20, ShenronDamageRules.HP_LOCK_TICKS);
-        assertEquals(200, ShenronShieldSystem.REGEN_DELAY_TICKS);
+        assertEquals(240, ShenronShieldSystem.REGEN_DELAY_TICKS);
     }
 }

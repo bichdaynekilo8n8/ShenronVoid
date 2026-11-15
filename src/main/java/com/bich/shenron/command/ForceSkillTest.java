@@ -28,7 +28,7 @@ public final class ForceSkillTest {
     private static final Set<UUID> STARTING = new HashSet<>();
     private record Session(ShenronBossEntity boss, CompoundTag saved, LivingEntity oldTarget,
                            Husk dummy, ShenronPhase2CombatGoal goal,
-                           CommandSourceStack source, long expires, long keepUntil) { }
+                           CommandSourceStack source, long expires, long keepUntil, String skill) { }
     private ForceSkillTest() { }
     public static boolean active(Entity entity) {
         return entity != null && !entity.level().isClientSide
@@ -61,11 +61,24 @@ public final class ForceSkillTest {
     private static void restore(LivingEntity entity, CompoundTag saved) {
         CompoundTag debug = entity.getPersistentData().copy();
         CommandImmortality.restoreState(entity, () -> entity.load(saved));
+        // Chunk-load safety clears NoAI on Shenron; an explicit test snapshot must preserve it.
+        if(entity instanceof Mob mob && !(entity instanceof ShenronBossEntity boss && boss.isFinalRage())){
+            mob.setNoAi(saved.getBoolean("NoAI"));
+            mob.setNoGravity(saved.getBoolean("NoGravity"));
+        }
         copyDebugData(debug, entity.getPersistentData());
     }
 
     public static boolean start(CommandSourceStack source, ShenronBossEntity boss, String name) {
         if (!source.hasPermission(2)) return false;
+        if(boss==null||!boss.isAlive()||boss.isRemoved()||boss.isDeathCharging()
+                ||boss.isDeathLanding()||boss.isDeathCinematic())return false;
+        if("CELESTIAL_ANNIHILATION".equalsIgnoreCase(name)&&boss.isShadowClone()) {
+            source.sendFailure(Component.literal("Celestial Annihilation requires the original Shenron."));return false;
+        }
+        // Test preparation resets phase/AI/HP flags. During Rage, queue an ordinary
+        // cast through the live combat goal instead of replacing the fatal-hit lifecycle.
+        if (boss.isFinalRage()) return boss.forceSkillForCommand(name);
         finish(boss.getUUID());
         CompoundTag saved = boss.saveWithoutId(new CompoundTag());
         LivingEntity oldTarget = boss.getTarget();
@@ -98,7 +111,7 @@ public final class ForceSkillTest {
             ShenronPhase2CombatGoal goal = ShenronPhase2CombatGoal.commandGoal(boss);
             session = new Session(boss, saved, oldTarget, dummy, goal, source,
                     source.getLevel().getGameTime() + 13000,
-                    source.getLevel().getGameTime() + effectLifetime(name));
+                    source.getLevel().getGameTime() + effectLifetime(name),name.toUpperCase(Locale.ROOT));
             SESSIONS.put(boss.getUUID(), session);
             if (!boss.beginBasicCommandTest(name) && !goal.beginCommandTest(name, target)) throw new IllegalStateException("Skill implementation did not start: " + name);
             return true;
@@ -112,10 +125,16 @@ public final class ForceSkillTest {
     }
     private static int effectLifetime(String name) {
         return switch (name.toUpperCase(Locale.ROOT)) {
-            case "TEMPORAL_DOMINION", "TEMPORAL_DOMAIN", "PHASE5_MIRROR", "WARDEN_SUMMON" -> 1220;
+            case "TEMPORAL_DOMINION" -> 260;
+            case "TEMPORAL_DOMAIN" -> 300;
+            case "PHASE5_MIRROR", "WARDEN_SUMMON" -> 1220;
+            case "METEOR_SHOWER" -> 1260;
+            case "ABYSS_VORTEX" -> 1460;
+            case "ORBITAL_SHIELDS" -> 13000;
             case "LINDVER_SHADOW" -> 3020;
             case "LINDVER_SHADOW_ULTIMATE" -> 620;
-            case "TORNADO_FIELD", "PHASE3_CLONES", "SHADOW_CLONES" -> 660;
+            case "TORNADO_FIELD" -> 840;
+            case "PHASE3_CLONES", "SHADOW_CLONES" -> 1840;
             case "BLACK_HOLE", "GIANT_SHADOW" -> 260;
             case "REALITY_INVERSION" -> 180;
             case "VOID_ORB" -> 160;
@@ -180,8 +199,7 @@ public final class ForceSkillTest {
         if (session == null) return;
         try {
             session.goal.stop();
-            CelestialAnnihilation.abort(session.boss);
-            ShenronPhase3SkillSystem.clearForBoss(session.boss);
+            session.boss.clearCommandSkillTestEffects();
         } finally {
             if (session.dummy != null) session.dummy.discard();
             {
@@ -204,7 +222,8 @@ public final class ForceSkillTest {
                 if (session.boss.isRemoved() || !session.boss.isAlive()
                         || level.getGameTime() >= session.expires
                         || (!session.goal.commandTestRunning() && !session.boss.isComboAttackActive()
-                            && level.getGameTime() >= session.keepUntil)) {
+                            && (session.skill.equals("ORBITAL_SHIELDS") ? !session.boss.hasOrbitalShields()
+                                : level.getGameTime() >= session.keepUntil))) {
                     finish(session.boss.getUUID()); continue;
                 }
                 if (session.goal.commandTestRunning()) session.goal.tick();

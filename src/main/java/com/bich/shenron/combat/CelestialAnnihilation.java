@@ -29,6 +29,7 @@ public final class CelestialAnnihilation {
     private static synchronized void remove(Level l,UUID id){var m=SCENES.get(l);if(m!=null){m.remove(id);if(m.isEmpty())SCENES.remove(l);}}
     public static synchronized Scene scene(ShenronBossEntity b){var map=SCENES.get(b.level());return map==null?null:map.get(b.getUUID());}
     public static boolean canStart(ShenronBossEntity b){
+        if(b==null||b.isShadowClone())return false;
         if (com.bich.shenron.command.ForceSkillTest.active(b)) return true;
         return b.level() instanceof ServerLevel l&&!b.isFinalRage()&&!b.isShadowClone()&&b.canUseFullPhase5Skills()
                 &&com.bich.shenron.temporal.TemporalDominion.valid(b)&&b.getHealth()<b.getMaxHealth()*.10F

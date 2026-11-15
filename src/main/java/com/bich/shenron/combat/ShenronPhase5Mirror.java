@@ -19,12 +19,17 @@ public final class ShenronPhase5Mirror {
     private static final String UNTIL = "ShenronVoidPhase5MirrorUntil";
 
     private ShenronPhase5Mirror() { }
+    public static LivingEntity supportTarget(ShenronBossEntity boss,LivingEntity preferred){
+        if(boss.level() instanceof ServerLevel level)for(var player:level.players())
+            if(player!=preferred&&boss.isValidCombatTarget(player)&&boss.distanceToSqr(player)<=32*32&&boss.hasLineOfSight(player))return player;
+        return preferred;
+    }
 
     public static boolean canSummon(ShenronBossEntity original) {
         if (com.bich.shenron.command.ForceSkillTest.active(original)) return true;
         if (original == null || !(original.level() instanceof ServerLevel level)
                 || !original.isAlive() || original.isRemoved() || !original.isPhase5()
-                || !original.canUseFullPhase5Skills() || original.isFinalRage()
+                || !original.canUseFullPhase5Skills()
                 || original.isShadowClone() || original.isAwakening()
                 || original.isDeathCharging() || original.isDeathLanding()
                 || original.isDeathCinematic()) return false;
@@ -62,7 +67,7 @@ public final class ShenronPhase5Mirror {
         if (!placed) return false;
 
         long until = level.getGameTime() + LIFETIME_TICKS;
-        mirror.initializePhase5Mirror(original, target, until);
+        mirror.initializePhase5Mirror(original,original.usesPhase5Tactics()?supportTarget(original,target):target, until);
         if (!mirror.isPhase5Mirror() || !level.noCollision(mirror)
                 || !level.addFreshEntity(mirror)) return false;
         CompoundTag state = original.getPersistentData();
@@ -97,6 +102,7 @@ public final class ShenronPhase5Mirror {
     public static boolean conflicts(ShenronBossEntity caster, String skillName) {
         if (caster == null || skillName == null || !(caster.level() instanceof ServerLevel level)
                 || !caster.isPhase5()) return false;
+        if(com.bich.shenron.command.ForceSkillTest.active(caster))return false;
         ShenronBossEntity other = null;
         if (caster.isPhase5Mirror()) {
             if (caster.getShadowOwnerUUID() == null) return false;
@@ -110,6 +116,25 @@ public final class ShenronPhase5Mirror {
                         && mirror.isAlive()) other = mirror;
             }
         }
+        java.util.Set<String> leases=new java.util.HashSet<>();
+        collectLeases(caster,leases);
+        if(other!=null)collectLeases(other,leases);
+        ShenronBossEntity formation=caster;
+        if(caster.isShadowClone()&&caster.getShadowOwnerUUID()!=null
+                &&level.getEntity(caster.getShadowOwnerUUID()) instanceof ShenronBossEntity owner)formation=owner;
+        if(formation!=caster&&formation!=other)collectLeases(formation,leases);
+        for(ShenronBossEntity copy:formation.phase3CombatClones())if(copy!=caster&&copy!=other)collectLeases(copy,leases);
+        if(skillName.equals("THUNDERSTORM")&&leases.contains("THUNDERSTORM"))return true;
+        if(!ShenronPhase5Rules.allowed(skillName,leases,
+                caster.getTarget()!=null&&ShenronStunHandler.isStunned(caster.getTarget())))return true;
+        boolean heavyZone=leases.contains("METEOR_SHOWER")||leases.contains("ABYSS_VORTEX");
+        if(heavyZone&&(ShenronPhase5Rules.hardControl(skillName)||ShenronPhase3SkillSystem.needsEscape(skillName)))return true;
+        if((skillName.equals("METEOR_SHOWER")||skillName.equals("ABYSS_VORTEX"))
+                &&ShenronPhase3SkillSystem.tacticalZones(caster)>0)return true;
+        if(leases.contains("THUNDERSTORM")&&ShenronPhase5Rules.hardControl(skillName))return true;
+        if((ShenronPhase5Rules.ultimate(skillName)||skillName.equals("ABSOLUTE_COMMAND")||skillName.equals("RANDOM_TELEPORT"))
+                &&(leases.contains("METEOR_SHOWER")||leases.contains("ABYSS_VORTEX")
+                    ||leases.contains("SUPPORT_PRESSURE")))return true;
         if (other == null) return false;
         if ("ABSOLUTE_COMMAND".equals(skillName) && ShenronAbsoluteCommand.casting(other)) return true;
         if ("TEMPORAL_DOMINION".equals(skillName)
@@ -122,5 +147,24 @@ public final class ShenronPhase5Mirror {
         if ("METEOR_SHOWER".equals(skillName) && ShenronPhase5MeteorShower.active(other)) return true;
         String sibling = ShenronPhase2CombatGoal.getActiveSkillName(other);
         return ShenronPhase5Rules.sameMirrorSkill(skillName, sibling);
+    }
+    private static void collectLeases(ShenronBossEntity boss,java.util.Set<String> leases){
+        String active=ShenronPhase2CombatGoal.getActiveSkillName(boss).replace("QUEUED_", "");
+        if(!active.equals("IDLE"))leases.add(active);
+        if(com.bich.shenron.temporal.TemporalDomain.active(boss)||com.bich.shenron.temporal.TemporalDomain.charging(boss))leases.add("TEMPORAL_DOMAIN");
+        if(com.bich.shenron.temporal.TemporalDominion.active(boss))leases.add("TEMPORAL_DOMINION");
+        if(ShenronAbsoluteCommand.casting(boss))leases.add("ABSOLUTE_COMMAND");
+        if(RealityInversion.active(boss))leases.add("REALITY_INVERSION");
+        if(CelestialAnnihilation.casting(boss))leases.add("CELESTIAL_ANNIHILATION");
+        if(ShenronPhase5AbsoluteAnnihilation.active(boss))leases.add("ABSOLUTE_ANNIHILATION");
+        if(ShenronPhase5MeteorShower.active(boss))leases.add("METEOR_SHOWER");
+        if(ShenronPhase5Thunderstorm.active(boss))leases.add("THUNDERSTORM");
+        if(ShenronAbyssVortex.active(boss))leases.add("ABYSS_VORTEX");
+        long now=boss.level().getGameTime();var data=boss.getPersistentData();
+        if(data.hasUUID(ACTIVE)&&now<data.getLong(UNTIL))leases.add("PHASE5_MIRROR");
+        if(data.hasUUID("ShenronVoidP5UltimateShadowActive")&&now<data.getLong("ShenronVoidP5UltimateShadowUntil"))leases.add("LINDVER_SHADOW_ULTIMATE");
+        if(data.getLong("ShenronWardenGroupUntil")>now
+                ||data.hasUUID("ShenronVoidP5ShadowActive")&&data.getLong("ShenronVoidP5ShadowActiveUntil")>now
+                ||data.hasUUID("ShenronVoidP5GiantShadowActive")&&data.getLong("ShenronVoidP5GiantShadowUntil")>now)leases.add("SUPPORT_PRESSURE");
     }
 }

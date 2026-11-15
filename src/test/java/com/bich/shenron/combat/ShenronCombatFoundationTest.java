@@ -5,13 +5,20 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Boundary regressions for the arithmetic actually used by the server damage pipeline. */
 class ShenronCombatFoundationTest {
-    @Test void shieldUsesGlobalAndPercentageLimitsTogether() {
-        assertEquals(0.12F, ShenronShieldSystem.DAMAGE_CAP_PERCENT);
-        assertEquals(0.12F, ShenronShieldSystem.PHASE_FIVE_DAMAGE_CAP_PERCENT);
-        assertEquals(60F, ShenronShieldSystem.calculateShieldDamage(1000F, 500F), 0.0001F);
-        assertEquals(100F, ShenronShieldSystem.calculateShieldDamage(1000F, 6400F));
+    @Test void finalRageBlocksExactlyTheDocumentedSpecialMarkers() {
+        assertTrue(RealityRules.special("ABSOLUTE_COMMAND"));
+        assertTrue(RealityRules.special("REALITY_INVERSION"));
+        for(String ordinary : new String[]{"INHERITED_SLASH", "GIANT_SWORD", "LINDVER_SHADOW_ULTIMATE",
+                "ABSOLUTE_ANNIHILATION", "CELESTIAL_ANNIHILATION", "TEMPORAL_DOMINION", "TEMPORAL_DOMAIN"})
+            assertFalse(RealityRules.special(ordinary), ordinary);
+    }
+    @Test void etherUsesPercentageLimitIndependentlyOfHealthCap() {
+        assertEquals(0.10F, ShenronShieldSystem.DAMAGE_CAP_PERCENT);
+        assertEquals(0.10F, ShenronShieldSystem.PHASE_FIVE_DAMAGE_CAP_PERCENT);
+        assertEquals(50F, ShenronShieldSystem.calculateShieldDamage(1000F, 500F), 0.0001F);
+        assertEquals(640F, ShenronShieldSystem.calculateShieldDamage(1000F, 6400F));
         assertEquals(7F, ShenronShieldSystem.calculateShieldDamage(7F, 500F));
-        assertEquals(100F, ShenronShieldSystem.calculateShieldDamage(Float.MAX_VALUE, 3000F));
+        assertEquals(300F, ShenronShieldSystem.calculateShieldDamage(Float.MAX_VALUE, 3000F));
     }
 
     @Test void invalidDamageNeverBecomesHealing() {
@@ -51,7 +58,7 @@ class ShenronCombatFoundationTest {
     }
 
     @Test void percentageCapCannotBeRaisedByCaller() {
-        assertEquals(60F, ShenronShieldSystem.calculateShieldDamage(100F, 500F, 1F), .0001F);
+        assertEquals(50F, ShenronShieldSystem.calculateShieldDamage(100F, 500F, 1F), .0001F);
         assertEquals(0F, ShenronShieldSystem.calculateShieldDamage(100F, Float.NaN));
         assertEquals(0F, ShenronShieldSystem.calculateShieldDamage(100F, 1000F, Float.POSITIVE_INFINITY));
         assertEquals(0F, ShenronShieldSystem.clampShield(Float.NaN, 1000F));

@@ -26,14 +26,21 @@ public final class ShenronPhase5InjuryPunch {
         }
         if (elapsed != ShenronInjuryRules.IMPACT_TICK) return;
         Vec3 forward = boss.getLookAngle();
-        Vec3 fist = boss.position().add(0, 1.25, 0).add(forward.scale(1.2));
+        Vec3 attackOrigin=boss.position().add(0,1.25,0);
+        Vec3 fist = attackOrigin.add(forward.scale(1.2));
         level.sendParticles(ParticleTypes.SWEEP_ATTACK, fist.x, fist.y, fist.z,
                 1, 0, 0, 0, 0);
         level.playSound(null, boss.blockPosition(), SoundEvents.PLAYER_ATTACK_STRONG,
                 SoundSource.HOSTILE, 1.8F, .65F);
         // A single physical hit. Existing Injury can amplify it; the newly earned stack follows the hit.
-        if (target != null && boss.distanceToSqr(target) <= ShenronInjuryRules.REACH * ShenronInjuryRules.REACH
-                && boss.hasLineOfSight(target) && ShenronCombatDamage.hitInjuryPunch(boss, target)) {
+        if (target != null && ShenronPhase5AbsoluteAnnihilation.distanceSquaredToBox(
+                        attackOrigin,target.getBoundingBox()) <= ShenronInjuryRules.REACH * ShenronInjuryRules.REACH
+                && (!boss.usesPhase5Tactics()||forward.dot(target.getBoundingBox().getCenter().subtract(attackOrigin).normalize())>=Math.cos(Math.toRadians(55)))
+                && level.clip(new net.minecraft.world.level.ClipContext(attackOrigin,target.getBoundingBox().getCenter(),
+                        net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,boss))
+                        .getType()==net.minecraft.world.phys.HitResult.Type.MISS
+                && ShenronCombatDamage.hitInjuryPunch(boss, target)) {
+            com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.confirmedPhase5Hit(boss,"INJURY_PUNCH",target);
             ShenronInjuryEffect.apply(target);
             level.sendParticles(ParticleTypes.CRIT, target.getX(), target.getY() + target.getBbHeight() * .6,
                     target.getZ(), 12, .3, .3, .3, .06);

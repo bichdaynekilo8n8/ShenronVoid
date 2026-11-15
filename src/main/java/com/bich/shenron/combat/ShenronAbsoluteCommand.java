@@ -51,10 +51,18 @@ public final class ShenronAbsoluteCommand {
         final ResourceKey<Level> dimension;
         final long end;
         final int command;
+        final boolean autonomous;
         final Map<UUID, Subject> subjects = new HashMap<>();
         Cast(ShenronBossEntity b, long now) {
             owner = b.getUUID(); dimension = b.level().dimension(); end = now + CAST;
-            command = b.getRandom().nextInt(AbsoluteCommandRules.COMMAND_COUNT);
+            autonomous=b.usesPhase5Tactics();
+            var eligible=new java.util.ArrayList<Integer>();
+            var subjects=candidates(b);
+            for(int id=0;id<AbsoluteCommandRules.COMMAND_COUNT;id++){
+                final int order=id;
+                if(!autonomous||subjects.stream().allMatch(p->feasible(p,b,order)))eligible.add(id);
+            }
+            command=eligible.isEmpty()?0:eligible.get(b.getRandom().nextInt(eligible.size()));
         }
     }
     private static long now(MinecraftServer server) { return server.overworld().getGameTime(); }
@@ -75,6 +83,8 @@ public final class ShenronAbsoluteCommand {
         var data = AbsoluteCommandData.get(level.getServer());
         return level.players().stream().filter(p -> p.isAlive() && !p.isSpectator()
                 && !p.isCreative() && !b.isAlliedTo(p)
+                && (!b.usesPhase5Tactics()||!ShenronStunHandler.isStunned(p)
+                    &&com.bich.shenron.temporal.TemporalDominion.rate(p)>0)
                 && AbsoluteCommandRules.inside(p.getX() - b.getX(), p.getZ() - b.getZ())
                 && !data.leases.containsKey(p.getUUID()) && !assigned(level.getServer(), p.getUUID())).toList();
     }
@@ -100,6 +110,19 @@ public final class ShenronAbsoluteCommand {
         }
         CASTS.computeIfAbsent(level.getServer(), ignored -> new HashMap<>()).put(cast.owner, cast);
         b.cancelComboAttack(); b.getNavigation().stop();
+        return true;
+    }
+    private static boolean feasible(ServerPlayer player,ShenronBossEntity boss,int command){
+        if(ShenronStunHandler.isStunned(player)||com.bich.shenron.temporal.TemporalDominion.rate(player)<=0)return false;
+        if(command==8)return player.getY()>=boss.getY()-.05;
+        if(command==9)return player.getY()<=boss.getY()+.05;
+        if(command==6){
+            for(int i=0;i<8;i++){double a=i*Math.PI/4;
+                var body=player.getBoundingBox().move(Math.cos(a)*.6,0,Math.sin(a)*.6);
+                if(player.level().noCollision(player,body)&&!player.level().containsAnyLiquid(body))return true;
+            }
+            return false;
+        }
         return true;
     }
     private static void send(ServerPlayer p, Cast c, int ticks, int stage) {
@@ -244,6 +267,11 @@ public final class ShenronAbsoluteCommand {
                     punish(p, c.owner, now); c.subjects.remove(entry.getKey()); continue;
                 }
                 Subject subject = entry.getValue();
+                // External control or terrain changes revoke this subject instead of issuing an impossible penalty.
+                if(c.autonomous&&(ShenronStunHandler.isStunned(p)||com.bich.shenron.temporal.TemporalDominion.rate(p)<=0
+                        ||c.command==6&&!feasible(p,b,c.command))){
+                    send(p,c,0,AbsoluteCommandPacket.CLEAR);c.subjects.remove(entry.getKey());continue;
+                }
                 sample(subject, p, now);
                 boolean violation = violates(c, subject, p, b, now);
                 if (!violation) subject.corrected = true;

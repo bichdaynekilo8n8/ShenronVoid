@@ -107,8 +107,15 @@ public final class ShenronGiantSwordEntity extends Entity implements GeoEntity {
         caster.setPos(at.x,at.y,at.z);caster.setDeltaMovement(Vec3.ZERO);caster.setNoGravity(true);
         caster.fallDistance=0;
         setPos(at.x,at.y+1.3,at.z);
-        if(age<=ShenronSwordRules.LOCK&&target!=null)
-            face(target.position().add(target.getDeltaMovement().scale(2)).subtract(at),true);
+        if(age<=ShenronSwordRules.LOCK&&target!=null){
+            Vec3 lead=target.getDeltaMovement().scale(2);
+            if(caster.usesTacticalController()){
+                double maximum=com.bich.shenron.entity.ai.ShenronTacticalRules.Phase2.MAX_LEAD;
+                if(!Double.isFinite(lead.lengthSqr()))lead=Vec3.ZERO;
+                else if(lead.lengthSqr()>maximum*maximum)lead=lead.normalize().scale(maximum);
+            }
+            face(target.position().add(lead).subtract(at),true);
+        }
         caster.setYRot(getFacingYaw());caster.setYBodyRot(getFacingYaw());caster.setYHeadRot(getFacingYaw());
         double scale=ShenronSwordRules.NATIVE_SCALE*caster.getScale();
         if(contact==null||age<=ShenronSwordRules.LOCK) {

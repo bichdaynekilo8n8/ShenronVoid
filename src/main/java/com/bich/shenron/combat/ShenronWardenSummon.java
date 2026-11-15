@@ -85,6 +85,7 @@ public final class ShenronWardenSummon {
             w.getPersistentData().putBoolean(MARK,true);
             ((ShenronWardenAccess)w).shenron$setSummoned(true);
             w.getPersistentData().putUUID(OWNER,boss.getUUID());
+            w.getPersistentData().putInt("ShenronSovereignRole",slot);
             w.getPersistentData().putLong(EXPIRES,level.getGameTime()+GROUP_LIFETIME_TICKS);
             w.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000000D);
             w.getAttribute(Attributes.ARMOR).setBaseValue(100D);
@@ -109,6 +110,9 @@ public final class ShenronWardenSummon {
         return true;
     }
     private static Player nearest(ServerLevel level,Warden w){
+        var players=level.players().stream().filter(p->eligible(w,p)&&w.distanceToSqr(p)<96*96)
+                .sorted(java.util.Comparator.comparing(Player::getUUID)).toList();
+        if(!players.isEmpty())return players.get(Math.floorMod(w.getPersistentData().getInt("ShenronSovereignRole"),players.size()));
         Player best=null;double range=96*96;
         for(Player p:level.players())if(eligible(w,p)&&w.distanceToSqr(p)<range){range=w.distanceToSqr(p);best=p;}
         return best;

@@ -2,6 +2,7 @@ package com.bich.shenron.command;
 
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.combat.LindverCombatController;
+import com.bich.shenron.combat.LindverTacticalAI;
 import com.bich.shenron.combat.LindverRageSystem;
 import com.bich.shenron.combat.ShenronPhase3SkillSystem;
 import com.bich.shenron.combat.ShenronPhase4Controller;
@@ -300,8 +301,9 @@ public final class ShenronVoidCommands {
                     shenron.getMaxHealth(), shenron.getShield(), shenron.getMaxShield(),
                     target, skill)
                     + (shenron.isPhase4()
-                        ? shenron.getPhaseFourLindver() == null ? " | Lindver chưa tải"
+                        ? shenron.getPhaseFourLindver() == null ? " | Lindver chưa tải"+LindverTacticalAI.describePursuit(source.getLevel(),shenron.getPhaseFourLindverUUID())
                             : LindverCombatController.describeCombatState(shenron.getPhaseFourLindver())
+                                + LindverTacticalAI.describePursuit(shenron.getPhaseFourLindver())
                         : ""));
         }
         if (boss instanceof LindverEntity lindver) {
@@ -316,7 +318,11 @@ public final class ShenronVoidCommands {
                     lindver.getUUID(), lindver.isPhaseFourBoss() ? "độc lập — triệu hồi Phase 4" : "độc lập",
                     hp, max, shield, maxShield, LindverRageSystem.getRage(lindver), target,
                     LindverCombatController.getCurrentSkillName(lindver))
-                    + LindverCombatController.describeCombatState(lindver));
+                    + LindverCombatController.describeCombatState(lindver)+LindverTacticalAI.describePursuit(lindver));
+        }
+        if(explicit==null&&source.getEntity() instanceof ServerPlayer player){
+            String pursuit=LindverTacticalAI.describeUnloadedPursuit(source.getLevel(),player.getUUID());
+            if(pursuit!=null)return success(source,pursuit);
         }
         return fail(source, "Không tìm thấy Shenron/Lindver hợp lệ trong phạm vi.");
     }

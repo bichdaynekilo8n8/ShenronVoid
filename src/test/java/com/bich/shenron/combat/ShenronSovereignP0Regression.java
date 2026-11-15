@@ -39,14 +39,14 @@ public final class ShenronSovereignP0Regression {
         int[] mask = new int[12];
         for (int skill = 2; skill <= 13; skill++) {
             boolean legal = ShenronShadowRules.isLindverAttack(skill);
-            check(legal != (skill == 4 || skill == 9 || skill == 13),
-                    "exclude nested summon " + skill);
+            check(legal,
+                    "allow native offensive skill " + skill);
             mask[skill - 2] = legal ? 1 : 0;
         }
-        for (int pick = 0; pick < 9; pick++) {
+        for (int pick = 0; pick < 12; pick++) {
             int index = ShenronShadowRules.weightedIndex(mask, pick);
             check(index >= 0 && ShenronShadowRules.isLindverAttack(index + 2),
-                    "skill 19 cannot select recursive summoning");
+                    "skill 19 selects an allowed native attack");
         }
         check(!ShenronShadowRules.isLindverAttack(14), "native ultimate forbidden in shade");
         check(ShenronPhase5Rules.sameMirrorSkill("GIANT_SWORD", "QUEUED_GIANT_SWORD"),

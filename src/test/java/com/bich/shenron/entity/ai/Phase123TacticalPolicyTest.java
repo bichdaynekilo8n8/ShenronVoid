@@ -23,9 +23,12 @@ public final class Phase123TacticalPolicyTest {
         check(ShenronPhase1TacticalRules.select(18, 4, 0, 1, false,
                 false, true, 0, null) == ShenronPhase1TacticalRules.Action.VOID_PULSE,
                 "flying/distant opponent");
-        check(ShenronPhase1TacticalRules.select(2, 0, 0.51, 0.2, true,
+        check(ShenronPhase1TacticalRules.select(10, 0, 0.51, 0.2, true,
                 false, false, 0, null) == ShenronPhase1TacticalRules.Action.PHASE1_HEAL,
-                "urgent healing");
+                "urgent healing at safe distance");
+        check(ShenronPhase1TacticalRules.select(2, 0, 0.51, 0.2, true,
+                false, false, 0, null) != ShenronPhase1TacticalRules.Action.PHASE1_HEAL,
+                "close pressure prevents healing");
         check(ShenronPhase1TacticalRules.select(2, 0, 0.51, 0.2, false,
                 false, false, 0, null) != ShenronPhase1TacticalRules.Action.PHASE1_HEAL,
                 "healing cooldown");
@@ -63,12 +66,12 @@ public final class Phase123TacticalPolicyTest {
         check(ShenronTacticalRules.canChain(3, 3, true, true,
                 true, false, true, true, 100, 120), "permit valid synergy");
 
-        check(ShenronPhase3HazardRules.BLACK_HOLE_MAGIC_PER_TICK == 8.0D,
+        check(ShenronPhase3HazardRules.BLACK_HOLE_MAGIC_PER_TICK == 2.0D,
                 "original magic pulse");
         check(ShenronPhase3HazardRules.BLACK_HOLE_VOID_PER_TICK == 1.0D,
                 "original void pulse");
         check(Math.abs(ShenronPhase3HazardRules.explosionDamage(1, 40, 3)
-                - (999 + 40) * 1.6D) < 1.0E-8, "phase3 detonation formula");
+                - (10 + 80) * 2.2D) < 1.0E-8, "phase3 detonation formula");
         check(ShenronPhase3HazardRules.explosionDamage(Double.NaN, 20, 2) == 0.0D,
                 "reject invalid growth");
         System.out.println("Phase 1-3 tactical policy: PASS (" + checks + " checks)");

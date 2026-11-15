@@ -6,7 +6,6 @@
     "LivingEntityMaxHealthMixin",
     "CommandImmortalHealthMixin",
     "CommandTestSaveMixin",
-    "EntityCombatLockMixin",
     "CelestialLightAccess",
     "ShenronSummonedWardenMixin",
     "ServerTemporalEntitiesMixin",
