@@ -56,6 +56,7 @@ public final class ShenronMod {
         modEventBus.addListener(RealityInversionPacket::register);
         modEventBus.addListener(TemporalDomainPacket::register);
         modEventBus.addListener(LindverHudPackets::register);
+        modEventBus.addListener(com.bich.shenron.combat.SilverAwakeningReceipt::register);
     }
 
     private void addCreative(BuildCreativeModeTabContentsEvent event) {

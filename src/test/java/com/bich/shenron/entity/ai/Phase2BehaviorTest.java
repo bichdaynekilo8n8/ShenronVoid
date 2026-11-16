@@ -81,11 +81,11 @@ class Phase2BehaviorTest {
         assertFalse(b.eligible("INHERITED_HEAL",context(10,true,false,false,.9),false,0,20));
         assertTrue(b.eligible("INHERITED_HEAL",context(10,true,false,false,.4),false,0,20));
     }
-    @Test void recoveryAndRepositionCannotBeSkippedAndAlwaysExit() {
+    @Test void successfulCastChainsPromptlyButInterruptStillRecovers() {
         var b=brain();finish(b,"DARK_METEOR",false,true,60);
-        assertFalse(b.ready(60));observe(b,80);
-        assertEquals(ShenronPhase1TacticalRules.State.REPOSITION,b.state());assertFalse(b.ready(80));
-        observe(b,100);assertFalse(b.ready(100));observe(b,110);assertTrue(b.ready(110));
+        assertFalse(b.ready(61));assertTrue(b.ready(62));observe(b,80);
+        assertEquals(ShenronPhase1TacticalRules.State.OBSERVE,b.state());assertTrue(b.ready(80));
+        observe(b,100);assertTrue(b.ready(100));observe(b,110);assertTrue(b.ready(110));
         b.started("VOID_GRASP",111);b.interrupted(120);
         for(int now=125;now<=180;now+=5)observe(b,now);
         assertTrue(b.ready(180));assertNull(b.next());
@@ -115,7 +115,8 @@ class Phase2BehaviorTest {
         b.started("DARK_METEOR",8);b.finished("DARK_METEOR",true,false,false,56);
         b.observe(target,context(4,true,true,false,.3),empty,false,false,0,false,false,60);
         assertEquals(Strategy.RECOVER,b.strategy(),"recovery also updates the movement strategy");
-        assertFalse(b.ready(60));
+        assertTrue(b.ready(60),"new strategy does not add an idle cycle after a completed cast");
+        assertFalse(b.eligible("INHERITED_HEAL",context(4,true,true,false,.3),false,0,60));
     }
     @Test void reloadPreservesCooldownsWithoutRestoringAnActivePlan() {
         var b=brain();finish(b,"SHADOW_CLONES",false,false,60);b.started("VOID_GRASP",80);

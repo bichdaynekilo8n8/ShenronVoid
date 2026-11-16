@@ -252,6 +252,11 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     private double visualGroundSpeed;
     private boolean runningAnimation;
     public static final int SUMMON_DURATION_TICKS = 40;
+    private static final EntityDataAccessor<Boolean> DATA_INVOCATION_LINKED=SynchedEntityData.defineId(LindverEntity.class,EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<java.util.Optional<java.util.UUID>> DATA_INVOCATION_OWNER=SynchedEntityData.defineId(LindverEntity.class,EntityDataSerializers.OPTIONAL_UUID);
+    private static final EntityDataAccessor<Integer> DATA_INVOCATION_OWNER_ID=SynchedEntityData.defineId(LindverEntity.class,EntityDataSerializers.INT);
+    private Vec3 materializationAnchor;private float materializationFacing;private boolean materializationGravity;
+    private double materializationPartial;
     private static final ResourceLocation ACCELERATION_ID =
             ResourceLocation.fromNamespaceAndPath("shenronvoid", "lindver_evolution_acceleration");
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("animation.lindver.idle");
@@ -568,7 +573,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
                     isPhaseFourFarewell() ? PHASE4_FAREWELL : DEATH);
             // The sourced animation moves the whole YSM skeleton: suppress
             // idle and flight when the hit/combo clip owns those bones.
-            if (getUltimateLaserPhase() != 0 || this.entityData.get(DATA_COMBAT_ANIMATING)
+            if (isLinkedMaterializing() || getUltimateLaserPhase() != 0 || this.entityData.get(DATA_COMBAT_ANIMATING)
                     || getEarlySkillPose() != LindverEarlySkillRules.POSE_NONE
                     || getMidSkillPose() != LindverMidSkillRules.NONE
                     || getLateSkillPose() != LindverLateSkillRules.NONE)
@@ -588,7 +593,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         }));
         controllers.add(new AnimationController<>(this, "lindver_early_skill", 0, state -> {
             int pose = getEarlySkillPose();
-            if (pose == LindverEarlySkillRules.POSE_NONE || isDeadOrDying()) {
+            if (pose == LindverEarlySkillRules.POSE_NONE || isDeadOrDying() || isLinkedMaterializing()) {
                 state.getController().forceAnimationReset();
                 return software.bernie.geckolib.animation.PlayState.STOP;
             }
@@ -605,7 +610,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
                         ? getAccelerationMultiplier() : 1.0D));
         controllers.add(new AnimationController<>(this, "lindver_mid_skill", 0, state -> {
             int pose = getMidSkillPose();
-            if (pose == LindverMidSkillRules.NONE || isDeadOrDying()) {
+            if (pose == LindverMidSkillRules.NONE || isDeadOrDying() || isLinkedMaterializing()) {
                 state.getController().forceAnimationReset();
                 return software.bernie.geckolib.animation.PlayState.STOP;
             }
@@ -614,7 +619,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
                 || getMidSkillPose() == LindverMidSkillRules.FALL_RELEASE ? 1.0D : getAccelerationMultiplier()));
         controllers.add(new AnimationController<>(this, "lindver_late_skill", 0, state -> {
             int pose = getLateSkillPose();
-            if (pose == 0 || isDeadOrDying()) {
+            if (pose == 0 || isDeadOrDying() || isLinkedMaterializing()) {
                 state.getController().forceAnimationReset();
                 return software.bernie.geckolib.animation.PlayState.STOP;
             }
@@ -623,7 +628,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
                 || getLateSkillPose() == LindverLateSkillRules.IMPALE_HOLD
                 || getLateSkillPose() == LindverLateSkillRules.IMPALE_THROW ? 1.0D : getAccelerationMultiplier()));
         controllers.add(new AnimationController<>(this, "lindver_ultimate", 0, state -> {
-            if (getUltimateLaserPhase() == 0 || isDeadOrDying()) {
+            if (getUltimateLaserPhase() == 0 || isDeadOrDying() || isLinkedMaterializing()) {
                 state.getController().forceAnimationReset();
                 return software.bernie.geckolib.animation.PlayState.STOP;
             }
@@ -649,6 +654,16 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
                 .triggerableAnim("claw_3", CLAW_THREE)
                 .triggerableAnim("claw_4", CLAW_FOUR)
                 .setAnimationSpeedHandler(state -> getAccelerationMultiplier()));
+        controllers.add(new AnimationController<LindverEntity>(this,"lindver_materialize",0,state->{
+            materializationPartial=state.getPartialTick();
+            return isLinkedMaterializing()&&!isDeadOrDying()?state.setAndContinue(
+                    RawAnimation.begin().thenPlayAndHold("animation.lindver.phase4_materialize")):software.bernie.geckolib.animation.PlayState.STOP;
+        }){
+            @Override protected double adjustTick(double tick){
+                double local=super.adjustTick(tick);
+                return getAnimationState()==software.bernie.geckolib.animation.AnimationController.State.RUNNING?getMaterializationTicks((float)materializationPartial):local;
+            }
+        });
         // Register LAST: only wing bones override body/attack/parry clips while airborne.
         // Ground attacks retain their original authored wings, including the wing parry.
         controllers.add(new AnimationController<>(this, "lindver_flight_wings", 2, state -> {
@@ -756,8 +771,45 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         this.setCombatAnimationActive(false);
     }
 
+    public boolean isLinkedMaterializing(){return entityData.get(DATA_INVOCATION_LINKED)&&!isPhaseFiveShadow()&&!isPhaseFourFarewell();}
+    public java.util.UUID getInvocationOwnerUUID(){return entityData.get(DATA_INVOCATION_OWNER).orElse(null);}
+    public void publishInvocationOwner(ShenronBossEntity owner){
+        entityData.set(DATA_INVOCATION_OWNER,java.util.Optional.of(owner.getUUID()));entityData.set(DATA_INVOCATION_OWNER_ID,owner.getId());
+    }
+    public ShenronBossEntity getInvocationOwner(){
+        if(!level().isClientSide)return com.bich.shenron.combat.ShenronPhase4Controller.findOwner(this);
+        Entity found=level().getEntity(entityData.get(DATA_INVOCATION_OWNER_ID));
+        return found instanceof ShenronBossEntity owner&&owner.isPhase4()&&owner.getUUID().equals(getInvocationOwnerUUID())
+                &&owner.getInvocationBody()==this?owner:null;
+    }
+    public float getMaterializationTicks(float partial){
+        var owner=getInvocationOwner();
+        if(owner!=null&&owner.getPhaseFourSummonTicks()>=140)return 40;
+        return owner==null?Math.clamp(40-getSummonTicksRemaining(),0,40):Math.clamp(owner.getCinematicTicks(partial)-100,0,40);
+    }
+    public void beginLinkedMaterialization(ShenronBossEntity owner,int ticks){
+        if(level().isClientSide)return;
+        if(!isLinkedMaterializing()){materializationAnchor=position();materializationFacing=getYRot();materializationGravity=isNoGravity();}
+        publishInvocationOwner(owner);entityData.set(DATA_INVOCATION_LINKED,true);beginSummoning(ticks);setNoGravity(true);
+        for(String controller:new String[]{"lindver_attack","lindver_impale","lindver_parry","lindver_claw"})stopTriggeredAnim(controller,null);
+    }
+    public void syncMaterialization(ShenronBossEntity owner){
+        publishInvocationOwner(owner);entityData.set(DATA_SUMMON_TICKS,Math.clamp(140-owner.getPhaseFourSummonTicks(),1,40));
+    }
+    public void moveMaterializationAnchor(Vec3 at){materializationAnchor=at;setPos(at);}
+    public void commitMaterialization(){
+        if(level().isClientSide||!entityData.get(DATA_INVOCATION_LINKED))return;
+        entityData.set(DATA_INVOCATION_LINKED,false);entityData.set(DATA_SUMMON_TICKS,0);
+        setNoGravity(materializationGravity);materializationAnchor=null;refreshMovementOwnership();
+    }
+    private void holdMaterialization(){
+        getNavigation().stop();setTarget(null);setDeltaMovement(Vec3.ZERO);fallDistance=0;setNoGravity(true);
+        if(materializationAnchor==null){materializationAnchor=position();materializationFacing=getYRot();}
+        setPos(materializationAnchor);setYRot(materializationFacing);setYHeadRot(materializationFacing);yBodyRot=materializationFacing;
+    }
+
     public boolean isSummoning() {
-        return this.entityData.get(DATA_SUMMON_TICKS) > 0;
+        return this.entityData.get(DATA_SUMMON_TICKS) > 0||isLinkedMaterializing();
     }
 
     public int getSummonTicksRemaining() {
@@ -765,6 +817,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     }
 
     public float getSummonProgress(float partialTick) {
+        if(isLinkedMaterializing())return getMaterializationTicks(partialTick)/40F;
         if (!isSummoning()) return 1.0F;
         float remaining = Math.max(0.0F, getSummonTicksRemaining() - partialTick);
         float progress = 1.0F - remaining / (float) SUMMON_DURATION_TICKS;
@@ -810,6 +863,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         builder.define(DATA_CLAW_STAGE, 0);
         builder.define(DATA_ENERGY_HOVER, false);
         builder.define(DATA_SUMMON_TICKS, 0);
+        builder.define(DATA_INVOCATION_LINKED,false);builder.define(DATA_INVOCATION_OWNER,java.util.Optional.empty());builder.define(DATA_INVOCATION_OWNER_ID,-1);
         builder.define(DATA_MOVEMENT_STATE, State.IDLE.ordinal());
         builder.define(DATA_SKILL_FLIGHT, false);
         builder.define(DATA_EARLY_SKILL_POSE, LindverEarlySkillRules.POSE_NONE);
@@ -830,7 +884,16 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     private Vec3 farewellStart, farewellAnchor;
 
     /** Stable ritual origin even when Lindver dies while flying. */
-    public Vec3 getFarewellAnchor() { return farewellAnchor == null ? this.position() : farewellAnchor; }
+    public Vec3 getFarewellAnchor() { resolveFarewellAnchor();return farewellAnchor == null ? this.position() : farewellAnchor; }
+    private void resolveFarewellAnchor(){
+        if(farewellStart==null&&isPhaseFourFarewell()&&level() instanceof ServerLevel level
+                &&getPersistentData().hasUUID(com.bich.shenron.combat.ShenronPhase4Controller.OWNER_TAG)){
+            Vec3 ground=com.bich.shenron.combat.ShenronPhase4Controller.findGround(level,this,position());
+            farewellStart=position();farewellAnchor=ground==null?farewellStart:ground;
+        }
+    }
+    public Vec3 getFarewellStart(){return farewellStart==null?position():farewellStart;}
+    public void synchronizeFarewellClock(int tick){if(!level().isClientSide&&isPhaseFourFarewell())entityData.set(DATA_FAREWELL_TICKS,Math.clamp(tick,0,60));}
 
     public int getFarewellTicks() { return this.entityData.get(DATA_FAREWELL_TICKS); }
 
@@ -840,6 +903,9 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
 
     @Override
     protected void tickDeath() {
+        if(!level().isClientSide&&entityData.get(DATA_INVOCATION_LINKED)){
+            entityData.set(DATA_INVOCATION_LINKED,false);entityData.set(DATA_SUMMON_TICKS,0);materializationAnchor=null;
+        }
         if (!isPhaseFourFarewell()) {
             super.tickDeath();
             return;
@@ -852,22 +918,14 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         this.setNoAi(true);
         if (!this.level().isClientSide && this.level() instanceof ServerLevel level) {
             int tick = getFarewellTicks();
-            if (farewellStart == null && this.getPersistentData().hasUUID(
-                    com.bich.shenron.combat.ShenronPhase4Controller.OWNER_TAG)) {
-                Vec3 ground = com.bich.shenron.combat.ShenronPhase4Controller.findGround(
-                        level, this, this.position());
-                farewellStart = this.position();
-                farewellAnchor = ground == null ? farewellStart : ground;
-            }
+            resolveFarewellAnchor();
             if (this.getPersistentData().hasUUID(com.bich.shenron.combat.ShenronPhase4Controller.OWNER_TAG)
                     && level.getEntity(this.getPersistentData().getUUID(
                             com.bich.shenron.combat.ShenronPhase4Controller.OWNER_TAG))
                             instanceof ShenronBossEntity owner && owner.isPhase5()) {
                 // Reconcile a body chunk loaded after the owner's ritual already advanced.
-                tick = owner.isPhaseFiveAwakening()
-                        ? Math.max(tick, owner.getPhaseFiveAwakeningTicks()) : 60;
-            }
-            tick = Math.min(60, tick + 1);
+                tick = owner.isPhaseFiveAwakening()?owner.getPhaseFiveAwakeningTicks():60;
+            }else tick = Math.min(60, tick + 1);
             this.entityData.set(DATA_FAREWELL_TICKS, tick);
             if (farewellStart != null && farewellAnchor != null) {
                 Vec3 at = farewellStart.lerp(farewellAnchor,
@@ -889,6 +947,14 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     @Override
     public void tick() {
         if (!this.level().isClientSide && this.isAlive()) {
+            // Reconcile before any native movement/AI callback, including a legacy body loaded first.
+            if(getPersistentData().hasUUID(com.bich.shenron.combat.ShenronPhase4Controller.OWNER_TAG)&&!isPhaseFiveShadow()){
+                var owner=com.bich.shenron.combat.ShenronPhase4Controller.findOwner(this);
+                if(owner!=null&&owner.isPhaseFourSummoning()){
+                    if(!isLinkedMaterializing())beginLinkedMaterialization(owner,140-owner.getPhaseFourSummonTicks());
+                    syncMaterialization(owner);
+                }else if(owner!=null&&owner.isInvisible()&&owner.getPhaseFourSummonTicks()>=140&&isLinkedMaterializing())owner.commitInvocationBody(this);
+            }
             refreshMovementOwnership();
             refreshAcceleration();
             if (shieldRegenTicks > 0 && --shieldRegenTicks == 0 && isPhaseFourBoss())
@@ -898,8 +964,15 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
                 this.setTarget(null);
                 this.setDeltaMovement(0.0D, 0.0D, 0.0D);
                 this.fallDistance = 0.0F;
-                this.entityData.set(DATA_SUMMON_TICKS,
-                        Math.max(0, getSummonTicksRemaining() - 1));
+                int remaining=Math.max(0,getSummonTicksRemaining()-1);
+                if(isLinkedMaterializing()){
+                    var owner=com.bich.shenron.combat.ShenronPhase4Controller.findOwner(this);
+                    if(owner!=null){publishInvocationOwner(owner);
+                        remaining=Math.clamp(140-owner.getPhaseFourSummonTicks(),1,40);}
+                    else remaining=Math.max(1,getSummonTicksRemaining());
+                    holdMaterialization();
+                }
+                this.entityData.set(DATA_SUMMON_TICKS,remaining);
             }
         }
         if (isDeadOrDying() && deathTime <= 1) {
@@ -907,6 +980,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
                 this.stopTriggeredAnim(controller, null);
         }
         super.tick();
+        if(!level().isClientSide&&isLinkedMaterializing())holdMaterialization();
         if (level().isClientSide && getUltimateLaserPhase() != 0) {
             Vec3 direction = getVisualUltimateLaserDirection(1.0F);
             float aimYaw = (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
@@ -949,6 +1023,8 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         tag.putBoolean("ShenronVoidP5LindverShadow", isPhaseFiveShadow());
         tag.putBoolean("ShenronVoidP5LindverUltimateShadow", isPhaseFiveUltimateShadow());
         tag.putInt("ShenronVoidLindverSummonTicks", getSummonTicksRemaining());
+        tag.putBoolean("InvocationLinked",entityData.get(DATA_INVOCATION_LINKED));tag.putBoolean("InvocationGravity",materializationGravity);
+        if(materializationAnchor!=null){tag.putDouble("InvocationLX",materializationAnchor.x);tag.putDouble("InvocationLY",materializationAnchor.y);tag.putDouble("InvocationLZ",materializationAnchor.z);tag.putFloat("InvocationFacing",materializationFacing);}
         tag.putInt("ShenronVoidLindverFarewellTicks", getFarewellTicks());
         if (farewellStart != null && farewellAnchor != null) {
             tag.putDouble("ShenronFarewellStartX", farewellStart.x);
@@ -991,6 +1067,10 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         this.entityData.set(DATA_SUMMON_TICKS, Mth.clamp(
                 tag.getInt("ShenronVoidLindverSummonTicks"),
                 0, SUMMON_DURATION_TICKS));
+        boolean linked=tag.getBoolean("InvocationLinked")||getSummonTicksRemaining()>0&&getPersistentData().hasUUID(com.bich.shenron.combat.ShenronPhase4Controller.OWNER_TAG);
+        entityData.set(DATA_INVOCATION_LINKED,linked);materializationGravity=tag.getBoolean("InvocationGravity");
+        materializationAnchor=tag.contains("InvocationLX")?new Vec3(tag.getDouble("InvocationLX"),tag.getDouble("InvocationLY"),tag.getDouble("InvocationLZ")):null;
+        materializationFacing=tag.getFloat("InvocationFacing");
     }
 
     private void refreshAcceleration() {

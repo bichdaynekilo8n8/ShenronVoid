@@ -2,6 +2,8 @@ package com.bich.shenron.combat;
 
 /** Pure weighted AI selector: stable order is part of the combat contract. */
 public final class LindverSkillSelectionRules {
+    // One observation sample allows the spear fighter to reorient between native channels.
+    public static final int FOLLOW_UP_TICKS=5;
     private LindverSkillSelectionRules() { }
     public enum CombatState { OBSERVE, PURSUE, FLANK, ATTACK, CHAIN, RECOVER, REPOSITION }
     public enum Intent { PURSUE, FLANK, PRESSURE, PUNISH, DISENGAGE, RAGE_PREPARE, ULTIMATE }
@@ -21,10 +23,12 @@ public final class LindverSkillSelectionRules {
         private int next,combo;
         private double lateral,retreat,stationary,healing;
         private Context context;
+        public final TacticalOpportunityPlan opportunity=new TacticalOpportunityPlan();
         public CombatState state(){return state;}
         public Intent intent(){return intent;}
         public int next(){return next;}
         public void reset(){state=CombatState.OBSERVE;intent=Intent.PRESSURE;target=null;context=null;
+            opportunity.reset();
             until=expires=comboReady=nextSample=controlReady=0;next=combo=0;lateral=retreat=stationary=healing=0;}
         public void lost(long now){long cooldown=comboReady,control=controlReady;reset();comboReady=cooldown;controlReady=control;until=now+OBSERVE_TICKS;}
         public boolean ready(long now){return context!=null&&now>=until&&state!=CombatState.ATTACK&&state!=CombatState.CHAIN
@@ -33,6 +37,7 @@ public final class LindverSkillSelectionRules {
             if(c==null||c.target==null||!Double.isFinite(c.distance)||c.distance<0||c.distance>128){lost(now);return;}
             if(!c.target.equals(target)){lost(now);target=c.target;nextSample=now;}
             if(now<nextSample)return;nextSample=now+SAMPLE_TICKS;context=c;
+            if(!busy)opportunity.update(c.distance,now);
             if(c.visible){
                 lateral=lateral*.85+Math.max(-1,Math.min(1,c.lateral))*.15;
                 retreat=retreat*.9+(c.retreating?.1:0);stationary=stationary*.9+(!c.moving?.1:0);healing=healing*.9+(c.healing?.1:0);
@@ -76,6 +81,7 @@ public final class LindverSkillSelectionRules {
             if(!eligible(skill,c,now))return 0;
             double factor=1;
             if(skill==next&&now<=expires)factor*=3.5;
+            if(Integer.toString(skill).equals(opportunity.skill()))factor*=3;
             if(c.marks<=2&&(skill==2||skill==5))factor*=1.5;
             if(c.marks>=3&&c.marks<=6&&(skill==4||skill==7))factor*=1.6;
             if(c.marks==6&&(skill==-1||skill==2)&&c.visible)factor*=1.4;
@@ -90,6 +96,7 @@ public final class LindverSkillSelectionRules {
             return factor;
         }
         public void started(int skill,long now){if(next!=0&&next!=skill){next=combo=0;}
+            opportunity.committed(Integer.toString(skill),now);
             state=next==skill?CombatState.CHAIN:CombatState.ATTACK;if(next==skill)next=0;}
         public void finished(int skill,boolean completed,long now){
             if(!completed){interrupted(now);return;}
@@ -99,7 +106,7 @@ public final class LindverSkillSelectionRules {
             else if(skill==3&&now>=comboReady){combo=2;next=7;expires=now+COMBO_TIMEOUT;comboReady=now+COMBO_COOLDOWN;}
             else if(skill==1&&now>=comboReady){combo=4;next=2;expires=now+COMBO_TIMEOUT;comboReady=now+COMBO_COOLDOWN;}
             else if(skill==2||skill==7||skill==11||skill==14){next=combo=0;}
-            state=CombatState.RECOVER;until=now+RECOVERY_TICKS;
+            state=CombatState.OBSERVE;until=now+FOLLOW_UP_TICKS;
         }
         public void trapHit(java.util.UUID victim,long now){
             if(target==null||!target.equals(victim))return;
@@ -107,7 +114,7 @@ public final class LindverSkillSelectionRules {
             if(now<comboReady)return;
             combo=3;next=11;expires=now+COMBO_TIMEOUT;comboReady=now+COMBO_COOLDOWN;
         }
-        public void interrupted(long now){next=combo=0;state=CombatState.RECOVER;until=now+RECOVERY_TICKS;}
+        public void interrupted(long now){opportunity.cancel(now);next=combo=0;state=CombatState.RECOVER;until=now+RECOVERY_TICKS;}
     }
 
     // Existing controller pool: skills 2..13, buff #1, basic melee.
@@ -115,14 +122,18 @@ public final class LindverSkillSelectionRules {
         return index<12?Integer.toString(index+2):index==12?"1":"MELEE";
     }
     public static int chooseCoverage(int[] weights, SkillCoverage coverage, boolean comboPending) {
-        if(!comboPending){
+        return chooseCoverage(weights,coverage,comboPending,null);
+    }
+    public static int chooseCoverage(int[] weights, SkillCoverage coverage, boolean comboPending,String prepared) {
+        {
             String[] names=new String[weights.length];
             boolean[] rare=new boolean[weights.length];
             for(int i=0;i<names.length;i++){names[i]=coverageSkill(i);rare[i]=i==6;}
-            int covered=coverage.choose(names,weights,rare);
-            if(covered>=0)return covered;
+            boolean chainReady=comboPending&&prepared!=null&&coverage.state(prepared).retry==0;
+            int covered=coverage.choose(names,weights,rare,.5,prepared);
+            if(chainReady)for(int i=0;i<names.length;i++)if(names[i].equals(prepared)&&weights[i]>0)return i;
+            return covered;
         }
-        return choosePriority(weights,new int[weights.length]);
     }
 
     public static int eligibleWeight(int base, int eligibility, boolean offCooldown) {

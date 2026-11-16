@@ -73,7 +73,12 @@ public final class VoidEnergyShaderLayer
             return;
         }
 
-        float time = boss.tickCount + partialTick;
+        if(boss.isSilverAwakening()){
+            renderSilver(poseStack,boss,bakedModel,bufferSource,partialTick,packedOverlay);
+            return;
+        }
+
+        float time = boss.isPhase3Awakening()?boss.getCinematicTicks(partialTick):boss.tickCount + partialTick;
 
         boolean cracked = !boss.isDeathLanding() && boss.getShieldRatio() <= CRACK_THRESHOLD;
 
@@ -97,7 +102,8 @@ public final class VoidEnergyShaderLayer
 
         // Tat ca nang luong giap dung cung mot he mau trang-bac.
         int flowAlpha = cracked ? 0xA8 : 0x72;
-        int flowColor = (flowAlpha << 24) | (cracked ? 0xE8ECF2 : 0xFFFFFF);
+        if(boss.isPhase3Awakening())flowAlpha=Math.round(255*com.bich.shenron.combat.AbyssalAwakeningRules.glow(time,flowAlpha/255F,false));
+        int flowColor = (flowAlpha << 24) | (cracked || boss.isPhase3Awakening() ? 0xE8ECF2 : 0xFFFFFF);
 
         getRenderer().reRender(
                 bakedModel,
@@ -126,6 +132,10 @@ public final class VoidEnergyShaderLayer
                 ? 0xE8ECF2
                 : 0xFFFFFF;
 
+        if(boss.isPhase3Awakening()){
+            alpha=Math.round(255*com.bich.shenron.combat.AbyssalAwakeningRules.glow(time,alpha/255F,true));
+            rgb=0xE8ECF2;
+        }
         int pulseColor = (alpha << 24) | rgb;
 
         RenderType pulseType =
@@ -143,5 +153,37 @@ public final class VoidEnergyShaderLayer
                 packedOverlay,
                 pulseColor
         );
+    }
+
+    private void renderSilver(PoseStack stack,ShenronBossEntity boss,BakedGeoModel model,
+                              MultiBufferSource buffers,float partial,int overlay){
+        float t=boss.getCinematicTicks(partial),ordinary=boss.tickCount+partial;
+        int frame=Math.floorMod((int)t,FRAME_COUNT);
+        // Hide only non-armor cubes. Preserve child traversal so armor attached to the body remains.
+        var bones=getRenderer().getGeoModel().getAnimationProcessor().getRegisteredBones();
+        var visibility=new java.util.IdentityHashMap<software.bernie.geckolib.cache.object.GeoBone,boolean[]>();
+        try{
+            for(var bone:bones)if(!bone.getName().startsWith("void_armor_")){
+                visibility.put(bone,new boolean[]{bone.isHidden(),bone.isHidingChildren()});
+                boolean children=bone.isHidingChildren();bone.setHidden(true);bone.setChildrenHidden(children);
+            }
+            float flow=com.bich.shenron.combat.SilverAwakeningRules.glow(t,0x72/255F);
+            float defaultPulse=(22+(float)(.5+.5*Math.sin(ordinary*.09))*40)/255F;
+            float pulse=com.bich.shenron.combat.SilverAwakeningRules.pulse(t,defaultPulse);
+            RenderType flowType=RenderType.energySwirl(SHIELD_GLOW[frame],(ordinary*.005F)%1,(-ordinary*.005F*.57F)%1);
+            silverPass(model,stack,buffers,boss,flowType,partial,overlay,flow);
+            silverPass(model,stack,buffers,boss,RenderType.entityTranslucentEmissive(SHIELD_GLOW[frame]),partial,overlay,pulse);
+            // One UV-bound fissure pass, using the existing cracked atlas's transparent glowmask.
+            silverPass(model,stack,buffers,boss,RenderType.entityTranslucentEmissive(CRACK_GLOW[frame]),partial,overlay,
+                    com.bich.shenron.combat.SilverAwakeningRules.crack(t));
+        }finally{
+            visibility.forEach((bone,flags)->{bone.setHidden(flags[0]);bone.setChildrenHidden(flags[1]);});
+        }
+    }
+    private void silverPass(BakedGeoModel model,PoseStack stack,MultiBufferSource buffers,ShenronBossEntity boss,
+                            RenderType type,float partial,int overlay,float alpha){
+        if(alpha<=0)return;
+        getRenderer().reRender(model,stack,buffers,boss,type,buffers.getBuffer(type),partial,FULL_BRIGHT,overlay,
+                (Math.round(255*alpha)<<24)|com.bich.shenron.combat.SilverAwakeningRules.SILVER);
     }
 }

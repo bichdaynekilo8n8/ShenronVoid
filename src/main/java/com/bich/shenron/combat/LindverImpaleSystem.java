@@ -165,7 +165,7 @@ public final class LindverImpaleSystem {
             }
             if (previous < RUSH_TICKS && elapsed >= RUSH_TICKS) {
                 thrust(level, boss, target);
-                if (!data.getBoolean(GRIPPED)) finish(boss);
+                if (!data.getBoolean(GRIPPED)) finish(boss,true);
             }
             return;
         }
@@ -463,8 +463,14 @@ public final class LindverImpaleSystem {
 
     /** Release victim even when its target dies, a wall appears, or AI aborts. */
     public static void finish(LindverEntity boss) {
+        finish(boss,false);
+    }
+    private static void finish(LindverEntity boss,boolean missedRush) {
         CompoundTag data = boss.getPersistentData();
         if (!data.getBoolean(ACTIVE)) return;
+        LindverCombatController.recordNativeOutcome(boss,11,(missedRush||data.getBoolean(RELEASED)
+                &&com.bich.shenron.temporal.TemporalEntityTime.time(boss)-data.getLong(RELEASE_AT)>=6L)
+                &&boss.isAlive()&&!ShenronStunHandler.isStunned(boss));
         if (data.getBoolean(GRIPPED) && data.hasUUID(VICTIM)
                 && boss.level() instanceof ServerLevel level
                 && level.getEntity(data.getUUID(VICTIM)) instanceof LivingEntity captive) {

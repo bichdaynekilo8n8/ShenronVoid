@@ -1,0 +1,16 @@
+// Isolated client capture fixture. Opt-in only; never part of the release JAR.
+allprojects {
+    afterEvaluate { project ->
+        if (project.plugins.hasPlugin('net.neoforged.moddev')) {
+            project.sourceSets.main.java.srcDir('src/silverPreview/java')
+            def mods=project.tasks.register('copySilverPreviewRuntime',Copy) {
+                from(project.file('run/mods')) { include '*attributefix*.jar','*bookshelf*.jar','*prickle*.jar' }
+                into(project.file('build/silver-client/mods'))
+            }
+            project.tasks.named('runClient').configure { dependsOn(mods) }
+            project.neoForge.runs.client.gameDirectory=project.file('build/silver-client')
+            project.neoForge.runs.client.programArguments.addAll('--width','960','--height','540',
+                    '--quickPlaySingleplayer','SilverAwakeningPreview')
+        }
+    }
+}

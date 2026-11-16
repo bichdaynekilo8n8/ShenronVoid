@@ -387,6 +387,7 @@ public final class LindverTacticalAI {
                     ||brain.intent()==LindverSkillSelectionRules.Intent.RAGE_PREPARE)next=State.ORBIT;
             if(brain.intent()==LindverSkillSelectionRules.Intent.DISENGAGE)next=State.RETREAT;
             if(brain.intent()==LindverSkillSelectionRules.Intent.PURSUE)next=State.APPROACH;
+            if(brain.opportunity.active())next=distance<brain.opportunity.range(5)-1?State.RETREAT:State.APPROACH;
         }
         boss.setMovementState(next);
         // Only the head follows the enemy; MoveControl owns the walking direction.
@@ -443,6 +444,7 @@ public final class LindverTacticalAI {
             double spacing=brain!=null&&(brain.intent()==LindverSkillSelectionRules.Intent.RAGE_PREPARE
                     ||brain.intent()==LindverSkillSelectionRules.Intent.ULTIMATE)?12:
                     brain!=null&&brain.intent()==LindverSkillSelectionRules.Intent.DISENGAGE?8:brain!=null?5:5.5;
+            if(brain!=null)spacing=brain.opportunity.range(spacing);
             double x = future.x + rx * spacing;
             double z = future.z + rz * spacing;
             double y = findStandingY(level, boss, x, z, target.getY());

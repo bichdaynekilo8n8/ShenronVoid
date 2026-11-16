@@ -30,6 +30,7 @@ public final class ShenronTacticalRules {
         private Situation context;
         private ShenronCombatMemory.Habits habits=ShenronCombatMemory.Habits.EMPTY;
         private boolean controlled, counter;
+        public final com.bich.shenron.combat.TacticalOpportunityPlan opportunity=new com.bich.shenron.combat.TacticalOpportunityPlan();
 
         public Strategy strategy(){return strategy;}
         public ShenronPhase1TacticalRules.State state(){return state;}
@@ -44,18 +45,20 @@ public final class ShenronTacticalRules {
             slashReady=now+Math.max(0,Math.min(SLASH_INTERVAL,slash));
         }
         public void reset(){state=ShenronPhase1TacticalRules.State.IDLE;target=null;context=null;next=combo=null;
+            opportunity.reset();
             nextSample=until=comboUntil=comboReady=controlReady=slashReady=0;casts=0;last="";
             habits=ShenronCombatMemory.Habits.EMPTY;controlled=counter=false;strategy=Strategy.PRESSURE;}
         protected void cancelPlan(){next=combo=null;comboUntil=0;}
         public void lostTarget(long now){cancelPlan();target=null;context=null;casts=0;
+            opportunity.cancel(now);
             habits=ShenronCombatMemory.Habits.EMPTY;controlled=counter=false;
             state=ShenronPhase1TacticalRules.State.IDLE;nextSample=now;}
         public boolean controlOpen(long now){return now>=controlReady&&!controlled;}
         public boolean ready(long now){return context!=null&&(state==ShenronPhase1TacticalRules.State.OBSERVE
                 ||state==ShenronPhase1TacticalRules.State.APPROACH)&&now>=until;}
-        public boolean basicReady(long now){return ready(now)&&next==null&&strategy==Strategy.PRESSURE;}
-        public double desiredRange(){return strategy==Strategy.RECOVER?SAFE_HEAL_RANGE+2
-                :strategy==Strategy.PRESSURE?ShenronPhase1TacticalRules.MELEE_SPACING:strategy==Strategy.TRAP?5.5:7;}
+        public boolean basicReady(long now){return ready(now)&&next==null&&!opportunity.positioning()&&strategy==Strategy.PRESSURE;}
+        public double desiredRange(){return opportunity.range(strategy==Strategy.RECOVER?SAFE_HEAL_RANGE+2
+                :strategy==Strategy.PRESSURE?ShenronPhase1TacticalRules.MELEE_SPACING:strategy==Strategy.TRAP?5.5:7);}
 
         public void observe(java.util.UUID id,Situation sample,ShenronCombatMemory.Habits memory,
                             boolean healing,boolean controlled,double angle,boolean busy,boolean counter,long now){
@@ -63,10 +66,12 @@ public final class ShenronTacticalRules {
                     ||!Double.isFinite(sample.horizontal)||!Double.isFinite(sample.height)||!Double.isFinite(angle)){
                 lostTarget(now);return;
             }
-            if(!id.equals(target)){cancelPlan();target=id;casts=0;nextSample=now;
+            if(!id.equals(target)){cancelPlan();opportunity.cancel(now);target=id;casts=0;nextSample=now;
+                opportunity.cancel(now);
                 if(!busy){state=ShenronPhase1TacticalRules.State.APPROACH;until=Math.max(until,now+OBSERVE_TICKS);}}
             if(now<nextSample)return;nextSample=now+SAMPLE_TICKS;
             this.context=sample;this.habits=memory;this.controlled=controlled;this.counter=counter;
+            if(!busy)opportunity.update(sample.distance,now);
             // Strategy belongs to the sampled context, not to a single deadline tick.
             // The scheduler may start a cast between two observation samples.
             strategy=choose(sample,memory,healing,counter);
@@ -127,6 +132,7 @@ public final class ShenronTacticalRules {
             if(skill.equals("INHERITED_SLASH"))factor*=.55;
             if(skill.equals(last))factor*=.4;
             if(skill.equals(next)&&now<=comboUntil)factor*=3;
+            if(skill.equals(opportunity.skill()))factor*=3;
             return factor;
         }
         public boolean plannedNova(){return "ABYSS_NOVA".equals(next)&&"VOID_GRASP".equals(last);}
@@ -156,11 +162,14 @@ public final class ShenronTacticalRules {
             if(skill.equals("VOID_TELEPORT")&&!landed)cancelPlan();
             if(skill.equals("AREA_CURSE"))cancelPlan();
             if(skill.equals("INHERITED_SLASH")||skill.equals("GIANT_SWORD")||skill.equals("ABYSS_NOVA"))cancelPlan();
-            state=ShenronPhase1TacticalRules.State.RECOVERY;
-            until=now+(casts>=2?ShenronPhase1TacticalRules.TURN_RECOVERY_TICKS:RECOVERY_TICKS);
+            // The previous cast already supplied its windup and execution window.
+            // Reuse the sampled context for a prompt, fully gated director decision.
+            state=ShenronPhase1TacticalRules.State.OBSERVE;
+            until=now+ShenronPhase1TacticalRules.FOLLOW_UP_TICKS;
             if(casts>=2)casts=0;
         }
         public void interrupted(long now){cancelPlan();casts=0;strategy=Strategy.REPOSITION;
+            opportunity.cancel(now);
             state=ShenronPhase1TacticalRules.State.RECOVERY;until=now+RECOVERY_TICKS;}
     }
     /** Phase 3 specializes the existing lifecycle; casts, cooldowns and memory stay shared. */
@@ -213,8 +222,8 @@ public final class ShenronTacticalRules {
                 default -> true;
             };
         }
-        @Override public double desiredRange(){return tactic==Tactic.RECOVER?10:tactic==Tactic.ANALYZE?3:7;}
-        @Override public boolean basicReady(long now){return ready(now)&&next==null
+        @Override public double desiredRange(){return opportunity.range(tactic==Tactic.RECOVER?10:tactic==Tactic.ANALYZE?3:7);}
+        @Override public boolean basicReady(long now){return ready(now)&&next==null&&!opportunity.positioning()
                 &&(tactic==Tactic.ANALYZE||tactic==Tactic.PUNISH||tactic==Tactic.COUNTER);}
         @Override public void interrupted(long now){super.interrupted(now);tactic=Tactic.REPOSITION;tacticUntil=now+TACTIC_HOLD;}
         @Override public double weight(String skill,Situation s,long now){
@@ -241,7 +250,7 @@ public final class ShenronTacticalRules {
             String previousCombo=combo;boolean canOpen=now>=comboReady;
             super.finished(skill,completed,landed,reacted,now);
             if(!completed)return;
-            // Phase-3 follow-ups are suggestions after recovery, never immediate chained casts.
+            // Follow-ups still pass selection and native gates; control escape windows stay explicit.
             switch(skill){
                 case "PHASE3_CLONES" -> {cancelPlan();if(canOpen){plan("ENCIRCLE","TORNADO_FIELD",now);comboReady=now+COMBO_COOLDOWN;}}
                 case "TORNADO_FIELD" -> {cancelPlan();if(landed&&"ENCIRCLE".equals(previousCombo))plan("ENCIRCLE","AIR_SLASH_BARRAGE",now);}
@@ -296,8 +305,8 @@ public final class ShenronTacticalRules {
                 default -> true;
             };
         }
-        @Override public double desiredRange(){return rage?2.8:super.desiredRange();}
-        @Override public boolean basicReady(long now){return rage?ready(now):super.basicReady(now);}
+        @Override public double desiredRange(){return opportunity.range(rage?2.8:super.desiredRange());}
+        @Override public boolean basicReady(long now){return !opportunity.positioning()&&(rage?ready(now):super.basicReady(now));}
         @Override public double weight(String skill,Situation s,long now){
             double weight=super.weight(skill,s,now)/(1+failures.getOrDefault(skill,0D));
             if(skill.equals(next)&&now<=comboUntil)weight*=2;

@@ -905,6 +905,9 @@ public final class LindverCombatController {
                 ? Mth.clamp(data.getDouble(RECOVERY_TARGET_TAG), 12.0D,
                         GROUP_RECOVERY_TICKS)
                 : GROUP_RECOVERY_TICKS;
+        if(LindverTacticalAI.adaptive(lindver)
+                &&LindverTacticalAI.behavior(lindver).state()!=LindverSkillSelectionRules.CombatState.RECOVER)
+            recoveryTarget=Math.min(recoveryTarget,LindverSkillSelectionRules.FOLLOW_UP_TICKS);
         double recovery = Math.min(recoveryTarget,
                 data.getDouble(SPEAR_CHARGE_TAG) + speed);
         data.putDouble(SPEAR_CHARGE_TAG, recovery);
@@ -917,7 +920,7 @@ public final class LindverCombatController {
         if ((!LindverTacticalAI.adaptive(lindver)||LindverTacticalAI.behavior(lindver)
                 .eligible(14,LindverTacticalAI.context(lindver,target),decisionTime))
                 &&LindverUltimateLaserSystem.canStart(level, lindver, target)
-                && LindverUltimateLaserSystem.start(level, lindver, target)) {
+                && startUltimateWithCoverage(level, lindver, target)) {
             recordCoverage(lindver,"14");
             data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
             data.putInt(ATTACK_MODE_TAG, ATTACK_ULTIMATE_LASER);
@@ -971,6 +974,29 @@ public final class LindverCombatController {
                 LindverEnderDragonShadowSystem.selectionWeight(level, lindver, target),
                 ENDER_DRAGON_SHADOW_WEIGHT, now);
 
+        if(LindverTacticalAI.adaptive(lindver)){
+            var brain=LindverTacticalAI.behavior(lindver);
+            if(LindverRageSystem.getRage(lindver)==100)brain.opportunity.cancel(now);
+            if(brain.next()==0&&!brain.opportunity.active()){
+                var history=SkillCoverageData.load(data.getCompound(SkillCoverageData.TAG),lindver.getUUID());
+                int most=0;
+                for(String name:history.skills())most=Math.max(most,history.uses(name));
+                int[] ids={2,3,8,11,12};
+                int[] nativeWeights={slashWeight,dragonWeight,clawWeight,impaleWeight,aerialWeight};
+                double[] ranges={6,9,5,7,18};
+                double best=0;int plan=-1;
+                for(int i=0;i<ids.length;i++){
+                    if(nativeWeights[i]<=0||most<2||history.uses(Integer.toString(ids[i]))*2>=most)continue;
+                    double error=Math.abs(lindver.distanceTo(target)-ranges[i]);
+                    if(error<2)continue;
+                    double priority=(most-history.uses(Integer.toString(ids[i])))/(1+error*.08);
+                    if(priority>best){best=priority;plan=i;}
+                }
+                if(plan>=0)brain.opportunity.prepare(Integer.toString(ids[plan]),ranges[plan],lindver.distanceTo(target),now);
+            }
+            if(brain.opportunity.needsMovement(lindver.distanceTo(target),target.getY()-lindver.getY()))return;
+        }
+
         // The configured points remain the base priority. Tactical context,
         // recent history and tiny timing variance make the final decision.
         meleeWeight = tacticalWeight(lindver, target, data, ATTACK_NORMAL, meleeWeight);
@@ -1010,10 +1036,17 @@ public final class LindverCombatController {
             }
         }else{
             selected=LindverSkillSelectionRules.chooseCoverage(weights,coverage,
-                    LindverTacticalAI.adaptive(lindver)&&LindverTacticalAI.behavior(lindver).next()!=0);
+                    LindverTacticalAI.adaptive(lindver)&&LindverTacticalAI.behavior(lindver).next()!=0,
+                    LindverTacticalAI.adaptive(lindver)?LindverTacticalAI.behavior(lindver).next()!=0
+                            ?Integer.toString(LindverTacticalAI.behavior(lindver).next())
+                            :LindverTacticalAI.behavior(lindver).opportunity.skill():null);
             data.put(SkillCoverageData.TAG,SkillCoverageData.save(coverage,lindver.getUUID()));
         }
         if(selected<0)return;
+        if(!lindver.isPhaseFiveShadow()){
+            coverage.attempted(LindverSkillSelectionRules.coverageSkill(selected));
+            data.put(SkillCoverageData.TAG,SkillCoverageData.save(coverage,lindver.getUUID()));
+        }
         // Starts may reject a changed condition. Only a committed native mode counts.
         try {
         switch (selected) {
@@ -1079,14 +1112,41 @@ public final class LindverCombatController {
             int skill=getCurrentSkillId(lindver);
             if(selected<12 && skill==selected+2)recordCoverage(lindver,Integer.toString(skill));
             if(selected==13 && skill==-1)recordCoverage(lindver,"MELEE");
+            if(!lindver.isPhaseFiveShadow()){
+                var after=SkillCoverageData.load(data.getCompound(SkillCoverageData.TAG),lindver.getUUID());
+                String name=LindverSkillSelectionRules.coverageSkill(selected);
+                if(after.uses(name)==coverage.uses(name))after.failed(name,"NATIVE_START_REJECTED");
+                data.put(SkillCoverageData.TAG,SkillCoverageData.save(after,lindver.getUUID()));
+            }
         }
+    }
+
+    private static boolean startUltimateWithCoverage(ServerLevel level,LindverEntity boss,LivingEntity target){
+        if(boss.isPhaseFiveShadow()||com.bich.shenron.command.ForceSkillTest.active(boss))
+            return LindverUltimateLaserSystem.start(level,boss,target);
+        var data=boss.getPersistentData();var coverage=SkillCoverageData.load(data.getCompound(SkillCoverageData.TAG),boss.getUUID());
+        coverage.offered("14");coverage.attempted("14");
+        boolean started=LindverUltimateLaserSystem.start(level,boss,target);
+        if(!started)coverage.failed("14","NATIVE_ULTIMATE_BEGIN_REJECTED");
+        data.put(SkillCoverageData.TAG,SkillCoverageData.save(coverage,boss.getUUID()));return started;
     }
 
     private static void recordCoverage(LindverEntity boss,String skill){
         if(boss.isPhaseFiveShadow()||com.bich.shenron.command.ForceSkillTest.active(boss))return;
         var data=boss.getPersistentData();
         var coverage=SkillCoverageData.load(data.getCompound(SkillCoverageData.TAG),boss.getUUID());
-        coverage.started(skill);
+        coverage.started(skill,boss.level().getGameTime());
+        if(skill.equals("1"))coverage.finished(skill,true,false);
+        if(skill.equals("1"))coverage.finished(skill,true,false);
+        data.put(SkillCoverageData.TAG,SkillCoverageData.save(coverage,boss.getUUID()));
+    }
+
+    /** Called once by native channels when they release their owned state. */
+    public static void recordNativeOutcome(LindverEntity boss,int skill,boolean completed){
+        if(boss.level().isClientSide||boss.isPhaseFiveShadow()||com.bich.shenron.command.ForceSkillTest.active(boss))return;
+        var data=boss.getPersistentData();var coverage=SkillCoverageData.load(data.getCompound(SkillCoverageData.TAG),boss.getUUID());
+        String name=Integer.toString(skill);
+        if(coverage.uses(name)>0)coverage.finished(name,completed,false);
         data.put(SkillCoverageData.TAG,SkillCoverageData.save(coverage,boss.getUUID()));
     }
 
@@ -1773,6 +1833,14 @@ public final class LindverCombatController {
             LindverTacticalAI.behavior(lindver).finished(getCurrentSkillId(lindver),elapsed>=end
                     &&lindver.isAlive()&&!ShenronStunHandler.isStunned(lindver),
                     com.bich.shenron.temporal.TemporalEntityTime.time(lindver));
+            if(!lindver.isPhaseFiveShadow()&&!com.bich.shenron.command.ForceSkillTest.active(lindver)){
+                int id=getCurrentSkillId(lindver);String name=id==-1?"MELEE":Integer.toString(id);
+                var coverage=SkillCoverageData.load(data.getCompound(SkillCoverageData.TAG),lindver.getUUID());
+                // Modes without a shared native finish clock stay unclassified here.
+                if(end>0)coverage.finished(name,elapsed>=end&&lindver.isAlive()
+                        &&!ShenronStunHandler.isStunned(lindver),data.getBoolean(ATTACK_HIT_RAGE_TAG));
+                data.put(SkillCoverageData.TAG,SkillCoverageData.save(coverage,lindver.getUUID()));
+            }
         }
         setModeCooldown(data, finishedMode, com.bich.shenron.temporal.TemporalEntityTime.time(lindver));
         if (finishedMode == ATTACK_AERIAL_ASSAULT)

@@ -251,6 +251,8 @@ public final class LindverUltimateLaserSystem {
         Beam beam = CHANNELS.get(caster.getUUID());
         if (beam != null && beam.caster == caster) {
             CHANNELS.remove(caster.getUUID());
+            LindverCombatController.recordNativeOutcome(caster,14,caster.isAlive()&&!ShenronStunHandler.isStunned(caster)
+                    &&com.bich.shenron.temporal.TemporalEntityTime.time(caster)-beam.started>=LindverUltimateLaserRules.TOTAL_TICKS);
             caster.setNoGravity(beam.previousNoGravity);
             caster.setDeltaMovement(Vec3.ZERO); caster.setXRot(0); caster.fallDistance = 0;
         }

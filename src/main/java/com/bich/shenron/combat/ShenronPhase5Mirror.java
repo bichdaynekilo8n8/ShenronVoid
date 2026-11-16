@@ -117,7 +117,7 @@ public final class ShenronPhase5Mirror {
             }
         }
         java.util.Set<String> leases=new java.util.HashSet<>();
-        collectLeases(caster,leases);
+        collectLeases(caster,leases,skillName);
         if(other!=null)collectLeases(other,leases);
         ShenronBossEntity formation=caster;
         if(caster.isShadowClone()&&caster.getShadowOwnerUUID()!=null
@@ -149,8 +149,14 @@ public final class ShenronPhase5Mirror {
         return ShenronPhase5Rules.sameMirrorSkill(skillName, sibling);
     }
     private static void collectLeases(ShenronBossEntity boss,java.util.Set<String> leases){
-        String active=ShenronPhase2CombatGoal.getActiveSkillName(boss).replace("QUEUED_", "");
-        if(!active.equals("IDLE"))leases.add(active);
+        collectLeases(boss,leases,null);
+    }
+    private static void collectLeases(ShenronBossEntity boss,java.util.Set<String> leases,String starting){
+        String current=ShenronPhase2CombatGoal.getActiveSkillName(boss);
+        String active=current.replace("QUEUED_", "");
+        // Native release revalidates after the pose has claimed this body's cast channel.
+        // That pose is not an existing field. Persistent effects and every sibling lease still count.
+        if(!active.equals("IDLE")&&!current.equals(starting))leases.add(active);
         if(com.bich.shenron.temporal.TemporalDomain.active(boss)||com.bich.shenron.temporal.TemporalDomain.charging(boss))leases.add("TEMPORAL_DOMAIN");
         if(com.bich.shenron.temporal.TemporalDominion.active(boss))leases.add("TEMPORAL_DOMINION");
         if(ShenronAbsoluteCommand.casting(boss))leases.add("ABSOLUTE_COMMAND");

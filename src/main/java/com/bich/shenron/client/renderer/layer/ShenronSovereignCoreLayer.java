@@ -22,12 +22,19 @@ public final class ShenronSovereignCoreLayer extends GeoRenderLayer<ShenronBossE
     public void renderForBone(PoseStack stack, ShenronBossEntity boss, GeoBone bone,
                               RenderType type, MultiBufferSource buffers, VertexConsumer consumer,
                               float partial, int light, int overlay) {
-        if (!"sovereign_core".equals(bone.getName()) || bone.isHidden()
-                || !boss.canUseFullPhase5Skills() || boss.isDeathCinematic() || boss.isDeathLanding()) return;
+        if (bone.isHidden()||!boss.shouldRenderSovereign()||boss.isDeathCinematic()||boss.isDeathLanding())return;
+        if(boss.isPhaseFiveAwakening()&&!boss.canRenderRebirth())return;
+        float time=boss.isPhaseFiveAwakening()?boss.getCinematicTicks(partial):boss.tickCount+partial;
+        float glint=boss.canRenderRebirth()?com.bich.shenron.combat.ShenronCinematicPresentation.armorGlint(bone.getName(),time):0;
+        if(glint>0){
+            stack.pushPose();try{
+                RenderUtil.translateToPivotPoint(stack,bone);
+                deferred.enqueue(stack,pose->ShenronSovereignRenderer.armorLockGlint(pose,buffers,glint));
+            }finally{stack.popPose();}
+        }
+        if(!"sovereign_core".equals(bone.getName()))return;
         stack.pushPose();
         RenderUtil.translateToPivotPoint(stack, bone);
-        float time=boss.isPhaseFiveAwakening()
-                ? boss.getPhaseFiveAwakeningTicks()+partial : boss.tickCount+partial;
         boolean ritual=boss.isPhaseFiveAwakening();
         deferred.enqueue(stack, pose -> ShenronSovereignRenderer.core(pose,buffers,time,ritual));
         stack.popPose();

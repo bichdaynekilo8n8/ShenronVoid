@@ -22,12 +22,27 @@ import software.bernie.geckolib.util.Color;
 
 public class ShenronBossRenderer
         extends GeoEntityRenderer<ShenronBossEntity> {
+    @Override public boolean shouldShowName(ShenronBossEntity entity){return !entity.isPhaseFourSummoning()&&super.shouldShowName(entity);}
     private final DeferredBoneRender deferredBoneRender = new DeferredBoneRender();
+    private final float ordinaryShadowRadius;
+    private final com.bich.shenron.client.renderer.layer.SilverAwakeningVfx silverVfx;
+    private final com.bich.shenron.client.renderer.layer.InvocationAnchorLayer<ShenronBossEntity> invocationAnchors;
+    private final com.bich.shenron.client.renderer.layer.AbyssalAwakeningVfx abyssalVfx;
 
     @Override
     public boolean shouldRender(ShenronBossEntity entity, Frustum frustum,
                                 double cameraX, double cameraY, double cameraZ) {
         if (entity.isPhase4() && !entity.isPhaseFourSummoning()) return false;
+        if(entity.isPhaseFourSummoning()){
+            var body=entity.getInvocationBody();var site=entity.getInvocationGround();
+            var end=body!=null?body.position():site==null?entity.position():net.minecraft.world.phys.Vec3.atBottomCenterOf(site);
+            return entity.distanceToSqr(cameraX,cameraY,cameraZ)<=128*128
+                    &&frustum.isVisible(new net.minecraft.world.phys.AABB(entity.position(),end).inflate(4));
+        }
+        if(entity.isPhase3Awakening())return entity.distanceToSqr(cameraX,cameraY,cameraZ)<=98*98
+                && frustum.isVisible(entity.getBoundingBox().inflate(11*1.2*entity.getScale()+.5));
+        if(entity.isSilverAwakening())return entity.distanceToSqr(cameraX,cameraY,cameraZ)<=96*96
+                && frustum.isVisible(entity.getBoundingBox().inflate(3.5*entity.getScale()));
         if (com.bich.shenron.temporal.TemporalDominion.active(entity))
             return frustum.isVisible(entity.getBoundingBox().inflate(36));
         if(com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(entity)!=null)
@@ -99,15 +114,11 @@ public class ShenronBossRenderer
         if (entity.isFinalRage()) return Color.ofRGBA(255, 155, 190, 255);
         if (entity.isPhaseFiveAwakening()) {
             float opacity = com.bich.shenron.combat.ShenronPhase5Rules.materializationOpacity(
-                    entity.getPhaseFiveAwakeningTicks() + partialTick);
+                    entity.getCinematicTicks(partialTick));
             return Color.ofRGBA(236, 235, 255, Math.round(255.0F * opacity));
         }
         if (entity.isPhaseFourSummoning()) {
-            float fade = Math.max(0.0F, Math.min(1.0F,
-                    (entity.getPhaseFourSummonTicks() + partialTick - 100.0F) / 40.0F));
-            fade = fade * fade * (3.0F - 2.0F * fade);
-            int alpha = Math.max(0, Math.min(255,
-                    Math.round(255.0F * (1.0F - fade))));
+            int alpha=Math.round(255*com.bich.shenron.combat.LindverInvocationRules.ownerAlpha(entity.getCinematicTicks(partialTick)));
             return Color.ofRGBA(236, 223, 255, alpha);
         }
         if (entity.isDeathCharging()) {
@@ -156,6 +167,7 @@ public class ShenronBossRenderer
     public void render(ShenronBossEntity entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
         if (entity.isPhase4() && !entity.isPhaseFourSummoning()) return;
+        this.shadowRadius=entity.isPhaseFourSummoning()?0:ordinaryShadowRadius;
         if (entity.isShadowClone()) buffers = ShadowOpacity.translucent(buffers);
 
         // A boss defeated in the dark End can otherwise look completely black
@@ -172,6 +184,9 @@ public class ShenronBossRenderer
         MultiBufferSource bodyBuffers = capture == null ? buffers : capture.buffers(buffers,
                 getRenderType(entity, getTextureLocation(entity), buffers, partialTick));
         deferredBoneRender.beginFrame();
+        silverVfx.begin(entity,partialTick,poseStack,buffers);
+        invocationAnchors.begin(entity,partialTick,poseStack);
+        abyssalVfx.begin(entity,partialTick,poseStack,buffers);
         try {
             if (!entity.isPhaseFiveAwakening() || entity.getPhaseFiveAwakeningTicks() >= 60)
                 super.render(entity, entityYaw, partialTick, poseStack, bodyBuffers, bodyLight);
@@ -196,12 +211,31 @@ public class ShenronBossRenderer
             EntityRendererProvider.Context context) {
 
         super(context, new ShenronGeoModel());
+        ordinaryShadowRadius=this.shadowRadius;
 
         this.withScale(1.2F, 1.2F);
+        silverVfx=new com.bich.shenron.client.renderer.layer.SilverAwakeningVfx(this,deferredBoneRender);
+        this.addRenderLayer(silverVfx);
+        invocationAnchors=new com.bich.shenron.client.renderer.layer.InvocationAnchorLayer<>(this,deferredBoneRender);
+        this.addRenderLayer(invocationAnchors);
+        abyssalVfx=new com.bich.shenron.client.renderer.layer.AbyssalAwakeningVfx(this,deferredBoneRender);
+        this.addRenderLayer(abyssalVfx);
 
         // The vanilla explosion layer owns the death effect; normal armor
         // glow never overlays the dragon explosion shader.
         this.addRenderLayer(new AutoGlowingGeoLayer<ShenronBossEntity>(this) {
+            @Override public void render(PoseStack stack,ShenronBossEntity boss,
+                    software.bernie.geckolib.cache.object.BakedGeoModel model,RenderType base,
+                    MultiBufferSource buffers,com.mojang.blaze3d.vertex.VertexConsumer buffer,
+                    float partial,int light,int overlay){
+                if(!boss.isSilverAwakening()&&!boss.isPhase3Awakening()){super.render(stack,boss,model,base,buffers,buffer,partial,light,overlay);return;}
+                double weight=boss.isPhase3Awakening()?com.bich.shenron.combat.AbyssalAwakeningRules.glowWeight(boss.getCinematicTicks(partial))
+                        :com.bich.shenron.combat.SilverAwakeningRules.envelope(boss.getCinematicTicks(partial),0,8,194,200);
+                if(weight>=1)return;
+                RenderType type=getRenderType(boss,buffers);if(type==null)return;
+                getRenderer().reRender(model,stack,buffers,boss,type,buffers.getBuffer(type),partial,0xF000F0,overlay,
+                        (Math.round((float)(255*(1-weight)))<<24)|0xFFFFFF);
+            }
             @Override
             protected RenderType getRenderType(
                     ShenronBossEntity boss, MultiBufferSource bufferSource) {

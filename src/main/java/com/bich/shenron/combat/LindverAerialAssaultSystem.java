@@ -243,7 +243,9 @@ public final class LindverAerialAssaultSystem {
         Flight f=FLIGHTS.get(caster.getUUID());
         boolean own=f!=null&&f.caster==caster;
         if(!own&&LindverCombatController.getCurrentSkillId(caster)!=12)return;
-        if(own)FLIGHTS.remove(caster.getUUID());
+        if(own){FLIGHTS.remove(caster.getUUID());
+            LindverCombatController.recordNativeOutcome(caster,12,caster.isAlive()&&!ShenronStunHandler.isStunned(caster)
+                    &&com.bich.shenron.temporal.TemporalEntityTime.time(caster)-f.start>=LindverLateSkillRules.AERIAL_WORLD_TICKS);}
         caster.setDeltaMovement(Vec3.ZERO);caster.setNoGravity(false);caster.fallDistance=0;
         caster.setCombatAnimationActive(false);caster.setLateSkillPose(LindverLateSkillRules.NONE);caster.getNavigation().stop();
     }

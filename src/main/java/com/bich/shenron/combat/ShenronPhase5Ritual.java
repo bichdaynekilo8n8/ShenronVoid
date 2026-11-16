@@ -7,35 +7,33 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 
-/** The existing ritual's server track. All geometry is local, deterministic and harmless. */
+/** Existing server SFX track. The synced remaining counter is still the only ritual clock. */
 public final class ShenronPhase5Ritual {
-    private ShenronPhase5Ritual() {}
-
-    public static void tick(ServerLevel level, ShenronBossEntity boss, int tick) {
-        if (tick == 1) sound(level, boss, ModSounds.SOVEREIGN_FRACTURE.get(), 1.8F, 1.0F);
-        if (tick == 60) sound(level, boss, ModSounds.SOVEREIGN_REBIRTH.get(), 1.6F, 1.0F);
-        if (tick >= 100 && tick < 160 && (tick - 100) % 26 == 0)
-            sound(level, boss, ModSounds.SOVEREIGN_HEARTBEAT.get(), 1.3F, 1.0F);
-        if (tick >= 178 && tick <= 218 && (tick - 178) % 4 == 0)
-            sound(level, boss, ModSounds.SOVEREIGN_ARMOR_LOCK.get(), .65F,
-                    .85F + (tick - 178) * .008F);
-        if (tick == 220) sound(level, boss, SoundEvents.BEACON_POWER_SELECT, 1.5F, .65F);
-        if (tick == 300) sound(level, boss, ModSounds.SOVEREIGN_CHARGE.get(), 1.7F, 1.0F);
-        if (tick == ShenronPhase5Rules.RELEASE) release(level, boss);
+    private ShenronPhase5Ritual() { }
+    public static int heartbeatTick(int index){return 107+26*index;}
+    // Supplied OGG's strongest 10ms RMS window is 80–90ms after start (STB decode).
+    public static int heartbeatCueTick(int index){return heartbeatTick(index)-2;}
+    public static int committedMask(int elapsed){
+        int mask=0;for(int bit=0;bit<19;bit++)if(cueTick(bit)<=elapsed)mask|=1<<bit;return mask;
     }
-
-    private static void sound(ServerLevel level, ShenronBossEntity boss,
-                              SoundEvent sound, float volume, float pitch) {
-        level.playSound(null, boss.getX(), boss.getY() + 1.2D, boss.getZ(),
-                sound, SoundSource.HOSTILE, volume, pitch);
+    private static int cueTick(int bit){return bit==0?1:bit==1?60:bit<=4?heartbeatCueTick(bit-2):bit<=15?178+(bit-5)*4:bit==16?220:bit==17?300:ShenronPhase5Rules.RELEASE;}
+    public static void tick(ServerLevel level,ShenronBossEntity boss,int tick){
+        boss.syncRebirthFarewell(tick);
+        if(tick==1)cue(level,boss,0,ModSounds.SOVEREIGN_FRACTURE.get(),1.8F,1);
+        if(tick==60)cue(level,boss,1,ModSounds.SOVEREIGN_REBIRTH.get(),1.6F,1);
+        for(int i=0;i<3;i++)if(tick==heartbeatCueTick(i))cue(level,boss,2+i,ModSounds.SOVEREIGN_HEARTBEAT.get(),1.3F,1);
+        if(tick>=178&&tick<=218&&(tick-178)%4==0)
+            cue(level,boss,5+(tick-178)/4,ModSounds.SOVEREIGN_ARMOR_LOCK.get(),.65F,.85F+(tick-178)*.008F);
+        if(tick==220)cue(level,boss,16,SoundEvents.BEACON_POWER_SELECT,1.5F,.65F);
+        if(tick==300)cue(level,boss,17,ModSounds.SOVEREIGN_CHARGE.get(),1.7F,1);
+        if(tick==ShenronPhase5Rules.RELEASE)release(level,boss);
     }
-
-    public static void release(ServerLevel level, ShenronBossEntity boss) {
-        // No LightningBolt entity: even visual-only lightning can affect lightning rods.
-        // No explode(), hurt(), knockback(), world-time/weather changes or terrain writes.
-        sound(level, boss, ModSounds.SOVEREIGN_RELEASE.get(), 3.0F, 1.0F);
+    private static void cue(ServerLevel level,ShenronBossEntity boss,int bit,SoundEvent sound,float volume,float pitch){
+        if(!boss.claimRebirthCue(bit))return;
+        var at=bit==0?boss.getRebirthSoulOrigin(0):boss.position().add(0,1.2,0);
+        level.playSound(null,at.x,at.y,at.z,sound,SoundSource.HOSTILE,volume,pitch);
     }
-
-    /** Kept for binary/source compatibility with integrations; cinematic exerts no force. */
-    public static void pullPlayers(ServerLevel level, ShenronBossEntity boss) { }
+    public static void release(ServerLevel level,ShenronBossEntity boss){cue(level,boss,18,ModSounds.SOVEREIGN_RELEASE.get(),3,1);}
+    /** Binary/source compatibility. This cinematic never exerts force. */
+    public static void pullPlayers(ServerLevel level,ShenronBossEntity boss) { }
 }

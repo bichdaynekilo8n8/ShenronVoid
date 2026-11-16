@@ -174,10 +174,12 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
             moveX=predictedPosition.x+radialX*desiredRange+tangentX*ShenronPhase1TacticalRules.STRAFE_STEP;
             moveZ=predictedPosition.z+radialZ*desiredRange+tangentZ*ShenronPhase1TacticalRules.STRAFE_STEP;
         }
-        if(boss.usesTacticalController()&&boss.getCombatBrain().state()==ShenronPhase1TacticalRules.State.REPOSITION){
+        if(boss.usesTacticalController()&&!boss.getCombatBrain().opportunity.positioning()
+                &&boss.getCombatBrain().state()==ShenronPhase1TacticalRules.State.REPOSITION){
             moveX=boss.getX()+tangentX*2.2+radialX;
             moveZ=boss.getZ()+tangentZ*2.2+radialZ;
-        }else if(boss.usesTacticalController()&&boss.getCombatBrain().strategy()==ShenronTacticalRules.Strategy.PRESSURE){
+        }else if(boss.usesTacticalController()&&(boss.getCombatBrain().opportunity.positioning()
+                ||boss.getCombatBrain().strategy()==ShenronTacticalRules.Strategy.PRESSURE)){
             moveX=predictedPosition.x+radialX*desiredRange+tangentX*ShenronPhase1TacticalRules.STRAFE_STEP;
             moveZ=predictedPosition.z+radialZ*desiredRange+tangentZ*ShenronPhase1TacticalRules.STRAFE_STEP;
         }

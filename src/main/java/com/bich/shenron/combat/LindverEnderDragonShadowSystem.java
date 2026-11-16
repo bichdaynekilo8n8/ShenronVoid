@@ -185,6 +185,7 @@ public final class LindverEnderDragonShadowSystem {
         if (data.hasUUID(SHADOW_UUID) && data.getUUID(SHADOW_UUID).equals(shadow.getUUID())) {
             data.putBoolean(ACTIVE, false);
             data.remove(SHADOW_UUID);
+            LindverCombatController.recordNativeOutcome(caster,13,caster.isAlive()&&!ShenronStunHandler.isStunned(caster));
         }
     }
 
@@ -202,6 +203,7 @@ public final class LindverEnderDragonShadowSystem {
         if (caster == null) return;
         CompoundTag data = caster.getPersistentData();
         Entity found = data.hasUUID(SHADOW_UUID) ? level.getEntity(data.getUUID(SHADOW_UUID)) : null;
+        if(data.getBoolean(ACTIVE))LindverCombatController.recordNativeOutcome(caster,13,false);
         clearTags(data); // Invalidate ownership before any callback can re-enter combat.
         if (found instanceof LindverEnderDragonShadowEntity shadow && shadow.isOwnedBy(caster))
             shadow.beginDissolve();

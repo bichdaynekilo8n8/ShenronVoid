@@ -12,9 +12,12 @@ import net.minecraft.core.particles.SimpleParticleType;
 public final class SovereignSoulParticle extends TextureSheetParticle {
     private final double startX,startY,startZ,deltaX,deltaY,deltaZ;
     private final double bend;
+    private final java.lang.ref.WeakReference<com.bich.shenron.entity.ShenronBossEntity> ritualOwner;
     private SovereignSoulParticle(ClientLevel level,double x,double y,double z,
                                   double dx,double dy,double dz,SpriteSet sprites) {
         super(level,x,y,z);
+        var owner=com.bich.shenron.client.event.ShenronAwakeningClientEvents.getRitualBoss();
+        ritualOwner=owner==null?null:new java.lang.ref.WeakReference<>(owner);
         startX=x;startY=y;startZ=z;deltaX=dx;deltaY=dy;deltaZ=dz;
         bend=(random.nextDouble()-.5)*.5;
         lifetime=24;hasPhysics=false;gravity=0;quadSize=.06F;
@@ -23,6 +26,7 @@ public final class SovereignSoulParticle extends TextureSheetParticle {
     }
     @Override
     public void tick() {
+        if(ritualOwner!=null){var owner=ritualOwner.get();if(owner==null||owner.level()!=level||!owner.canRenderRebirth()){remove();return;}}
         xo=x;yo=y;zo=z;
         if(age++>=lifetime) { remove();return; }
         float f=age/(float)lifetime;

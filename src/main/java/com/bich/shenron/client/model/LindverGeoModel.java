@@ -36,6 +36,19 @@ public final class LindverGeoModel extends GeoModel<LindverEntity> {
     public void setCustomAnimations(LindverEntity entity, long instanceId,
                                     AnimationState<LindverEntity> animationState) {
         super.setCustomAnimations(entity, instanceId, animationState);
+        if(entity.isLinkedMaterializing()&&!entity.isDeadOrDying()){
+            for(String name:new String[]{"Head_Molang","Root_Molang"}){
+                var bone=getAnimationProcessor().getBone(name);
+                if(bone!=null){bone.setRotX(0);bone.setRotY(0);bone.setRotZ(0);}
+            }
+            for(int i=0;i<11;i++){
+                var bone=getAnimationProcessor().getBone((i==0?"Tail":"Tail"+(i+1))+"_Dynamics");
+                if(bone!=null){bone.setRotX(0);bone.setRotY(0);bone.setRotZ(0);}
+            }
+            var claw=getAnimationProcessor().getBone("LeftClaw_Root");
+            if(claw!=null){claw.setScaleX(1);claw.setScaleY(1);claw.setScaleZ(1);}
+            return;
+        }
         EntityModelData data = animationState.getData(DataTickets.ENTITY_MODEL_DATA);
         boolean freeLook = !entity.isDeadOrDying() && ((!entity.isCombatAnimationActive()
                 && entity.getMovementState() != com.bich.shenron.combat.LindverMovementPolicy.State.SKILL)

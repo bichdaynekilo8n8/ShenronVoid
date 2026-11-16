@@ -1,0 +1,17 @@
+// Isolated client capture fixture. Opt-in only; never part of the release JAR.
+allprojects {
+    afterEvaluate { project ->
+        if (project.plugins.hasPlugin('net.neoforged.moddev')) {
+            project.sourceSets.main.java.srcDir('src/invocationPreview/java')
+            def mods=project.tasks.register('copyInvocationPreviewRuntime',Copy) {
+                from(project.file('run/mods')) { include '*attributefix*.jar','*bookshelf*.jar','*prickle*.jar' }
+                into(project.file('build/invocation-client/mods'))
+            }
+            project.tasks.named('runClient').configure { dependsOn(mods) }
+            project.neoForge.runs.client.gameDirectory=project.file('build/invocation-client')
+            project.neoForge.runs.client.systemProperty('shenron.preview.startTake',project.findProperty('invocationPreviewStart') ?: '0')
+            project.neoForge.runs.client.programArguments.addAll('--width','960','--height','540',
+                    '--quickPlaySingleplayer','LindverInvocationPreview')
+        }
+    }
+}

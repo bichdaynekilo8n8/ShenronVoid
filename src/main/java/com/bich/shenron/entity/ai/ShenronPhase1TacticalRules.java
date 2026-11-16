@@ -4,6 +4,7 @@ import java.util.UUID;
 
 /** Phase-1 policy and per-boss FSM. No world/entity references or persisted combat queues. */
 public final class ShenronPhase1TacticalRules {
+    public static final int FOLLOW_UP_TICKS=2;
     public static final int SAMPLE_INTERVAL=5, OBSERVE_TICKS=8, RECOVERY_TICKS=14,
             TURN_RECOVERY_TICKS=24, REPOSITION_TICKS=16, COMBO_TIMEOUT=110,
             PULSE_COOLDOWN=90, STRIKE_COOLDOWN=65, TELEPORT_COOLDOWN=160;
@@ -31,6 +32,7 @@ public final class ShenronPhase1TacticalRules {
     private boolean repositionAfterRecovery;
     private Action previous;
     private Action offered;
+    private final com.bich.shenron.combat.TacticalOpportunityPlan opportunity=new com.bich.shenron.combat.TacticalOpportunityPlan();
 
     public ShenronPhase1TacticalRules() { }
     public State state(){return state;}
@@ -44,16 +46,16 @@ public final class ShenronPhase1TacticalRules {
         strikeReady=now+Math.max(0,Math.min(STRIKE_COOLDOWN,strike));
         teleportReady=now+Math.max(0,Math.min(TELEPORT_COOLDOWN,teleport));
     }
-    public double desiredRange(){return combo==Combo.SURVIVAL ? SAFE_HEAL_RANGE+2 : MELEE_SPACING;}
+    public double desiredRange(){return combo==Combo.SURVIVAL ? SAFE_HEAL_RANGE+2 : opportunity.range(MELEE_SPACING);}
     public void reset(){state=State.IDLE;combo=Combo.NONE;teleport=Teleport.NONE;target=null;
-        offered=null;attacks=comboStep=0;repositionAfterRecovery=false;until=expires=pulseReady=strikeReady=teleportReady=0;previous=null;}
+        offered=null;opportunity.reset();attacks=comboStep=0;repositionAfterRecovery=false;until=expires=pulseReady=strikeReady=teleportReady=0;previous=null;}
     private void forgetTarget(){
         long pulse=pulseReady,strike=strikeReady,blink=teleportReady;
         reset();pulseReady=pulse;strikeReady=strike;teleportReady=blink;
     }
     public void lostTarget(){forgetTarget();}
     private void enter(State next,long now,int duration){state=next;until=now+duration;offered=null;teleport=Teleport.NONE;}
-    public void interrupted(long now){combo=Combo.NONE;comboStep=0;attacks=0;repositionAfterRecovery=true;enter(State.RECOVERY,now,RECOVERY_TICKS);}
+    public void interrupted(long now){opportunity.cancel(now);combo=Combo.NONE;comboStep=0;attacks=0;repositionAfterRecovery=true;enter(State.RECOVERY,now,RECOVERY_TICKS);}
 
     /** Sampled observable facts, never client inputs. Every waiting state has a deadline. */
     public void update(Context c,long now,double roll){
@@ -63,6 +65,7 @@ public final class ShenronPhase1TacticalRules {
                 ||!Double.isFinite(c.shield)){forgetTarget();return;}
         if(!c.target.equals(target)){forgetTarget();target=c.target;enter(State.APPROACH,now,0);}
         if(c.busy){state=State.ATTACK;return;}
+        opportunity.update(c.distance,now);
         if(combo!=Combo.NONE&&now>expires){combo=Combo.NONE;comboStep=0;attacks=0;enter(State.REPOSITION,now,REPOSITION_TICKS);}
         if(state==State.ATTACK){interrupted(now);return;} // A goal disappeared without completion.
         if(state==State.RECOVERY){
@@ -82,6 +85,11 @@ public final class ShenronPhase1TacticalRules {
         if(combo==Combo.CHASE&&comboStep==1&&now>=teleportReady){teleport=Teleport.CHASE;return;}
         if((!c.sight||c.distance>14)&&c.distance<=TELEPORT_RANGE&&now>=teleportReady){teleport=c.sight?Teleport.CHASE:Teleport.SIGHT;return;}
         if(!c.sight){state=State.APPROACH;return;}
+        if(combo==Combo.NONE&&c.distance<5&&now>=pulseReady
+                &&coverage.uses("VOID_SLASH")+coverage.uses("ABYSS_STRIKE")>=2+2*coverage.uses("VOID_PULSE"))
+            opportunity.prepare("VOID_PULSE",7,c.distance,now);
+        // Reserve a bounded locomotion window; another melee windup would lock movement again.
+        if(opportunity.active()&&c.distance<5){state=State.APPROACH;return;}
         if(state==State.APPROACH){enter(State.OBSERVE,now,OBSERVE_TICKS);return;}
         if(state==State.OBSERVE&&now<until)return;
         if((combo==Combo.DEFENSE||combo==Combo.CHASE)&&comboStep>=2){
@@ -99,15 +107,15 @@ public final class ShenronPhase1TacticalRules {
         int best=Math.max(slash,Math.max(strike,pulse));
         if(best==0){state=State.APPROACH;return;}
         int covered=coverage.choose(new String[]{"VOID_SLASH","ABYSS_STRIKE","VOID_PULSE"},
-                new int[]{slash,strike,pulse},new boolean[3]);
+                new int[]{slash,strike,pulse},new boolean[3],roll);
         if(covered>=0){offer(Action.values()[covered]);return;}
-        if(slash<best*.65)slash=0;if(strike<best*.65)strike=0;if(pulse<best*.65)pulse=0;
-        int pick=(int)(Math.max(0,Math.min(.999999,Double.isFinite(roll)?roll:0))*(slash+strike+pulse));
-        offer(pick<slash?Action.VOID_SLASH:pick<slash+strike?Action.ABYSS_STRIKE:Action.VOID_PULSE);
+        state=State.APPROACH;
     }
-    private void offer(Action action){offered=action;teleport=Teleport.NONE;}
+    private void offer(Action action){offered=action;teleport=Teleport.NONE;
+        if(action==Action.PHASE1_HEAL)coverage.offered(action.name());}
     public void started(Action action,Context c,long now){
         coverage.started(action.name());
+        opportunity.committed(action.name(),now);
         previous=action;offered=null;state=State.ATTACK;
         if(action!=Action.PHASE1_HEAL)attacks++;
         if(action==Action.VOID_PULSE){pulseReady=now+PULSE_COOLDOWN;
@@ -118,6 +126,11 @@ public final class ShenronPhase1TacticalRules {
     }
     public void finished(long now,boolean escaped){
         if(escaped&&combo==Combo.DEFENSE){combo=Combo.NONE;comboStep=0;}
+        if(!escaped){
+            if(attacks>=2){attacks=0;combo=Combo.NONE;comboStep=0;}
+            repositionAfterRecovery=false;
+            enter(State.OBSERVE,now,FOLLOW_UP_TICKS);return;
+        }
         repositionAfterRecovery=escaped;
         enter(State.RECOVERY,now,attacks>=2?TURN_RECOVERY_TICKS:RECOVERY_TICKS);
     }
@@ -126,7 +139,7 @@ public final class ShenronPhase1TacticalRules {
         if(!landed){interrupted(now);return;}
         if(escape){combo=Combo.SURVIVAL;comboStep=1;expires=now+COMBO_TIMEOUT;}
         else if(combo==Combo.CHASE)comboStep=2;
-        enter(State.OBSERVE,now,OBSERVE_TICKS);
+        enter(State.OBSERVE,now,FOLLOW_UP_TICKS);
     }
 
     public enum Action { VOID_SLASH, ABYSS_STRIKE, VOID_PULSE, PHASE1_HEAL }

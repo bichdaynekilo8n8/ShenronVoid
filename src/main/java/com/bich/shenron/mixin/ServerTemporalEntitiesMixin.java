@@ -22,6 +22,7 @@ public abstract class ServerTemporalEntitiesMixin {
     private void shenron$clock(Entity entity, CallbackInfo ci) {
         if (shenron$substep) return;
         if (TemporalDominion.skip(entity)) {
+            if(entity instanceof ShenronBossEntity boss)boss.advanceCinematicTimeline(true);
             com.bich.shenron.temporal.TemporalEntityTime.skipped(entity);
             // Each passenger has its OWN clock, including when its vehicle is frozen.
             for (Entity passenger : entity.getPassengers()) tickPassenger(entity, passenger);
@@ -80,6 +81,7 @@ public abstract class ServerTemporalEntitiesMixin {
     private void shenron$passengerClock(Entity vehicle, Entity passenger, CallbackInfo ci) {
         if (TemporalDominion.passengerAdvanced(passenger)) { ci.cancel(); return; }
         if (!TemporalDominion.skip(passenger)) return;
+        if(passenger instanceof ShenronBossEntity boss)boss.advanceCinematicTimeline(true);
         com.bich.shenron.temporal.TemporalEntityTime.skipped(passenger);
         for (Entity child : passenger.getPassengers()) tickPassenger(passenger, child);
         ci.cancel();

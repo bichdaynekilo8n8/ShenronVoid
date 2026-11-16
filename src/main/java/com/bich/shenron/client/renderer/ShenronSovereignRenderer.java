@@ -1,5 +1,7 @@
 package com.bich.shenron.client.renderer;
 
+import static com.bich.shenron.client.renderer.ShenronVfxGeometry.*;
+
 import com.bich.shenron.combat.ShenronPhase5Rules;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
@@ -18,16 +20,20 @@ public final class ShenronSovereignRenderer {
 
     public static void render(ShenronBossEntity boss, float partial, PoseStack stack,
                               MultiBufferSource buffers) {
-        if (!boss.canUseFullPhase5Skills() || boss.isDeathCinematic()
+        if (!boss.shouldRenderSovereign() || boss.isDeathCinematic()
                 || boss.isDeathLanding() || boss.isDeathCharging()) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || boss.distanceToSqr(mc.player) > 96*96) return;
+        if (mc.player == null) return;
         boolean ritual = boss.isPhaseFiveAwakening();
+        if(ritual&&!boss.canRenderRebirth())return;
         if (!ritual && !boss.hasShield()) return;
-        double time = ritual ? Math.min(400, boss.getPhaseFiveAwakeningTicks() + partial)
+        double time = ritual ? boss.getCinematicTicks(partial)
                 : boss.tickCount + partial;
-        int segments = boss.distanceToSqr(mc.player) < 32*32 ? 64 : 32;
-        VertexConsumer out = buffers.getBuffer(RenderType.dragonRays());
+        double distance=boss.distanceToSqr(ritual?mc.gameRenderer.getMainCamera().getPosition():mc.player.position());
+        if(distance>96*96)return;
+        int segments = distance<32*32?64:32;
+        if(ritual){int quality=2-mc.options.particles().get().getId();if(quality==0)segments=16;else if(quality==1)segments=Math.min(32,segments);}
+        VertexConsumer out = buffers.getBuffer(ritual?ShenronVfxGeometry.SILVER:RenderType.dragonRays());
         if (!ritual) {
             // A restrained sovereign halo during combat, rather than retaining the full ritual.
             stack.pushPose();
@@ -39,27 +45,28 @@ public final class ShenronSovereignRenderer {
             stack.popPose();
             return;
         }
-        float t = (float)time;
+        float t = (float)time;if(t>=400)return;
+        Vec3 ground=boss.getRebirthAnchor().subtract(boss.getPosition(partial));
         Vec3 corePosition=coreOffset(boss,partial);
-        if (t < 102) souls(out, stack, t, segments == 64 ? 32 : 16,corePosition);
-        if (t >= 100 && t < 220) {
-            // Heartbeat propagates once per beat as a thin ground wave.
-            double beat = ((t - 100) % 26) / 26.0;
-            stack.pushPose(); stack.translate(0, .07, 0);
-            ring(out, stack, .5 + 3*beat, .018, segments, 0,
-                    argb((int)(95*(1-beat)),VIOLET)); stack.popPose();
+        if (t < 102) souls(out, stack, t, segments == 64 ? 32 : 16,corePosition,boss.getRebirthSoulOrigin(partial).subtract(boss.getPosition(partial)));
+        for(int i=0;i<3;i++){
+            float age=t-com.bich.shenron.combat.ShenronPhase5Ritual.heartbeatTick(i);if(age<0||age>=26)continue;
+            double beat=age/26D;float prominence=1-.75F*ShenronPhase5Rules.between(t,160,178);
+            stack.pushPose();try{stack.translate(ground.x,ground.y+.07,ground.z);
+                ring(out,stack,.5+3*beat,.018,segments,0,argb((int)(95*(1-beat)*prominence),VIOLET));
+            }finally{stack.popPose();}
         }
         if (t >= 214 && t < 400) {
             float appear = ShenronPhase5Rules.between(t,214,240);
             float compress = ShenronPhase5Rules.compression(t);
             float release = ShenronPhase5Rules.between(t,380,395);
             double radius = (2.25 + .25*Math.sin(time*.025)) * (1-.90*compress);
-            double opacity = appear * (1-release);
+            double opacity = appear * (1-release)*(1-.65*ShenronPhase5Rules.between(t,352,376));
             for (int i=0;i<3;i++) {
                 stack.pushPose(); stack.translate(0, 1.3+(i-1)*.65*(1-compress), 0);
                 stack.mulPose(Axis.ZP.rotationDegrees((i-1)*36F));
                 stack.mulPose(Axis.XP.rotationDegrees(i==1?25F:12F));
-                double rotation = time * (i==1 ? -.016 : .012) * (1+i*.15);
+                double rotation = (time-Math.clamp(time-376,0,4)) * (i==1 ? -.016 : .012) * (1+i*.15);
                 double r = radius*(1+i*.13);
                 ring(out,stack,r,.026,segments,rotation,argb((int)(150*opacity),VIOLET));
                 ring(out,stack,r*.91,.012,segments,rotation,argb((int)(115*opacity),SILVER));
@@ -77,18 +84,19 @@ public final class ShenronSovereignRenderer {
         if (t >= 220 && t < 386) {
             int branches = segments==64 ? 5 : 3;
             float envelope=ShenronPhase5Rules.between(t,220,248)
-                    *(1-ShenronPhase5Rules.between(t,380,386));
+                    *(1-ShenronPhase5Rules.between(t,380,386))*(1-.8F*ShenronPhase5Rules.between(t,352,376));
             double pull=ShenronPhase5Rules.compression(t);
             // Only a short arc cluster is visible at a time; phase is deterministic per boss/tick.
-            int frame=(int)(time/3);
+            int frame=(int)((time-Math.clamp(time-376,0,4))/3);
+            int identity=(int)(boss.getUUID().getLeastSignificantBits()^boss.getUUID().getMostSignificantBits())&0xffff;
             for(int i=0;i<branches;i++) {
-                double angle=i*Math.PI*2/branches+frame*.43+boss.getId()*.1;
+                double angle=i*Math.PI*2/branches+frame*.43+identity*.01;
                 double radius=(6+i*.7)*(1-.78*pull);
                 Vec3 start=new Vec3(Math.cos(angle)*radius, 5+(i%3), Math.sin(angle)*radius);
                 Vec3 end=corePosition;
-                bolt(out,stack,start,end,frame*17L+i*173L,.022,argb((int)(185*envelope),SILVER));
+                bolt(out,stack,start,end,frame*17L+i*173L+identity,.022,argb((int)(185*envelope),SILVER));
                 Vec3 branch=start.lerp(end,.45);
-                bolt(out,stack,branch.add(.8,1.2,-.7),branch,frame*11L+i,.012,
+                bolt(out,stack,branch.add(.8,1.2,-.7),branch,frame*11L+i+identity,.012,
                         argb((int)(120*envelope),VIOLET));
             }
         }
@@ -113,16 +121,16 @@ public final class ShenronSovereignRenderer {
             // Outer diameter is exactly 64; secondary ripples remain inside it.
             double radius=ShenronPhase5Rules.WAVE_RADIUS*p;
             int alpha=(int)(215*(1-ShenronPhase5Rules.between(t,390,400)));
-            stack.pushPose(); stack.translate(0,.10,0);
-            ring(out,stack,radius,.09,segments,0,argb(alpha,SILVER));
-            ring(out,stack,radius*.91,.035,segments,0,argb(alpha/2,VIOLET));
+            stack.pushPose(); stack.translate(ground.x,ground.y+.10,ground.z);
+            waveRim(out,stack,radius,.09,segments,argb(alpha,SILVER));
+            waveRim(out,stack,radius*.91,.035,segments,argb(alpha/2,VIOLET));
             if(t<394) {
-                // Subtle rainbow fringe only at the release, never across the whole body.
+                // Silver/violet fringe stays inside the visual envelope.
                 for(int i=0;i<7;i++) {
                     double a=i*Math.PI*2/7;
                     line(out,stack,new Vec3(Math.cos(a)*radius*.96,0,Math.sin(a)*radius*.96),
                             new Vec3(Math.cos(a)*radius,0,Math.sin(a)*radius),.025,
-                            argb(alpha/3,rainbow(i)));
+                            argb(alpha/3,i%3==0?SILVER:i%3==1?VIOLET:0x533073));
                 }
             }
             stack.popPose();
@@ -130,7 +138,7 @@ public final class ShenronSovereignRenderer {
     }
 
     public static Vec3 coreOffset(ShenronBossEntity boss,float partial) {
-        float t=boss.isPhaseFiveAwakening()?Math.min(400,boss.getPhaseFiveAwakeningTicks()+partial):400;
+        float t=boss.isPhaseFiveAwakening()?boss.getCinematicTicks(partial):400;
         var m=new org.joml.Matrix4f();
         // The first four exported joints are root -> pelvis -> waist -> body.
         for(int index=0;index<4;index++) {
@@ -150,7 +158,7 @@ public final class ShenronSovereignRenderer {
         return new Vec3(v.x,v.y,v.z);
     }
 
-    private static void souls(VertexConsumer out,PoseStack stack,float t,int count,Vec3 core) {
+    private static void souls(VertexConsumer out,PoseStack stack,float t,int count,Vec3 core,Vec3 origin) {
         float convergence=ShenronPhase5Rules.between(t,54,100);
         float alpha=ShenronPhase5Rules.between(t,28,42)
                 *(1-ShenronPhase5Rules.between(t,94,102));
@@ -160,9 +168,8 @@ public final class ShenronSovereignRenderer {
             double a=phase+t*(.028+convergence*.04);
             double y=.35+(i%9)*.17;
             y=y*(1-convergence)+core.y*convergence;
-            Vec3 p=new Vec3(Math.cos(a)*r+core.x*convergence,y,Math.sin(a)*r+core.z*convergence);
-            Vec3 q=new Vec3(Math.cos(a-.22)*r+core.x*convergence,y-.12*(1-convergence),
-                    Math.sin(a-.22)*r+core.z*convergence);
+            Vec3 p=new Vec3(origin.x*(1-convergence)+Math.cos(a)*r+core.x*convergence,origin.y*(1-convergence)+y,origin.z*(1-convergence)+Math.sin(a)*r+core.z*convergence);
+            Vec3 q=p.add(-Math.sin(a)*.08*(1-convergence),-.12*(1-convergence),Math.cos(a)*.08*(1-convergence));
             line(out,stack,q,p,.018,argb((int)(200*alpha),i%3==0?SILVER:VIOLET));
             shard(out,stack,p,.035+(i%4)*.008,t*.03+i,argb((int)(220*alpha),SILVER));
         }
@@ -171,6 +178,7 @@ public final class ShenronSovereignRenderer {
     public static void renderFarewell(LindverEntity body,float partial,PoseStack stack,
                                        MultiBufferSource buffers) {
         float t=Math.min(60,body.getFarewellTicks()+partial);
+        if(t>=60)return;
         float crack=ShenronPhase5Rules.between(t,12,32);
         float dissolve=ShenronPhase5Rules.between(t,30,60);
         if(crack<=0)return;
@@ -190,27 +198,15 @@ public final class ShenronSovereignRenderer {
 
     /** Called on the actual chest bone, so the heartbeat cannot slide off the kneeling body. */
     public static void core(PoseStack stack,MultiBufferSource buffers,float t,boolean ritual) {
-        VertexConsumer out=buffers.getBuffer(RenderType.dragonRays());
-        float pulse=ritual?ShenronPhase5Rules.corePulse(t):.45F;
+        VertexConsumer out=buffers.getBuffer(ritual?ShenronVfxGeometry.SILVER:RenderType.dragonRays());
+        float pulse=ritual?com.bich.shenron.combat.ShenronCinematicPresentation.sovereignRingPulse(t):.45F;
         stack.pushPose(); stack.mulPose(Axis.XP.rotationDegrees(90));
         ring(out,stack,.14+.06*pulse,.012,32,t*.03,argb(205,SILVER));
         ring(out,stack,.25+.10*pulse,.008,32,-t*.02,argb(145,VIOLET));
         stack.popPose();
     }
 
-    private static void ring(VertexConsumer out,PoseStack stack,double radius,double width,
-                              int segments,double rotation,int color) {
-        if(radius<=.001 || (color>>>24)==0)return;
-        for(int i=0;i<segments;i++) {
-            double a=rotation+i*Math.PI*2/segments,b=rotation+(i+1)*Math.PI*2/segments;
-            Vec3 p=new Vec3(Math.cos(a)*(radius-width),0,Math.sin(a)*(radius-width));
-            Vec3 q=new Vec3(Math.cos(a)*(radius+width),0,Math.sin(a)*(radius+width));
-            Vec3 r=new Vec3(Math.cos(b)*(radius-width),0,Math.sin(b)*(radius-width));
-            Vec3 s=new Vec3(Math.cos(b)*(radius+width),0,Math.sin(b)*(radius+width));
-            tri(out,stack,p,q,r,color);tri(out,stack,q,s,r,color);
-            tri(out,stack,r,q,p,color);tri(out,stack,r,s,q,color);
-        }
-    }
+
     private static void sigils(VertexConsumer out,PoseStack stack,double radius,int count,
                                 double angle,int color) {
         for(int i=0;i<count;i++) {
@@ -222,16 +218,7 @@ public final class ShenronSovereignRenderer {
             line(out,stack,p.add(side.scale(-.05)),p.add(side.scale(.05)),.010,color);
         }
     }
-    private static void bolt(VertexConsumer out,PoseStack stack,Vec3 a,Vec3 b,long seed,
-                              double width,int color) {
-        Vec3 last=a;
-        for(int i=1;i<=12;i++) {
-            double f=i/12.0;
-            double jitter=Math.sin(i*29.7+seed)*.24*Math.sin(f*Math.PI);
-            Vec3 p=a.lerp(b,f).add(jitter,Math.cos(seed+i*9.3)*.14*Math.sin(f*Math.PI),-jitter*.7);
-            line(out,stack,last,p,width,color);last=p;
-        }
-    }
+
     private static void shard(VertexConsumer out,PoseStack stack,Vec3 p,double size,double angle,int color) {
         Vec3 a=p.add(0,size*2,0),b=p.add(0,-size*2,0);
         Vec3 c=p.add(Math.cos(angle)*size,0,Math.sin(angle)*size);
@@ -239,24 +226,21 @@ public final class ShenronSovereignRenderer {
         tri(out,stack,a,c,b,color);tri(out,stack,a,b,d,color);
         tri(out,stack,b,c,a,color);tri(out,stack,d,b,a,color);
     }
-    private static void line(VertexConsumer out,PoseStack stack,Vec3 a,Vec3 b,double width,int color) {
-        Vec3 delta=b.subtract(a);
-        if(delta.lengthSqr()<1.0E-10)return;
-        Vec3 side=delta.cross(Math.abs(delta.y)>delta.length()*.95?new Vec3(1,0,0):new Vec3(0,1,0))
-                .normalize().scale(width);
-        tri(out,stack,a.add(side),a.subtract(side),b.add(side),color);
-        tri(out,stack,a.subtract(side),b.subtract(side),b.add(side),color);
-        tri(out,stack,b.add(side),a.subtract(side),a.add(side),color);
-        tri(out,stack,b.add(side),b.subtract(side),a.subtract(side),color);
-    }
-    private static void tri(VertexConsumer out,PoseStack stack,Vec3 a,Vec3 b,Vec3 c,int color) {
-        out.addVertex(stack.last(),(float)a.x,(float)a.y,(float)a.z).setColor(color);
-        out.addVertex(stack.last(),(float)b.x,(float)b.y,(float)b.z).setColor(color);
-        out.addVertex(stack.last(),(float)c.x,(float)c.y,(float)c.z).setColor(color);
-    }
+
+
     private static int argb(int a,int rgb) { return (Math.max(0,Math.min(255,a))<<24)|rgb; }
-    private static int rainbow(int i) {
-        return switch(i) {case 0->0xFF85AD;case 1->0xFFCC99;case 2->0xFFF2B0;case 3->0xB4F4D0;
-            case 4->0xA4E4FF;case 5->0xADA7FF;default->0xE2A8FF;};
+    /** Radius is the outside edge, including the strip thickness. Never creates a hitbox. */
+    private static void waveRim(VertexConsumer out,PoseStack stack,double outside,double halfWidth,int n,int color){
+        outside=Math.min(ShenronPhase5Rules.WAVE_RADIUS,outside);double width=Math.min(halfWidth,outside/2);
+        ring(out,stack,outside-width,width,n,0,color);
+    }
+    public static void armorLockGlint(PoseStack stack,MultiBufferSource buffers,float amount){
+        var out=buffers.getBuffer(ShenronVfxGeometry.SILVER);int tint=argb(Math.round(150*amount),0xF4F0FF);
+        stack.pushPose();try{stack.mulPose(Axis.XP.rotationDegrees(90));ring(out,stack,.22+.08*(1-amount),.008,16,0,tint);}
+        finally{stack.popPose();}
+        if(amount>.5)for(int i=0;i<4;i++){
+            double a=i*Math.PI/2;Vec3 p=new Vec3(Math.cos(a)*.12,Math.sin(a)*.12,-.01);
+            line(out,stack,Vec3.ZERO,p,.006,tint);
+        }
     }
 }

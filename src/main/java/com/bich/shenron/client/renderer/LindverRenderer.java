@@ -13,9 +13,13 @@ import software.bernie.geckolib.util.Color;
 
 /** Render only Lindver as the winged Ender-themed figure, never vanilla Wardens. */
 public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
+    @Override public boolean shouldShowName(LindverEntity entity){return !entity.isLinkedMaterializing()&&!entity.isPhaseFourFarewell()&&super.shouldShowName(entity);}
+    private final com.bich.shenron.client.renderer.layer.DeferredBoneRender invocationDeferred=new com.bich.shenron.client.renderer.layer.DeferredBoneRender();
+    private final com.bich.shenron.client.renderer.layer.InvocationAnchorLayer<LindverEntity> invocationAnchors;
     public LindverRenderer(EntityRendererProvider.Context context) {
         super(context, new LindverGeoModel());
         this.shadowRadius = 0.8F;
+        invocationAnchors=new com.bich.shenron.client.renderer.layer.InvocationAnchorLayer<>(this,invocationDeferred);this.addRenderLayer(invocationAnchors);
         this.addRenderLayer(new com.bich.shenron.client.renderer.layer.LindverFarewellLayer(this));
     }
 
@@ -56,8 +60,9 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
             return super.getRenderColor(entity, partialTick, packedLight);
         float progress = entity.getSummonProgress(partialTick);
         progress = progress * progress * (3.0F - 2.0F * progress);
-        int alpha = Math.max(8, Math.min(255, Math.round(progress * 255.0F)));
-        return Color.ofRGBA(226, 208, 255, alpha);
+        int alpha = Math.max(entity.isLinkedMaterializing()?0:8, Math.min(255, Math.round(progress * 255.0F)));
+        float silhouette=entity.isLinkedMaterializing()?com.bich.shenron.combat.LindverInvocationRules.silhouette(entity.getMaterializationTicks(partialTick)):0;
+        return Color.ofRGBA(Math.round(226+(38-226)*silhouette),Math.round(208+(24-208)*silhouette),Math.round(255+(61-255)*silhouette),alpha);
     }
 
     @Override
@@ -74,10 +79,13 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
 
         progress = progress * progress * (3.0F - 2.0F * progress);
 
-        float scale = entity.isSummoning()
+        float scale = entity.isSummoning()&&!entity.isPhaseFourFarewell()&&!entity.isPhaseFiveShadow()
                 ? 0.72F + 0.28F * progress
                 : 1.0F;
 
+        invocationDeferred.beginFrame();invocationAnchors.begin(entity,partialTick,poseStack);
+        this.shadowRadius=entity.isLinkedMaterializing()?.8F*progress:.8F;
+        if(entity.isPhaseFourFarewell())this.shadowRadius*=com.bich.shenron.combat.ShenronPhase5Rules.farewellOpacity(entity.getFarewellTicks()+partialTick);
         poseStack.pushPose();
 
         poseStack.scale(scale, scale, scale);
@@ -86,16 +94,18 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
         // GeckoLib already applies (180 - bodyYaw). A second 180 here reverses
         // both the face and forward locomotion relative to the server's hit arc.
 
-        super.render(
+        try {super.render(
                 entity,
                 yaw,
                 partialTick,
                 poseStack,
                 buffers,
-                entity.isSummoning() ? 0xF000F0 : packedLight
+                entity.isSummoning()||entity.isPhaseFourFarewell() ? 0xF000F0 : packedLight
         );
 
-        poseStack.popPose();
+        } catch(RuntimeException|Error error){invocationDeferred.discard();throw error;}
+        finally{poseStack.popPose();}
+        invocationDeferred.flush();
         LindverUltimateLaserRenderer.render(entity, partialTick, poseStack, buffers);
         if (entity.isPhaseFourFarewell())
             ShenronSovereignRenderer.renderFarewell(entity, partialTick, poseStack, buffers);
@@ -104,6 +114,11 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
     @Override
     public boolean shouldRender(LindverEntity entity, Frustum frustum,
                                 double cameraX, double cameraY, double cameraZ) {
+        if(entity.isLinkedMaterializing()){
+            var owner=entity.getInvocationOwner();
+            if(owner!=null&&entity.distanceToSqr(cameraX,cameraY,cameraZ)<=128*128)
+                return frustum.isVisible(new net.minecraft.world.phys.AABB(owner.position(),entity.position()).inflate(4));
+        }
         // Large wings may extend beyond the narrow humanoid collision box.
         return (entity.getUltimateLaserPhase() != 0
                 && frustum.isVisible(LindverUltimateLaserRenderer.bounds(entity)))

@@ -19,6 +19,12 @@ import com.bich.shenron.client.animation.ShenronPhase5Pose;
  */
 public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
 
+    private static final class EntryPose {
+        float[][] last,entry;int ritual;
+    }
+    private final java.util.Map<ShenronBossEntity,EntryPose> p3EntryPoses=new java.util.WeakHashMap<>();
+    private long p3Generation=-1;
+
     private static final String MODID = "shenronvoid";
     private static final int FLOW_FRAMES = 24;
     private static final float CRACK_THRESHOLD = 0.30F;
@@ -134,7 +140,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
             return BROKEN;
         }
 
-        int index = Math.floorMod(entity.tickCount, FLOW_FRAMES);
+        int index = Math.floorMod((entity.isSilverAwakening()||entity.isPhase3Awakening())?(int)entity.getCinematicTicks(0):entity.tickCount, FLOW_FRAMES);
         return entity.getShieldRatio() <= CRACK_THRESHOLD
                 ? CRACK_FRAMES[index]
                 : SHIELD_FRAMES[index];
@@ -148,16 +154,64 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
     @Override
     public void handleAnimations(ShenronBossEntity entity, long instanceId,
                                  AnimationState<ShenronBossEntity> state, float partial) {
+        if(entity.cinematicPoseBoundary()){
+            for(String name:BODY_BONES){
+                var bone=getAnimationProcessor().getBone(name);if(bone==null)continue;
+                var rest=bone.getInitialSnapshot();if(rest==null)continue;
+                bone.setRotX(rest.getRotX());bone.setRotY(rest.getRotY());bone.setRotZ(rest.getRotZ());
+                bone.setPosX(rest.getOffsetX());bone.setPosY(rest.getOffsetY());bone.setPosZ(rest.getOffsetZ());
+                bone.setScaleX(rest.getScaleX());bone.setScaleY(rest.getScaleY());bone.setScaleZ(rest.getScaleZ());
+            }
+        }
         // Preserve a continuous animation clock across 1x -> 3x -> 1x boundaries.
         state.setData(software.bernie.geckolib.constant.DataTickets.TICK,
                 (double) entity.tickCount + entity.temporalRenderPartial(partial) - partial);
         super.handleAnimations(entity, instanceId, state, partial);
+        long generation=com.bich.shenron.client.renderer.layer.AbyssalAwakeningVfx.generation();
+        if(p3Generation!=generation){p3EntryPoses.clear();p3Generation=generation;}
+        if(!entity.isPhase3Awakening()&&!entity.isPhaseFourSummoning()&&entity.getCombatPhase()!=2&&entity.getCombatPhase()!=3){p3EntryPoses.remove(entity);return;}
+        // One presentation owner: blend from this entity's last visible pose, never another boss's cached rig.
+        // Late tracking after t8 samples the authored clip directly instead of replaying the entry blend.
+        if(p3EntryPoses.size()>32)p3EntryPoses.clear();
+        EntryPose saved=p3EntryPoses.computeIfAbsent(entity,ignored->new EntryPose());
+        if(entity.isPhase3Awakening()||entity.isPhaseFourSummoning()){
+            double t=entity.getCinematicTicks(partial);
+            int kind=entity.isPhaseFourSummoning()?4:3;int blend=kind==4?6:8;
+            if(saved.ritual!=kind){saved.entry=t<blend?saved.last:null;if(saved.entry!=null)saved.last=null;}
+            if(saved.entry!=null&&t<blend){
+                float weight=(float)com.bich.shenron.combat.AbyssalAwakeningRules.h(t/blend);
+                for(int i=0;i<BODY_BONES.length;i++){
+                    var bone=getAnimationProcessor().getBone(BODY_BONES[i]);float[] from=saved.entry[i];
+                    if(bone==null||from==null)continue;
+                    bone.setRotX(from[0]+(bone.getRotX()-from[0])*weight);
+                    bone.setRotY(from[1]+(bone.getRotY()-from[1])*weight);
+                    bone.setRotZ(from[2]+(bone.getRotZ()-from[2])*weight);
+                    bone.setPosX(from[3]+(bone.getPosX()-from[3])*weight);
+                    bone.setPosY(from[4]+(bone.getPosY()-from[4])*weight);
+                    bone.setPosZ(from[5]+(bone.getPosZ()-from[5])*weight);
+                }
+            }else saved.entry=null;
+        }else saved.entry=null;
+        saved.ritual=entity.isPhaseFourSummoning()?4:entity.isPhase3Awakening()?3:0;
+        if(saved.last==null)saved.last=new float[BODY_BONES.length][];
+        for(int i=0;i<BODY_BONES.length;i++){
+            var b=getAnimationProcessor().getBone(BODY_BONES[i]);
+            if(b!=null){
+                if(saved.last[i]==null)saved.last[i]=new float[6];float[] v=saved.last[i];
+                v[0]=b.getRotX();v[1]=b.getRotY();v[2]=b.getRotZ();v[3]=b.getPosX();v[4]=b.getPosY();v[5]=b.getPosZ();
+            }
+        }
     }
 
     @Override
     public void setCustomAnimations(ShenronBossEntity entity, long instanceId,
                                     AnimationState<ShenronBossEntity> animationState) {
         super.setCustomAnimations(entity, instanceId, animationState);
+        if(entity.isPhaseFourSummoning()&&entity.isInvocationPaused()&&entity.getPhaseFourSummonTicks()==100){
+            var chest=getAnimationProcessor().getBone("chest");
+            if(chest!=null)chest.setRotX(chest.getRotX()+.6F*DEG_TO_RAD*(float)Math.sin(
+                    (entity.level().getGameTime()+animationState.getPartialTick())*.12));
+        }
 
         // Death must show SHENRON'S BODY, not the void armor shell. All
         // armor meshes and orbiting blades are separate bones in both geo
@@ -186,8 +240,9 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
             }
         }
 
-        float partial = entity.temporalRenderPartial((float) animationState.getPartialTick());
-        float tick = entity.tickCount + partial;
+        float partial = entity.hasCinematicPose() ? (float)animationState.getPartialTick()
+                : entity.temporalRenderPartial((float) animationState.getPartialTick());
+        float tick = (entity.isSilverAwakening()||entity.isPhase3Awakening())?entity.getCinematicTicks(partial):entity.tickCount + partial;
         float speed = entity.getShieldRatio() <= CRACK_THRESHOLD ? 0.20F : 0.105F;
         float radius = entity.getShieldRatio() <= CRACK_THRESHOLD ? 9.3F : 7.6F;
 
@@ -226,12 +281,12 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         // already anatomically bounded; clamping it here flattened the kneel,
         // shoulder spread and roar into a stiff robot-like motion.
         var sword=com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(entity);
-        if (!entity.isAwakening() && !entity.isDeathCinematic()
+        if (!entity.hasCinematicPose() && !entity.isDeathCinematic()
                 && !entity.isDeathCharging() && sword==null) stabilizeHumanoidRig();
         if (entity.isDeathCharging()) applyDeathChargePose(entity, partial);
         if (entity.isDeathCinematic()) applyLyingDeathPose(entity, partial);
         if (entity.isPhaseFiveAwakening()) {
-            float ritualTick = Math.min(400.0F, entity.getPhaseFiveAwakeningTicks() + partial);
+            float ritualTick = entity.getCinematicTicks(partial);
             for (int i = 0; i < ShenronPhase5Pose.BONES.length; i++) {
                 var bone = getAnimationProcessor().getBone(ShenronPhase5Pose.BONES[i]);
                 if (bone == null) continue;
@@ -291,7 +346,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
 
     private void applySovereignArmor(ShenronBossEntity entity, float partial) {
         boolean ritual = entity.isPhaseFiveAwakening();
-        float t = ritual ? Math.min(400.0F, entity.getPhaseFiveAwakeningTicks() + partial) : 400;
+        float t = ritual ? entity.getCinematicTicks(partial) : 400;
         boolean armored = !entity.isDeathCinematic() && !entity.isDeathLanding()
                 && (ritual || entity.hasShield() || entity.isDeathCharging() || entity.isPhase5());
         for (String name : ARMOR_BONES) {
@@ -336,8 +391,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         var core = getAnimationProcessor().getBone("sovereign_core");
         if (core != null) {
             core.setHidden(entity.isDeathCinematic() || entity.isDeathLanding() || t < 98);
-            float scale = ritual ? .75F + .40F * ShenronPhase5Rules.corePulse(t)
-                    + .25F * ShenronPhase5Rules.compression(t) : 1;
+            float scale = ritual ? com.bich.shenron.combat.ShenronCinematicPresentation.sovereignCoreScale(t) : 1;
             core.setScaleX(scale); core.setScaleY(scale); core.setScaleZ(scale);
         }
         for (String name : new String[]{"sovereign_eye_left", "sovereign_eye_right"}) {

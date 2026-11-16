@@ -1,14 +1,17 @@
 allprojects {
     afterEvaluate { project ->
         if (project.plugins.hasPlugin('net.neoforged.moddev')) {
+            def directorSeed=project.findProperty('directorSeed') ?: '0'
+            def runtime=project.file("build/coverage-director-gametest-${directorSeed}")
             project.sourceSets.main.java.srcDir('src/coverageTest/java')
             project.sourceSets.main.resources.srcDir('src/commandTest/resources')
             def mods=project.tasks.register('copyCoverageRuntime',Copy) {
                 from(project.file('run/mods')) { include '*attributefix*.jar','*bookshelf*.jar','*prickle*.jar' }
-                into(project.file('build/coverage-gametest/mods'))
+                into(new File(runtime,'mods'))
             }
             project.tasks.named('runGameTestServer').configure { dependsOn(mods) }
-            project.neoForge.runs.gameTestServer.gameDirectory=project.file('build/coverage-gametest')
+            project.neoForge.runs.gameTestServer.gameDirectory=runtime
+            project.neoForge.runs.gameTestServer.systemProperty('shenron.director.seed',directorSeed.toString())
         }
     }
 }

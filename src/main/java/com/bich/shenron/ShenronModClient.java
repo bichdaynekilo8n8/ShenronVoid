@@ -17,6 +17,9 @@ public class ShenronModClient {
         modEventBus.addListener(ModClientEvents::registerRenderers);
         modEventBus.addListener(ModClientEvents::registerParticles);
         modEventBus.addListener(ShenronModClient::onClientSetup);
+        modEventBus.addListener(com.bich.shenron.client.renderer.layer.SilverAwakeningVfx::reloadListeners);
+        modEventBus.addListener(com.bich.shenron.client.renderer.layer.AbyssalAwakeningVfx::reloadListeners);
+        modEventBus.addListener(com.bich.shenron.client.renderer.LindverInvocationRenderer::reloadListeners);
         // Allows NeoForge to create a config screen for this mod's configs.
         // The config screen is accessed by going to the Mods screen > clicking on your mod > clicking on config.
         // Do not forget to add translations for your config options to the en_us.json file.

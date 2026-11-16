@@ -83,7 +83,7 @@ public final class ShenronBossMusicHandler {
         }
 
         // Retain the Phase-4 bed until the release; do not announce Phase 5 at tick zero.
-        int audiblePhase = boss.isPhaseFiveAwakening()
+        int audiblePhase = boss.isPhaseFourSummoning()&&boss.getPhaseFourSummonTicks()<120?3:boss.isPhaseFiveAwakening()
                 && boss.getPhaseFiveAwakeningTicks() < 380 ? 4 : boss.getCombatPhase();
         int group = availableGroup(mc, audiblePhase);
         if (currentTrack == null || ShenronMusicRules.shouldRestart(
@@ -114,6 +114,9 @@ public final class ShenronBossMusicHandler {
         private int age;
         private int fadeOutTicks = -1;
         private float retireVolume;
+        private float abyssalGain=1,abyssalRecoveryStart=1;
+        private int abyssalRecovery=16;
+        private boolean wasAbyssal;
 
         private BossTrack(ShenronBossEntity boss, int group, long startedAt) {
             super(soundFor(group), SoundSource.RECORDS, RandomSource.create());
@@ -135,6 +138,7 @@ public final class ShenronBossMusicHandler {
         @Override
         public void tick() {
             Minecraft mc = Minecraft.getInstance();
+            if(mc.isPaused()&&(boss.isPhase3Awakening()||wasAbyssal||abyssalRecovery<16))return;
             if (mc.level == null || mc.player == null || !mc.player.isAlive()
                     || mc.player.isSpectator() || boss.level() != mc.level
                     || boss.isRemoved() || !boss.isAlive()) {
@@ -148,6 +152,22 @@ public final class ShenronBossMusicHandler {
                 return;
             }
             this.volume = .85F * Math.min(1.0F, ++age / 40.0F);
+            if(boss.getCombatPhase()!=3){abyssalGain=1;wasAbyssal=false;abyssalRecovery=16;}
+            if(boss.isPhase3Awakening()){
+                abyssalGain=com.bich.shenron.combat.AbyssalAwakeningRules.music(boss.getCinematicTicks(0));
+                wasAbyssal=true;abyssalRecovery=0;
+            }else if(wasAbyssal){
+                wasAbyssal=false;abyssalRecoveryStart=abyssalGain;abyssalRecovery=0;
+            }
+            if(!boss.isPhase3Awakening()&&abyssalRecovery<16)
+                abyssalGain=abyssalRecoveryStart+(1-abyssalRecoveryStart)*(float)com.bich.shenron.combat.AbyssalAwakeningRules.h(++abyssalRecovery/16D);
+            this.volume*=abyssalGain;
+            if(boss.isPhaseFourSummoning()){
+                float t=boss.getCinematicTicks(0);
+                float mix=group==1?(t<120?1-.85F*(float)com.bich.shenron.combat.LindverInvocationRules.smooth((t-60)/40):.15F+.85F*(float)com.bich.shenron.combat.LindverInvocationRules.smooth((t-120)/20))
+                        :(float)com.bich.shenron.combat.LindverInvocationRules.smooth((t-120)/20);
+                this.volume*=mix;
+            }
             if (boss.isPhaseFiveAwakening()) {
                 float t = boss.getPhaseFiveAwakeningTicks();
                 float duck = 1.0F - .78F * com.bich.shenron.combat.ShenronPhase5Rules.between(t, 0, 60);

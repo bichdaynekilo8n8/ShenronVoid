@@ -28,8 +28,10 @@ class LindverAssassinBehaviorTest {
         assertFalse(b.eligible(1,c(10,98,0,true,false,false,0),10));
     }
     @Test void swordChainSlashHasRecoveryAndCanBeCancelled(){
-        var b=brain();b.started(5,10);b.finished(5,true,114);assertEquals(4,b.next());assertFalse(b.ready(120));
-        b.observe(c(10,0,0,true,false,false,0),false,130);assertEquals(CombatState.REPOSITION,b.state());
+        var b=brain();b.started(5,10);b.finished(5,true,114);assertEquals(4,b.next());
+        assertFalse(b.ready(114+LindverSkillSelectionRules.FOLLOW_UP_TICKS-1));
+        assertTrue(b.ready(114+LindverSkillSelectionRules.FOLLOW_UP_TICKS));
+        b.observe(c(10,0,0,true,false,false,0),false,130);assertEquals(CombatState.OBSERVE,b.state());
         b.observe(c(10,0,0,true,false,false,0),false,145);b.observe(c(10,0,0,true,false,false,0),false,155);
         assertTrue(b.ready(155));b.started(4,155);assertEquals(CombatState.CHAIN,b.state());
         b.finished(4,true,249);assertEquals(2,b.next());b.interrupted(250);assertEquals(0,b.next());

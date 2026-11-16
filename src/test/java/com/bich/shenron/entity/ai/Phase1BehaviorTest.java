@@ -30,7 +30,8 @@ class Phase1BehaviorTest {
         assertEquals(Action.PHASE1_HEAL,brain.offered());
         brain.started(Action.PHASE1_HEAL,close,30);brain.finished(54,false);
         brain.update(c(2,true,0,true,false,false,.5,false),80,0);
-        assertNull(brain.offered());
+        assertNotNull(brain.offered(),"a completed heal can immediately return to legal offense");
+        assertNotEquals(Action.PHASE1_HEAL,brain.offered());
     }
     @Test void chaseHasATimeLimitAndNeverForcesAnOutOfRangeSlash(){
         var brain=new ShenronPhase1TacticalRules();var fleeing=c(12,false,0,true,false,true,1,false);
@@ -49,14 +50,19 @@ class Phase1BehaviorTest {
         brain.finished(32,true);assertEquals(Combo.NONE,brain.combo());assertEquals(State.RECOVERY,brain.state());
         brain.update(blocking,40,0);assertNull(brain.offered());
     }
-    @Test void twoAttacksAlwaysYieldARecoveryAndEveryStateCanReset(){
+    @Test void successfulAttacksChainWithoutLosingPulsePreparationAndCanReset(){
         var brain=new ShenronPhase1TacticalRules();var close=c(1.5,true,0,true,false,false,1,false);
         choose(brain,close,0);brain.started(Action.VOID_SLASH,close,10);brain.finished(26,false);
-        brain.update(close,45,0);brain.update(close,65,0);brain.update(close,75,0);
-        assertEquals(Action.VOID_SLASH,brain.offered());brain.started(Action.VOID_SLASH,close,75);brain.finished(91,false);
-        for(int now=95;now<145;now+=5){brain.update(close,now,0);assertNull(brain.offered());}
+        brain.update(close,27,0);assertNull(brain.offered(),"brief follow-up boundary remains");
+        brain.update(close,28,0);assertNotNull(brain.offered());
+        brain.started(brain.offered(),close,28);brain.finished(44,false);
+        brain.update(close,45,0);assertNull(brain.offered());assertEquals(7,brain.desiredRange());
+        var ranged=c(7,false,0,true,false,false,1,false);
+        brain.update(ranged,46,0);brain.update(ranged,54,0);
+        assertEquals(Action.VOID_PULSE,brain.offered(),"fast follow-ups still create a ranged opening");
         brain.update(null,150,0);assertEquals(State.IDLE,brain.state());
-        brain.update(close,155,0);assertEquals(State.OBSERVE,brain.state());
+        brain.update(close,155,0);assertEquals(State.APPROACH,brain.state());
+        assertEquals(7,brain.desiredRange(),"persistent history resumes a bounded Pulse opportunity");
         brain.interrupted(156);assertEquals(State.RECOVERY,brain.state());
         brain.update(close,200,0);brain.update(close,220,0);brain.update(close,235,0);
         assertNotEquals(State.ATTACK,brain.state());
