@@ -3,7 +3,7 @@
   "entity.shenronvoid.shenron_boss": "Shenron - Void Watcher",
   "item.shenronvoid.shenron_spawn_egg": "Shenron Spawn Egg",
   "boss.shenronvoid.lindver_phase4": "Lindver",
-  "boss.shenronvoid.name": "Shenron",
+  "boss.shenronvoid.name": "%s",
   "boss.shenronvoid.armor_marker": "",
   "boss.shenronvoid.status.idle": "Idle",
   "boss.shenronvoid.status.combat": "In Combat",

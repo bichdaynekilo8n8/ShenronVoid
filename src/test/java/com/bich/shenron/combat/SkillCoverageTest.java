@@ -7,6 +7,20 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SkillCoverageTest {
+    @Test void everyLegalSkillDebutsPromptlyEvenAgainstAPreparedHighWeightFavorite(){
+        String[] pool=Arrays.stream(ShenronPhase5Rules.commandNames()).filter(s->!s.isEmpty())
+                .map(s->s.toUpperCase(Locale.ROOT)).toArray(String[]::new);
+        int[] weights=new int[pool.length];Arrays.fill(weights,1);weights[0]=100000;
+        for(int seed=0;seed<16;seed++){
+            SkillCoverage coverage=new SkillCoverage();Random random=new Random(seed);
+            for(int turn=0;turn<pool.length*2;turn++){
+                int pick=coverage.choose(pool,weights,new boolean[pool.length],random.nextDouble(),pool[0]);
+                coverage.started(pool[pick]);
+            }
+            for(String skill:pool)assertTrue(coverage.uses(skill)>0,"starved legal skill "+skill+" seed="+seed);
+            assertTrue(coverage.longestStreak()<=2,"a favorite cannot monopolize the cast channel");
+        }
+    }
     // Keep the previous IDE/Gradle method filter valid and verify old four-miss save data.
     @Test void fourMissesReserveNextEligibleOpeningAndFailedStartKeepsDebt(){
         SkillCoverage c=new SkillCoverage();String[] pool={"basic","rare"};int[] weights={10000,1};

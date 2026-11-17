@@ -90,8 +90,8 @@ class Phase1BehaviorTest {
     @Test void cooldownsSurviveTargetLossAndReloadWithoutSavingAnActiveCombo(){
         var brain=new ShenronPhase1TacticalRules();var fleeing=c(12,false,0,true,false,true,1,false);
         choose(brain,fleeing,0);brain.started(Action.VOID_PULSE,fleeing,10);brain.finished(34,false);
-        var delays=brain.cooldowns(35);assertEquals(65,delays.pulse());
-        brain.update(null,36,0);assertEquals(64,brain.cooldowns(36).pulse());
+        var delays=brain.cooldowns(35);assertEquals(29,delays.pulse());
+        brain.update(null,36,0);assertEquals(28,brain.cooldowns(36).pulse());
         var restored=new ShenronPhase1TacticalRules();restored.restoreCooldowns(0,delays.pulse(),0,0);
         assertEquals(State.IDLE,restored.state());assertEquals(Combo.NONE,restored.combo());
         restored.update(fleeing,0,0);restored.update(fleeing,10,0);

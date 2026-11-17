@@ -1,0 +1,37 @@
+// Opt-in GD02 verification. No verification classes or server settings enter the release JAR.
+allprojects {
+    afterEvaluate { project ->
+        if (project.plugins.hasPlugin('net.neoforged.moddev')) {
+            project.sourceSets.main.java.srcDir('src/realmTest/java')
+            def runtime=project.file(project.findProperty('realmRuntimeDir') ?: 'build/unknown-realm-gd02-server-v3')
+            def setup=project.tasks.register('prepareUnknownRealmSmoke', Copy) {
+                from(project.file('run/mods')) { include '*attributefix*.jar','*bookshelf*.jar','*prickle*.jar' }
+                into(new File(runtime,'mods'))
+                doLast {
+                    runtime.mkdirs()
+                    new File(runtime,'eula.txt').text='eula=true\n'
+                    new File(runtime,'server.properties').text='online-mode=false\nserver-ip=127.0.0.1\nserver-port=25589\nlevel-name=world\nlevel-seed=3812402\nview-distance=2\nsimulation-distance=2\nspawn-protection=0\nmax-tick-time=180000\n'
+                }
+            }
+            project.neoForge.runs {
+                unknownRealmSmoke {
+                    server()
+                    gameDirectory=runtime
+                    systemProperty 'shenron.unknownRealmSmoke','true'
+                    systemProperty 'shenron.altarSmoke',project.findProperty('altarSmoke') ?: 'false'
+                    programArgument '--nogui'
+                }
+            }
+            def verificationLog=new File(runtime,'logs/latest.log')
+            project.tasks.named('runUnknownRealmSmoke').configure {
+                dependsOn(setup)
+                doLast {
+                    def result=verificationLog.exists()?verificationLog.text:''
+                    if(result.contains('UNKNOWN_REALM_GD02_FAIL') || !(result.contains('UNKNOWN_REALM_GD02_FIRST_BOOT_PASS')
+                            ||result.contains('UNKNOWN_REALM_GD02_RESTART_PASS')||result.contains('UNKNOWN_REALM_GD02_ALREADY_VERIFIED')))
+                        throw new GradleException('GD02 dedicated verification did not pass; inspect '+verificationLog)
+                }
+            }
+        }
+    }
+}

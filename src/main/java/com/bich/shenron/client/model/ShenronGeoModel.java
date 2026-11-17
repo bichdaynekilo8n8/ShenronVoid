@@ -18,6 +18,8 @@ import com.bich.shenron.client.animation.ShenronPhase5Pose;
  * it works alongside AutoGlowingGeoLayer on GeckoLib 4.8.4.
  */
 public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
+    private final com.bich.shenron.client.animation.ShenronAwakeningGazePose awakeningGaze =
+            new com.bich.shenron.client.animation.ShenronAwakeningGazePose();
 
     private static final class EntryPose {
         float[][] last,entry;int ritual;
@@ -154,6 +156,8 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
     @Override
     public void handleAnimations(ShenronBossEntity entity, long instanceId,
                                  AnimationState<ShenronBossEntity> state, float partial) {
+        awakeningGaze.restore();
+        try {
         if(entity.cinematicPoseBoundary()){
             for(String name:BODY_BONES){
                 var bone=getAnimationProcessor().getBone(name);if(bone==null)continue;
@@ -200,6 +204,10 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
                 if(saved.last[i]==null)saved.last[i]=new float[6];float[] v=saved.last[i];
                 v[0]=b.getRotX();v[1]=b.getRotY();v[2]=b.getRotZ();v[3]=b.getPosX();v[4]=b.getPosY();v[5]=b.getPosZ();
             }
+        }
+        } finally {
+            // Run after P3/P4 entry blending and the absolute P5 pose, including early returns.
+            awakeningGaze.apply(this, entity, partial);
         }
     }
 

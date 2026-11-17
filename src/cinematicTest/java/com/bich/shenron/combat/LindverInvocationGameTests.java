@@ -23,7 +23,8 @@ public final class LindverInvocationGameTests {
         for(int a=-32;a<=32;a++)for(int z=-32;z<=32;z++)h.getLevel().setBlock(at.offset(a,-1,z),Blocks.STONE.defaultBlockState(),2);
         for(int a=(at.getX()-32)>>4;a<=(at.getX()+32)>>4;a++)for(int z=(at.getZ()-32)>>4;z<=(at.getZ()+32)>>4;z++)h.getLevel().setChunkForced(a,z,true);
         var b=ModEntities.SHENRON.get().create(h.getLevel());b.configurePhaseForCommand(3,null);b.setPos(Vec3.atBottomCenterOf(at).add(0,height,0));h.getLevel().addFreshEntity(b);
-        h.assertTrue(b.enterPhaseFourInsteadOfDying(b.damageSources().mobAttack(b)),"natural invocation starts");return b;
+        h.assertTrue(b.enterPhaseFourInsteadOfDying(b.damageSources().mobAttack(b)),"natural invocation starts");
+        h.assertTrue(b.getDisplayedBossHealth()==0&&b.getHealth()==1,"invocation starts at zero HUD with safe HP");return b;
     }
     private static ShenronBossEntity reload(GameTestHelper h,ShenronBossEntity b){
         var tag=b.saveWithoutId(new CompoundTag());if(b.getPhaseFourSummonTicks()==87){tag.remove("InvocationCues");tag.putString("InvocationDimension","minecraft:the_nether");}b.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
@@ -46,10 +47,16 @@ public final class LindverInvocationGameTests {
         h.onEachTick(()->{
             var b=state.b;int t=b.getPhaseFourSummonTicks();var body=b.getPhaseFourLindver();
             if(t<140){
+                CinematicTimelineGameTests.awakeningHealth(h,b,t,140);
                 h.assertTrue(b.position().distanceToSqr(origin)<1e-8,"visible owner never snaps to body");
                 h.assertTrue(b.isNoAi()&&b.isInvulnerable()&&!b.isInvisible(),"owner ritual locks");
                 if(t<100)h.assertTrue(body==null,"no premature Lindver");
                 if(body!=null){
+                    h.assertTrue(Math.abs(body.getHealth()-body.getMaxHealth()*t/140)<.002F,"real Lindver HP joins invocation without a jump");
+                    try {
+                        var bars=LindverCombatController.class.getDeclaredField("SOLO_BARS");bars.setAccessible(true);
+                        h.assertTrue(!((java.util.Map<?,?>)bars.get(null)).containsKey(body.getUUID()),"no second bossbar during invocation");
+                    }catch(ReflectiveOperationException e){throw new AssertionError(e);}
                     if(state.body==null)state.body=body.getUUID();h.assertTrue(state.body.equals(body.getUUID()),"one body UUID");
                     h.assertTrue(body.isSummoning()&&body.isLinkedMaterializing(),"gate held until owner commit");
                     h.assertTrue(ShenronPhase4Controller.findOwner(body)==b,"reciprocal link");
@@ -94,6 +101,7 @@ public final class LindverInvocationGameTests {
             int t=b.getPhaseFourSummonTicks();long now=h.getLevel().getGameTime();
             if(t==100&&state.waiting<0)state.waiting=now;
             if(state.waiting>=0&&!state.ground){
+                h.assertTrue(Math.abs(b.getDisplayedBossHealth()/b.getMaxHealth()-100F/140)<.0001F,"WAIT freezes HP with invocation");
                 h.assertTrue(t==100&&b.getCinematicTicks(.75F)==100,"WAIT holds exact frame 5 seconds");
                 h.assertTrue(b.getPhaseFourLindverUUID()==null&&state.breach==0&&!b.isInvisible(),"no identity or cue while no ground");
                 if(now-state.waiting>=200){state.ground=true;BlockPos floor=b.blockPosition();
@@ -130,7 +138,7 @@ public final class LindverInvocationGameTests {
                 if(h.getLevel().getGameTime()-state.unloaded>=60){reloadBody(h,state.saved);state.resumed=true;}return;
             }
             if(t>=140){var body=b.getPhaseFourLindver();h.assertTrue(state.resumed&&body.getUUID().equals(state.id),"old body restored");
-                h.assertTrue(body.getHealth()==700&&body.getBossShield()==3500,"no recovery or handoff heal");
+                h.assertTrue(body.getHealth()==3600&&body.getBossShield()==3500,"authored awakening completes HP without healing shield");
                 h.assertTrue(!body.isSummoning()&&!body.isNoAi(),"resumes own AI");b.discard();h.succeed();}
         });
     }

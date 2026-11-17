@@ -99,7 +99,7 @@ public final class LindverCombatController {
     private static final int AERIAL_ASSAULT_WEIGHT = 150;
     private static final int ENDER_DRAGON_SHADOW_WEIGHT = 300;
     private static final int POWER_BUFF_WEIGHT = 260;
-    private static final double GROUP_RECOVERY_TICKS = 60.0D;
+    private static final double GROUP_RECOVERY_TICKS = 36.0D;
     private static final double AIR_SLASH_HIT_TICK = 7.0D;
     private static final double TARGET_PERIOD_TICKS = 10.0D;
     private static final double NORMAL_HIT_TICK = 7.0D;
@@ -1217,7 +1217,7 @@ public final class LindverCombatController {
     }
 
     private static int modeCooldownTicks(int mode) {
-        return switch (mode) {
+        int base = switch (mode) {
             case ATTACK_AIR_SLASH -> 70;
             case ATTACK_DRAGON_VOLLEY -> 180;
             case ATTACK_SHADOW_CHAIN, ATTACK_SHADOW_TRAP -> 140;
@@ -1232,6 +1232,8 @@ public final class LindverCombatController {
             case ATTACK_POWER_BUFF -> 320;
             default -> 0;
         };
+        // This cooldown starts after native execution; telegraphs and hit timings stay intact.
+        return base == 0 ? 0 : Math.max(30, Math.round(base * .60F));
     }
 
     private static void rememberAttackChoice(CompoundTag data, int mode) {
@@ -1926,6 +1928,11 @@ public final class LindverCombatController {
     }
 
     private static void updateSoloBossBar(ServerLevel level, LindverEntity lindver) {
+        // The owner publishes the invocation HUD until the tick-140 handoff.
+        if (lindver.isLinkedMaterializing()) {
+            clearBossBars(lindver);
+            return;
+        }
         UUID id = lindver.getUUID();
         boolean phaseFourHud = lindver.isPhaseFourBoss()
                 && lindver.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG);
@@ -1936,8 +1943,7 @@ public final class LindverCombatController {
         Component title = phaseFourHud
                 ? Component.translatable(LindverHudPackets.PHASE_FOUR_MARKER)
                 : Component.literal("Lindver");
-        bar.setName(title.copy().append(" [" + Mth.ceil(lindver.getHealth()) + "/"
-                + Mth.ceil(lindver.getMaxHealth()) + " HP]"));
+        bar.setName(title);
         ServerBossEvent shieldBar = SOLO_SHIELD_BARS.computeIfAbsent(id,
                 ignored -> new ServerBossEvent(Component.literal("Lindver Armor"),
                         BossEvent.BossBarColor.WHITE, BossEvent.BossBarOverlay.PROGRESS));

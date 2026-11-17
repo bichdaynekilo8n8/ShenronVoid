@@ -37,17 +37,17 @@ class ShenronCombatFoundationTest {
         assertEquals(100F, ShenronDamageRules.applyPassiveOneToHealth(incoming, 1000F, 1000F));
     }
 
-    @Test void rageHealthIsMonotonicAndNeverFinishesBeforeTick400() {
+    @Test void rageHealthIsMonotonicAndNeverFinishesBeforeTick900() {
         float previous = 0F;
-        for (int tick = 0; tick <= 400; tick++) {
+        for (int tick = 0; tick <= 900; tick++) {
             float health = RealityRules.rageHealth(6400F, tick);
             assertTrue(Float.isFinite(health) && health >= previous && health <= 6400F);
-            if (tick < 400) assertTrue(health < 6400F);
+            if (tick < 900) assertTrue(health < 6400F);
             previous = health;
         }
         assertEquals(6400F, previous);
-        for (int second = 1; second <= 20; second++)
-            assertEquals(6400F * second * 0.05F, RealityRules.rageHealth(6400F, second * 20), 0.001F);
+        for (int second = 1; second <= 45; second++)
+            assertEquals(6400F * second / 45F, RealityRules.rageHealth(6400F, second * 20), 0.001F);
     }
     @Test void rageInvalidClockCannotPoisonHealthOrBossbar() {
         assertEquals(0F, RealityRules.rageProgress(Double.NaN));

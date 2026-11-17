@@ -3,12 +3,12 @@ package com.bich.shenron.combat;
 /** Pure weighted AI selector: stable order is part of the combat contract. */
 public final class LindverSkillSelectionRules {
     // One observation sample allows the spear fighter to reorient between native channels.
-    public static final int FOLLOW_UP_TICKS=5;
+    public static final int FOLLOW_UP_TICKS=2;
     private LindverSkillSelectionRules() { }
     public enum CombatState { OBSERVE, PURSUE, FLANK, ATTACK, CHAIN, RECOVER, REPOSITION }
     public enum Intent { PURSUE, FLANK, PRESSURE, PUNISH, DISENGAGE, RAGE_PREPARE, ULTIMATE }
-    public static final int SAMPLE_TICKS=5, OBSERVE_TICKS=6, RECOVERY_TICKS=14,
-            REPOSITION_TICKS=10, COMBO_TIMEOUT=320, COMBO_COOLDOWN=360, TRAP_ESCAPE_TICKS=80,
+    public static final int SAMPLE_TICKS=3, OBSERVE_TICKS=3, RECOVERY_TICKS=8,
+            REPOSITION_TICKS=6, COMBO_TIMEOUT=320, COMBO_COOLDOWN=220, TRAP_ESCAPE_TICKS=80,
             AERIAL_OPENING_TICKS=400, SHADOW_WARNING_TICKS=10, FALL_WARNING_TICKS=30;
     public static final double MAX_LEAD=1.2, START_ANGLE=55, AIM_TURN_DEGREES=6, ORB_TURN_DEGREES=8;
     public record Context(java.util.UUID target,double distance,double height,boolean visible,

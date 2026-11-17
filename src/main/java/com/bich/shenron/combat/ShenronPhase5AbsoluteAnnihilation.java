@@ -55,13 +55,15 @@ public final class ShenronPhase5AbsoluteAnnihilation {
 
     public static boolean canStart(ShenronBossEntity boss) {
         if (com.bich.shenron.command.ForceSkillTest.active(boss)) return true;
-        return boss != null && !boss.isFinalRage()
+        return boss != null
                 && boss.level() instanceof ServerLevel && boss.isAlive()
                 && !boss.isRemoved() && boss.canUseFullPhase5Skills()
                 && !boss.isAwakening() && !boss.isDeathCharging()
                 && !boss.isDeathCinematic() && !boss.isDeathLanding()
                 && boss.getMaxHealth() > 0.0F
-                && boss.getHealth() < boss.getMaxHealth() * 0.50F
+                && (boss.isFinalRage() ? RealityRules.rageWindow(boss.getFinalRageTicks(),CHARGE_TICKS,
+                        RealityRules.ragePlayback("ABSOLUTE_ANNIHILATION"),WAVE_TICKS)
+                        : boss.getHealth() < boss.getMaxHealth() * 0.50F)
                 && !boss.isAnnihilationCharging() && !CHARGES.containsKey(boss)
                 && !WAVES.containsKey(boss);
     }
@@ -72,8 +74,10 @@ public final class ShenronPhase5AbsoluteAnnihilation {
         boss.setAnnihilationChargeTicks(1);
         boss.setNoGravity(true);
         boss.setDeltaMovement(Vec3.ZERO);
+        int rate = boss.isFinalRage() ? RealityRules.ragePlayback("ABSOLUTE_ANNIHILATION") : 1;
+        int presentationTicks = (CHARGE_TICKS + rate - 1) / rate;
         level.sendParticles(new ShenronDeathWaveOptions(boss.getId(),
-                        ShenronDeathWaveOptions.ANNIHILATION_CHARGE, CHARGE_TICKS, 0.0F, 6.0F),
+                        ShenronDeathWaveOptions.ANNIHILATION_CHARGE, presentationTicks, 0.0F, 6.0F),
                 boss.getX(), boss.getY(), boss.getZ(), 1, 0, 0, 0, 0);
         level.playSound(null, boss.blockPosition(), SoundEvents.BEACON_ACTIVATE,
                 SoundSource.HOSTILE, 2.0F, 0.42F);

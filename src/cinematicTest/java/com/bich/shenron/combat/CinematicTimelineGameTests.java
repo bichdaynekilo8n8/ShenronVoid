@@ -58,6 +58,30 @@ public final class CinematicTimelineGameTests {
             default->false;
         };
         h.assertTrue(entered,"natural transition handler starts");
+        h.assertTrue(b.getDisplayedBossHealth()==0 && b.getHealth()==1,"exact zero HUD with safe server HP at entry");
+    }
+    static void awakeningHealth(GameTestHelper h,ShenronBossEntity b,int elapsed,int duration) {
+        float expected=b.getMaxHealth()*elapsed/duration;
+        h.assertTrue(Math.abs(b.getDisplayedBossHealth()-expected)<.002F,"linear HUD HP at tick "+elapsed+": "+b.getDisplayedBossHealth()+" expected "+expected);
+        h.assertTrue(Math.abs(b.getHealth()-Math.max(1,expected))<.002F,"real server HP follows awakening at tick "+elapsed);
+        h.assertTrue(b.isAlive()&&!b.isDeadOrDying(),"awakening never enters vanilla death");
+        float hp=b.getHealth();b.enforceCombatIntegrity();
+        h.assertTrue(b.getHealth()==hp,"health integrity accepts authored recovery");
+        if(b.hasCinematicPose()){
+            h.assertTrue(!b.hurt(b.damageSources().mobAttack(b),9999)&&b.getHealth()==hp,"awakening rejects damage");
+            h.assertTrue(b.getTarget()==null,"awakening does not fight");
+        }
+        try {
+            var update=ShenronBossEntity.class.getDeclaredMethod("updateBossBar");update.setAccessible(true);update.invoke(b);
+            var field=ShenronBossEntity.class.getDeclaredField("bossEvent");field.setAccessible(true);
+            var bar=(net.minecraft.server.level.ServerBossEvent)field.get(b);
+            h.assertTrue(bar.getName().getSiblings().isEmpty(),"bossbar has no HP or phase suffix");
+            var name=(net.minecraft.network.chat.contents.TranslatableContents)bar.getName().getContents();
+            h.assertTrue(name.getKey().equals("boss.shenronvoid.name"),"original HUD marker retained");
+            h.assertTrue(name.getArgs().length==1&&name.getArgs()[0].equals(b.isPhase4()?"Lindver":"Shenron"),"only the current fighter name is sent");
+            h.assertTrue(Math.abs(bar.getProgress()-elapsed/(float)duration)<.0001F,"boss packet HP follows committed clock");
+            h.assertTrue(bar.isVisible()==(!b.isPhase4()||b.isPhaseFourSummoning()),"owner HUD only during its ritual or combat");
+        } catch(ReflectiveOperationException e){throw new AssertionError(e);}
     }
     private static void timeline(GameTestHelper h,int phase,int offset,boolean temporal,boolean domain){
         Vec3 at=arena(h,offset);var initial=boss(h,phase-1,at);
@@ -85,10 +109,12 @@ public final class CinematicTimelineGameTests {
             if(phase==5 && !b.isPhase5())return; // Actual native death receipt starts the ritual.
             int elapsed=b.getCinematicElapsed();long now=h.getLevel().getGameTime();
             // Forced chunk tickets can take a frame to become entity-ticking; unloaded work is paused.
-            if(state.start==Long.MIN_VALUE && elapsed==0)return;
+            if(state.start==Long.MIN_VALUE && elapsed==0){awakeningHealth(h,b,0,duration);return;}
             if(state.start==Long.MIN_VALUE)state.start=now-elapsed;
             if(field!=null && TemporalDominion.rate(b)<1)state.slowed=true;
             if(b.hasCinematicPose()){
+                awakeningHealth(h,b,elapsed,duration);
+                h.assertTrue(elapsed>=state.last,"HP never regresses");
                 h.assertTrue(Math.abs(elapsed-(now-state.start))<=1,"cinematic follows world ticks, including temporal skip: "+elapsed+" / "+(now-state.start));
                 h.assertTrue(b.isInvulnerable(),"active cinematic remains protected");
                 if(phase==5){h.assertTrue(b.shouldRenderSovereign(),"ritual render gate opens");
@@ -98,6 +124,7 @@ public final class CinematicTimelineGameTests {
                     state.saved[i]=true;snapshot(h,b);
                     Vec3 position=b.position();var saved=b.saveWithoutId(new CompoundTag());
                     state.b=reload(h,b);
+                    awakeningHealth(h,state.b,elapsed,duration);
                     h.assertTrue(state.b.getCinematicElapsed()==elapsed,"reload at "+(25*(i+1))+"% retains work");
                     h.assertTrue(state.b.position().distanceToSqr(position)<1e-8,"reload retains anchor/position");
                     String anchor=phase==3?"ShenronPhase3AwakeningStartY":phase==5?"ShenronPhase5AwakeningStartY":"ShenronAwakeningStartY";
@@ -111,6 +138,7 @@ public final class CinematicTimelineGameTests {
             h.assertTrue(state.sounds==1,"one-shot milestone not repeated across reload: "+state.sounds);
             h.assertTrue(!b.isInvulnerable() && !b.isInvisible() && !b.isNoAi() && !b.noPhysics,"no stale lifecycle locks");
             h.assertTrue(b.getHealth()==b.getMaxHealth() && b.getShield()==b.getMaxShield(),"baseline handoff HP/shield");
+            h.assertTrue(b.getDisplayedBossHealth()==b.getMaxHealth(),"100 percent HUD at handoff");
             if(phase==2)h.assertTrue(!b.isNoGravity(),"Phase 2 exits grounded");
             if(temporal)h.assertTrue(state.slowed,"real temporal slowdown observed");
             NeoForge.EVENT_BUS.unregister(sound);if(field!=null)field.discard();b.discard();h.succeed();

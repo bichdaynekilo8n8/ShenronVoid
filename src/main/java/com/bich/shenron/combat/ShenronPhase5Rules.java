@@ -4,8 +4,8 @@ package com.bich.shenron.combat;
 public final class ShenronPhase5Rules {
     private ShenronPhase5Rules() {}
 
-    public static final int PLAN_TIMEOUT=260, PLAN_COOLDOWN=300, DEFENSE_WINDOW=240,
-            DEFENSE_OPENING=120, THUNDER_WARNING=10, RAGE_RECOVERY=6;
+    public static final int PLAN_TIMEOUT=260, PLAN_COOLDOWN=180, DEFENSE_WINDOW=240,
+            DEFENSE_OPENING=120, THUNDER_WARNING=10, RAGE_RECOVERY=1;
     public static final int SHIELD_BREAK_DELAY=480, SHIELD_MEND_INTERVAL=10;
     public static final float SHIELD_HIT_CAP=.10F, HEALTH_HIT_CAP=.05F, SHIELD_MEND=2F;
     public static boolean cloneOffense(String skill) {

@@ -48,18 +48,22 @@ public final class ShenronHealthBarOverlay {
     private static final int SHIELD_SOURCE_Y = 107;
 
     private static float pendingHealth = 1.0F;
-    private static float previousHealth = 1.0F;
     private static boolean healthEventPending;
     private static boolean pendingPhaseThree;
-    private static boolean previousPhaseThree;
     private static boolean pendingPhaseFour;
-    private static boolean previousPhaseFour;
-    private static boolean pendingPhaseFive, previousPhaseFive;
+    private static boolean pendingPhaseFive;
 
     private static final Map<UUID, ShieldAnimationState> SHIELD_STATES = new HashMap<>();
     private static int cleanupCounter;
 
     private ShenronHealthBarOverlay() {
+    }
+
+    @SubscribeEvent
+    public static void onLogout(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+        healthEventPending = false;
+        SHIELD_STATES.clear();
+        cleanupCounter = 0;
     }
 
     @SubscribeEvent
@@ -74,15 +78,11 @@ public final class ShenronHealthBarOverlay {
         // Its Y increment is zero, and the following Shield event draws both.
         event.setCanceled(true);
         pendingHealth = sanitize(boss.getProgress());
-        previousHealth = pendingHealth;
         // The server uses this otherwise-hidden vanilla style as a reliable
         // phase marker; color alone is ambiguous during Phase 2 rage.
         pendingPhaseThree = boss.getOverlay() == BossEvent.BossBarOverlay.NOTCHED_20;
-        previousPhaseThree = pendingPhaseThree;
         pendingPhaseFour = boss.getOverlay() == BossEvent.BossBarOverlay.NOTCHED_12;
-        previousPhaseFour = pendingPhaseFour;
         pendingPhaseFive = boss.getOverlay() == BossEvent.BossBarOverlay.NOTCHED_10;
-        previousPhaseFive = pendingPhaseFive;
         healthEventPending = true;
         event.setIncrement(0);
     }
@@ -90,10 +90,12 @@ public final class ShenronHealthBarOverlay {
     /** Called only for Shenron's Shield event; never alters server HP or Shield. */
     static void renderCombined(CustomizeGuiOverlayEvent.BossEventProgress event,
                                float shieldProgress) {
-        float progress = healthEventPending ? pendingHealth : previousHealth;
-        boolean phaseThree = healthEventPending ? pendingPhaseThree : previousPhaseThree;
-        boolean phaseFour = healthEventPending ? pendingPhaseFour : previousPhaseFour;
-        boolean phaseFive = healthEventPending ? pendingPhaseFive : previousPhaseFive;
+        // An orphan Shield event must never reuse another boss's HP or phase.
+        if (!healthEventPending) { event.setIncrement(0); return; }
+        float progress = pendingHealth;
+        boolean phaseThree = pendingPhaseThree;
+        boolean phaseFour = pendingPhaseFour;
+        boolean phaseFive = pendingPhaseFive;
         healthEventPending = false;
         int phase = phaseFive ? 5 : phaseFour ? 4 : phaseThree ? 3 : 1;
         boolean finalRage = false;
@@ -103,9 +105,11 @@ public final class ShenronHealthBarOverlay {
 
         UUID shieldId = event.getBossEvent().getId();
         var client = Minecraft.getInstance();
+        com.bich.shenron.entity.ShenronBossEntity hudOwner = null;
         if (client.level != null) for (var entity : client.level.entitiesForRendering()) {
             if (entity instanceof com.bich.shenron.entity.ShenronBossEntity shenron
                     && shenron.getShieldHudId().filter(shieldId::equals).isPresent()) {
+                hudOwner = shenron;
                 // Each multiplayer bossbar has its own UUID. Read the synced
                 // phase from that specific actor, never from the nearest boss.
                 phase = shenron.getCombatPhase();
@@ -115,13 +119,19 @@ public final class ShenronHealthBarOverlay {
                 if (finalRage)
                     progress = shenron.getFinalRageProgress(
                             event.getPartialTick().getGameTimeDeltaPartialTick(false));
+                else if (shenron.hasCinematicPose())
+                    // Committed metadata gives an exact zero at entry and respects WAIT.
+                    // Vanilla interpolation otherwise retains HP from the previous phase.
+                    progress = sanitize(shenron.getDisplayedBossHealth() / shenron.getMaxHealth());
                 break;
             }
         }
         ShieldAnimationState shieldState = SHIELD_STATES.computeIfAbsent(
                 shieldId, ignored -> new ShieldAnimationState(shield)
         );
-        shieldState.observe(shield, now);
+        // Phase 5's existing rune/shards share the raw impact boundary with its new VFX.
+        // Fill still uses the original interpolated Shield value below.
+        shieldState.observe(phaseFive && hudOwner != null ? sanitize(hudOwner.getShieldRatio()) : shield, now);
 
         GuiGraphics graphics = event.getGuiGraphics();
         int width = Math.max(1, Math.min(HUD_WIDTH, graphics.guiWidth() - 16));
@@ -164,8 +174,9 @@ public final class ShenronHealthBarOverlay {
             renderShieldTrack(graphics, x, y, width, height, shield,
                     shieldState, now, seconds);
 
-            if (phaseFive) renderSovereign(graphics, event.getBossEvent().getId(),
-                    left, right, top, bottom, seconds);
+            if (phaseFive && hudOwner != null) renderSovereign(graphics, hudOwner,
+                    x, y, width, height, left, right, top, bottom, progress, shield,
+                    event.getPartialTick().getGameTimeDeltaPartialTick(false));
             if (phaseThree) {
                 int shieldLeft = x + Math.round(SHIELD_SOURCE_LEFT * width / (float) TEXTURE_WIDTH);
                 int shieldRight = x + Math.round(SHIELD_SOURCE_RIGHT * width / (float) TEXTURE_WIDTH);
@@ -190,31 +201,16 @@ public final class ShenronHealthBarOverlay {
         }
     }
 
-    private static void renderSovereign(GuiGraphics g, UUID shieldBar,
-                                        int left, int right, int top, int bottom, double seconds) {
-        Minecraft mc=Minecraft.getInstance();
-        if(mc.level==null || mc.player==null)return;
-        var boss=mc.level.getEntitiesOfClass(com.bich.shenron.entity.ShenronBossEntity.class,
-                mc.player.getBoundingBox().inflate(96),
-                e->e.isPhase5() && e.getShieldHudId().filter(shieldBar::equals).isPresent())
-                .stream().findFirst().orElse(null);
-        if(boss==null)return;
-        boolean ritual=boss.isPhaseFiveAwakening();
-        float t=ritual?boss.getPhaseFiveAwakeningTicks():400;
-        float pulse=ritual?com.bich.shenron.combat.ShenronPhase5Rules.corePulse(t)
-                :.5F+.5F*(float)Math.sin(seconds*2.0);
-        int alpha=Math.round((ritual?60:30)+70*pulse);
-        // The rail remains empty during awakening: traveling light is an effect, never fake HP.
-        int width=Math.max(1,right-left);
-        for(int i=0;i<3;i++) {
-            double f=(seconds*.24+i/3.0)%1;
-            int x=left+(int)(width*f);
-            g.fill(x,top-1,Math.min(right,x+3),top,(alpha<<24)|0xD4C4FF);
-        }
-        if(ritual && t>=380) {
-            int a=Math.round(120*(1-com.bich.shenron.combat.ShenronPhase5Rules.between(t,380,400)));
-            g.fill(left,top-1,right,bottom+1,(a<<24)|0xEBE5FF);
-        }
+    private static void renderSovereign(GuiGraphics g, com.bich.shenron.entity.ShenronBossEntity boss,
+                                        int x, int y, int width, int height,
+                                        int left, int right, int top, int bottom,
+                                        float health, float armor, float partial) {
+        int armorLeft = x + Math.round(SHIELD_SOURCE_LEFT * width / (float) TEXTURE_WIDTH);
+        int armorRight = x + Math.round(SHIELD_SOURCE_RIGHT * width / (float) TEXTURE_WIDTH);
+        int armorY = y + Math.round(SHIELD_SOURCE_Y * height / (float) TEXTURE_HEIGHT);
+        int runeX = armorLeft - Math.max(3, Math.round(width * 0.045F));
+        ShenronPhase5HudEffects.render(g, boss, x, y, width, height, left, right, top, bottom,
+                armorLeft, armorRight, armorY, runeX, health, armor, partial);
     }
 
     private static float sanitize(float value) {
@@ -309,7 +305,7 @@ public final class ShenronHealthBarOverlay {
         }
     }
 
-    private static void drawArmorRune(GuiGraphics graphics, int x, int y, int alpha) {
+    static void drawArmorRune(GuiGraphics graphics, int x, int y, int alpha) {
         int center = (alpha << 24) | 0xD8FFFF;
         int edge = ((alpha / 2) << 24) | 0x4FE4F4;
         graphics.fill(x, y, x + 1, y + 1, center);

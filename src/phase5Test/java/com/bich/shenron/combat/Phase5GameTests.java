@@ -119,13 +119,13 @@ public final class Phase5GameTests {
         target.hurt(boss.damageSources().mobAttack(boss),10);
         h.assertTrue(Math.abs(targetHealth-target.getHealth()-20)<.1,"outgoing damage doubles exactly once");
         // The raw Giant Sword can legitimately kill even a million-HP dummy.
-        // Preserve a live opponent for the full 400 ticks while recording accepted damage.
+        // Preserve a live opponent for the full 900 ticks while recording accepted damage.
         com.bich.shenron.command.CommandImmortality.set(target,true);
         var timeCaster=ModEntities.SHENRON.get().create(level);timeCaster.configurePhaseForCommand(5,null);
         timeCaster.setPos(boss.position().add(25,0,0));timeCaster.setNoAi(true);timeCaster.setNoGravity(true);level.addFreshEntity(timeCaster);
         h.assertTrue(com.bich.shenron.temporal.TemporalDomain.beginCharge(timeCaster),"external time-stop fixture starts");
         Vec3 origin=boss.position();long start=level.getGameTime();
-        var state=new Object(){ShenronBossEntity current=boss;int moved,casts,hits,lastSecond;long previousHits;boolean resumed;Vec3 last=origin;};
+        var state=new Object(){ShenronBossEntity current=boss;int moved,casts,hits,lastSecond;long previousHits;boolean resumed;Vec3 last=origin;String ending="";};
         h.onEachTick(()->{
             var b=state.current;
             long age=level.getGameTime()-start;
@@ -133,9 +133,10 @@ public final class Phase5GameTests {
             if(b.isFinalRage()) {
                 h.assertTrue(!b.isNoAi()&&!b.isCombatSuppressed(),"AI enabled throughout Rage");
                 h.assertTrue(!b.isBasicAttackMovementLocked(),"ordinary Rage attacks never acquire a movement lock");
+                h.assertTrue(!b.getCombatBrain().opportunity.positioning(),"Rage never waits on a diversity positioning lease");
                 h.assertTrue(com.bich.shenron.temporal.TemporalDominion.rate(b)==1
                         &&!com.bich.shenron.temporal.TemporalDominion.skip(b),"Final Rage cannot be frozen by an external time field");
-                h.assertTrue(b.getFinalRageTicks()<=400,"clock bounded");
+                h.assertTrue(b.getFinalRageTicks()<=900,"clock bounded");
                 float expected=RealityRules.rageHealth(b.getMaxHealth(),b.getFinalRageTicks());
                 h.assertTrue(Math.abs(b.getHealth()-expected)<.01,"server recovery follows clock");
                 b.hurt(b.damageSources().genericKill(),Float.MAX_VALUE);b.setHealth(0);b.die(b.damageSources().genericKill());
@@ -148,31 +149,36 @@ public final class Phase5GameTests {
                 if(!skill.equals("IDLE")||b.isComboAttackActive())state.casts++;
                 // Released projectiles/fields continue offense after their casting pose ends.
                 long acceptedHits=target.getPersistentData().getLong("ShenronImmortalHits");
-                if(b.getFinalRageTicks()>=380&&(!skill.equals("IDLE")||b.isComboAttackActive()||acceptedHits>state.previousHits))state.lastSecond++;
+                if(b.getFinalRageTicks()>=880)state.ending="t="+b.getFinalRageTicks()+" skill="+skill+" distance="+b.distanceTo(target)
+                        +" position="+b.position()+" target="+target.position()+" brain="+b.getCombatBrain().state()
+                        +" plan="+b.getCombatBrain().opportunity.skill()+" special="+b.isSpecialSkillCasting();
+                if(b.getFinalRageTicks()>=880&&(!skill.equals("IDLE")||b.isComboAttackActive()||acceptedHits>state.previousHits))state.lastSecond++;
                 state.previousHits=acceptedHits;
                 if(b.getFinalRageTicks()%20==0){
                     b.setTarget(target);
                     target.setPos(at.getX()+Math.sin(age*.03)*12,at.getY()+2,at.getZ()+Math.cos(age*.03)*12);
                 }
-                if(b.getFinalRageTicks()==200&&!state.resumed){
+                if(b.getFinalRageTicks()==450&&!state.resumed){
                     CompoundTag tag=b.saveWithoutId(new CompoundTag());b.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
                     var restored=ModEntities.SHENRON.get().create(level);restored.load(tag);level.addFreshEntity(restored);
                     restored.setTarget(target);state.current=restored;state.resumed=true;
                     h.assertTrue(restored.isFinalRage()&&!restored.isNoAi(),"reload resumes fighting Rage");
                 }
-                h.assertTrue(age<405,"Rage cannot stall indefinitely");
+                h.assertTrue(age<905,"Rage cannot stall indefinitely");
             } else if(!b.isRemoved()) {
-                h.assertTrue(b.getFinalRageTicks()==400&&b.isCombatSuppressed(),"tick 400 enters existing Death");
+                h.assertTrue(b.getFinalRageTicks()==900&&b.isCombatSuppressed(),"tick 900 enters existing Death");
                 h.assertTrue(!com.bich.shenron.command.ForceSkillTest.start(source,b,"INHERITED_SLASH")
                         &&b.isCombatSuppressed(),"manual test cannot resurrect an active Death Cinematic");
                 h.assertTrue(state.moved>40&&state.casts>30,"sustained pursuit and ordinary skills");
-                h.assertTrue(state.lastSecond>0,"offense continues in the final second");
+                h.assertTrue(state.lastSecond>0,"offense continues in the final second: "+state.ending);
+                h.assertTrue(b.getSkillCoverage().uses("CELESTIAL_ANNIHILATION")+b.getSkillCoverage().uses("ABSOLUTE_ANNIHILATION")>0,
+                        "Rage actually commits an offensive Ultimate");
                 h.assertTrue(target.getPersistentData().getLong("ShenronImmortalHits")>0,"Rage attacks reached the native damage pipeline");
                 h.assertTrue(b.saveWithoutId(new CompoundTag()).getBoolean("ShenronFinalRageUsed"),"one-shot latch persists");
                 b.die(b.damageSources().genericKill());h.assertTrue(!b.isFinalRage(),"Death cannot trigger Rage twice");
             } else {
                 h.assertTrue(state.resumed,"reload covered");target.discard();timeCaster.discard();
-                System.out.println("PHASE5_PASS ticks=400 moved="+state.moved+" ordinaryCastTicks="+state.casts);
+                System.out.println("PHASE5_PASS ticks=900 moved="+state.moved+" ordinaryCastTicks="+state.casts);
                 h.succeed();
             }
         });

@@ -1,0 +1,13 @@
+{
+  "type": "shenronvoid:the_unknown_realm",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "biome": "shenronvoid:the_unknown_realm",
+      "lakes": false,
+      "features": false,
+      "structure_overrides": [],
+      "layers": [{ "height": 1, "block": "minecraft:air" }]
+    }
+  }
+}

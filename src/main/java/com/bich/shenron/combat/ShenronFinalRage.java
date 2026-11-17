@@ -40,7 +40,7 @@ public final class ShenronFinalRage {
             // Tracking can briefly stop without an unload (section/visibility changes).
             if (!(l.getEntity(id) instanceof ShenronBossEntity b)) continue;
             if (!b.isFinalRage()) { ids.remove(id); release(l,id); continue; }
-            // Keep this one combatant simulating for its bounded 400-tick lease, even if a player runs away.
+            // Keep this combatant simulating for the bounded Rage duration, even if a player runs away.
             ticket(b,false);
             b.advanceFinalRage();
             if(!b.isFinalRage()){ids.remove(id);release(l,id);}

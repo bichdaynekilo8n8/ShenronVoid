@@ -63,7 +63,7 @@ class Phase5BehaviorTest {
         var b=brain();b.sovereignEvidence(true,false,0);
         for(String passive:List.of("INHERITED_HEAL","SHIELD_RESTORATION","ORBITAL_SHIELDS","REFLECT_SHIELD"))assertFalse(b.eligible(passive,sample(16),false,0,20));
         assertEquals(2.8,b.desiredRange());assertTrue(b.eligible("AIR_SLASH_BARRAGE",sample(16),false,0,20));
-        finish(b,"AIR_SLASH_BARRAGE",false,40);assertFalse(b.ready(41));
+        finish(b,"AIR_SLASH_BARRAGE",false,40);assertFalse(b.ready(40));assertTrue(b.ready(41));
     }
     @Test void defenseChainHasDamageOpportunityAndTargetChangesCancelPlans(){
         var b=brain();b.evidence(false,true);finish(b,"REFLECT_SHIELD",true,40);finish(b,"ORBITAL_SHIELDS",true,80);

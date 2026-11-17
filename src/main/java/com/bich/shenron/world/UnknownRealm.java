@@ -1,0 +1,225 @@
+package com.bich.shenron.world;
+
+import com.bich.shenron.ShenronMod;
+import com.bich.shenron.combat.ServerWorldTasks;
+import com.bich.shenron.world.altar.ShatteredAltarGeneration;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerRespawnPositionEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
+
+import java.util.Set;
+
+/** Data-driven void dimension, safe altar arrival and server-owned player travel. */
+@EventBusSubscriber(modid = ShenronMod.MODID)
+public final class UnknownRealm {
+    public static final ResourceKey<Level> KEY = ResourceKey.create(Registries.DIMENSION,
+            ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, "the_unknown_realm"));
+    public static final BlockPos SPAWN = new BlockPos(0, 1, 0);
+    public static final String PLAYER_DATA = "ShenronVoidUnknownRealm";
+    private UnknownRealm() { }
+
+    @SubscribeEvent public static void load(LevelEvent.Load event) {
+        if (event.getLevel() instanceof ServerLevel level && level.dimension().equals(KEY))
+            ServerWorldTasks.enqueue(level, () -> initialize(level));
+    }
+
+    public static void initialize(ServerLevel level) {
+        if (!level.dimension().equals(KEY)) throw new IllegalArgumentException("Not The Unknown Realm");
+        ShatteredAltarGeneration.ensureArrival(level);
+        var data = UnknownRealmPlatformData.get(level);
+        if (!data.initialized) {
+            // Non-Overworld LevelData is derived from the Overworld. Do not call
+            // setDefaultSpawnPos: it cannot persist a separate spawn and broadcasts globally.
+            // SPAWN is the dimension-local debug arrival point used by enter/reconnect below.
+            data.initialized();
+            ShenronMod.LOGGER.info("[UnknownRealm] Shattered Altar arrival initialized: {}, min_y={}, height={}, spawn={}",
+                    KEY.location(),level.getMinBuildHeight(),level.getHeight(),SPAWN);
+        }
+    }
+
+    public static boolean safe(ServerLevel level, Vec3 point) {
+        if (!Double.isFinite(point.x) || !Double.isFinite(point.y) || !Double.isFinite(point.z)) return false;
+        BlockPos feet=BlockPos.containing(point);
+        if (feet.getY()<=level.getMinBuildHeight() || feet.getY()+2>=level.getMaxBuildHeight()
+                || !level.getWorldBorder().isWithinBounds(feet)) return false;
+        BlockPos floor=feet.below(); BlockState support=level.getBlockState(floor);
+        return support.isFaceSturdy(level,floor,Direction.UP) && harmless(support)
+                && harmless(level.getBlockState(feet)) && harmless(level.getBlockState(feet.above()))
+                && level.noCollision(new AABB(point.x-.31,point.y,point.z-.31,point.x+.31,point.y+1.85,point.z+.31));
+    }
+
+    private static boolean harmless(BlockState state) {
+        return state.getFluidState().isEmpty() && !state.is(BlockTags.FIRE) && !state.is(Blocks.MAGMA_BLOCK)
+                && !state.is(Blocks.CACTUS) && !state.is(Blocks.CAMPFIRE) && !state.is(Blocks.SOUL_CAMPFIRE)
+                && !state.is(Blocks.SWEET_BERRY_BUSH) && !state.is(Blocks.WITHER_ROSE) && !state.is(Blocks.POWDER_SNOW);
+    }
+
+    private static Vec3 nearby(ServerLevel level, Vec3 origin, int radius) {
+        if (safe(level,origin)) return origin;
+        BlockPos center=BlockPos.containing(origin);
+        for(int r=0;r<=radius;r++) for(int x=-r;x<=r;x++) for(int z=-r;z<=r;z++) {
+            if(Math.max(Math.abs(x),Math.abs(z))!=r)continue;
+            for(int step=0;step<=16;step++) {
+                int dy=(step+1)/2*(step%2==0?-1:1);
+                Vec3 candidate=Vec3.atBottomCenterOf(center.offset(x,dy,z));
+                if(safe(level,candidate))return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static ReturnPoint overworldSpawn(MinecraftServer server) {
+        ServerLevel level=server.overworld();BlockPos spawn=level.getSharedSpawnPos();
+        Vec3 close=nearby(level,Vec3.atBottomCenterOf(spawn),16);
+        if(close!=null)return new ReturnPoint(Level.OVERWORLD,close,0,0);
+        for(int r=0;r<=64;r++) for(int x=-r;x<=r;x++) for(int z=-r;z<=r;z++) {
+            if(Math.max(Math.abs(x),Math.abs(z))!=r)continue;
+            Vec3 candidate=Vec3.atBottomCenterOf(level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,spawn.offset(x,0,z)));
+            if(safe(level,candidate))return new ReturnPoint(Level.OVERWORLD,candidate,0,0);
+        }
+        throw new IllegalStateException("No safe return position near the Overworld spawn");
+    }
+
+    /** Called before vanilla changeDimension, including /execute in ... run tp. */
+    private static boolean rememberOrigin(ServerPlayer player) {
+        if(player.level().dimension().equals(KEY))return true;
+        Vec3 point=nearby(player.serverLevel(),player.position(),12);
+        try {
+            ReturnPoint origin=point==null?overworldSpawn(player.getServer())
+                    :new ReturnPoint(player.level().dimension(),point,player.getYRot(),player.getXRot());
+            player.getPersistentData().put(PLAYER_DATA,origin.save());return true;
+        } catch(IllegalStateException failure) {
+            player.sendSystemMessage(Component.literal("Cannot enter The Unknown Realm: no safe return point."));
+            ShenronMod.LOGGER.error("[UnknownRealm] Cannot record return point for {}",player.getUUID(),failure);
+            return false;
+        }
+    }
+
+    @SubscribeEvent public static void travel(EntityTravelToDimensionEvent event) {
+        if(event.getEntity() instanceof ServerPlayer player && event.getDimension().equals(KEY)
+                && !player.level().dimension().equals(KEY) && !rememberOrigin(player))event.setCanceled(true);
+    }
+
+    public static boolean enter(ServerPlayer player) {
+        ServerLevel level=player.getServer().getLevel(KEY);
+        if(level==null){player.sendSystemMessage(Component.literal("The Unknown Realm is missing from the dimension registry."));return false;}
+        initialize(level);
+        Vec3 spawn=nearby(level,Vec3.atBottomCenterOf(SPAWN),8);
+        if(spawn==null) {
+            // Repair only the debug arrival pad. Never modify a vanilla dimension's blocks.
+            for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++) {
+                level.setBlock(new BlockPos(x,SPAWN.getY()-1,z),Blocks.BEDROCK.defaultBlockState(),3);
+                for(int y=SPAWN.getY();y<=SPAWN.getY()+2;y++)level.setBlock(new BlockPos(x,y,z),Blocks.AIR.defaultBlockState(),3);
+            }
+            spawn=Vec3.atBottomCenterOf(SPAWN);
+        }
+        return teleport(player,level,spawn,0,0);
+    }
+
+    public static boolean leave(ServerPlayer player) {
+        if(!player.level().dimension().equals(KEY))return false;
+        return returnToSafety(player);
+    }
+
+    private static boolean returnToSafety(ServerPlayer player) {
+        try {
+            ReturnPoint saved=resolveReturn(player);
+            boolean moved=teleport(player,player.getServer().getLevel(saved.dimension),saved.position,saved.yaw,saved.pitch);
+            if(moved)player.getPersistentData().remove(PLAYER_DATA);
+            return moved;
+        } catch(IllegalStateException failure) {
+            player.sendSystemMessage(Component.literal("No safe return position is available. Ask an administrator to repair the Overworld spawn."));
+            ShenronMod.LOGGER.error("[UnknownRealm] Safe return failed for {}",player.getUUID(),failure);return false;
+        }
+    }
+
+    private static ReturnPoint resolveReturn(ServerPlayer player) {
+        ReturnPoint saved=ReturnPoint.load(player.getPersistentData().getCompound(PLAYER_DATA));
+        ServerLevel destination=saved==null?null:player.getServer().getLevel(saved.dimension);
+        Vec3 position=destination==null?null:nearby(destination,saved.position,12);
+        return position==null?overworldSpawn(player.getServer()):new ReturnPoint(saved.dimension,position,saved.yaw,saved.pitch);
+    }
+
+    private static boolean teleport(ServerPlayer player,ServerLevel destination,Vec3 position,float yaw,float pitch) {
+        player.teleportTo(destination,position.x,position.y,position.z,Set.of(),yaw,pitch);
+        boolean moved=player.serverLevel()==destination && player.position().distanceToSqr(position)<.01;
+        if(moved){player.setDeltaMovement(Vec3.ZERO);player.fallDistance=0;}
+        return moved;
+    }
+
+    @SubscribeEvent public static void clone(PlayerEvent.Clone event) {
+        CompoundTag original=event.getOriginal().getPersistentData();
+        if(event.isWasDeath() && event.getOriginal().level().dimension().equals(KEY))
+            event.getEntity().getPersistentData().remove(PLAYER_DATA);
+        else if(original.contains(PLAYER_DATA))event.getEntity().getPersistentData().put(PLAYER_DATA,original.getCompound(PLAYER_DATA).copy());
+    }
+
+    @SubscribeEvent public static void respawn(PlayerRespawnPositionEvent event) {
+        if(event.isFromEndFight() || !(event.getEntity() instanceof ServerPlayer player)
+                || !player.level().dimension().equals(KEY))return;
+        // Choose the destination before PlayerList creates the new player: no post-respawn
+        // cross-dimension teleport, stale connection.player reference, or respawn loop.
+        ReturnPoint point=resolveReturn(player);
+        event.setDimensionTransition(new DimensionTransition(player.getServer().getLevel(point.dimension),
+                point.position,Vec3.ZERO,point.yaw,point.pitch,DimensionTransition.DO_NOTHING));
+    }
+
+    @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent event) {
+        if(event.getEntity() instanceof ServerPlayer player && player.level().dimension().equals(KEY)) {
+            initialize(player.serverLevel());
+            if(!safe(player.serverLevel(),player.position()))enter(player);
+        }
+    }
+
+    @SubscribeEvent public static void commands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("svrealm")
+                .then(Commands.literal("enter").requires(s->s.hasPermission(2))
+                        .executes(c->enter(c.getSource().getPlayerOrException())?1:0)
+                        .then(Commands.argument("players",EntityArgument.players()).executes(c->{int count=0;
+                            for(var p:EntityArgument.getPlayers(c,"players"))if(enter(p))count++;return count;})))
+                .then(Commands.literal("leave").executes(c->leave(c.getSource().getPlayerOrException())?1:0)
+                        .then(Commands.argument("players",EntityArgument.players()).requires(s->s.hasPermission(2)).executes(c->{int count=0;
+                            for(var p:EntityArgument.getPlayers(c,"players"))if(leave(p))count++;return count;})))
+                .then(Commands.literal("info").requires(s->s.hasPermission(2)).executes(c->{
+                    var level=c.getSource().getServer().getLevel(KEY);
+                    if(level==null){c.getSource().sendFailure(Component.literal("Dimension registry entry missing: "+KEY.location()));return 0;}
+                    c.getSource().sendSuccess(()->Component.literal(KEY.location()+" min_y="+level.getMinBuildHeight()+" height="+level.getHeight()+" spawn="+SPAWN),false);return 1;})));
+    }
+
+    private record ReturnPoint(ResourceKey<Level> dimension,Vec3 position,float yaw,float pitch) {
+        CompoundTag save(){var tag=new CompoundTag();tag.putString("Dimension",dimension.location().toString());
+            tag.putDouble("X",position.x);tag.putDouble("Y",position.y);tag.putDouble("Z",position.z);tag.putFloat("Yaw",yaw);tag.putFloat("Pitch",pitch);return tag;}
+        static ReturnPoint load(CompoundTag tag){
+            ResourceLocation id=ResourceLocation.tryParse(tag.getString("Dimension"));
+            if(id==null||id.equals(KEY.location())||!tag.contains("X")||!tag.contains("Y")||!tag.contains("Z"))return null;
+            double x=tag.getDouble("X"),y=tag.getDouble("Y"),z=tag.getDouble("Z");
+            float yaw=tag.getFloat("Yaw"),pitch=tag.getFloat("Pitch");
+            if(!Double.isFinite(x)||!Double.isFinite(y)||!Double.isFinite(z)||!Float.isFinite(yaw)||!Float.isFinite(pitch))return null;
+            return new ReturnPoint(ResourceKey.create(Registries.DIMENSION,id),new Vec3(x,y,z),yaw,pitch);
+        }
+    }
+}

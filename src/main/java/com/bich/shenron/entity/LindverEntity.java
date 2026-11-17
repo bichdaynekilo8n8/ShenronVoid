@@ -791,10 +791,14 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         if(level().isClientSide)return;
         if(!isLinkedMaterializing()){materializationAnchor=position();materializationFacing=getYRot();materializationGravity=isNoGravity();}
         publishInvocationOwner(owner);entityData.set(DATA_INVOCATION_LINKED,true);beginSummoning(ticks);setNoGravity(true);
+        syncMaterialization(owner);
         for(String controller:new String[]{"lindver_attack","lindver_impale","lindver_parry","lindver_claw"})stopTriggeredAnim(controller,null);
     }
     public void syncMaterialization(ShenronBossEntity owner){
         publishInvocationOwner(owner);entityData.set(DATA_SUMMON_TICKS,Math.clamp(140-owner.getPhaseFourSummonTicks(),1,40));
+        // The owner's existing invocation clock pauses together with materialization.
+        if (!level().isClientSide)
+            setHealth(Math.max(1.0F, getMaxHealth() * Math.clamp(owner.getPhaseFourSummonTicks() / 140.0F, 0.0F, 1.0F)));
     }
     public void moveMaterializationAnchor(Vec3 at){materializationAnchor=at;setPos(at);}
     public void commitMaterialization(){

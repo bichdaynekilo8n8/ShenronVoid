@@ -86,7 +86,7 @@ public final class ShenronSovereignP0Regression {
         }
         check(RealityRules.reflectedRate(0.4, 0.6) > 0.19D,
                 "skill 36 reflects movement without stored modifiers");
-        check(RealityRules.rageHealth(5000, 400) == 5000,
+        check(RealityRules.rageHealth(5000, 900) == 5000,
                 "Final Rage recovers to full without Phase-5 side effects");
         System.out.println("Shenron Sovereign P0: PASS (" + checks + " checks)");
     }

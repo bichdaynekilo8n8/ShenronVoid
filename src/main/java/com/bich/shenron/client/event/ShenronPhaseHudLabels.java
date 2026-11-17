@@ -5,13 +5,6 @@ public final class ShenronPhaseHudLabels {
     private ShenronPhaseHudLabels() { }
 
     public static String title(int phase, boolean finalRage) {
-        if (finalRage) return "SOVEREIGN - FINAL RAGE";
-        return switch (phase) {
-            case 2 -> "SHENRON - PHASE II";
-            case 3 -> "SHENRON - PHASE III";
-            case 4 -> "LINDVER - PHASE IV";
-            case 5 -> "SOVEREIGN - PHASE V";
-            default -> "SHENRON - PHASE I";
-        };
+        return phase == 4 ? "Lindver" : "Shenron";
     }
 }

@@ -33,12 +33,9 @@ public final class ShenronStage6VisualRegression {
         check(!ShenronMusicRules.shouldRestart(true, true, true, false, 39), "retries back off");
         check(ShenronMusicRules.shouldRestart(true, true, true, false, 40), "retry at threshold");
         check(!ShenronMusicRules.shouldRestart(true, true, false, true, 300), "active music stable");
-        check(ShenronPhaseHudLabels.title(1, false).endsWith("I"), "Phase I HUD");
-        check(ShenronPhaseHudLabels.title(2, false).endsWith("II"), "Phase II HUD");
-        check(ShenronPhaseHudLabels.title(3, false).endsWith("III"), "Phase III HUD");
-        check(ShenronPhaseHudLabels.title(4, false).startsWith("LINDVER"), "Lindver HUD");
-        check(ShenronPhaseHudLabels.title(5, false).startsWith("SOVEREIGN"), "Sovereign HUD");
-        check(ShenronPhaseHudLabels.title(5, true).contains("FINAL RAGE"), "Rage HUD");
+        for (int phase = 1; phase <= 5; phase++)
+            check(ShenronPhaseHudLabels.title(phase, false).equals(phase == 4 ? "Lindver" : "Shenron"), "exact HUD name");
+        check(ShenronPhaseHudLabels.title(5, true).equals("Shenron"), "Rage HUD");
 
         check(ShenronVisualBudget.segments(0) == 64, "near full detail");
         check(ShenronVisualBudget.segments(72 * 72) == 64, "detail boundary inclusive");

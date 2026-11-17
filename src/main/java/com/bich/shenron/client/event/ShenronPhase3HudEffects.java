@@ -162,7 +162,7 @@ final class ShenronPhase3HudEffects {
         }
     }
 
-    private static void pixelLine(GuiGraphics graphics, int x0, int y0,
+    static void pixelLine(GuiGraphics graphics, int x0, int y0,
                                   int x1, int y1, int color) {
         int steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
         if (steps == 0) {
@@ -176,7 +176,7 @@ final class ShenronPhase3HudEffects {
         }
     }
 
-    private static int mix(int value) {
+    static int mix(int value) {
         value ^= value >>> 16;
         value *= 0x7feb352d;
         value ^= value >>> 15;

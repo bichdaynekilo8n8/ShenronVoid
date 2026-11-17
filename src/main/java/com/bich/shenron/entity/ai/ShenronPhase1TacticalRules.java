@@ -5,9 +5,9 @@ import java.util.UUID;
 /** Phase-1 policy and per-boss FSM. No world/entity references or persisted combat queues. */
 public final class ShenronPhase1TacticalRules {
     public static final int FOLLOW_UP_TICKS=2;
-    public static final int SAMPLE_INTERVAL=5, OBSERVE_TICKS=8, RECOVERY_TICKS=14,
-            TURN_RECOVERY_TICKS=24, REPOSITION_TICKS=16, COMBO_TIMEOUT=110,
-            PULSE_COOLDOWN=90, STRIKE_COOLDOWN=65, TELEPORT_COOLDOWN=160;
+    public static final int SAMPLE_INTERVAL=3, OBSERVE_TICKS=4, RECOVERY_TICKS=8,
+            TURN_RECOVERY_TICKS=14, REPOSITION_TICKS=8, COMBO_TIMEOUT=110,
+            PULSE_COOLDOWN=54, STRIKE_COOLDOWN=39, TELEPORT_COOLDOWN=96;
     public static final double SAFE_HEAL_RANGE=8, RANGED_RANGE=28, TELEPORT_RANGE=24, MAX_LEAD=2.0,
             MAX_LEAD_DISTANCE=1.25, TURN_RATE=18, START_ANGLE=45, SLASH_HALF_ANGLE=55;
     public static final double MELEE_SPACING=.95, STRAFE_STEP=.25;

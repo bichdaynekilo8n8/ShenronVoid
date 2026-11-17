@@ -12,7 +12,7 @@
   "entity.shenronvoid.shenron_boss": "Shenron - Kẻ Canh Giữ Hư Không",
   "item.shenronvoid.shenron_spawn_egg": "Trứng Triệu Hồi Shenron",
   "boss.shenronvoid.lindver_phase4": "Lindver",
-  "boss.shenronvoid.name": "Shenron",
+  "boss.shenronvoid.name": "%s",
   "boss.shenronvoid.armor_marker": "",
   "boss.shenronvoid.status.idle": "Bình thường",
   "boss.shenronvoid.status.combat": "Đang chiến đấu",

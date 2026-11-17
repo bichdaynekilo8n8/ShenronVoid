@@ -10,6 +10,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ShenronPhaseContractsTest {
     @Test
+    void bossbarNamesContainOnlyTheCurrentFighter() {
+        for (int phase = 1; phase <= 5; phase++)
+            assertEquals(phase == 4 ? "Lindver" : "Shenron",
+                    com.bich.shenron.client.event.ShenronPhaseHudLabels.title(phase, false));
+        assertEquals("Shenron", com.bich.shenron.client.event.ShenronPhaseHudLabels.title(5, true));
+    }
+    @Test
     void eachPhaseRetainsItsIntendedMaximumHealth() {
         assertEquals(1000.0F, ShenronBossEntity.PHASE_ONE_MAX_HEALTH);
         assertEquals(1200.0F, ShenronBossEntity.PHASE_TWO_MAX_HEALTH);
@@ -48,12 +55,12 @@ class ShenronPhaseContractsTest {
     }
 
     @Test
-    void finalRageHealsLinearlyForTwentySecondsAndEndsAtFullHealth() {
-        assertEquals(400, RealityRules.RAGE_TICKS);
+    void finalRageHealsLinearlyForFortyFiveSecondsAndEndsAtFullHealth() {
+        assertEquals(900, RealityRules.RAGE_TICKS);
         assertEquals(1.0F, RealityRules.rageHealth(6400.0F, 0.0D));
-        assertEquals(320.0F, RealityRules.rageHealth(6400.0F, 20.0D));
-        assertEquals(3200.0F, RealityRules.rageHealth(6400.0F, 200.0D));
-        assertEquals(6400.0F, RealityRules.rageHealth(6400.0F, 400.0D));
+        assertEquals(6400F/45, RealityRules.rageHealth(6400.0F, 20.0D), .001F);
+        assertEquals(3200.0F, RealityRules.rageHealth(6400.0F, 450.0D));
+        assertEquals(6400.0F, RealityRules.rageHealth(6400.0F, 900.0D));
         assertEquals(6400.0F, RealityRules.rageHealth(6400.0F, 999.0D));
         assertEquals(1.0F, RealityRules.rageHealth(6400.0F, -20.0D));
     }

@@ -12,8 +12,8 @@ public final class ShenronTacticalRules {
                 OBSERVE_TICKS=ShenronPhase1TacticalRules.OBSERVE_TICKS,
                 RECOVERY_TICKS=ShenronPhase1TacticalRules.RECOVERY_TICKS,
                 REPOSITION_TICKS=ShenronPhase1TacticalRules.REPOSITION_TICKS,
-                COMBO_TICKS=160, COMBO_COOLDOWN=240, CONTROL_GRACE=160,
-                SHADOW_INTERVAL=32, SHADOW_LIFETIME=1800, SLASH_INTERVAL=70;
+                COMBO_TICKS=160, COMBO_COOLDOWN=160, CONTROL_GRACE=160,
+                SHADOW_INTERVAL=32, SHADOW_LIFETIME=1800, SLASH_INTERVAL=44;
         public static final double SAFE_HEAL_RANGE=ShenronPhase1TacticalRules.SAFE_HEAL_RANGE,
                 PREDICTION_TICKS=ShenronPhase1TacticalRules.MAX_LEAD,
                 MAX_LEAD=ShenronPhase1TacticalRules.MAX_LEAD_DISTANCE, AIM_ERROR=.35;
@@ -284,7 +284,7 @@ public final class ShenronTacticalRules {
                 boolean healing,boolean controlled,double angle,boolean busy,boolean counter,long now){
             super.observe(id,s,h,healing,controlled,angle,busy,counter,now);
             if(id==null||s==null){step=Step.ANALYZE;return;}
-            if(rage&&!busy&&(state()==ShenronPhase1TacticalRules.State.REPOSITION
+            if(rage&&!busy&&(state()==ShenronPhase1TacticalRules.State.RECOVERY||state()==ShenronPhase1TacticalRules.State.REPOSITION
                     ||state()==ShenronPhase1TacticalRules.State.OBSERVE))until=Math.min(until,now+2);
             if(now>=decayAt){failures.replaceAll((k,v)->v*.8);decayAt=now+80;}
             if(busy)step=Step.EXECUTE;
@@ -310,7 +310,7 @@ public final class ShenronTacticalRules {
         @Override public double weight(String skill,Situation s,long now){
             double weight=super.weight(skill,s,now)/(1+failures.getOrDefault(skill,0D));
             if(skill.equals(next)&&now<=comboUntil)weight*=2;
-            if(rage)weight*=switch(skill){case "INHERITED_SLASH","AIR_SLASH_BARRAGE","RADIAL_SLASH","GIANT_ARROW","VOID_TELEPORT" -> 3;default -> .6;};
+            if(rage)weight*=1+com.bich.shenron.combat.RealityRules.ragePower(skill)*2;
             if(healing&&skill.equals("REALITY_INVERSION"))weight*=4;
             return weight;
         }

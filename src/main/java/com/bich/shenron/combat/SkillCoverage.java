@@ -86,8 +86,11 @@ public final class SkillCoverage {
     }
     public int choose(String[] skills,int[] weights,boolean[] rare,double roll,String prepared) {
         if(skills.length!=weights.length||skills.length!=rare.length)throw new IllegalArgumentException("pool lengths");
-        int max=0;
-        for(int weight:weights)max=Math.max(max,weight);
+        int max=0,leastUsed=Integer.MAX_VALUE;
+        for(int i=0;i<weights.length;i++){
+            max=Math.max(max,weights[i]);
+            if(weights[i]>0&&state(skills[i]).retry==0)leastUsed=Math.min(leastUsed,uses(skills[i]));
+        }
         if(max==0)return -1;
         decisions=Math.min(Long.MAX_VALUE-1,decisions)+1;
         double best=-1; int winner=-1;
@@ -104,8 +107,12 @@ public final class SkillCoverage {
             double synergy=skills[i].equals(prepared)?(role(skills[i])==Role.ULTIMATE
                     ||skills[i].equals("ABSOLUTE_COMMAND")?4:1.5):0;
             // Time spent blocked accrues bounded recency value, paid only on a real legal opening.
-            double recency=Math.min(3,Math.max(0,decisions-s.lastCommittedDecision)*.04);
-            double score=utility+.12*s.misses+recency+opening+synergy-repeat+.15*noise*utility;
+            double recency=Math.min(4,Math.max(0,decisions-s.lastCommittedDecision)*.06);
+            // Spend a real legal opening on unseen/underused skills before replaying favorites.
+            // Native eligibility, tactical combos and failed-start backoff still apply.
+            double debut=s.uses==0?3:0;
+            double overuse=Math.min(2.5,Math.max(0,s.uses-(long)leastUsed)*.30);
+            double score=utility+.18*s.misses+recency+opening+debut+synergy-repeat-overuse+.15*noise*utility;
             if(score>best){best=score;winner=i;}
             s.misses=Math.min(MAX_MISSES,s.misses+1);
         }

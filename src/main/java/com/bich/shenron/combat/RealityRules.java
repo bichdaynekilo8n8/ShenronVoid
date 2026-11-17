@@ -2,7 +2,7 @@ package com.bich.shenron.combat;
 
 /** Pure arithmetic shared by damage reversal and the one-shot final-rage timeline. */
 public final class RealityRules {
-    public static final int INVERSION_TICKS=140, RAGE_TICKS=400;
+    public static final int INVERSION_TICKS=140, RAGE_TICKS=900, RAGE_PLAYBACK=3;
     private RealityRules() { }
     public static float reflectedDamage(float original,float reduced) {
         if (!Float.isFinite(original) || !Float.isFinite(reduced)) return 0;
@@ -16,10 +16,37 @@ public final class RealityRules {
         return Double.isFinite(result) ? Math.max(0.0D, result) : actual;
     }
     public static float rageProgress(double elapsed) { return Double.isNaN(elapsed) ? 0F : (float)Math.max(0,Math.min(1,elapsed/RAGE_TICKS)); }
-    /** Five percent of maximum health per second for exactly twenty seconds. */
+    /** Linear recovery over the complete forty-five-second last stand. */
     public static float rageHealth(float maximumHealth, double elapsed) {
         if (!Float.isFinite(maximumHealth) || maximumHealth <= 0.0F) return 1.0F;
         return Math.max(1.0F, maximumHealth * rageProgress(elapsed));
+    }
+    public static int ragePlayback(String skill) {
+        return switch(skill) {
+            // These executors advance from Goal ticks, so every release/hit frame is retained.
+            case "INHERITED_SLASH","AIR_SLASH_BARRAGE","GIANT_ARROW","RADIAL_SLASH",
+                 "PHASE3_BEAM","ABSORPTION_PUNISH","ABSOLUTE_ANNIHILATION",
+                 "VOID_TELEPORT","DARK_METEOR","ABYSS_NOVA","COUNTER_BURST" -> RAGE_PLAYBACK;
+            default -> 1; // World-clock channels/entities retain their own synchronized timeline.
+        };
+    }
+    public static boolean rageWindow(int elapsed, int castTicks, int playback, int tailTicks) {
+        return RAGE_TICKS - elapsed >= (castTicks + Math.max(1,playback) - 1) / Math.max(1,playback) + tailTicks;
+    }
+    public static int ragePower(String skill) {
+        return switch(skill) {
+            case "CELESTIAL_ANNIHILATION" -> 6;
+            case "ABSOLUTE_ANNIHILATION" -> 5;
+            case "LINDVER_SHADOW_ULTIMATE" -> 4;
+            case "GIANT_SWORD","GIANT_SHADOW","METEOR_SHOWER","THUNDERSTORM","ABYSS_VORTEX",
+                 "INJURY_PUNCH","THROAT_GRAB","ABYSS_SCYTHE","PHASE3_BEAM" -> 3;
+            case "VOID_TELEPORT","RANDOM_TELEPORT" -> 1;
+            default -> 2;
+        };
+    }
+    public static int restoreRageTicks(int elapsed,int savedDuration) {
+        int duration=savedDuration>0?savedDuration:400;
+        return (int)Math.round(Math.clamp(elapsed/(double)duration,0,1)*RAGE_TICKS);
     }
     public static boolean special(String name) {
         return switch(name) {

@@ -31,8 +31,9 @@ public final class CelestialAnnihilation {
     public static boolean canStart(ShenronBossEntity b){
         if(b==null||b.isShadowClone())return false;
         if (com.bich.shenron.command.ForceSkillTest.active(b)) return true;
-        return b.level() instanceof ServerLevel l&&!b.isFinalRage()&&!b.isShadowClone()&&b.canUseFullPhase5Skills()
-                &&com.bich.shenron.temporal.TemporalDominion.valid(b)&&b.getHealth()<b.getMaxHealth()*.10F
+        return b.level() instanceof ServerLevel l&&!b.isShadowClone()&&b.canUseFullPhase5Skills()
+                &&com.bich.shenron.temporal.TemporalDominion.valid(b)
+                &&(b.isFinalRage()?RealityRules.rageWindow(b.getFinalRageTicks(),IMPACT,1,20):b.getHealth()<b.getMaxHealth()*.10F)
                 &&scene(b)==null&&!CelestialTerrain.get(l).pending(b.getUUID());
     }
     private static CelestialPacket packet(Level level,Scene s,boolean present){return new CelestialPacket(level.dimension().location(),s.owner,s.center,s.start,present);}
