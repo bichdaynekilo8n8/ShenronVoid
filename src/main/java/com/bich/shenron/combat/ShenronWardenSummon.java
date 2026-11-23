@@ -1,5 +1,7 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.AltarEncounter;
+
 import com.bich.shenron.entity.ShenronBossEntity;
 import net.minecraft.util.Unit;
 import net.minecraft.core.BlockPos;
@@ -53,7 +55,7 @@ public final class ShenronWardenSummon {
         if(w.level() instanceof ServerLevel level&&w.getPersistentData().hasUUID(OWNER)){
             Entity owner=level.getEntity(w.getPersistentData().getUUID(OWNER));
             if(!(owner instanceof ShenronBossEntity boss)||!TemporalValid(boss)
-                    ||owner.isAlliedTo(p)||p.isAlliedTo(owner))return false;
+                    ||owner.isAlliedTo(p)||p.isAlliedTo(owner)||!AltarEncounter.affects(owner,p))return false;
         }
         return true;
     }
@@ -75,7 +77,7 @@ public final class ShenronWardenSummon {
                     if(!ground.isFaceSturdy(level,floor,Direction.UP)||!ground.getFluidState().isEmpty()
                             ||ground.is(Blocks.MAGMA_BLOCK)||ground.is(Blocks.CAMPFIRE)||ground.is(Blocks.SOUL_CAMPFIRE))continue;
                     w.moveTo(x,feet.getY(),z,boss.getYRot(),0);
-                    if(!level.noCollision(w)||level.containsAnyLiquid(w.getBoundingBox()))continue;
+                    if(!AltarEncounter.fits(boss,level,w.getBoundingBox())||!level.noCollision(w)||level.containsAnyLiquid(w.getBoundingBox()))continue;
                     boolean overlaps=false;
                     for(Warden other:group)if(other.getBoundingBox().inflate(.25).intersects(w.getBoundingBox())){overlaps=true;break;}
                     if(!overlaps){placed=true;break;}
@@ -96,7 +98,7 @@ public final class ShenronWardenSummon {
             group.add(w);
         }
         List<Warden> added=new ArrayList<>(8);
-        for(Warden w:group){if(!level.addFreshEntity(w)){for(Warden previous:added)previous.discard();return false;}added.add(w);}
+        for(Warden w:group){if(!level.addFreshEntity(AltarEncounter.inherit(boss, w))){for(Warden previous:added)previous.discard();return false;}added.add(w);}
         boss.getPersistentData().putLong(GROUP_UNTIL,level.getGameTime()+GROUP_LIFETIME_TICKS);
         for(Warden w:group){
             Player target=nearest(level,w);

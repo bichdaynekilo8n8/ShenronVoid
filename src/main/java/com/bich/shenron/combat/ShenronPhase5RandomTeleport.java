@@ -52,7 +52,7 @@ public final class ShenronPhase5RandomTeleport {
         target.hurtMarked = true;
         target.hasImpulse = true;
         if (target instanceof Mob mob) mob.getNavigation().stop();
-        ShenronInjuryEffect.apply(target, 200);
+        ShenronInjuryEffect.apply(boss, target, 200);
         visual(level, departure, target, VoidTeleportOptions.DEPARTURE);
         visual(level, departure, target, VoidTeleportOptions.AFTERIMAGE);
         visual(level, target.position(), target, VoidTeleportOptions.ARRIVAL_RING);
@@ -77,15 +77,21 @@ public final class ShenronPhase5RandomTeleport {
             for (int i = 0; i <= 24; i++) {
                 int offset = (i & 1) == 0 ? i / 2 : -(i + 1) / 2;
                 Vec3 point = new Vec3(x, baseY + offset, z);
-                if (safe(level, target, point)) return point;
+                if (safe(level, target, point) && arenaDestination(boss, target, point)) return point;
             }
             // A flying Shenron can still place its target on solid ground below.
             int ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                     column.getX(), column.getZ());
             Vec3 point = new Vec3(x, ground, z);
-            if (safe(level, target, point)) return point;
+            if (safe(level, target, point) && arenaDestination(boss, target, point)) return point;
         }
         return null; // No safe destination: do not move or debuff anyone.
+    }
+
+    private static boolean arenaDestination(ShenronBossEntity boss, LivingEntity target, Vec3 point) {
+        return com.bich.shenron.world.altar.AltarEncounter.affects(boss, target)
+                && com.bich.shenron.world.altar.AltarEncounter.fits(boss, target.level(),
+                        target.getBoundingBox().move(point.subtract(target.position())));
     }
 
     public static boolean safe(ServerLevel level, LivingEntity target, Vec3 point) {

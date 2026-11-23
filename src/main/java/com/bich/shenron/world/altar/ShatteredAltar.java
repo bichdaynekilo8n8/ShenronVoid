@@ -9,7 +9,7 @@ import com.bich.shenron.world.altar.AltarGeometry.Module;
 
 import static com.bich.shenron.world.altar.AltarGeometry.*;
 
-/** Versioned original architecture recipe. GD08 may query it; no restoration is performed. */
+/** Versioned original architecture recipe for legacy arenas. */
 public final class ShatteredAltar {
     public static final int VERSION=1, RADIUS=128, MIN_Y=-32, MAX_Y=64;
     public static final long LAYOUT_SEED=0x534841545445524CL;
@@ -120,6 +120,7 @@ public final class ShatteredAltar {
     public List<Module> modules(){return modules;}
     public List<Island> islands(){return islands;}
     public boolean affects(int cx,int cz){return byChunk.containsKey(key(cx,cz));}
+    java.util.Set<Long> occupiedChunks(){return byChunk.keySet();}
     public Original originalAt(int x,int y,int z){
         if(!inEnvelope(x,y,z))return new Original(Material.AIR,null,VERSION);
         List<Module> candidates=byChunk.getOrDefault(key(x>>4,z>>4),List.of());

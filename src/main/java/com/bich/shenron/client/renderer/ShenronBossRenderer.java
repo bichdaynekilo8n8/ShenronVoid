@@ -7,6 +7,7 @@ import com.bich.shenron.client.renderer.layer.ShenronDragonDeathLayer;
 import com.bich.shenron.client.renderer.layer.ShenronHeldSwordLayer;
 import com.bich.shenron.client.renderer.layer.DeferredBoneRender;
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.world.altar.CovenantTimeline;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
@@ -22,8 +23,10 @@ import software.bernie.geckolib.util.Color;
 
 public class ShenronBossRenderer
         extends GeoEntityRenderer<ShenronBossEntity> {
-    @Override public boolean shouldShowName(ShenronBossEntity entity){return !entity.isPhaseFourSummoning()&&super.shouldShowName(entity);}
+    @Override public boolean shouldShowName(ShenronBossEntity entity){return !entity.isCovenantSummoning()&&!entity.isPhaseFourSummoning()&&super.shouldShowName(entity);}
     private final DeferredBoneRender deferredBoneRender = new DeferredBoneRender();
+    private final com.bich.shenron.client.renderer.layer.InheritedSlashVfx inheritedSlashVfx;
+    private final com.bich.shenron.client.renderer.layer.ShenronScytheLayer scytheLayer;
     private final float ordinaryShadowRadius;
     private final com.bich.shenron.client.renderer.layer.SilverAwakeningVfx silverVfx;
     private final com.bich.shenron.client.renderer.layer.InvocationAnchorLayer<ShenronBossEntity> invocationAnchors;
@@ -32,6 +35,8 @@ public class ShenronBossRenderer
     @Override
     public boolean shouldRender(ShenronBossEntity entity, Frustum frustum,
                                 double cameraX, double cameraY, double cameraZ) {
+        if (entity.isCovenantSummoning()) return entity.distanceToSqr(cameraX, cameraY, cameraZ) <= 112 * 112
+                && frustum.isVisible(entity.getBoundingBox().inflate(3, CovenantTimeline.RIFT_HEIGHT, 3));
         if (entity.isPhase4() && !entity.isPhaseFourSummoning()) return false;
         if(entity.isPhaseFourSummoning()){
             var body=entity.getInvocationBody();var site=entity.getInvocationGround();
@@ -48,7 +53,7 @@ public class ShenronBossRenderer
         if(com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(entity)!=null)
             return entity.shouldRenderAtSqrDistance(entity.distanceToSqr(cameraX,cameraY,cameraZ))
                     && frustum.isVisible(entity.getBoundingBox().inflate(12*entity.getScale()));
-        if (entity.scytheAge(0)>=0 && entity.scytheAge(0)<148) return frustum.isVisible(entity.getBoundingBox().inflate(32));
+        if (entity.scytheAge(0)>=0 && entity.scytheAge(0)<148) return entity.distanceToSqr(cameraX,cameraY,cameraZ)<128*128&&frustum.isVisible(entity.getBoundingBox().inflate(40));
         if (entity.hasOrbitalShields() && com.bich.shenron.combat.ShenronOrbitalShields.valid(entity))
             return frustum.isVisible(entity.getBoundingBox().inflate(Math.max(5.0D,
                     com.bich.shenron.combat.ShenronOrbitalShields.radius(entity) + 1.0D)));
@@ -70,6 +75,7 @@ public class ShenronBossRenderer
     protected void applyRotations(ShenronBossEntity entity, PoseStack poseStack,
                                   float ageInTicks, float rotationYaw,
                                   float partialTick, float nativeScale) {
+        if (entity.isCovenantSummoning()) poseStack.translate(0, CovenantTimeline.descent(entity.covenantAge(partialTick)), 0);
         if(entity.scytheAge(0)>=0&&entity.scytheAge(0)<148)rotationYaw=entity.getScytheYaw();
         var sword=com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(entity);
         if(sword!=null)rotationYaw=sword.getFacingYaw();
@@ -87,9 +93,12 @@ public class ShenronBossRenderer
     @Override
     public RenderType getRenderType(ShenronBossEntity entity, ResourceLocation texture,
                                     MultiBufferSource bufferSource, float partialTick) {
+        if (entity.isCovenantSummoning() && CovenantTimeline.materialization(entity.covenantAge(partialTick)) < .999)
+            return RenderType.entityTranslucent(texture);
         // Shenron cross-fades out while Lindver materializes. Render selection
         // belongs here; applyRotations() is void and must only transform poses.
-        if (entity.isPhaseFourSummoning() || entity.isPhaseFiveAwakening()) {
+        if ((entity.isPhase5() && (entity.isDeathCharging() || entity.isDeathCinematic()))
+                || entity.isPhaseFourSummoning() || entity.isPhaseFiveAwakening()) {
             return RenderType.entityTranslucent(texture);
         }
         if (entity.isDeathCinematic()) {
@@ -107,6 +116,8 @@ public class ShenronBossRenderer
 
     @Override
     public Color getRenderColor(ShenronBossEntity entity, float partialTick, int packedLight) {
+        if (entity.isCovenantSummoning()) return Color.ofRGBA(255, 255, 255,
+                (int) Math.round(255 * CovenantTimeline.materialization(entity.covenantAge(partialTick))));
         // Ordinary clones need their arrival/dissolve tint below. Only the
         // Phase-5 mirror intentionally retains the full-strength silhouette.
         if (entity.isShadowClone() && entity.isPhase5Mirror())
@@ -129,6 +140,7 @@ public class ShenronBossRenderer
             int blue = Math.round(245.0F + pulse * 10.0F);
             return Color.ofRGBA(255, green, blue, 255);
         }
+        if (entity.isPhase5() && entity.isDeathCinematic()) return Color.ofRGBA(245,240,255,255);
         if (entity.isDeathCinematic()) {
             float deathTick = entity.getDeathCinematicTicks() + partialTick;
             if (deathTick < 360.0F) {
@@ -167,7 +179,9 @@ public class ShenronBossRenderer
     public void render(ShenronBossEntity entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
         if (entity.isPhase4() && !entity.isPhaseFourSummoning()) return;
-        this.shadowRadius=entity.isPhaseFourSummoning()?0:ordinaryShadowRadius;
+        this.deathPartial=partialTick;
+        this.deathModelInverse.set(poseStack.last().pose()).invert();
+        this.shadowRadius=entity.isCovenantSummoning()||entity.isPhaseFourSummoning()||entity.isDeathCinematic()?0:ordinaryShadowRadius;
         if (entity.isShadowClone()) buffers = ShadowOpacity.translucent(buffers);
 
         // A boss defeated in the dark End can otherwise look completely black
@@ -175,7 +189,7 @@ public class ShenronBossRenderer
         // not the actual skin colors or transparent portions of the texture.
         int bodyLight = entity.isDeathCharging() || entity.isDeathCinematic()
                 || entity.isPhaseFourSummoning() || entity.isPhaseFiveAwakening()
-                || entity.isFinalRage()
+                || entity.isFinalRage() || (entity.isCovenantSummoning() && entity.covenantAge(partialTick) < CovenantTimeline.RESTORE)
                 || (entity.isShadowClone() && !entity.isPhase5Mirror())
                 ? 0xF000F0 : packedLight;
         com.bich.shenron.client.temporal.TemporalAfterimages.render(entity, partialTick, buffers);
@@ -187,6 +201,8 @@ public class ShenronBossRenderer
         silverVfx.begin(entity,partialTick,poseStack,buffers);
         invocationAnchors.begin(entity,partialTick,poseStack);
         abyssalVfx.begin(entity,partialTick,poseStack,buffers);
+        inheritedSlashVfx.begin(entity,partialTick,poseStack);
+        scytheLayer.begin(entity,partialTick,poseStack,buffers);
         try {
             if (!entity.isPhaseFiveAwakening() || entity.getPhaseFiveAwakeningTicks() >= 60)
                 super.render(entity, entityYaw, partialTick, poseStack, bodyBuffers, bodyLight);
@@ -200,11 +216,68 @@ public class ShenronBossRenderer
         com.bich.shenron.client.temporal.TemporalFieldRenderer.render(entity, partialTick, poseStack, buffers);
         ShenronFinalRageAuraRenderer.render(entity, partialTick, poseStack, buffers);
         ShenronSovereignRenderer.render(entity, partialTick, poseStack, buffers);
+        ShenronSovereignDeathRenderer.render(entity, partialTick, poseStack, buffers);
         ShenronOrbitalShieldRenderer.render(entity, partialTick, poseStack, buffers);
-        if (entity.isDeathCinematic()) {
+        if (entity.isDeathCinematic() && !entity.isPhase5()) {
             ShenronDragonDeathRays.render(poseStack, buffers,
                     entity.getDeathCinematicTicks() + partialTick);
         }
+    }
+
+    @Override
+    public void renderCubesOfBone(PoseStack stack, software.bernie.geckolib.cache.object.GeoBone bone,
+            com.mojang.blaze3d.vertex.VertexConsumer buffer, int light, int overlay, int colour) {
+        ShenronBossEntity actor = getAnimatable();
+        if (actor == null || !actor.isPhase5() || (!actor.isDeathCharging() && !actor.isDeathCinematic())) {
+            super.renderCubesOfBone(stack,bone,buffer,light,overlay,colour);return;
+        }
+        if(bone.isHidden())return;
+        float t=com.bich.shenron.client.animation.ShenronSovereignDeathPose.time(actor,deathPartial);
+        for(var cube:bone.getCubes()) {
+            float height=bone.getPivotY();
+            // All armor fades by assembly order; body geometry dissolves from feet to head.
+            float alpha=com.bich.shenron.client.animation.ShenronSovereignDeathPose.alpha(bone.getName(),t,height);
+            if(bone.getName().startsWith("sovereign_eye")) alpha *=
+                    .12F+.88F*(1-com.bich.shenron.combat.ShenronPhase5Rules.between(t,40,160))
+                    +.7F*com.bich.shenron.combat.ShenronPhase5Rules.between(t,550,562)
+                    *(1-com.bich.shenron.combat.ShenronPhase5Rules.between(t,572,590));
+            boolean dissolve=t>=550&&t<590&&!bone.getName().startsWith("void_armor")
+                    &&!bone.getName().startsWith("sovereign_");
+            if(dissolve)alpha=1;
+            int a=Math.clamp(Math.round((colour>>>24)*alpha),0,255);
+            if(a==0)continue;
+            stack.pushPose();
+            try {
+                var vertices=dissolve?new DissolveVertices(buffer,deathModelInverse,t,
+                        16F/(1.2F*actor.getScale())):buffer;
+                renderCube(stack,cube,vertices,light,overlay,(colour&0xFFFFFF)|(a<<24));
+            }
+            finally { stack.popPose(); }
+        }
+    }
+    private float deathPartial;
+    private final org.joml.Matrix4f deathModelInverse=new org.joml.Matrix4f();
+    /** Alpha is evaluated at each posed vertex in entity space, so the dissolve boundary
+     * cuts through the torso and limbs together instead of leaving floating body parts. */
+    private static final class DissolveVertices implements com.mojang.blaze3d.vertex.VertexConsumer {
+        private final com.mojang.blaze3d.vertex.VertexConsumer target;
+        private final org.joml.Matrix4f inverse;
+        private final org.joml.Vector3f point=new org.joml.Vector3f();
+        private final float tick,units;
+        private float opacity=1;
+        private DissolveVertices(com.mojang.blaze3d.vertex.VertexConsumer target,org.joml.Matrix4f inverse,float tick,float units){
+            this.target=target;this.inverse=inverse;this.tick=tick;this.units=units;
+        }
+        @Override public com.mojang.blaze3d.vertex.VertexConsumer addVertex(float x,float y,float z){
+            inverse.transformPosition(point.set(x,y,z));
+            opacity=com.bich.shenron.client.animation.ShenronSovereignDeathPose.alpha("body",tick,point.y*units);
+            target.addVertex(x,y,z);return this;
+        }
+        @Override public com.mojang.blaze3d.vertex.VertexConsumer setColor(int r,int g,int b,int a){target.setColor(r,g,b,Math.round(a*opacity));return this;}
+        @Override public com.mojang.blaze3d.vertex.VertexConsumer setUv(float u,float v){target.setUv(u,v);return this;}
+        @Override public com.mojang.blaze3d.vertex.VertexConsumer setUv1(int u,int v){target.setUv1(u,v);return this;}
+        @Override public com.mojang.blaze3d.vertex.VertexConsumer setUv2(int u,int v){target.setUv2(u,v);return this;}
+        @Override public com.mojang.blaze3d.vertex.VertexConsumer setNormal(float x,float y,float z){target.setNormal(x,y,z);return this;}
     }
 
     public ShenronBossRenderer(
@@ -258,7 +331,10 @@ public class ShenronBossRenderer
         // The giant sword is rendered on the right_item hand bone, so it can
         // never drift or launch out of Shenron's grip during the vertical cleave.
         this.addRenderLayer(new ShenronHeldSwordLayer(this, deferredBoneRender));
-        this.addRenderLayer(new com.bich.shenron.client.renderer.layer.ShenronScytheLayer(this, deferredBoneRender));
+        this.inheritedSlashVfx = new com.bich.shenron.client.renderer.layer.InheritedSlashVfx(this);
+        this.addRenderLayer(inheritedSlashVfx);
+        this.scytheLayer=new com.bich.shenron.client.renderer.layer.ShenronScytheLayer(this,deferredBoneRender);
+        this.addRenderLayer(scytheLayer);
         this.addRenderLayer(new ShenronDragonDeathLayer(this));
         this.addRenderLayer(new com.bich.shenron.client.renderer.layer.ShenronSovereignCoreLayer(this, deferredBoneRender));
     }

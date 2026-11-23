@@ -27,9 +27,9 @@ import java.util.UUID;
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 public final class ShenronDeathEndingOverlay {
     // Arm while Shenron still exists. The last of 50 XP showers launches at
-    // tick 498, and the boss is removed at tick 502.
-    private static final int OVERLAY_ARM_TICK = 480;
-    // Start the END scene near tick 580 so every XP burst has time to scatter
+    // tick 538, and the boss is removed at tick 542.
+    private static final int OVERLAY_ARM_TICK = 520;
+    // Start the END scene near tick 620 so every XP burst has time to scatter
     // and fall before the credits replace the world view.
     private static final int OVERLAY_DELAY_TICKS = 100;
     private static final double WATCH_RANGE = 96.0D;
@@ -120,6 +120,7 @@ public final class ShenronDeathEndingOverlay {
                     ShenronBossEntity.class,
                     minecraft.player.getBoundingBox().inflate(WATCH_RANGE),
                     entity -> !entity.isShadowClone()
+                            && !entity.isPhase5()
                             && entity.isDeathCinematic()
                             && entity.getDeathCinematicTicks() >= 396
                             && entity.getDeathCinematicTicks() < 404

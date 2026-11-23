@@ -3,6 +3,11 @@ package com.bich.shenron.combat;
 /** Pure arithmetic shared by damage reversal and the one-shot final-rage timeline. */
 public final class RealityRules {
     public static final int INVERSION_TICKS=140, RAGE_TICKS=900, RAGE_PLAYBACK=3;
+    public static final int RAGE_ABSOLUTE_START = LindverUltimateLaserRules.TOTAL_TICKS + 4;
+    public static final int RAGE_CELESTIAL_EARLIEST = RAGE_ABSOLUTE_START
+            + (ShenronPhase5AbsoluteAnnihilation.CHARGE_TICKS + RAGE_PLAYBACK - 1) / RAGE_PLAYBACK
+            + ShenronPhase5AbsoluteAnnihilation.WAVE_TICKS + 2;
+    public static final int RAGE_CELESTIAL_LATEST = RAGE_TICKS - CelestialRules.END - 2;
     private RealityRules() { }
     public static float reflectedDamage(float original,float reduced) {
         if (!Float.isFinite(original) || !Float.isFinite(reduced)) return 0;
@@ -32,6 +37,15 @@ public final class RealityRules {
     }
     public static boolean rageWindow(int elapsed, int castTicks, int playback, int tailTicks) {
         return RAGE_TICKS - elapsed >= (castTicks + Math.max(1,playback) - 1) / Math.max(1,playback) + tailTicks;
+    }
+    public static boolean rageAbsoluteWindow(int elapsed, int remainingCharge) {
+        return elapsed >= RAGE_ABSOLUTE_START && elapsed + (remainingCharge + RAGE_PLAYBACK - 1) / RAGE_PLAYBACK
+                + ShenronPhase5AbsoluteAnnihilation.WAVE_TICKS + 2 <= RAGE_CELESTIAL_LATEST;
+    }
+
+    public static boolean rageLindverWindow(int elapsed) {
+        // Leave the original 160-tick beam room to finish before the planet starts.
+        return elapsed + LindverUltimateLaserRules.TOTAL_TICKS + 2 <= RAGE_CELESTIAL_EARLIEST;
     }
     public static int ragePower(String skill) {
         return switch(skill) {

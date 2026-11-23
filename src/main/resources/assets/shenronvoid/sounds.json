@@ -1,4 +1,15 @@
 {
+  "no_oxygen": {
+    "subtitle": "subtitles.shenronvoid.no_oxygen",
+    "sounds": [
+      {
+        "name": "minecraft:entity.player.breath",
+        "type": "event",
+        "volume": 0.3,
+        "pitch": 0.9
+      }
+    ]
+  },
   "shenron_boss_music": {
     "sounds": [
       {

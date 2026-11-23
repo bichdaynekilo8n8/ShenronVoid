@@ -1,6 +1,7 @@
 {
   "required": true,
   "package": "com.bich.shenron.mixin",
+  "plugin": "com.bich.shenron.mixin.VerticalSeamMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "LivingEntityMaxHealthMixin",
@@ -11,6 +12,12 @@
     "ServerTemporalEntitiesMixin",
     "TemporalPlayerMixin",
     "TemporalDomainPacketsMixin",
+    "VerticalLoopConnectionMixin",
+    "VerticalLoopVoidMixin",
+    "AltarLevelMixin",
+    "AltarMovementMixin",
+    "AltarExplosionMixin",
+    "AltarPlayerBreakMixin",
     "TemporalBlockEntitiesMixin",
     "TemporalChunkTicksAccessor",
     "TemporalScheduledTicksMixin",
@@ -20,6 +27,9 @@
     "RealityAttributeMixin"
   ],
   "client": [
+    "client.VerticalSeamLevelRendererMixin",
+    "client.VerticalSeamViewAreaAccess",
+    "client.VerticalSeamShaderMixin",
     "client.WinScreenAccessor",
     "client.ClientTemporalEntitiesMixin",
     "client.TemporalInputMixin",

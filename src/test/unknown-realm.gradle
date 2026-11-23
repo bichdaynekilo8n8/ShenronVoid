@@ -3,14 +3,30 @@ allprojects {
     afterEvaluate { project ->
         if (project.plugins.hasPlugin('net.neoforged.moddev')) {
             project.sourceSets.main.java.srcDir('src/realmTest/java')
+            if ((project.findProperty('altarRepairGameTest') ?: 'false').toBoolean()) {
+                project.sourceSets.main.resources.srcDir('src/commandTest/resources')
+                project.sourceSets.main.resources.srcDir('src/altarGameTest/resources')
+                def gameTestRuntime=project.file(project.findProperty('altarRepairGameTestRuntime') ?: 'build/gd08-gametest')
+                project.neoForge.runs.gameTestServer.gameDirectory=gameTestRuntime
+                def testMods=project.tasks.register('prepareAltarRepairGameTestMods', Copy) {
+                    from(project.file('run/mods')) { include '*attributefix*.jar','*bookshelf*.jar','*prickle*.jar' }
+                    into(new File(gameTestRuntime,'mods'))
+                }
+                project.tasks.named('runGameTestServer').configure { dependsOn(testMods) }
+            }
             def runtime=project.file(project.findProperty('realmRuntimeDir') ?: 'build/unknown-realm-gd02-server-v3')
+            def seed=project.findProperty('citySeed') ?: '3812402'
+            def citySmoke=project.findProperty('citySmoke') ?: 'false'
+            def verticalLoopSmoke=project.findProperty('verticalLoopSmoke') ?: 'false'
+            def noOxygenSmoke=project.findProperty('noOxygenSmoke') ?: 'false'
+            def altarRepairSmoke=project.findProperty('altarRepairSmoke') ?: 'false'
             def setup=project.tasks.register('prepareUnknownRealmSmoke', Copy) {
                 from(project.file('run/mods')) { include '*attributefix*.jar','*bookshelf*.jar','*prickle*.jar' }
                 into(new File(runtime,'mods'))
                 doLast {
                     runtime.mkdirs()
                     new File(runtime,'eula.txt').text='eula=true\n'
-                    new File(runtime,'server.properties').text='online-mode=false\nserver-ip=127.0.0.1\nserver-port=25589\nlevel-name=world\nlevel-seed=3812402\nview-distance=2\nsimulation-distance=2\nspawn-protection=0\nmax-tick-time=180000\n'
+                    new File(runtime,'server.properties').text='online-mode=false\nserver-ip=127.0.0.1\nserver-port=25589\nlevel-name=world\nlevel-seed='+seed+'\nview-distance=2\nsimulation-distance=2\nspawn-protection=0\nmax-tick-time=180000\n'
                 }
             }
             project.neoForge.runs {
@@ -19,6 +35,12 @@ allprojects {
                     gameDirectory=runtime
                     systemProperty 'shenron.unknownRealmSmoke','true'
                     systemProperty 'shenron.altarSmoke',project.findProperty('altarSmoke') ?: 'false'
+                    systemProperty 'shenron.citySmoke',citySmoke
+                    systemProperty 'shenron.cityReverse',project.findProperty('cityReverse') ?: 'false'
+                    systemProperty 'shenron.verticalLoopSmoke',verticalLoopSmoke
+                    systemProperty 'shenron.noOxygenSmoke',noOxygenSmoke
+                    systemProperty 'shenron.altarRepairSmoke',altarRepairSmoke
+                    jvmArgument '-Xmx2g'
                     programArgument '--nogui'
                 }
             }
@@ -30,6 +52,18 @@ allprojects {
                     if(result.contains('UNKNOWN_REALM_GD02_FAIL') || !(result.contains('UNKNOWN_REALM_GD02_FIRST_BOOT_PASS')
                             ||result.contains('UNKNOWN_REALM_GD02_RESTART_PASS')||result.contains('UNKNOWN_REALM_GD02_ALREADY_VERIFIED')))
                         throw new GradleException('GD02 dedicated verification did not pass; inspect '+verificationLog)
+                    if (citySmoke.toBoolean()
+                            && !(result.contains('SHATTERED_CITY_GD05_FIRST_BOOT_PASS') || result.contains('SHATTERED_CITY_GD05_RESTART_PASS')))
+                        throw new GradleException('GD05 city verification did not pass; inspect '+verificationLog)
+                    if (verticalLoopSmoke.toBoolean()
+                            && !(result.contains('VERTICAL_LOOP_GD06_FIRST_PASS') || result.contains('VERTICAL_LOOP_GD06_RESTART_PASS')))
+                        throw new GradleException('GD06 vertical loop verification did not pass; inspect '+verificationLog)
+                    if (noOxygenSmoke.toBoolean()
+                            && !(result.contains('GD09_NO_OXYGEN_PASS') || result.contains('UNKNOWN_REALM_GD02_RESTART_PASS')))
+                        throw new GradleException('GD09 No Oxygen verification did not pass; inspect '+verificationLog)
+                    if (altarRepairSmoke.toBoolean()
+                            && !(result.contains('ALTAR_GD08_SAVED_PENDING') || result.contains('ALTAR_GD08_RESTART_PASS')))
+                        throw new GradleException('GD08 altar reconstruction verification did not pass; inspect '+verificationLog)
                 }
             }
         }

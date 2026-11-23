@@ -1,6 +1,7 @@
 package com.bich.shenron.client.model;
 
 import com.bich.shenron.entity.LindverEntity;
+import com.bich.shenron.combat.LindverMidSkillRules;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.animation.AnimationState;
@@ -10,6 +11,18 @@ import net.minecraft.util.Mth;
 
 /** The extracted, dedicated YSM body/polearm rig, with a GeckoLib controller. */
 public final class LindverGeoModel extends GeoModel<LindverEntity> {
+    private final com.bich.shenron.client.animation.ProceduralPoseSnapshot proceduralPose =
+            new com.bich.shenron.client.animation.ProceduralPoseSnapshot();
+
+    @Override
+    public void handleAnimations(LindverEntity entity, long instanceId,
+                                 AnimationState<LindverEntity> state, float partial) {
+        Double tick = state.getData(DataTickets.TICK);
+        if (proceduralPose.isRepeat(instanceId, (tick == null ? entity.tickCount : tick) + partial,
+                getAnimationProcessor().getRegisteredBones())) return;
+        proceduralPose.restore();
+        super.handleAnimations(entity, instanceId, state, partial);
+    }
     private static final ResourceLocation GEO = ResourceLocation.fromNamespaceAndPath(
             "shenronvoid", "geo/entity/lindver.geo.json");
     private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
@@ -36,6 +49,7 @@ public final class LindverGeoModel extends GeoModel<LindverEntity> {
     public void setCustomAnimations(LindverEntity entity, long instanceId,
                                     AnimationState<LindverEntity> animationState) {
         super.setCustomAnimations(entity, instanceId, animationState);
+        proceduralPose.capture(getAnimationProcessor().getRegisteredBones());
         if(entity.isLinkedMaterializing()&&!entity.isDeadOrDying()){
             for(String name:new String[]{"Head_Molang","Root_Molang"}){
                 var bone=getAnimationProcessor().getBone(name);
@@ -104,6 +118,21 @@ public final class LindverGeoModel extends GeoModel<LindverEntity> {
                 bone.setScaleY(com.bich.shenron.client.animation.LindverFarewellPose.scale(i, 1, farewell));
                 bone.setScaleZ(com.bich.shenron.client.animation.LindverFarewellPose.scale(i, 2, farewell));
             }
+        }
+        // Weapen is an independent AllBody_Molang child in the original rig.
+        // During Skills 5/6 follow the animated grip, without reparenting the model
+        // or introducing a second held-weapon layer. The snapshot above restores
+        // the authored pose on the next frame/instance, including interruptions.
+        int midPose = entity.getMidSkillPose();
+        boolean weaponSkill = midPose == LindverMidSkillRules.STORM_RISE
+                || midPose == LindverMidSkillRules.STORM_HOVER
+                || midPose == LindverMidSkillRules.FALL_CHARGE
+                || midPose == LindverMidSkillRules.FALL_RELEASE;
+        if (weaponSkill && !entity.isPhaseFiveShadow() && !entity.isDeadOrDying() && !entity.isSummoning()
+                && entity.getUltimateLaserPhase() == 0 && entity.getLateSkillPose() == 0) {
+            com.bich.shenron.client.animation.LindverWeaponPose.attach(
+                    getAnimationProcessor().getBone(com.bich.shenron.entity.LindverWeaponDefinition.ROOT_BONE),
+                    getAnimationProcessor().getBone(com.bich.shenron.entity.LindverWeaponDefinition.GRIP_BONE));
         }
         var leftClaw = getAnimationProcessor().getBone("LeftClaw_Root");
         if (leftClaw == null) return;

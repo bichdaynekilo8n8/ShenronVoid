@@ -25,7 +25,7 @@ public final class LindverUltimateLaserRenderer {
     public static void render(LindverEntity entity, float partialTick,
                                PoseStack stack, MultiBufferSource buffers) {
         if (!entity.isAlive() || entity.getUltimateLaserPhase() == 0) return;
-        long age = entity.level().getGameTime() - entity.getUltimateLaserStart();
+        long age = com.bich.shenron.temporal.TemporalEntityTime.time(entity) - entity.getUltimateLaserStart();
         // Also retire stale visuals if a removal packet is delayed.
         if (age < 0 || age >= LindverUltimateLaserRules.TOTAL_TICKS) return;
         Vec3 forward = entity.getVisualUltimateLaserDirection(partialTick);

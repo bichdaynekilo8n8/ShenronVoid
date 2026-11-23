@@ -13,6 +13,9 @@ public class ModItems {
     public static final DeferredRegister.Items ITEMS =
             DeferredRegister.createItems(ShenronMod.MODID);
 
+    public static final DeferredItem<Item> SHATTERED_VOID_SIGIL = ITEMS.register("shattered_void_sigil",
+            () -> new com.bich.shenron.world.altar.ShatteredVoidSigilItem(new Item.Properties().stacksTo(1).fireResistant()));
+
     // Trung Shenron: mau den va tim hu khong
     public static final DeferredItem<DeferredSpawnEggItem> SHENRON_SPAWN_EGG =
             ITEMS.register(

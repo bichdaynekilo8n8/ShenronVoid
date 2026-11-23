@@ -4,7 +4,7 @@ package com.bich.shenron.combat;
 public final class TacticalOpportunityPlan {
     private String skill;
     private double range, error;
-    private long deadline, progressAt, retryAt;
+    private long deadline, progressAt, retryAt, movementWaitUntil;
     public String skill(){return skill;}
     public boolean active(){return skill!=null;}
     public boolean positioning(){return active()&&!window();}
@@ -18,6 +18,9 @@ public final class TacticalOpportunityPlan {
         return active()&&range>0&&(Math.abs(distance-range)>(range<=3?.35:1.3)
                 ||range<=6&&Math.abs(height)>1);
     }
+    public boolean waitForMovement(double distance,double height,long now){
+        return now<movementWaitUntil&&needsMovement(distance,height);
+    }
     public void reset(){skill=null;deadline=progressAt=retryAt=0;}
     public void cancel(long now){skill=null;retryAt=now+100;}
     public void committed(String name,long now){if(name.equals(skill))cancel(now);}
@@ -30,6 +33,8 @@ public final class TacticalOpportunityPlan {
     }
     public boolean prepare(String name,double desired,double distance,long now){
         if(active()||now<retryAt||!Double.isFinite(distance)||!Double.isFinite(desired)||desired<=0||Math.abs(distance-desired)<1)return false;
-        skill=name;range=desired;error=Math.abs(distance-range);progressAt=now;deadline=now+70;return true;
+        skill=name;range=desired;error=Math.abs(distance-range);progressAt=now;deadline=now+70;
+        movementWaitUntil=now+10;
+        return true;
     }
 }

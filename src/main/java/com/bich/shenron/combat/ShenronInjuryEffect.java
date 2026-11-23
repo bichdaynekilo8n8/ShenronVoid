@@ -22,10 +22,14 @@ public final class ShenronInjuryEffect extends MobEffect {
 
     /** Reuse the same bounded stacks and incoming-damage handler for different skill durations. */
     public static void apply(LivingEntity victim, int durationTicks) {
+        apply(null, victim, durationTicks);
+    }
+
+    public static void apply(LivingEntity caster, LivingEntity victim, int durationTicks) {
         if (durationTicks <= 0 || victim.level().isClientSide || !victim.isAlive()) return;
         MobEffectInstance old = victim.getEffect(ModMobEffects.INJURY);
         int next = old == null ? 0 : ShenronInjuryRules.nextAmplifier(old.getAmplifier());
-        victim.addEffect(new MobEffectInstance(ModMobEffects.INJURY,
+        com.bich.shenron.world.altar.AltarEffects.apply(caster, victim, new MobEffectInstance(ModMobEffects.INJURY,
                 durationTicks, next, false, true, true));
     }
 

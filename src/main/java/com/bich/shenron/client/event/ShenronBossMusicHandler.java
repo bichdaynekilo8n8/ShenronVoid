@@ -20,7 +20,7 @@ import java.util.Comparator;
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 public final class ShenronBossMusicHandler {
     private static final double MUSIC_RANGE = 48.0D;
-    private static final int DEATH_MUSIC_FADE_END_TICK = 500;
+    private static final int DEATH_MUSIC_FADE_END_TICK = 350;
     private static BossTrack currentTrack;
     private static BossTrack outgoingTrack;
     private static long clientTicks;
@@ -174,6 +174,18 @@ public final class ShenronBossMusicHandler {
                 if (t < 380) duck *= 1.0F - com.bich.shenron.combat.ShenronPhase5Rules.between(t, 300, 380);
                 else duck = .3F + .7F * com.bich.shenron.combat.ShenronPhase5Rules.between(t, 380, 400);
                 this.volume *= duck;
+            }
+            if (boss.isPhase5() && boss.isDeathCharging()) {
+                float t = boss.getDeathChargeTicks();
+                this.volume *= 1 - com.bich.shenron.combat.ShenronPhase5Rules.between(t, 20, 110);
+                return;
+            }
+            if (boss.isPhase5() && boss.isDeathCinematic()) {
+                float t = boss.getDeathCinematicTicks();
+                this.volume *= .32F * com.bich.shenron.combat.ShenronPhase5Rules.between(t, 45, 120)
+                        * (1-com.bich.shenron.combat.ShenronPhase5Rules.between(t, 260, 350));
+                if (t >= 350) this.stop();
+                return;
             }
             if (boss.isDeathCinematic()) {
                 int tick = boss.getDeathCinematicTicks();

@@ -1,5 +1,7 @@
 package com.bich.shenron.entity;
 
+import com.bich.shenron.world.altar.AltarEncounter;
+
 import com.bich.shenron.combat.LindverFallingSwordSystem;
 import com.bich.shenron.combat.LindverMidSkillSupport;
 import com.bich.shenron.combat.LindverMidSkillRules;
@@ -33,11 +35,11 @@ import software.bernie.geckolib.util.GeckoLibUtil;
  */
 public final class LindverFallingSwordEntity extends Entity implements GeoEntity {
     public static final float FULL_SCALE = 1.35F;
-    // Original geometry is +Y from hilt to tip, 6.7 blocks before scaling.
-    public static final double BLADE_LENGTH = 6.7D * FULL_SCALE;
+    // Keep server contact geometry; renderer offsets Lindver's native grip to this tip path.
+    public static final double BLADE_LENGTH = LindverWeaponDefinition.CONTACT_LENGTH * FULL_SCALE;
     public static final double ROOT_OFFSET = BLADE_LENGTH + 10.0D;
     private static final double DROP_SPEED = 2.2D;
-    private static final int AFTERMATH_TICKS = 18;
+    public static final int DISSOLVE_TICKS = 18;
     private static final EntityDataAccessor<Integer> PHASE = SynchedEntityData.defineId(
             LindverFallingSwordEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Float> PROGRESS = SynchedEntityData.defineId(
@@ -74,7 +76,7 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
         sword.castNumber = castNumber;
         sword.aim = initialAim;
         sword.setPos(initialAim.x, initialAim.y + ROOT_OFFSET, initialAim.z);
-        return level.addFreshEntity(sword) ? sword : null;
+        return level.addFreshEntity(AltarEncounter.inherit(owner, sword)) ? sword : null;
     }
 
     @Override
@@ -140,11 +142,15 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
         if (hasImpacted()) {
             int age = getDissolveAge() + 1;
             entityData.set(DISSOLVE_AGE, age);
+            float fade = Math.max(0.01F, 1.0F - age / (float) DISSOLVE_TICKS);
             if (age % 2 == 0)
                 server.sendParticles(ParticleTypes.REVERSE_PORTAL,
-                        getX(), getY() - BLADE_LENGTH * 0.5D, getZ(),
+                        getX(), getY() - BLADE_LENGTH
+                                + (LindverWeaponDefinition.NATIVE_TIP + LindverWeaponDefinition.NATIVE_HEEL)
+                                * FULL_SCALE * LindverWeaponDefinition.FALLING_VISUAL_MULTIPLIER
+                                * fade * 0.5D, getZ(),
                         14, 0.8D, 3.1D, 0.8D, 0.05D);
-            if (age >= AFTERMATH_TICKS) discard();
+            if (age >= DISSOLVE_TICKS) discard();
             return;
         }
         if (!isDropping()&&!LindverFallingSwordSystem.isActive(caster)) { discard(); return; }

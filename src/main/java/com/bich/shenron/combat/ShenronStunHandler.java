@@ -22,8 +22,18 @@ public final class ShenronStunHandler {
     private static final String STUN_X = "ShenronStunAnchorX";
     private static final String STUN_Y = "ShenronStunAnchorY";
     private static final String STUN_Z = "ShenronStunAnchorZ";
+    private static final String ALTAR = "ShenronStunAltar";
 
     private ShenronStunHandler() {}
+
+    public static void stun(LivingEntity caster, LivingEntity victim, int ticks, int strength) {
+        var owner = com.bich.shenron.world.altar.AltarEncounter.owner(caster);
+        if (owner != null) {
+            if (!com.bich.shenron.world.altar.AltarEncounter.affects(caster, victim)) return;
+            victim.getPersistentData().putUUID(ALTAR, owner);
+        }
+        stun(victim, ticks, strength);
+    }
 
     public static void stun(LivingEntity victim, int ticks, int strength) {
         if (victim.level().isClientSide || ticks <= 0 || !victim.isAlive()) return;
@@ -53,6 +63,11 @@ public final class ShenronStunHandler {
 
     public static boolean isStunned(LivingEntity victim) {
         if (victim instanceof ShenronBossEntity) return false;
+        if (victim != null && !victim.level().isClientSide && victim.getPersistentData().hasUUID(ALTAR)
+                && !com.bich.shenron.world.altar.AltarEncounter.activeFor(victim, victim.getPersistentData().getUUID(ALTAR))) {
+            clearStun(victim);
+            return false;
+        }
         return victim != null && victim.getPersistentData().getInt(STUN_TICKS) > 0;
     }
 
@@ -153,6 +168,7 @@ public final class ShenronStunHandler {
     }
 
     private static void clearStun(LivingEntity victim) {
+        victim.getPersistentData().remove(ALTAR);
         victim.getPersistentData().remove(STUN_TICKS);
         victim.getPersistentData().remove(STUN_STRENGTH);
         victim.getPersistentData().remove(STUN_X);

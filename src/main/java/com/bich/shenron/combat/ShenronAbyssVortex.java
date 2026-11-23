@@ -1,5 +1,9 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.AltarEffects;
+
+import com.bich.shenron.world.altar.AltarEncounter;
+
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ShenronAbyssVortexEntity;
 import com.bich.shenron.registry.ModEntities;
@@ -65,7 +69,7 @@ public final class ShenronAbyssVortex {
             if (!Double.isFinite(y)) continue;
             var storm = ModEntities.ABYSS_VORTEX.get().create(level); if (storm == null) return false;
             storm.setPos(x, y, z); storm.initialize(b.getUUID(), level.getGameTime());
-            if (!level.addFreshEntity(storm)) return false;
+            if (!level.addFreshEntity(AltarEncounter.inherit(b, storm))) return false;
             b.getPersistentData().putUUID(ACTIVE, storm.getUUID()); b.getPersistentData().putLong(UNTIL, storm.end());
             level.playSound(null, storm.blockPosition(), SoundEvents.BREEZE_WHIRL, SoundSource.HOSTILE, 3F, .55F);
             return true;
@@ -74,7 +78,7 @@ public final class ShenronAbyssVortex {
     }
     private static boolean eligible(ShenronBossEntity b, Entity e) {
         if (e instanceof ShenronAbyssVortexEntity || e instanceof ShenronBossEntity || e == b || !e.isAlive() || e.isSpectator()
-                || b.isAlliedTo(e) || e.isAlliedTo(b)) return false;
+                || b.isAlliedTo(e) || e.isAlliedTo(b) || !AltarEncounter.affects(b, e)) return false;
         if (e instanceof Player p && p.isCreative()) return false;
         if (e instanceof Projectile p && p.getOwner() != null
                 && (p.getOwner() == b || b.isAlliedTo(p.getOwner()))) return false;
@@ -128,7 +132,7 @@ public final class ShenronAbyssVortex {
             if (victim instanceof ServerPlayer p) p.connection.send(new ClientboundSetEntityMotionPacket(p));
             if (victim instanceof LivingEntity living && AbyssVortexRules.coreIntersects(distanceSqr,
                     box.minY - storm.getY(), box.maxY - storm.getY(), visible)) {
-                living.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, AbyssVortexRules.EFFECT_DURATION, 1, false, true, true));
+                AltarEffects.apply(b, living, new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, AbyssVortexRules.EFFECT_DURATION, 1, false, true, true));
                 apply(level, living, b);
                 // The field owns its 12-damage pulse. The shared Vortex status only remembers damage.
                 living.getPersistentData().putLong(CORE_UNTIL, now + 5);
@@ -141,7 +145,7 @@ public final class ShenronAbyssVortex {
     private static void apply(ServerLevel level, LivingEntity victim, ShenronBossEntity owner) {
         long now = clock(level); var n = victim.getPersistentData();
         boolean fresh = !victim.hasEffect(ModMobEffects.VORTEX) || n.getLong(END) <= now;
-        victim.addEffect(new MobEffectInstance(ModMobEffects.VORTEX, AbyssVortexRules.EFFECT_DURATION, 0, false, true, true));
+        AltarEffects.apply(owner, victim, new MobEffectInstance(ModMobEffects.VORTEX, AbyssVortexRules.EFFECT_DURATION, 0, false, true, true));
         if (!victim.hasEffect(ModMobEffects.VORTEX)) return;
         n.putLong(END, now + AbyssVortexRules.EFFECT_DURATION); n.putUUID(OWNER, owner.getUUID());
         if (fresh) { n.putLong(NEXT, now); n.putDouble(MEMORY, 0); n.remove(CORE_UNTIL); }

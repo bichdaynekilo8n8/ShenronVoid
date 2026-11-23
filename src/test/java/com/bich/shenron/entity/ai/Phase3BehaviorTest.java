@@ -51,9 +51,10 @@ class Phase3BehaviorTest {
         assertFalse(m.rangedPressure(other,158),"three sparse hits must fit in the observation window");
     }
     @Test void missedGrabNeverCreatesBarrageAndSuccessfulThrowStillRecovers(){
-        var b=brain();finish(b,"THROAT_GRAB",false,60);assertNull(b.next());assertFalse(b.ready(70));
+        var b=brain();finish(b,"THROAT_GRAB",false,60);assertNull(b.next());assertFalse(b.ready(67));assertTrue(b.ready(68));
         finish(b,"THROAT_GRAB",true,300);assertEquals("AIR_SLASH_BARRAGE",b.next());
-        observe(b,sample(20,true,false),330);assertFalse(b.ready(330));
+        observe(b,sample(20,true,false),330);assertTrue(b.ready(330));
+        assertFalse(b.eligible("BLACK_HOLE",sample(20,true,false),false,0,330));
         observe(b,sample(20,true,false),340);observe(b,sample(20,true,false),360);observe(b,sample(20,true,false),370);
         assertTrue(b.ready(370));assertEquals("AIR_SLASH_BARRAGE",b.next());
     }
@@ -68,7 +69,8 @@ class Phase3BehaviorTest {
         var b=brain();finish(b,"AREA_CURSE",true,60);assertEquals("BLACK_HOLE",b.next());
         assertFalse(b.eligible("BLACK_HOLE",sample(10,true,false),true,0,100));
         assertFalse(b.eligible("BLACK_HOLE",sample(10,true,false),false,0,120));
-        assertFalse(b.ready(149));
+        assertTrue(b.ready(149));
+        assertTrue(b.eligible("PHASE3_BEAM",sample(10,true,false),false,0,149));
         observe(b,sample(10,true,false),150);observe(b,sample(10,true,false),170);observe(b,sample(10,true,false),180);
         assertTrue(b.ready(180));assertTrue(b.eligible("BLACK_HOLE",sample(10,true,false),false,0,180));
     }

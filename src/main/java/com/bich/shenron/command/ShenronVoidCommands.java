@@ -95,6 +95,10 @@ public final class ShenronVoidCommands {
         root.then(Commands.literal("summon")
                 .then(Commands.literal("shenron").executes(ShenronVoidCommands::summonShenron))
                 .then(Commands.literal("lindver").executes(ShenronVoidCommands::summonLindver)));
+        root.then(Commands.literal("ritual")
+                .then(Commands.literal("start").executes(context -> startCovenant(context.getSource())))
+                .then(Commands.literal("cancel").executes(context -> cancelCovenant(context.getSource())))
+                .then(Commands.literal("reset").executes(context -> cancelCovenant(context.getSource()))));
 
         root.then(Commands.literal("boss")
                 .then(Commands.literal("info")
@@ -199,7 +203,7 @@ public final class ShenronVoidCommands {
     }
 
     private static int help(CommandSourceStack source) {
-        source.sendSuccess(() -> Component.literal("/sv summon shenron|lindver; /sv lindver; /sv phase <1-5> [boss]; "
+        source.sendSuccess(() -> Component.literal("/sv summon shenron|lindver; /sv ritual start|cancel|reset; /sv lindver; /sv phase <1-5> [boss]; "
                 + "/sv boss info|reset|despawn [boss]; /sv skill <1-36|name> [boss]; "
                 + "/sv skill shenron <ID|name> [boss]; /sv skill lindver <1-14> [boss]; /sv skill list; "
                 + "/sv skill cooldown reset [boss]; /sv immortal [lindver|player] on|off [entity]; "
@@ -266,12 +270,34 @@ public final class ShenronVoidCommands {
     private static int summonShenron(CommandContext<CommandSourceStack> context) {
         CommandSourceStack source = context.getSource();
         ServerLevel level = source.getLevel();
+        if (com.bich.shenron.world.altar.AltarEncounter.contains(level, net.minecraft.core.BlockPos.containing(source.getPosition()))) {
+            return startCovenant(source);
+        }
         ShenronBossEntity boss = ModEntities.SHENRON.get().create(level);
         if (boss == null) return fail(source, "Không thể tạo Shenron.");
         Vec3 at = source.getPosition();
         boss.moveTo(at.x, at.y, at.z, source.getRotation().y, 0.0F);
         if (!level.addFreshEntity(boss)) return fail(source, "Không thể thêm Shenron vào thế giới.");
         return success(source, "Đã triệu hồi Shenron (Phase 1). UUID: " + boss.getUUID());
+    }
+
+    private static int startCovenant(CommandSourceStack source) {
+        var result = com.bich.shenron.world.altar.AltarCovenant.begin(source.getLevel(), source.getPlayer(), source.getRotation().y);
+        if (result == com.bich.shenron.world.altar.AltarCovenant.Result.STARTED) {
+            source.sendSuccess(result::message, false);
+            return 1;
+        }
+        source.sendFailure(result.message());
+        return 0;
+    }
+
+    private static int cancelCovenant(CommandSourceStack source) {
+        if (com.bich.shenron.world.altar.AltarCovenant.cancel(source.getLevel())) {
+            source.sendSuccess(() -> Component.translatable("message.shenronvoid.covenant.cancelled"), false);
+            return 1;
+        }
+        source.sendFailure(Component.translatable("message.shenronvoid.covenant.inactive"));
+        return 0;
     }
 
     private static int summonLindver(CommandContext<CommandSourceStack> context) {
@@ -367,6 +393,11 @@ public final class ShenronVoidCommands {
         LivingEntity focus = boss.getTarget();
         LindverEntity linked = boss.getPhaseFourLindver();
         if (linked != null && linked.getTarget() != null) focus = linked.getTarget();
+        if (com.bich.shenron.world.altar.AltarEncounter.bound(boss)) {
+            var replacement = com.bich.shenron.world.altar.AltarEncounter.replaceForCommand(boss, requested, focus);
+            return replacement == null ? fail(source, "No safe position for this phase in the altar.")
+                    : success(source, "Shenron entered Phase " + requested + " at the altar.");
+        }
         ShenronBossEntity replacement = ModEntities.SHENRON.get().create(level);
         if (replacement == null) return fail(source, "Không thể tạo Shenron cho Phase mới.");
         replacement.moveTo(boss.getX(), boss.getY(), boss.getZ(), boss.getYRot(), 0);
@@ -622,6 +653,8 @@ public final class ShenronVoidCommands {
 
     private static ShenronBossEntity replaceWithPhaseOne(ShenronBossEntity oldBoss) {
         if (!(oldBoss.level() instanceof ServerLevel level)) return null;
+        if (com.bich.shenron.world.altar.AltarEncounter.bound(oldBoss))
+            return com.bich.shenron.world.altar.AltarEncounter.replaceForCommand(oldBoss, 1, oldBoss.getTarget());
         Vec3 position = oldBoss.position();
         float yaw = oldBoss.getYRot();
         LivingEntity target = oldBoss.getTarget();

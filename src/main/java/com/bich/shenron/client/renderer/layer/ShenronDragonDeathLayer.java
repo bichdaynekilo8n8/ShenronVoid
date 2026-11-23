@@ -29,7 +29,7 @@ public final class ShenronDragonDeathLayer extends GeoRenderLayer<ShenronBossEnt
                        BakedGeoModel bakedModel, RenderType baseRenderType,
                        MultiBufferSource bufferSource, VertexConsumer baseBuffer,
                        float partialTick, int packedLight, int packedOverlay) {
-        if (!boss.isDeathCinematic() || baseBuffer == null) return;
+        if (boss.isPhase5() || !boss.isDeathCinematic() || baseBuffer == null) return;
 
         // The vanilla explosion shader is intentionally delayed so it cannot
         // mask the character during the long prone fall and levitation.

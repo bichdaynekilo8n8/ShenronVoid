@@ -20,6 +20,7 @@ public final class SkillCoverageData {
             state.putLong("LastCommittedDecision",s.lastCommittedDecision);
             state.putInt("Eligible",s.eligible);state.putInt("Offered",s.offered);state.putInt("Attempted",s.attempted);
             state.putInt("Completed",s.completed);state.putInt("Interrupted",s.interrupted);state.putInt("Failed",s.failed);
+            state.putInt("Started",s.started);state.putBoolean("Active",s.active);state.putBoolean("Released",s.released);
             state.putInt("Hits",s.hits);state.putInt("Retry",s.retry);state.putInt("Failures",s.failures);state.putString("Blocked",s.blocked);
             tag.put(skill, state);
         }
@@ -40,6 +41,9 @@ public final class SkillCoverageData {
             s.lastCommittedDecision=Math.max(0,Math.min(coverage.decisions(),state.getLong("LastCommittedDecision")));
             s.eligible=Math.max(0,state.getInt("Eligible"));s.offered=Math.max(0,state.getInt("Offered"));
             s.attempted=Math.max(0,state.getInt("Attempted"));s.completed=Math.max(0,state.getInt("Completed"));
+            s.started=state.contains("Started")?Math.max(s.uses,state.getInt("Started")):s.uses;
+            s.completed=Math.min(s.uses,s.completed);
+            s.active=state.getBoolean("Active");s.released=state.getBoolean("Released");
             s.interrupted=Math.max(0,state.getInt("Interrupted"));s.failed=Math.max(0,state.getInt("Failed"));
             s.hits=Math.max(0,state.getInt("Hits"));s.retry=Math.max(0,Math.min(16,state.getInt("Retry")));
             s.failures=Math.max(0,Math.min(4,state.getInt("Failures")));s.blocked=state.getString("Blocked");

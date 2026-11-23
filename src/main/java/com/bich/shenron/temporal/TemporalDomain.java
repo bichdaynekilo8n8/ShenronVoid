@@ -24,10 +24,14 @@ public final class TemporalDomain {
     private static final String PRESENT="ShenronDomainPresent", CAST="ShenronDomainCast", START="ShenronDomainStart", CENTER="ShenronDomainCenter";
     private static final Map<Level,Map<UUID,Field>> FIELDS=new WeakHashMap<>();
     private TemporalDomain(){ }
-    public record Field(UUID owner, BlockPos center, long castStart, long activeStart){
+    public record Field(UUID owner, BlockPos center, long castStart, long activeStart, int altarLayout){
         public boolean active(long now){return TemporalDomainClock.active(now,activeStart);}
         public boolean charging(){return activeStart<0 && castStart>=0;}
         public boolean contains(double x,double z){return TemporalDomainClock.contains(x-center.getX()-.5,z-center.getZ()-.5);}
+        public boolean contains(double x,double y,double z){
+            var arena=com.bich.shenron.world.altar.ArenaBoundary.forLayout(altarLayout);
+            return contains(x,z)&&(arena==null||arena.contains(BlockPos.containing(x,y,z)));
+        }
     }
     public static synchronized List<Field> fields(Level level){
         var map=FIELDS.get(level);return map==null?List.of():List.copyOf(map.values());
@@ -38,16 +42,16 @@ public final class TemporalDomain {
     public static boolean ownerActive(Entity entity){var f=own(entity);return f!=null&&f.active(entity.level().getGameTime());}
     public static boolean charging(ShenronBossEntity boss){var f=own(boss);return f!=null&&f.charging();}
     public static boolean active(ShenronBossEntity boss){return ownerActive(boss)&&TemporalDominion.valid(boss);}
-    public static synchronized Field strongest(Level level,double x,double z,Entity subject){
+    public static synchronized Field strongest(Level level,double x,double y,double z,Entity subject){
         if(subject!=null&&ownerActive(subject))return null;
         var map=FIELDS.get(level);if(map==null)return null;
         long now=level.getGameTime();Field best=null;
-        for(var f:map.values())if(f.active(now)&&f.contains(x,z)
+        for(var f:map.values())if(f.active(now)&&f.contains(x,y,z)
                 &&(subject==null||!f.owner.equals(subject.getUUID()))
                 &&(best==null||f.activeStart<best.activeStart))best=f;
         return best;
     }
-    public static boolean affected(Entity entity){return strongest(entity.level(),entity.getX(),entity.getZ(),entity)!=null;}
+    public static boolean affected(Entity entity){return strongest(entity.level(),entity.getX(),entity.getY(),entity.getZ(),entity)!=null;}
     public static boolean hasField(Level level){
         long now=level.getGameTime();for(var f:fields(level))if(f.active(now))return true;return false;
     }
@@ -64,7 +68,7 @@ public final class TemporalDomain {
         tag.putLong(START,f.activeStart);tag.putLong(CENTER,f.center.asLong());
     }
     private static TemporalDomainPacket packet(Level level,Field f,boolean present){
-        return new TemporalDomainPacket(level.dimension().location(),f.owner,f.center,f.castStart,f.activeStart,present);
+        return new TemporalDomainPacket(level.dimension().location(),f.owner,f.center,f.castStart,f.activeStart,f.altarLayout,present);
     }
     private static void broadcast(ServerLevel level,Field f,boolean present){
         PacketDistributor.sendToPlayersInDimension(level,packet(level,f,present));
@@ -72,7 +76,8 @@ public final class TemporalDomain {
     public static boolean beginCharge(ShenronBossEntity boss){
         if(!canStart(boss))return false;
         var level=(ServerLevel)boss.level();
-        Field f=new Field(boss.getUUID(),boss.blockPosition().immutable(),level.getGameTime(),-1L);
+        Field f=new Field(boss.getUUID(),boss.blockPosition().immutable(),level.getGameTime(),-1L,
+                com.bich.shenron.world.altar.AltarEncounter.layout(boss));
         put(level,f);save(boss,f);broadcast(level,f,true);
         level.playSound(null,boss.blockPosition(),SoundEvents.BEACON_POWER_SELECT,SoundSource.HOSTILE,1.8F,.65F);
         return true;
@@ -82,8 +87,9 @@ public final class TemporalDomain {
         Field f=own(boss);if(f==null||!f.charging())return 0;
         long now=boss.level().getGameTime();int remaining=(int)Math.max(0,TemporalDomainClock.CAST-(now-f.castStart));
         if(remaining==0){
-            Field active=new Field(f.owner,f.center,f.castStart,now);
+            Field active=new Field(f.owner,f.center,f.castStart,now,f.altarLayout);
             put(boss.level(),active);save(boss,active);broadcast((ServerLevel)boss.level(),active,true);
+            com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(boss,"TEMPORAL_DOMAIN");
             ((ServerLevel)boss.level()).playSound(null,f.center,SoundEvents.BEACON_ACTIVATE,SoundSource.HOSTILE,3F,.5F);
         }
         return remaining;
@@ -102,7 +108,7 @@ public final class TemporalDomain {
         if(packet.present()){
             // Bound malformed timers; the normal activation/expiry clock is entirely local after sync.
             if(packet.castStart()<0 || packet.activeStart() < -1)return;
-            put(level,new Field(packet.owner(),packet.center(),packet.castStart(),packet.activeStart()));
+            put(level,new Field(packet.owner(),packet.center(),packet.castStart(),packet.activeStart(),packet.altarLayout()));
         }else remove(level,packet.owner());
     }
     private static void send(ServerPlayer player){
@@ -116,7 +122,8 @@ public final class TemporalDomain {
         var t=boss.getPersistentData();if(!t.getBoolean(PRESENT))return;
         long start=t.getLong(START);
         if(!TemporalDominion.valid(boss)||!TemporalDomainClock.active(level.getGameTime(),start)){t.remove(PRESENT);return;}
-        Field f=new Field(boss.getUUID(),BlockPos.of(t.getLong(CENTER)),t.getLong(CAST),start);
+        Field f=new Field(boss.getUUID(),BlockPos.of(t.getLong(CENTER)),t.getLong(CAST),start,
+                com.bich.shenron.world.altar.AltarEncounter.layout(boss));
         put(level,f);broadcast(level,f,true);
     }
     @SubscribeEvent public static void left(EntityLeaveLevelEvent e){

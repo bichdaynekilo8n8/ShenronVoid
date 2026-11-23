@@ -43,7 +43,7 @@ public final class ShenronSwordCastSupport {
         boolean grounded=false;
         Vec3 tip=anchor;
         for(int pass=0;pass<6;pass++) {
-            tip=worldPoint(anchor,forward,scale,ShenronSwordPose.sample(ShenronSwordRules.IMPACT,floor).tip());
+            tip=worldPoint(anchor,forward,scale,ShenronSwordPose.sample(ShenronSwordRules.IMPACT,floor).contactTip());
             double y=surface(level,tip.x,tip.z,anchor.y+1.5*scale,Math.max(32,12*scale));
             if(!Double.isFinite(y))return new Contact(floor,tip,false);
             double next=(y-anchor.y)*16/scale;
@@ -53,10 +53,16 @@ public final class ShenronSwordCastSupport {
             if(Math.abs(next-floor)<.0001)break;
             floor=next;
         }
-        tip=worldPoint(anchor,forward,scale,ShenronSwordPose.sample(ShenronSwordRules.IMPACT,floor).tip());
+        tip=worldPoint(anchor,forward,scale,ShenronSwordPose.sample(ShenronSwordRules.IMPACT,floor).contactTip());
         double check=surface(level,tip.x,tip.z,tip.y+.1,1);
         grounded=grounded&&Double.isFinite(check)&&Math.abs(check-tip.y)<.04;
         return new Contact(floor,tip,grounded);
+    }
+    public static boolean hasGroundContact(ServerLevel level, Contact contact) {
+        if (!contact.grounded()) return false;
+        Vec3 point = contact.point();
+        double floor = surface(level, point.x, point.z, point.y + .1, 1);
+        return Double.isFinite(floor) && Math.abs(floor - point.y) < .04;
     }
     /** One scan, one sector, one three-component transaction per victim. */
     public static void impact(ServerLevel level,ShenronBossEntity owner,Vec3 anchor,Vec3 forward,double multiplier) {

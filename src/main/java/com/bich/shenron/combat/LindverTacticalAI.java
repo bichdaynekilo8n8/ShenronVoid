@@ -147,6 +147,14 @@ public final class LindverTacticalAI {
             }
             Entity found=p.target==null?null:level.getServer().getPlayerList().getPlayer(p.target);
             if(found==null&&p.target!=null)found=level.getEntity(p.target);
+            if(p.target!=null&&body!=null&&com.bich.shenron.world.altar.AltarEncounter.bound(body)
+                    &&!com.bich.shenron.world.altar.AltarEncounter.affects(body,found)){
+                releaseTickets(level,id,p);
+                p.target=null;p.farSince=-1;
+                body.getPersistentData().remove(FOCUS_TAG);
+                PhaseFourEncounterData.get(level).forgetPursuit(id);
+                continue;
+            }
             if(!(found instanceof LivingEntity target)||!target.isAlive()||target.isRemoved()
                     ||target instanceof Player player&&(player.isCreative()||player.isSpectator())){
                 releaseTickets(level,id,p);p.farSince=-1;status(level,id,p,"TARGET_MISSING");continue;
@@ -311,26 +319,44 @@ public final class LindverTacticalAI {
         return entity instanceof LivingEntity living ? living : null;
     }
 
-    public static boolean isEnemy(ServerLevel level, LindverEntity boss, LivingEntity enemy) {
-        if (boss == null || level == null) return false;
+    /** Alliance is independent of whether AI may select or pursue an entity. */
+    private static boolean isCombatAlly(ServerLevel level, LindverEntity boss, Entity other) {
         ShenronBossEntity owner = ShenronPhase4Controller.findOwner(boss);
         UUID ownerId = boss.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG)
                 ? boss.getPersistentData().getUUID(ShenronPhase4Controller.OWNER_TAG) : null;
+        return other == boss || other instanceof LindverEntity
+                || (ownerId != null && ownerId.equals(other.getUUID()))
+                || (other instanceof ShenronBossEntity shenron && ownerId != null
+                    && ownerId.equals(shenron.getAllianceRootUUID()))
+                || other == owner
+                || (owner != null && owner.isAlliedTo(other))
+                || boss.isAlliedTo(other);
+    }
+
+    /** A valid incoming hit need not come from an AI-selectable target.
+     * Creative players and mod/fake-player projectile owners can damage a real
+     * Lindver; this does not make them eligible for pursuit or outgoing damage.
+     */
+    static boolean canReceiveDamageFrom(ServerLevel level, LindverEntity boss, LivingEntity attacker) {
+        if (level == null || boss == null || attacker == null) return false;
+        // Keep the one-shot Phase V shadows' original locked-victim policy.
+        if (boss.isPhaseFiveShadow()) return isEnemy(level, boss, attacker);
+        return !(attacker instanceof Player player && player.isSpectator())
+                && !isCombatAlly(level, boss, attacker);
+    }
+
+    public static boolean isEnemy(ServerLevel level, LindverEntity boss, LivingEntity enemy) {
+        if (boss == null || level == null) return false;
         return enemy != null && enemy != boss && enemy.isAlive() && !enemy.isRemoved()
+                && com.bich.shenron.world.altar.AltarEncounter.affects(boss, enemy)
                 && enemy.level() == level
                 && (!boss.isPhaseFiveShadow()
                     || (boss.isPhaseFiveUltimateShadow()
                         ? ShenronPhase5LindverUltimateShadow.mayDamage(level, boss, enemy)
                         : ShenronPhase5LindverShadow.isLockedVictim(boss, enemy)))
-                && !(enemy instanceof LindverEntity)
-                && (ownerId == null || !ownerId.equals(enemy.getUUID()))
-                && !(enemy instanceof ShenronBossEntity shenron && ownerId != null
-                        && ownerId.equals(shenron.getAllianceRootUUID()))
-                && enemy != owner
                 // Shenron's clones, wardens and other allied summons share its alliance.
                 // Vanilla team checks on Lindver itself do not know the linked owner.
-                && (owner == null || !owner.isAlliedTo(enemy))
-                && !boss.isAlliedTo(enemy)
+                && !isCombatAlly(level, boss, enemy)
                 && !(enemy instanceof Player player
                         && (player.isCreative() || player.isSpectator()))
                 &&(!(enemy instanceof ServerPlayer player)||!adaptive(boss)
@@ -349,6 +375,7 @@ public final class LindverTacticalAI {
             boss.setMovementState(State.IDLE);
             return;
         }
+        if(adaptive(boss)&&boss.hasLineOfSight(target))aimAt(boss,target,0,false);
         if (!boss.onGround()) {
             boss.getNavigation().stop();
             boss.setMovementState(State.LANDING);
@@ -487,7 +514,8 @@ public final class LindverTacticalAI {
             boolean air=target.getY()-y>5;
             double arrivalY=air?target.getY():y;
             AABB box=body.getBoundingBox().move(x-body.getX(),arrivalY-body.getY(),z-body.getZ());
-            if(box.minY<=level.getMinBuildHeight()+1||box.maxY>=level.getMaxBuildHeight()
+            if(!com.bich.shenron.world.altar.AltarEncounter.fits(body,level,box)
+                    ||box.minY<=level.getMinBuildHeight()+1||box.maxY>=level.getMaxBuildHeight()
                     ||!level.noCollision(body,box)||level.containsAnyLiquid(box))continue;
             boolean safe=true;
             for(BlockPos cell:BlockPos.betweenClosed(BlockPos.containing(box.minX,box.minY,box.minZ),BlockPos.containing(box.maxX,box.maxY,box.maxZ))){
@@ -599,6 +627,7 @@ public final class LindverTacticalAI {
 
     /** Check the entire footprint, fluid/hazard clearance, loaded chunks and border. */
     private static boolean isSafeStandingBox(ServerLevel level, LindverEntity boss, AABB box) {
+        if (!com.bich.shenron.world.altar.AltarEncounter.fits(boss, level, box)) return false;
         BlockPos min = BlockPos.containing(box.minX + 0.001D, box.minY - 0.05D, box.minZ + 0.001D);
         BlockPos max = BlockPos.containing(box.maxX - 0.001D, box.maxY, box.maxZ - 0.001D);
         for (int x = min.getX(); x <= max.getX(); x++) {

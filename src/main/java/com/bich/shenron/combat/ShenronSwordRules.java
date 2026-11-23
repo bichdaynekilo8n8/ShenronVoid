@@ -8,10 +8,16 @@ public final class ShenronSwordRules {
     public static final int FADE_END = 231;
     public static final int END = 248;
     public static final double NATIVE_SCALE = 1.2D;
-    public static final double WEAPON_SCALE = .82D;
-    // Geometry is recentered on y=-20, the middle of the authored hilt.
-    public static final double TIP_PIXELS = 127.2D;
-    public static final double REACH_PIXELS = TIP_PIXELS * WEAPON_SCALE;
+    // Void Sovereign Blade is centered on its authored grip at y=-6.
+    public static final double TIP_PIXELS = 62.0D;
+    public static final double REACH_PIXELS = 104.304D;
+    public static final double WEAPON_SCALE = REACH_PIXELS / TIP_PIXELS;
+    public static final float BLADE_ROLL_DEGREES = 90.0F;
+    // After the grip-axis quarter turn, native X (tip half-width .35) is
+    // the depth in the cutting plane. Native Z thickness no longer sets contact.
+    public static final double TIP_HALF_DEPTH_PIXELS = .35D * WEAPON_SCALE;
+    public static final double GRIP_SIDE_OFFSET_PIXELS = 1.5D;
+    public static final double GRIP_DEPTH_OFFSET_PIXELS = 1.9D;
     public static final double RANGE = 30.0D;
     public static final double HEIGHT = 30.0D;
     public static final double HALF_ANGLE = 18.0D;

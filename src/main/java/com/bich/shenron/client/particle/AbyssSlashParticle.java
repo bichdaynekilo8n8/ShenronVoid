@@ -214,6 +214,10 @@ public final class AbyssSlashParticle extends TextureSheetParticle {
         public Particle createParticle(AbyssSlashOptions options, ClientLevel level,
                                        double x, double y, double z,
                                        double sx, double sy, double sz) {
+            if (options.layer() >= AbyssSlashOptions.INHERITED_FLIGHT) {
+                com.bich.shenron.client.renderer.layer.InheritedSlashVfx.receive(level, options, x, y, z);
+                return null; // One persistent mesh per server shot, not one particle per snapshot.
+            }
             return new AbyssSlashParticle(level, x, y, z, sprites, options);
         }
     }

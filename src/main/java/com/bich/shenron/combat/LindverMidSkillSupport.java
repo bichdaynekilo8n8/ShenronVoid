@@ -2,6 +2,7 @@ package com.bich.shenron.combat;
 
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.LindverEntity;
+import com.bich.shenron.world.altar.AltarEncounter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
@@ -46,13 +47,14 @@ public final class LindverMidSkillSupport {
         Vec3 from=boss.position(),delta=to.subtract(from);AABB base=boss.getBoundingBox();
         AABB sweep=base.expandTowards(delta);
         if(!loaded(level,sweep))return false;
-        if(level.noCollision(boss,sweep)) { boss.setPos(to.x,to.y,to.z);return true; }
+        if(AltarEncounter.fits(boss,level,sweep)&&level.noCollision(boss,sweep)) { boss.setPos(to.x,to.y,to.z);return true; }
         int samples=Math.max(1,(int)Math.ceil(delta.length()/0.26D));
         if(samples>128)return false;
         Vec3 last=from;
         for(int i=1;i<=samples;i++) {
             Vec3 at=from.lerp(to,i/(double)samples);
-            if(!level.noCollision(boss,base.move(at.subtract(from)))) {
+            AABB destination=base.move(at.subtract(from));
+            if(!AltarEncounter.fits(boss,level,destination)||!level.noCollision(boss,destination)) {
                 boss.setPos(last.x,last.y,last.z);return false;
             }
             last=at;
@@ -61,7 +63,7 @@ public final class LindverMidSkillSupport {
     }
     public static boolean safeFloor(ServerLevel level,LindverEntity boss,Vec3 feet) {
         AABB box=boss.getBoundingBox().move(feet.subtract(boss.position()));
-        if(!loaded(level,box)||!level.noCollision(boss,box))return false;
+        if(!AltarEncounter.fits(boss,level,box)||!loaded(level,box)||!level.noCollision(boss,box))return false;
         // Check the support footprint, not just a single ray at its center.
         for(double x:new double[]{box.minX+0.05D,box.maxX-0.05D})
             for(double z:new double[]{box.minZ+0.05D,box.maxZ-0.05D}) {

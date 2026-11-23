@@ -247,6 +247,7 @@ public final class ShenronCombatDamage {
         return boss.level() instanceof ServerLevel && boss.isAlive() && !boss.isRemoved()
                 && !boss.isCombatSuppressed() && boss.isPhase2()
                 && victim != null && victim.isAlive() && victim != boss
+                && com.bich.shenron.world.altar.AltarEncounter.affects(boss, victim)
                 && !boss.isAlliedTo(victim) && !victim.isAlliedTo(boss)
                 && !(victim instanceof Player player && (player.isCreative() || player.isSpectator()));
     }

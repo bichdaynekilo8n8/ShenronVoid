@@ -593,7 +593,8 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         }));
         controllers.add(new AnimationController<>(this, "lindver_early_skill", 0, state -> {
             int pose = getEarlySkillPose();
-            if (pose == LindverEarlySkillRules.POSE_NONE || isDeadOrDying() || isLinkedMaterializing()) {
+            if (pose == LindverEarlySkillRules.POSE_NONE || isDeadOrDying() || isLinkedMaterializing()
+                    || getUltimateLaserPhase() != 0 || getLateSkillPose() != 0 || getMidSkillPose() != 0) {
                 state.getController().forceAnimationReset();
                 return software.bernie.geckolib.animation.PlayState.STOP;
             }
@@ -610,7 +611,8 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
                         ? getAccelerationMultiplier() : 1.0D));
         controllers.add(new AnimationController<>(this, "lindver_mid_skill", 0, state -> {
             int pose = getMidSkillPose();
-            if (pose == LindverMidSkillRules.NONE || isDeadOrDying() || isLinkedMaterializing()) {
+            if (pose == LindverMidSkillRules.NONE || isDeadOrDying() || isLinkedMaterializing()
+                    || getUltimateLaserPhase() != 0 || getLateSkillPose() != 0) {
                 state.getController().forceAnimationReset();
                 return software.bernie.geckolib.animation.PlayState.STOP;
             }
@@ -619,7 +621,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
                 || getMidSkillPose() == LindverMidSkillRules.FALL_RELEASE ? 1.0D : getAccelerationMultiplier()));
         controllers.add(new AnimationController<>(this, "lindver_late_skill", 0, state -> {
             int pose = getLateSkillPose();
-            if (pose == 0 || isDeadOrDying() || isLinkedMaterializing()) {
+            if (pose == 0 || isDeadOrDying() || isLinkedMaterializing() || getUltimateLaserPhase() != 0) {
                 state.getController().forceAnimationReset();
                 return software.bernie.geckolib.animation.PlayState.STOP;
             }
@@ -634,26 +636,24 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
             }
             return state.setAndContinue(getUltimateLaserPhase() == 1 ? LASER_CHARGE : LASER_FIRE);
         }).setAnimationSpeedHandler(state -> 1.0D));
-        controllers.add(new AnimationController<>(this, "lindver_attack", 0,
-                state -> software.bernie.geckolib.animation.PlayState.STOP)
+        // One full-body trigger owner. A higher priority synchronized state interrupts it.
+        controllers.add(new AnimationController<>(this, "lindver_action", 0, state -> {
+                    if (isDeadOrDying() || isLinkedMaterializing() || getUltimateLaserPhase() != 0
+                            || getEarlySkillPose() != 0 || getMidSkillPose() != 0 || getLateSkillPose() != 0)
+                        return software.bernie.geckolib.animation.PlayState.STOP;
+                    return state.getController().isPlayingTriggeredAnimation()
+                            ? software.bernie.geckolib.animation.PlayState.CONTINUE
+                            : software.bernie.geckolib.animation.PlayState.STOP;
+                }).receiveTriggeredAnimations()
                 .triggerableAnim("spear_strike", ATTACK)
-                .setAnimationSpeedHandler(state ->
-                        LindverCombatController.getAttackAnimationSpeed(this)));
-        controllers.add(new AnimationController<>(this, "lindver_impale", 0,
-                state -> software.bernie.geckolib.animation.PlayState.STOP)
                 .triggerableAnim("impale", IMPALE)
-                .setAnimationSpeedHandler(state -> getAccelerationMultiplier()));
-        controllers.add(new AnimationController<>(this, "lindver_parry", 0,
-                state -> software.bernie.geckolib.animation.PlayState.STOP)
                 .triggerableAnim("wing_parry", WING_PARRY)
-                .setAnimationSpeedHandler(state -> getAccelerationMultiplier()));
-        controllers.add(new AnimationController<>(this, "lindver_claw", 0,
-                state -> software.bernie.geckolib.animation.PlayState.STOP)
                 .triggerableAnim("claw_1", CLAW_ONE)
                 .triggerableAnim("claw_2", CLAW_TWO)
                 .triggerableAnim("claw_3", CLAW_THREE)
                 .triggerableAnim("claw_4", CLAW_FOUR)
-                .setAnimationSpeedHandler(state -> getAccelerationMultiplier()));
+                .setAnimationSpeedHandler(state ->
+                        LindverCombatController.getAttackAnimationSpeed(this)));
         controllers.add(new AnimationController<LindverEntity>(this,"lindver_materialize",0,state->{
             materializationPartial=state.getPartialTick();
             return isLinkedMaterializing()&&!isDeadOrDying()?state.setAndContinue(
@@ -703,21 +703,21 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
             this.entityData.set(DATA_MID_SKILL_POSE, Mth.clamp(pose, 0, MID_POSES.length - 1));
     }
 
-    /** Trigger exactly the hand-and-polearm animation supplied with the model. */
+    /** Server-selected strike; the client never selects a gameplay action. */
     public void animateSpearStrike() {
         if (!this.level().isClientSide && this.isAlive())
-            this.triggerAnim("lindver_attack", "spear_strike");
+            this.triggerAnim("lindver_action", "spear_strike");
     }
 
     public void animateWingParry() {
         if (getUltimateLaserPhase() != 0) return;
         if (!this.level().isClientSide && this.isAlive())
-            this.triggerAnim("lindver_parry", "wing_parry");
+            this.triggerAnim("lindver_action", "wing_parry");
     }
 
     public void animateImpale() {
         if (!this.level().isClientSide && this.isAlive())
-            this.triggerAnim("lindver_impale", "impale");
+            this.triggerAnim("lindver_action", "impale");
     }
 
     public int getClawStage() {
@@ -732,7 +732,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     public void animateClawStrike(int stage) {
         if (!this.level().isClientSide && this.isAlive()) {
             int safeStage = Mth.clamp(stage, 1, 4);
-            this.triggerAnim("lindver_claw", "claw_" + safeStage);
+            this.triggerAnim("lindver_action", "claw_" + safeStage);
         }
     }
 
@@ -792,7 +792,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         if(!isLinkedMaterializing()){materializationAnchor=position();materializationFacing=getYRot();materializationGravity=isNoGravity();}
         publishInvocationOwner(owner);entityData.set(DATA_INVOCATION_LINKED,true);beginSummoning(ticks);setNoGravity(true);
         syncMaterialization(owner);
-        for(String controller:new String[]{"lindver_attack","lindver_impale","lindver_parry","lindver_claw"})stopTriggeredAnim(controller,null);
+        stopTriggeredAnim("lindver_action",null);
     }
     public void syncMaterialization(ShenronBossEntity owner){
         publishInvocationOwner(owner);entityData.set(DATA_SUMMON_TICKS,Math.clamp(140-owner.getPhaseFourSummonTicks(),1,40));
@@ -832,6 +832,12 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     public boolean doHurtTarget(Entity victim) {
         // Exactly one damage pipeline in LindverCombatController.
         return false;
+    }
+
+    @Override
+    public void teleportTo(double x, double y, double z) {
+        if (com.bich.shenron.world.altar.AltarEncounter.canTeleport(this, level(), new Vec3(x, y, z)))
+            super.teleportTo(x, y, z);
     }
 
 
@@ -980,8 +986,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
             }
         }
         if (isDeadOrDying() && deathTime <= 1) {
-            for (String controller : new String[]{"lindver_attack", "lindver_impale", "lindver_parry", "lindver_claw"})
-                this.stopTriggeredAnim(controller, null);
+            this.stopTriggeredAnim("lindver_action", null);
         }
         super.tick();
         if(!level().isClientSide&&isLinkedMaterializing())holdMaterialization();

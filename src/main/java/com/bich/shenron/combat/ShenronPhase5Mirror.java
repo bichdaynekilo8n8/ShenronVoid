@@ -1,5 +1,7 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.AltarEncounter;
+
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ai.ShenronPhase2CombatGoal;
 import com.bich.shenron.registry.ModEntities;
@@ -69,7 +71,7 @@ public final class ShenronPhase5Mirror {
         long until = level.getGameTime() + LIFETIME_TICKS;
         mirror.initializePhase5Mirror(original,original.usesPhase5Tactics()?supportTarget(original,target):target, until);
         if (!mirror.isPhase5Mirror() || !level.noCollision(mirror)
-                || !level.addFreshEntity(mirror)) return false;
+                || !level.addFreshEntity(AltarEncounter.inherit(original, mirror))) return false;
         CompoundTag state = original.getPersistentData();
         state.putUUID(ACTIVE, mirror.getUUID());
         state.putLong(UNTIL, until);

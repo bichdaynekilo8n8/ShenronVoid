@@ -100,6 +100,7 @@ public final class RealityInversion {
         if(!active||e.isSpectator()||!e.isAlive())return false;
         for(Field f:current)if(now<f.end&&!protectedFrom(e,f)){
             Vec3 c=f.center;Entity boss=e.level().getEntity(f.entityId);
+            if (!com.bich.shenron.world.altar.AltarEncounter.affects(boss, e)) continue;
             if(boss!=null&&boss.getUUID().equals(f.owner))c=boss.position();
             if(e.getBoundingBox().intersects(new AABB(c.x-18,c.y-18,c.z-18,c.x+18,c.y+18,c.z+18)))return true;
         }return false;

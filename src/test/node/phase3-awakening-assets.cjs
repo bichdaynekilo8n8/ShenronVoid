@@ -4,7 +4,6 @@ const file='src/main/resources/assets/shenronvoid/animations/entity/shenron_phas
 const doc=JSON.parse(fs.readFileSync(file,'utf8'));
 const geo=JSON.parse(fs.readFileSync('src/main/resources/assets/shenronvoid/geo/entity/shenron_day19_phase2.geo.json','utf8'))['minecraft:geometry'][0];
 const original=doc.animations['animation.shenron.phase3_awaken'],hover=doc.animations['animation.shenron.hover'];
-const unaffectedHash='ba1af679cde66ba69b5320b8f8049960d2b8d34f935b73b38b377497612e0a79';
 function sample(channel,t,fallback=[0,0,0]){if(!channel)return fallback.slice();if(Array.isArray(channel))return channel.slice();
  let keys=Object.entries(channel).map(([k,v])=>[Number(k),v]).sort((a,b)=>a[0]-b[0]);if(t<=keys[0][0])return keys[0][1].vector.slice();
  for(let i=1;i<keys.length;i++)if(t<=keys[i][0]){let a=keys[i-1][1],b=keys[i][1],x=(t-keys[i-1][0])/(keys[i][0]-keys[i-1][0]);if(b.easing==='easeinoutsine')x=(1-Math.cos(Math.PI*x))/2;else if(b.easing==='easeoutcubic')x=1-Math.pow(1-x,3);return a.vector.map((v,j)=>v+(b.vector[j]-v)*x);}
@@ -109,7 +108,8 @@ if(process.argv.includes('--bake')){
  fs.writeFileSync(file,text.slice(0,open)+JSON.stringify(clip,null,2).split('\n').join('\n    ')+text.slice(end));
 }
 const current=JSON.parse(fs.readFileSync(file,'utf8')).animations,clip=current['animation.shenron.phase3_awaken'];
-assert.equal(crypto.createHash('sha256').update(JSON.stringify(Object.fromEntries(Object.entries(current).filter(([k])=>k!=='animation.shenron.phase3_awaken'&&k!=='animation.shenron.phase4_summon')))).digest('hex'),unaffectedHash,'another phase clip changed');
+require('../../../tools/audit_animation.cjs').assertUnchangedAnimations(current,file,
+ ['animation.shenron.phase3_awaken','animation.shenron.phase4_summon']);
 assert.equal(clip.animation_length,20);assert.equal(clip.loop,false);assert.equal(Object.keys(clip.bones).length,32);
 for(let [n,b] of Object.entries(clip.bones)){
  assert(byName.has(n),'missing bone '+n);assert.deepStrictEqual(b.scale,[1,1,1]);
@@ -127,5 +127,5 @@ for(let t=0;t<120;t+=.25){let p=poseAt(clip,t/20),f=fk(p);for(let side of feet){
 assert(maxSlip<=.02,'foot slip '+maxSlip);assert(maxSink<=.015,'sole sink '+maxSink);
 for(let t=120;t<=400;t+=.5)assert(sample(clip.bones.root.position,t/20).every(x=>Math.abs(x)<1e-5),'double root lift');
 for(let t=344;t<=360;t++)for(let n of Object.keys(clip.bones))assert.deepStrictEqual(poseAt(clip,t/20)[n],poseAt(clip,344/20)[n],'hush pose moved '+n);
-console.log(JSON.stringify({bones:32,duration:400,maxSlipBlocks:maxSlip,maxExtraSinkBlocks:maxSink,unaffectedHash},null,2));
+console.log(JSON.stringify({bones:32,duration:400,maxSlipBlocks:maxSlip,maxExtraSinkBlocks:maxSink,unrelatedClipsUnchanged:true},null,2));
 

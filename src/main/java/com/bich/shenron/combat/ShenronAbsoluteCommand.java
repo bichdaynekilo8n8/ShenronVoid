@@ -1,5 +1,7 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.AltarEncounter;
+
 import com.bich.shenron.entity.ShenronBossEntity;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceKey;
@@ -51,11 +53,12 @@ public final class ShenronAbsoluteCommand {
         final ResourceKey<Level> dimension;
         final long end;
         final int command;
-        final boolean autonomous;
+        final boolean autonomous, altar;
         final Map<UUID, Subject> subjects = new HashMap<>();
         Cast(ShenronBossEntity b, long now) {
             owner = b.getUUID(); dimension = b.level().dimension(); end = now + CAST;
             autonomous=b.usesPhase5Tactics();
+            altar=AltarEncounter.bound(b);
             var eligible=new java.util.ArrayList<Integer>();
             var subjects=candidates(b);
             for(int id=0;id<AbsoluteCommandRules.COMMAND_COUNT;id++){
@@ -83,6 +86,7 @@ public final class ShenronAbsoluteCommand {
         var data = AbsoluteCommandData.get(level.getServer());
         return level.players().stream().filter(p -> p.isAlive() && !p.isSpectator()
                 && !p.isCreative() && !b.isAlliedTo(p)
+                && AltarEncounter.affects(b,p)
                 && (!b.usesPhase5Tactics()||!ShenronStunHandler.isStunned(p)
                     &&com.bich.shenron.temporal.TemporalDominion.rate(p)>0)
                 && AbsoluteCommandRules.inside(p.getX() - b.getX(), p.getZ() - b.getZ())
@@ -189,7 +193,12 @@ public final class ShenronAbsoluteCommand {
             default -> false;
         };
     }
-    private static void punish(ServerPlayer p, UUID owner, long now) {
+    private static void punish(ServerPlayer p, Cast cast, long now) {
+        UUID owner = cast.owner;
+        if (cast.altar && !AltarEncounter.activeFor(p, owner)) {
+            send(p,cast,0,AbsoluteCommandPacket.CLEAR);
+            return;
+        }
         var data = AbsoluteCommandData.get(p.getServer());
         if (!p.isAlive() || data.leases.containsKey(p.getUUID())) return;
         var attribute = p.getAttribute(Attributes.MAX_HEALTH); if (attribute == null) return;
@@ -201,7 +210,7 @@ public final class ShenronAbsoluteCommand {
         // Store the actual amount clamped away, including caps imposed by other max-health modifiers.
         float escrow = Math.max(0, health - p.getHealth());
         p.getPersistentData().putFloat(ESCROW, escrow);
-        data.put(p.getUUID(), new AbsoluteCommandData.Lease(owner, now + PENALTY, escrow));
+        data.put(p.getUUID(), new AbsoluteCommandData.Lease(owner, now + PENALTY, escrow, cast.altar));
         PacketDistributor.sendToPlayer(p, new AbsoluteCommandPacket(owner, -1, PENALTY, AbsoluteCommandPacket.SEALED));
         burst(p, false);
     }
@@ -246,7 +255,7 @@ public final class ShenronAbsoluteCommand {
             var lease = data.leases.get(p.getUUID());
             if (lease != null) {
                 if (!p.isAlive()) restore(p, false);
-                else if (now >= lease.end()) restore(p, true);
+                else if (now >= lease.end() || lease.altar() && !AltarEncounter.activeFor(p,lease.owner())) restore(p, true);
                 else if (now % 10 == 0) PacketDistributor.sendToPlayer(p,
                         new AbsoluteCommandPacket(lease.owner(), -1, (int)Math.min(PENALTY, lease.end() - now), AbsoluteCommandPacket.SEALED));
             }
@@ -263,8 +272,11 @@ public final class ShenronAbsoluteCommand {
             for (var entry : List.copyOf(c.subjects.entrySet())) {
                 var p = server.getPlayerList().getPlayer(entry.getKey());
                 if (p == null || !p.isAlive()) { c.subjects.remove(entry.getKey()); continue; }
+                if (c.altar && !AltarEncounter.affects(b,p)) {
+                    send(p,c,0,AbsoluteCommandPacket.CLEAR);c.subjects.remove(entry.getKey());continue;
+                }
                 if (p.level() != level || p.isSpectator()) {
-                    punish(p, c.owner, now); c.subjects.remove(entry.getKey()); continue;
+                    punish(p, c, now); c.subjects.remove(entry.getKey()); continue;
                 }
                 Subject subject = entry.getValue();
                 // External control or terrain changes revoke this subject instead of issuing an impossible penalty.
@@ -278,7 +290,7 @@ public final class ShenronAbsoluteCommand {
                 else if (subject.corrected) subject.brokeState = true;
                 if (c.command == 6 && now - subject.lastMoved >= 10) subject.stopped = true;
                 if (now >= c.end) {
-                    if (violation || subject.brokeState || subject.stopped) punish(p, c.owner, now);
+                    if (violation || subject.brokeState || subject.stopped) punish(p, c, now);
                     else send(p, c, 60, AbsoluteCommandPacket.OBEYED);
                 } else if (now % 2 == 0) send(p, c, (int)(c.end - now), AbsoluteCommandPacket.COMMAND);
             }
@@ -310,8 +322,10 @@ public final class ShenronAbsoluteCommand {
     }
     @SubscribeEvent public static void dimension(PlayerEvent.PlayerChangedDimensionEvent e) {
         if (!(e.getEntity() instanceof ServerPlayer p)) return;
+        var lease=AbsoluteCommandData.get(p.getServer()).leases.get(p.getUUID());
+        if(lease!=null&&lease.altar())restore(p,true);
         var casts = CASTS.get(p.getServer()); if (casts == null) return;
-        for (var c : casts.values()) if (c.subjects.remove(p.getUUID()) != null) punish(p, c.owner, now(p.getServer()));
+        for (var c : casts.values()) if (c.subjects.remove(p.getUUID()) != null) punish(p, c, now(p.getServer()));
     }
     @SubscribeEvent(priority = EventPriority.LOWEST) public static void projectile(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e) {
         if (!e.isCanceled() && !e.getLevel().isClientSide && !e.loadedFromDisk()
@@ -320,8 +334,10 @@ public final class ShenronAbsoluteCommand {
     }
     @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent e) {
         if (!(e.getEntity() instanceof ServerPlayer p)) return;
+        var lease=AbsoluteCommandData.get(p.getServer()).leases.get(p.getUUID());
+        if(lease!=null&&lease.altar())restore(p,true);
         var casts = CASTS.get(p.getServer()); if (casts == null) return;
-        for (var c : casts.values()) if (c.subjects.remove(p.getUUID()) != null) punish(p, c.owner, now(p.getServer()));
+        for (var c : casts.values()) if (c.subjects.remove(p.getUUID()) != null && !c.altar) punish(p, c, now(p.getServer()));
     }
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent e) {
         if (e.getEntity() instanceof ServerPlayer p) reconcile(p);
@@ -331,7 +347,8 @@ public final class ShenronAbsoluteCommand {
     }
     private static void reconcile(ServerPlayer p) {
         var data = AbsoluteCommandData.get(p.getServer()); var lease = data.leases.get(p.getUUID());
-        if (lease == null || now(p.getServer()) >= lease.end()) restore(p, true);
+        if (lease == null || now(p.getServer()) >= lease.end()
+                || lease.altar()&&!AltarEncounter.activeFor(p,lease.owner())) restore(p, true);
         else {
             var attr = p.getAttribute(Attributes.MAX_HEALTH);
             if (attr != null && attr.getModifier(MODIFIER) == null)

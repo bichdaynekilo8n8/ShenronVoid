@@ -13,10 +13,10 @@ def read(path):
     return (JAVA / path).read_text(encoding="utf8")
 
 
-geometry = json.loads((ASSETS / "geo/entity/shenron_giant_sword.geo.json").read_text())["minecraft:geometry"][0]
+geometry = json.loads((ASSETS / "geo/entity/void_sovereign_blade.geo.json").read_text())["minecraft:geometry"][0]
 highest = max(cube["origin"][1] + cube["size"][1]
               for bone in geometry["bones"] for cube in bone.get("cubes", []))
-assert abs(highest - 127.2) < 0.01, f"weapon height changed: {highest}"
+assert abs(highest - 62) < 0.01, f"weapon height changed: {highest}"
 
 for asset in ["geo/entity/shenron_sovereign.geo.json", "geo/entity/shenron_day19_phase2.geo.json"]:
     rig = json.loads((ASSETS / asset).read_text())["minecraft:geometry"][0]

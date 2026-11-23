@@ -231,7 +231,7 @@ public final class CinematicTimelineGameTests {
         });
     }
 
-    @GameTest(template="empty",timeoutTicks=500)
+    @GameTest(template="empty",timeoutTicks=1000)
     public static void finalRageReload25_50_75NeverOwnsCinematicPose(GameTestHelper h){
         Vec3 at=arena(h,1403);var initial=boss(h,5,at);initial.die(initial.damageSources().genericKill());
         long started=h.getLevel().getGameTime();
@@ -240,7 +240,7 @@ public final class CinematicTimelineGameTests {
             var b=state.b;int t=b.getFinalRageTicks();
             if(b.isFinalRage()){
                 h.assertTrue(!b.hasCinematicPose() && !b.isCombatSuppressed() && !b.isNoAi() && !b.noPhysics,"Rage retains combat ownership");
-                for(int i=0;i<3;i++)if(!state.saved[i] && t>=100*(i+1)){
+                for(int i=0;i<3;i++)if(!state.saved[i] && t>=RealityRules.RAGE_TICKS*(i+1)/4){
                     state.saved[i]=true;CompoundTag save=b.saveWithoutId(new CompoundTag());
                     if(i==1)save.putInt("ShenronPhase5AwakeningRemaining",300); // Legacy stale cinematic metadata.
                     b.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
@@ -248,8 +248,8 @@ public final class CinematicTimelineGameTests {
                     h.assertTrue(state.b.getFinalRageTicks()==t && !state.b.hasCinematicPose() && !state.b.isAwakening(),"Rage resumes, stale ritual cleared");return;
                 }
             }else{
-                h.assertTrue(t==400 && b.isDeathCharging(),"one 400-tick Rage hands off to existing death sequence");
-                h.assertTrue(h.getLevel().getGameTime()-started<=404,"reload does not restart Rage");
+                h.assertTrue(t==RealityRules.RAGE_TICKS && b.isDeathCharging(),"Rage hands off to existing death sequence at tick 900");
+                h.assertTrue(h.getLevel().getGameTime()-started<=RealityRules.RAGE_TICKS+4,"reload does not restart Rage");
                 for(boolean saved:state.saved)h.assertTrue(saved,"all Rage reload checkpoints");
                 b.discard();h.succeed();
             }

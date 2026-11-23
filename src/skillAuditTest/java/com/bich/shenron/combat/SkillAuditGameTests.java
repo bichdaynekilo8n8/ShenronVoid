@@ -576,11 +576,11 @@ public final class SkillAuditGameTests {
         var enemy=pig(h,at.add(0,0,20));com.bich.shenron.command.CommandImmortality.set(enemy,true);b.setTarget(enemy);
         h.assertTrue(ShenronPhase5GiantShadow.summon(h.getLevel(),b,enemy),"native giant shadow starts");
         Vec3 other=arena(h,27015,40);var scytheBoss=ModEntities.SHENRON.get().create(h.getLevel());scytheBoss.configurePhaseForCommand(5,null);scytheBoss.setPos(other);scytheBoss.setNoAi(true);scytheBoss.setNoGravity(true);h.getLevel().addFreshEntity(scytheBoss);
-        var bladeVictim=pig(h,other.add(0,0,20));ShenronScythe.begin(scytheBoss);long started=h.getLevel().getGameTime();
+        var bladeVictim=pig(h,other.add(0,0,20));scytheBoss.setTarget(bladeVictim);ShenronScythe.begin(scytheBoss);long started=h.getLevel().getGameTime();
         var state=new Object(){int age;};h.onEachTick(()->{
             int t=++state.age;scytheBoss.setPos(other);scytheBoss.setDeltaMovement(Vec3.ZERO);int age=(int)(h.getLevel().getGameTime()-started);
             if(age<120)h.assertTrue(bladeVictim.getHealth()==10000,"Scythe keeps its full six-second charge");
-            if(age==123){Vec3 contact=ShenronScythe.point(scytheBoss,128,6.2,23);bladeVictim.setPos(contact.add(0,-bladeVictim.getBbHeight()*.5,0));bladeVictim.setDeltaMovement(Vec3.ZERO);bladeVictim.invulnerableTime=1000;}
+            if(age==123){Vec3 contact=ShenronScythe.point(scytheBoss,128,-87,26);bladeVictim.setPos(contact.add(0,-bladeVictim.getBbHeight()*.5,0));bladeVictim.setDeltaMovement(Vec3.ZERO);bladeVictim.invulnerableTime=1000;}
             ShenronScythe.tick(scytheBoss,bladeVictim);
             if(t==260){
                 double damage=enemy.getPersistentData().getDouble("ShenronImmortalTotalDamage"),component=enemy.getPersistentData().getFloat("ShenronImmortalLastDamage");

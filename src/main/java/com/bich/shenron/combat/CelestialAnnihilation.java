@@ -19,7 +19,7 @@ import java.util.*;
 /** Original-caster-only ultimate. A single authoritative 600-world-tick cinematic lease. */
 @EventBusSubscriber(modid="shenronvoid")
 public final class CelestialAnnihilation {
-    public static final int IMPACT=240,END=600;
+    public static final int IMPACT=CelestialRules.IMPACT,END=CelestialRules.END;
     private static final String PRESENT="ShenronCelestialPresent",START="ShenronCelestialStart",CENTER="ShenronCelestialCenter",HIT="ShenronCelestialImpacted";
     public record Scene(UUID owner,BlockPos center,long start){public boolean active(long now){return now>=start&&now-start<END;}}
     private static final Map<Level,Map<UUID,Scene>> SCENES=new WeakHashMap<>();
@@ -29,12 +29,13 @@ public final class CelestialAnnihilation {
     private static synchronized void remove(Level l,UUID id){var m=SCENES.get(l);if(m!=null){m.remove(id);if(m.isEmpty())SCENES.remove(l);}}
     public static synchronized Scene scene(ShenronBossEntity b){var map=SCENES.get(b.level());return map==null?null:map.get(b.getUUID());}
     public static boolean canStart(ShenronBossEntity b){
-        if(b==null||b.isShadowClone())return false;
+        if(b==null||!(b.level() instanceof ServerLevel l)||b.isShadowClone()||b.isPhase3Clone()
+                ||b.isPhase5Mirror()||!b.isAlive()||b.isRemoved()||scene(b)!=null
+                ||(!b.isFinalRage()&&CelestialTerrain.get(l).pending(b.getUUID())))return false;
         if (com.bich.shenron.command.ForceSkillTest.active(b)) return true;
-        return b.level() instanceof ServerLevel l&&!b.isShadowClone()&&b.canUseFullPhase5Skills()
+        return b.canUseFullPhase5Skills()
                 &&com.bich.shenron.temporal.TemporalDominion.valid(b)
-                &&(b.isFinalRage()?RealityRules.rageWindow(b.getFinalRageTicks(),IMPACT,1,20):b.getHealth()<b.getMaxHealth()*.10F)
-                &&scene(b)==null&&!CelestialTerrain.get(l).pending(b.getUUID());
+                &&(b.isFinalRage()?RealityRules.rageWindow(b.getFinalRageTicks(),END,1,2):b.getHealth()<b.getMaxHealth()*.10F);
     }
     private static CelestialPacket packet(Level level,Scene s,boolean present){return new CelestialPacket(level.dimension().location(),s.owner,s.center,s.start,present);}
     private static void broadcast(ServerLevel l,Scene s,boolean present){PacketDistributor.sendToPlayersInDimension(l,packet(l,s,present));}
@@ -52,9 +53,14 @@ public final class CelestialAnnihilation {
     }
     private static void impact(ServerLevel level,ShenronBossEntity boss,Scene s){
         // Persist the latch and the durable terrain job BEFORE invoking damage hooks.
-        boss.getPersistentData().putBoolean(HIT,true);CelestialTerrain.get(level).enqueue(s.owner,s.center);
+        boss.getPersistentData().putBoolean(HIT,true);
+        CelestialTerrain.get(level).enqueue(s.owner,s.center,com.bich.shenron.world.altar.AltarEncounter.bound(boss)?level:null);
+        com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(boss,"CELESTIAL_ANNIHILATION");
         Vec3 center=Vec3.atCenterOf(s.center);
-        for(LivingEntity victim:level.getEntitiesOfClass(LivingEntity.class,new AABB(s.center).inflate(256),v->boss.isValidCombatTarget(v)&&!v.isAlliedTo(boss))){
+        PacketDistributor.sendToPlayersNear(level, null, center.x, center.y, center.z,
+                CelestialImpactPacket.VIEW_RADIUS, new CelestialImpactPacket(level.dimension().location(),
+                        s.owner, s.center, s.start, level.getGameTime()));
+        for(LivingEntity victim:level.getEntitiesOfClass(LivingEntity.class,new AABB(s.center).inflate(CelestialRules.RADIUS),v->v!=boss&&boss.isValidCombatTarget(v)&&!v.isAlliedTo(boss))){
             AABB box=victim.getBoundingBox();double dx=Math.max(box.minX-center.x,Math.max(0,center.x-box.maxX));
             double dy=Math.max(box.minY-center.y,Math.max(0,center.y-box.maxY)),dz=Math.max(box.minZ-center.z,Math.max(0,center.z-box.maxZ));
             if(dx*dx+dy*dy+dz*dz>65536)continue;
@@ -62,7 +68,8 @@ public final class CelestialAnnihilation {
             // modded entities must not lose their previous invulnerability state.
             int oldWindow=victim.invulnerableTime;
             victim.invulnerableTime=0;
-            try {victim.hurt(boss.damageSources().mobAttack(boss),1000000000F);}
+            var source=boss.damageSources().mobAttack(boss);
+            try {ShenronCombatDamage.exactBudget(source,()->victim.hurt(source,CelestialRules.DAMAGE));}
             finally {if(victim.isAlive()&&!victim.isRemoved())victim.invulnerableTime=Math.max(oldWindow,victim.invulnerableTime);}
         }
         level.playSound(null,center.x,center.y,center.z,SoundEvents.GENERIC_EXPLODE.value(),SoundSource.HOSTILE,6F,.45F);
@@ -96,5 +103,8 @@ public final class CelestialAnnihilation {
         Scene s=scene(b);if(s==null)return;remove(level,s.owner);broadcast(level,s,false);
         if(b.getRemovalReason()!=Entity.RemovalReason.UNLOADED_TO_CHUNK)b.getPersistentData().remove(PRESENT);
     }
-    @SubscribeEvent public static synchronized void unload(LevelEvent.Unload e){SCENES.remove(e.getLevel());}
+    @SubscribeEvent public static synchronized void unload(LevelEvent.Unload e){
+        SCENES.remove(e.getLevel());
+        if(e.getLevel() instanceof ServerLevel server)CelestialTerrain.get(server).releaseTickets(server);
+    }
 }

@@ -8,6 +8,12 @@ import software.bernie.geckolib.model.GeoModel;
 import java.util.Locale;
 import com.bich.shenron.combat.ShenronPhase5Rules;
 import com.bich.shenron.client.animation.ShenronPhase5Pose;
+import com.bich.shenron.combat.ScythePose;
+import com.bich.shenron.combat.ShenronSwordPose;
+import com.bich.shenron.combat.ShenronSwordRules;
+import com.bich.shenron.combat.VoidCelestialJudgment;
+import com.bich.shenron.client.renderer.VoidCelestialJudgmentRenderer;
+import net.minecraft.util.Mth;
 
 /**
  * Void Armor Geometry & flowing UV-atlas for GeckoLib 4.x.
@@ -18,8 +24,13 @@ import com.bich.shenron.client.animation.ShenronPhase5Pose;
  * it works alongside AutoGlowingGeoLayer on GeckoLib 4.8.4.
  */
 public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
+    private final com.bich.shenron.client.animation.ProceduralPoseSnapshot proceduralPose =
+            new com.bich.shenron.client.animation.ProceduralPoseSnapshot();
     private final com.bich.shenron.client.animation.ShenronAwakeningGazePose awakeningGaze =
             new com.bich.shenron.client.animation.ShenronAwakeningGazePose();
+
+    private final com.bich.shenron.client.animation.ShenronSovereignDeathPose sovereignDeath =
+            new com.bich.shenron.client.animation.ShenronSovereignDeathPose();
 
     private static final class EntryPose {
         float[][] last,entry;int ritual;
@@ -104,6 +115,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
 
     @Override
     public ResourceLocation getModelResource(ShenronBossEntity entity) {
+        if (entity.isPhase5()) return SOVEREIGN_MODEL;
         if (entity.isDeathCinematic() || entity.isDeathLanding()) {
             return entity.isPhase2() ? DEATH_BODY_PHASE2 : DEATH_BODY_PHASE1;
         }
@@ -117,6 +129,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
 
     @Override
     public ResourceLocation getTextureResource(ShenronBossEntity entity) {
+        if (entity.isPhase5() && (entity.isDeathCharging() || entity.isDeathCinematic())) return SOVEREIGN_FRACTURED;
         if (entity.isDeathLanding() || entity.isDeathCinematic()) {
             // Original Shenron player skin, not any armor/flowing-shield atlas.
             return ORIGINAL_SKIN;
@@ -156,7 +169,11 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
     @Override
     public void handleAnimations(ShenronBossEntity entity, long instanceId,
                                  AnimationState<ShenronBossEntity> state, float partial) {
+        if (proceduralPose.isRepeat(instanceId, entity.tickCount + entity.temporalRenderPartial(partial),
+                getAnimationProcessor().getRegisteredBones())) return;
+        sovereignDeath.restore();
         awakeningGaze.restore();
+        proceduralPose.restore();
         try {
         if(entity.cinematicPoseBoundary()){
             for(String name:BODY_BONES){
@@ -208,6 +225,8 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         } finally {
             // Run after P3/P4 entry blending and the absolute P5 pose, including early returns.
             awakeningGaze.apply(this, entity, partial);
+            if (entity.isPhase5() && (entity.isDeathCharging() || entity.isDeathCinematic()))
+                sovereignDeath.apply(this, entity, partial);
         }
     }
 
@@ -215,6 +234,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
     public void setCustomAnimations(ShenronBossEntity entity, long instanceId,
                                     AnimationState<ShenronBossEntity> animationState) {
         super.setCustomAnimations(entity, instanceId, animationState);
+        proceduralPose.capture(getAnimationProcessor().getRegisteredBones());
         if(entity.isPhaseFourSummoning()&&entity.isInvocationPaused()&&entity.getPhaseFourSummonTicks()==100){
             var chest=getAnimationProcessor().getBone("chest");
             if(chest!=null)chest.setRotX(chest.getRotX()+.6F*DEG_TO_RAD*(float)Math.sin(
@@ -250,6 +270,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
 
         float partial = entity.hasCinematicPose() ? (float)animationState.getPartialTick()
                 : entity.temporalRenderPartial((float) animationState.getPartialTick());
+        if (entity.isCovenantSummoning()) applyCovenantPose(entity.covenantAge(partial));
         float tick = (entity.isSilverAwakening()||entity.isPhase3Awakening())?entity.getCinematicTicks(partial):entity.tickCount + partial;
         float speed = entity.getShieldRatio() <= CRACK_THRESHOLD ? 0.20F : 0.105F;
         float radius = entity.getShieldRatio() <= CRACK_THRESHOLD ? 9.3F : 7.6F;
@@ -283,16 +304,11 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
             orb.setHidden(true);
         }
 
-        // Layered controllers may momentarily combine two poses. A soft
-        // anatomical limit keeps the usual movement upright.
-        // Awakening is a hand-authored full-body cinematic pose. Its values are
-        // already anatomically bounded; clamping it here flattened the kneel,
-        // shoulder spread and roar into a stiff robot-like motion.
+        // Local Euler limits cannot constrain a global pose. Preserve authored
+        // bends (GeckoLib negates Bedrock X/Y) instead of flattening every elbow.
         var sword=com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(entity);
-        if (!entity.hasCinematicPose() && !entity.isDeathCinematic()
-                && !entity.isDeathCharging() && sword==null) stabilizeHumanoidRig();
-        if (entity.isDeathCharging()) applyDeathChargePose(entity, partial);
-        if (entity.isDeathCinematic()) applyLyingDeathPose(entity, partial);
+        if (entity.isDeathCharging() && !entity.isPhase5()) applyDeathChargePose(entity, partial);
+        if (entity.isDeathCinematic() && !entity.isPhase5()) applyLyingDeathPose(entity, partial);
         if (entity.isPhaseFiveAwakening()) {
             float ritualTick = entity.getCinematicTicks(partial);
             for (int i = 0; i < ShenronPhase5Pose.BONES.length; i++) {
@@ -316,17 +332,31 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
             double age=entity.level().getGameTime()-celestial.start()+partial;
             float lift=(float)(com.bich.shenron.combat.ShenronSwordRules.between(age,0,40)
                     *(1-com.bich.shenron.combat.ShenronSwordRules.between(age,550,600)));
-            poseRotation("right_arm",2.3F*lift,0,-.15F*lift);
-            poseRotation("left_arm",2.3F*lift,0,.15F*lift);
-            poseRotation("right_elbow",.3F*lift,0,0);
-            poseRotation("left_elbow",.3F*lift,0,0);
+            float gather=(float)com.bich.shenron.combat.ShenronSwordRules.between(age,60,180);
+            float direct=(float)com.bich.shenron.combat.ShenronSwordRules.between(age,260,440);
+            float resolve=(float)com.bich.shenron.combat.ShenronSwordRules.between(age,480,550);
+            float breath=(float)Math.sin(age*.075)*.025F;
+            // One hand sustains the invocation while the other gathers, directs
+            // and releases it. The 600t scene clock and all effects stay unchanged.
+            poseRotation("right_arm",(2.05F+.18F*gather+breath)*lift,
+                    -.08F*lift,.12F*lift);
+            poseRotation("left_arm",(.55F+.65F*gather-.35F*direct+.20F*resolve-breath)*lift,
+                    (.12F-.18F*direct)*lift,(-.25F-.45F*direct+.25F*resolve)*lift);
+            poseRotation("right_elbow",(-.22F-.12F*gather)*lift,0,0);
+            poseRotation("left_elbow",(-.35F-.60F*gather+.50F*direct)*lift,0,0);
+        }
+        double judgmentAge = VoidCelestialJudgmentRenderer.age(entity, (float) animationState.getPartialTick());
+        if (judgmentAge >= 0 && judgmentAge < VoidCelestialJudgment.END && entity.isAlive()
+                && !entity.isAwakening() && !entity.isDeathCharging() && !entity.isDeathCinematic() && !entity.isDeathLanding()) {
+            applyJudgmentPose(judgmentAge);
         }
         double scytheAge=entity.scytheAge((float)animationState.getPartialTick());
-        if(scytheAge>=0&&scytheAge<148&&!entity.isDeathCinematic()&&!entity.isDeathCharging()){
-            com.bich.shenron.client.animation.ShenronSwordPoseApplier.apply(this,
-                    com.bich.shenron.combat.ShenronScythe.poseTime(scytheAge),-4,1);
-            var shoulder=getAnimationProcessor().getBone("right_shoulder");
-            if(shoulder!=null)shoulder.setRotZ((float)com.bich.shenron.combat.ShenronScythe.roll(scytheAge));
+        if (scytheAge >= 0 && scytheAge < ScythePose.END && entity.isAlive()
+                && !entity.isAwakening() && !entity.isDeathCinematic() && !entity.isDeathCharging() && !entity.isDeathLanding()) {
+            var pose = ShenronSwordPose.sampleScythe(scytheAge);
+            for (var joint : pose.joints()) {
+                blendRotation(joint.bone(), joint.pitch(), joint.yaw(), joint.roll(), pose.weight());
+            }
         }
         if(sword!=null && !entity.isAwakening() && !entity.isDeathCinematic() && !entity.isDeathCharging())
             com.bich.shenron.client.animation.ShenronSwordPoseApplier.apply(this,
@@ -334,21 +364,57 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
                     sword.poseWeight((float)animationState.getPartialTick()));
     }
 
+    private void applyJudgmentPose(double age) {
+        float weight = (float) (ShenronSwordRules.between(age, 0, 18)
+                * (1 - ShenronSwordRules.between(age, VoidCelestialJudgment.IMPACT, VoidCelestialJudgment.END)));
+        float gather = (float) ShenronSwordRules.between(age, VoidCelestialJudgment.TELEGRAPH, 36);
+        float release = (float) ShenronSwordRules.between(age, 36, 42);
+        float pulse = (float) Math.sin((age - VoidCelestialJudgment.FIRE) * .9) * release
+                * (float) (1 - ShenronSwordRules.between(age, 49, VoidCelestialJudgment.IMPACT));
+        blendRotation("body", -.09F - .12F * gather + .32F * release, .14F * (1 - release), 0, weight);
+        blendRotation("head", -.28F - .22F * gather + .42F * release, -.14F * (1 - release), 0, weight);
+        blendRotation("right_arm", 2.42F + .23F * gather - 1.08F * release + .08F * pulse, -.14F, .24F, weight);
+        blendRotation("right_elbow", .28F + .25F * gather - .32F * release, 0, 0, weight);
+        blendRotation("right_wrist", -.2F + .38F * release, 0, -.12F, weight);
+        blendRotation("left_arm", 1.66F + .46F * gather - .81F * release, .15F, -.35F, weight);
+        blendRotation("left_elbow", .4F + .28F * gather - .38F * release, 0, 0, weight);
+    }
+
+    private void blendRotation(String name, float pitch, float yaw, float roll, float weight) {
+        var bone = getAnimationProcessor().getBone(name);
+        if (bone == null) return;
+        bone.setRotX(blendAngle(bone.getRotX(), pitch, weight));
+        bone.setRotY(blendAngle(bone.getRotY(), yaw, weight));
+        bone.setRotZ(blendAngle(bone.getRotZ(), roll, weight));
+    }
+
+    private static float blendAngle(float from, float to, float weight) {
+        return from + Mth.wrapDegrees((to - from) * Mth.RAD_TO_DEG) * Mth.DEG_TO_RAD * weight;
+    }
+
     private void applyAnnihilationPose(ShenronBossEntity entity, float partialTick) {
         float tick = entity.getAnnihilationChargeTicks() + partialTick;
         float lift = ShenronPhase5Rules.between(tick, 0.0F, 23.0F);
         float pressure = ShenronPhase5Rules.between(tick, 30.0F, 210.0F);
         float breathing = (float) Math.sin(tick * 0.085F) * 0.035F;
-        poseRotation("right_shoulder", -0.16F * lift, 0.13F * lift, -0.22F * lift);
-        poseRotation("right_arm", (-2.32F - breathing) * lift, -0.08F * lift, -0.18F * lift);
+        float gather = ShenronPhase5Rules.between(tick, 55, 125);
+        float resolve = ShenronPhase5Rules.between(tick, 180, 238);
+        // Baked Gecko rotations negate Bedrock X/Y. Keep the raised hand in
+        // front of the body; the old negative pitch bent the arm behind it.
+        poseRotation("right_shoulder", 0.16F * lift, -0.13F * lift, -0.22F * lift);
+        poseRotation("right_arm", (2.20F + 0.12F * pressure + breathing) * lift,
+                (0.08F + 0.07F * gather - 0.06F * resolve) * lift, -0.18F * lift);
         poseRotation("right_elbow", -0.19F * lift, 0.0F, 0.0F);
         poseRotation("right_forearm", -0.15F * lift, 0.0F, -0.03F * lift);
         poseRotation("right_wrist", 0.28F * lift, 0.0F, 0.0F);
         poseRotation("right_hand", -0.08F * lift, 0.0F, 0.0F);
         poseRotation("left_shoulder", 0.10F * lift, 0.0F, 0.20F * lift);
-        poseRotation("left_arm", (0.31F + breathing) * lift, 0.10F * lift, 0.18F * lift);
-        poseRotation("chest", (-0.08F - 0.075F * pressure) * lift, 0.0F, 0.0F);
-        poseRotation("head", (-0.20F - 0.16F * pressure) * lift, 0.0F, 0.0F);
+        poseRotation("left_arm", (-0.31F - 0.26F * gather + 0.18F * resolve - breathing) * lift,
+                -0.10F * lift, (0.18F + 0.12F * gather) * lift);
+        poseRotation("left_elbow", (-0.18F - 0.48F * gather + 0.24F * resolve) * lift, 0, 0);
+        poseRotation("chest", (-0.08F - 0.075F * pressure + breathing * 0.35F) * lift,
+                0.05F * gather * (1-resolve), -0.025F * gather);
+        poseRotation("head", (-0.20F - 0.16F * pressure) * lift, -0.05F * gather, 0.0F);
         poseRotation("body", -0.045F * lift, 0.0F, 0.0F);
     }
 
@@ -459,7 +525,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         float tense = 1.0F - recoil;
         // Start near the final charge pose. First recoil backward 10 degrees,
         // THEN complete the 90-degree fall. This removes the old instant snap.
-        float backAngle = 0.20F + 0.18F * recoil
+        float backAngle = 0.23F + 0.15F * recoil
                 + ((float) Math.PI / 2.0F - 0.38F) * fall;
         root.setRotX(backAngle);
         root.setRotY(0.0F);
@@ -510,6 +576,18 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         poseRotation("left_ankle", -0.13F * fall, 0.0F, 0.0F);
     }
 
+    private void applyCovenantPose(double age) {
+        float landing = (float) com.bich.shenron.world.altar.CovenantTimeline.landingPose(age);
+        float arrival = (float) com.bich.shenron.world.altar.CovenantTimeline.envelope(age, 320, 339, 409, 432);
+        if (landing + arrival < .001F) return;
+        poseRotation("right_arm", -.38F * arrival - .31F * landing, 0, -.34F * arrival);
+        poseRotation("left_arm", -.31F * arrival - .45F * landing, 0, .38F * arrival);
+        var pelvis = getAnimationProcessor().getBone("pelvis");
+        if (pelvis != null) pelvis.setPosY(pelvis.getPosY() - 4 * landing);
+        poseRotation("right_leg", -.44F * landing, 0, 0);
+        poseRotation("left_leg", .27F * landing, 0, 0);
+    }
+
     private void poseRotation(String name, float x, float y, float z) {
         var bone = getAnimationProcessor().getBone(name);
         if (bone == null) return;
@@ -523,57 +601,4 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         return t * t * (3.0F - 2.0F * t);
     }
 
-    private void stabilizeHumanoidRig() {
-        clampBone("root", -3, 3, -5, 5, -3, 3);
-        clampBone("pelvis", -12, 12, -18, 18, -10, 10);
-        clampBone("waist", -12, 12, -45, 45, -12, 12);
-        clampBone("body", -30, 30, -52, 52, -20, 20);
-        clampBone("chest", -32, 24, -20, 20, -12, 12);
-        clampBone("neck", -25, 25, -35, 35, -18, 18);
-        clampBone("head", -45, 45, -60, 60, -25, 25);
-        clampBone("jaw", 0, 40, -8, 8, -8, 8);
-
-        clampBone("right_shoulder", -25, 25, -35, 35, -40, 40);
-        clampBone("left_shoulder", -25, 25, -35, 35, -40, 40);
-        clampBone("right_arm", -140, 75, -70, 70, -85, 85);
-        clampBone("left_arm", -140, 75, -70, 70, -85, 85);
-        clampBone("right_elbow", 0, 138, -10, 10, -10, 10);
-        clampBone("left_elbow", 0, 138, -10, 10, -10, 10);
-        clampBone("right_wrist", -45, 35, -25, 25, -25, 25);
-        clampBone("left_wrist", -45, 35, -25, 25, -25, 25);
-
-        clampBone("right_hip", -15, 15, -20, 20, -15, 15);
-        clampBone("left_hip", -15, 15, -20, 20, -15, 15);
-        clampBone("right_leg", -40, 45, -25, 25, -20, 20);
-        clampBone("left_leg", -40, 45, -25, 25, -20, 20);
-        clampBone("right_knee", 0, 95, -8, 8, -8, 8);
-        clampBone("left_knee", 0, 95, -8, 8, -8, 8);
-        clampBone("right_ankle", -45, 35, -15, 15, -15, 15);
-        clampBone("left_ankle", -45, 35, -15, 15, -15, 15);
-    }
-
-    private void clampBone(String name,
-                           float minX, float maxX,
-                           float minY, float maxY,
-                           float minZ, float maxZ) {
-        var bone = getAnimationProcessor().getBone(name);
-        if (bone == null) {
-            return;
-        }
-
-        bone.setRotX(softLimit(bone.getRotX(), minX * DEG_TO_RAD, maxX * DEG_TO_RAD));
-        bone.setRotY(softLimit(bone.getRotY(), minY * DEG_TO_RAD, maxY * DEG_TO_RAD));
-        bone.setRotZ(softLimit(bone.getRotZ(), minZ * DEG_TO_RAD, maxZ * DEG_TO_RAD));
-    }
-
-    private static float softLimit(float value, float minimum, float maximum) {
-        float limit = value < 0 ? -minimum : maximum;
-        if (limit <= 0) return 0;
-        float magnitude = Math.abs(value);
-        float threshold = limit * 0.75F;
-        if (magnitude <= threshold) return value;
-        float excess = (magnitude - threshold) / (limit - threshold);
-        float softened = threshold + (limit - threshold) * (float) Math.tanh(excess);
-        return Math.copySign(softened, value);
-    }
 }

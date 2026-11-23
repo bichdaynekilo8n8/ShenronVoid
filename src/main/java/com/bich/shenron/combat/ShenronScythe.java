@@ -1,81 +1,189 @@
 package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.entity.ai.ShenronPhase2CombatGoal;
 import com.bich.shenron.registry.ModDamageTypes;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
+import net.minecraft.core.particles.*;
+import net.minecraft.sounds.*;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.*;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import net.neoforged.neoforge.event.entity.*;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import org.joml.Vector3f;
 import java.util.*;
 
-/** Shared analytic hand/weapon chain; damage is a swept blade, not a sector-shaped AoE. */
+/** Skill 32 cast lifecycle and server-side blade sweep. */
+@EventBusSubscriber(modid="shenronvoid")
 public final class ShenronScythe {
-    public static final int CHARGE=120, SWING_END=136, END=148;
-    public static final double[][] BLADE={{0,26},{2,26.4},{4.5,25.2},{6.2,23},{7,20},{6.2,18.3},{5.5,20.5},{4.4,22},{2.7,23},{0,23.7}};
+    public static final int CHARGE=ScythePose.CHARGE,SWING_END=ScythePose.IMPACT,END=ScythePose.END;
+    private static final String GRAVITY="ShenronScythePreviousGravity";
     private static final Map<ShenronBossEntity,State> STATES=new WeakHashMap<>();
-    private static final class State {final Vec3 anchor;final Set<UUID> hit=new HashSet<>();int last=-1;State(Vec3 p){anchor=p;}}
-    private ShenronScythe(){ }
-    public static double poseTime(double age){return age<120?age*184/120:age<136?184+(age-120)*15/16:199+(Math.min(148,age)-136)*49/12;}
-    public static double formation(double age){return ShenronSwordRules.between(age,0,32);}
-    public static double opacity(double age){return 1-ShenronSwordRules.between(age,136,148);}
-    public static double roll(double age){return Math.toRadians(38)*ShenronSwordRules.between(age,0,28);}
-    public static ShenronSwordPose.Frame pose(double age){return ShenronSwordPose.sample(poseTime(age),-4);}
-    public static Vec3 point(ShenronBossEntity boss,double age,double x,double y){
-        var p=pose(age);double torso=p.pitch()[2]+p.pitch()[3];
-        double pivotY=12+p.rootY()+p.pelvisY()+10*Math.cos(torso),pivotZ=10*Math.sin(torso);
-        double scale=ShenronSwordRules.NATIVE_SCALE*boss.getScale(), pixels=16/scale;
-        double px=p.grip().x()+x*pixels-6;
-        double py=p.grip().y()-y*pixels*Math.cos(p.handAngle())-pivotY;
-        double pz=p.grip().z()-y*pixels*Math.sin(p.handAngle())-pivotZ;
-        // Undo the torso, apply the shoulder roll, then restore the torso's frame.
-        double ly=py*Math.cos(torso)+pz*Math.sin(torso),lz=-py*Math.sin(torso)+pz*Math.cos(torso);
-        double rx=px*Math.cos(roll(age))-ly*Math.sin(roll(age));
-        double ry=px*Math.sin(roll(age))+ly*Math.cos(roll(age));
-        Vec3 model=new Vec3(6+rx,pivotY+ry*Math.cos(torso)-lz*Math.sin(torso),pivotZ+ry*Math.sin(torso)+lz*Math.cos(torso));
-        return boss.position().add(model.scale(scale/16).yRot((float)Math.toRadians(180-boss.getScytheYaw())));
+    private static final DustParticleOptions VOID=new DustParticleOptions(new Vector3f(.40F,.10F,.67F),1.3F);
+    private static final DustParticleOptions SILVER=new DustParticleOptions(new Vector3f(.86F,.81F,1),1.0F);
+    private static final class State {
+        final Vec3 anchor;final boolean gravity;final Set<UUID> hit=new HashSet<>();
+        LivingEntity focus;int last=-1;boolean armed,lost,locked,hitSound;
+        State(ShenronBossEntity b){anchor=b.position();gravity=b.isNoGravity();focus=b.getTarget();}
     }
+    private ShenronScythe(){ }
+    /** Sample a point in the authored weapon rig, in world coordinates. */
+    public static Vec3 point(ShenronBossEntity boss,double age,double x,double y){
+        return ScythePose.sample(active(boss)?boss.getScytheAnchor():boss.position(),boss.getScytheYaw(),age,boss.getScytheFloor()).world(ScythePose.nativePoint(x,y,0));
+    }
+    public static boolean active(ShenronBossEntity b){double age=b.scytheAge(0);return age>=0&&age<END;}
     public static void begin(ShenronBossEntity boss){
-        boss.setScytheStart(boss.level().getGameTime());boss.setScytheYaw(boss.getYRot());STATES.put(boss,new State(boss.position()));
+        if(!(boss.level() instanceof ServerLevel)||!boss.isAlive()||active(boss))return;
+        ScytheBladeGeometry.cubeCount(); // Parse/cache the collider at summon, never during the strike.
+        State state=new State(boss);STATES.put(boss,state);
+        boss.getPersistentData().putBoolean(GRAVITY,state.gravity);
+        boss.setScytheStart(boss.level().getGameTime());boss.setScytheYaw(boss.getYRot());boss.setScytheGroundImpact(false);
+        boss.setScytheFloor(3.5F);boss.setScytheAnchor(state.anchor);boss.setScytheLocked(true);
+        boss.stopTriggeredAnim("attack_controller", "abyss_scythe");
+        hold(boss,state);
+        ((ServerLevel)boss.level()).playSound(null,boss.blockPosition(),SoundEvents.BEACON_ACTIVATE,SoundSource.HOSTILE,1.5F,.6F);
+    }
+    private static void hold(ShenronBossEntity boss,State state){
+        boss.getNavigation().stop();boss.getMoveControl().setWantedPosition(state.anchor.x,state.anchor.y,state.anchor.z,0);
+        boss.setPos(state.anchor);boss.setNoGravity(true);boss.setDeltaMovement(Vec3.ZERO);boss.fallDistance=0;
     }
     public static int tick(ShenronBossEntity boss,LivingEntity focus){
-        int age=(int)boss.scytheAge(0);State state=STATES.get(boss);
+        State state=STATES.get(boss);int age=(int)boss.scytheAge(0);
         if(state==null||age<0)return 0;
-        if(age<CHARGE){if(!boss.isFinalRage()){boss.setPos(state.anchor);boss.setDeltaMovement(Vec3.ZERO);}
-            if(boss.isValidCombatTarget(focus))boss.setScytheYaw((float)Math.toDegrees(Math.atan2(-(focus.getX()-boss.getX()),focus.getZ()-boss.getZ())));}
-        boss.setYRot(boss.getScytheYaw());boss.yBodyRot=boss.getScytheYaw();boss.yHeadRot=boss.getScytheYaw();
-        if(state.last==age)return Math.max(0,END-age);
-        ServerLevel level=(ServerLevel)boss.level();
-        if(age<CHARGE&&age%8==0){Vec3 p=point(boss,age,formation(age),23*formation(age));
-            level.sendParticles(ParticleTypes.REVERSE_PORTAL,p.x,p.y,p.z,12,1,1,1,.04);}
-        if(age==0)level.playSound(null,boss.blockPosition(),SoundEvents.BEACON_ACTIVATE,SoundSource.HOSTILE,1.5F,.6F);
-        if(age>=CHARGE&&age<=SWING_END){
-            if(state.last<CHARGE)level.playSound(null,boss.blockPosition(),SoundEvents.PLAYER_ATTACK_SWEEP,SoundSource.HOSTILE,2F,.5F);
-            var victims=level.getEntitiesOfClass(LivingEntity.class,boss.getBoundingBox().inflate(31),v->boss.isValidCombatTarget(v)&&!v.isAlliedTo(boss)&&!state.hit.contains(v.getUUID()));
-            for(double t=Math.max(CHARGE,state.last);t<=age+.001;t+=.2){
-                for(int j=0;j<BLADE.length;j++){
-                    var a=BLADE[j];var b=BLADE[(j+1)%BLADE.length];Vec3 from=point(boss,t,a[0],a[1]),to=point(boss,t,b[0],b[1]);
-                    for(LivingEntity v:victims){
-                        if(state.hit.contains(v.getUUID()))continue;
-                        var box=v.getBoundingBox().inflate(.45);
-                        double dx=Math.max(box.minX-boss.getX(),Math.max(0,boss.getX()-box.maxX));
-                        double dy=Math.max(box.minY-boss.getY(),Math.max(0,boss.getY()-box.maxY));
-                        double dz=Math.max(box.minZ-boss.getZ(),Math.max(0,boss.getZ()-box.maxZ));
-                        if(dx*dx+dy*dy+dz*dz>900||(!box.contains(from)&&box.clip(from,to).isEmpty()))continue;
-                        state.hit.add(v.getUUID());v.invulnerableTime=0;
-                        v.hurt(boss.damageSources().source(ModDamageTypes.SHENRON_VOID,boss),100F+v.getMaxHealth()*.25F);
-                    }
+        if(!boss.isAlive()||boss.isRemoved()||boss.isAwakening()||boss.isDeathCharging()||boss.isDeathCinematic()||boss.isDeathLanding()
+                ||ShenronStunHandler.isStunned(boss)||!boss.canUseFullPhase5Skills()||age>=END){stop(boss);return 0;}
+        if(state.last!=age&&!state.locked){
+            if(state.focus==null&&age<CHARGE)state.focus=focus;
+            boolean valid=boss.isValidCombatTarget(state.focus)&&!allied(boss,state.focus);
+            if(!valid){
+                state.lost=true;boss.setScytheLocked(false);boss.setPhase2FlightMovementLocked(false);boss.setNoGravity(state.gravity);
+            }
+            if(valid&&!state.lost){
+                Vec3 delta=state.focus.position().subtract(state.anchor);
+                float height=(float)Math.clamp(state.focus.getBoundingBox().getCenter().y-state.anchor.y,-29,29);
+                boss.setScytheFloor(Mth.approach(boss.getScytheFloor(),height,.65F));
+                if(delta.horizontalDistanceSqr()>1e-8){
+                    float aim=(float)Math.toDegrees(Math.atan2(-delta.x,delta.z));
+                    boss.setScytheYaw(Mth.approachDegrees(boss.getScytheYaw(),aim,8));
                 }
             }
-            Vec3 tip=point(boss,age,6,22);level.sendParticles(ParticleTypes.DRAGON_BREATH,tip.x,tip.y,tip.z,10,.4,.4,.4,.04);
+            if(age>=CHARGE){state.locked=true;state.armed=valid&&!state.lost;}
         }
-        if(age>=SWING_END&&state.last<SWING_END){Vec3 end=point(boss,SWING_END,4,23);
-            Vec3 p=new Vec3(end.x,Math.max(end.y,boss.getY()+.12),end.z);
-            level.sendParticles(new com.bich.shenron.particle.DarkMeteorOptions(com.bich.shenron.particle.DarkMeteorOptions.IMPACT,0,6),p.x,p.y,p.z,1,0,0,0,0);
-            level.sendParticles(ParticleTypes.EXPLOSION,p.x,p.y,p.z,4,1,.3,1,0);
-            level.playSound(null,p.x,p.y,p.z,SoundEvents.GENERIC_EXPLODE.value(),SoundSource.HOSTILE,1.3F,.65F);}
-        state.last=age;return Math.max(0,END-age);
+        if(boss.isScytheMovementLocked())hold(boss,state);
+        boss.setYRot(boss.getScytheYaw());boss.setYBodyRot(boss.getScytheYaw());boss.setYHeadRot(boss.getScytheYaw());
+        if(state.last==age)return END-age;
+        ServerLevel level=(ServerLevel)boss.level();
+        if(age>=8&&age<CHARGE&&age%8==0){
+            Vec3 eye=sample(boss,state,age).world(ScythePose.EYE);
+            level.sendParticles(ParticleTypes.REVERSE_PORTAL,eye.x,eye.y,eye.z,4,.45,.45,.45,.03);
+        }
+        if(age>=CHARGE&&age<=SWING_END) {
+            var frame=sample(boss,state,age);
+            if(age>=CHARGE+3&&state.last<CHARGE+3){
+                Vec3 origin=frame.pivot().lerp(frame.world(ScythePose.TIP),.5);
+                level.playSound(null,origin.x,origin.y,origin.z,SoundEvents.PLAYER_ATTACK_SWEEP,SoundSource.HOSTILE,2F,.65F);
+            }
+            if(age%2==0&&ScythePose.speed(age)>.08) {
+                var previous=sample(boss,state,age-1);
+                emitWake(level,previous.world(ScythePose.TIP),frame.world(ScythePose.TIP));
+                emitWake(level,previous.world(ScythePose.INNER_EDGE),frame.world(ScythePose.INNER_EDGE));
+            }
+        } else if(age>SWING_END&&age%4==0) {
+            Vec3 p=sample(boss,state,age).world(ScythePose.EYE);
+            level.sendParticles(ParticleTypes.REVERSE_PORTAL,p.x,p.y,p.z,3,.3,.3,.3,.03);
+        }
+        if(state.armed&&age>=CHARGE&&state.last<SWING_END){
+            if(state.last<CHARGE)ShenronPhase2CombatGoal.nativeReleased(boss,"ABYSS_SCYTHE");
+            if(!sweep(boss,state,level,Math.max(CHARGE,state.last),Math.min(SWING_END,age)))return 0;
+        }
+        state.last=age;return END-age;
     }
-    public static void stop(ShenronBossEntity boss){STATES.remove(boss);boss.setScytheStart(-1);}
+
+    private static ScythePose.Frame sample(ShenronBossEntity boss,State state,double age){
+        return ScythePose.sample(state.anchor,boss.getScytheYaw(),age,boss.getScytheFloor());
+    }
+
+    private static boolean allied(ShenronBossEntity boss,LivingEntity entity){
+        return entity.isAlliedTo(boss)||boss.isAlliedTo(entity);
+    }
+
+    private static void emitWake(ServerLevel level,Vec3 from,Vec3 to){
+        Vec3 motion=to.subtract(from).normalize();
+        level.sendParticles(ParticleTypes.REVERSE_PORTAL,from.x,from.y,from.z,0,motion.x,motion.y,motion.z,.22);
+    }
+
+    private record BladeSample(ScythePose.Frame frame,AABB bounds) { }
+
+    private static boolean sweep(ShenronBossEntity boss,State state,ServerLevel level,double from,double to){
+        // At peak speed the edge travels several blocks per tick. Bound the
+        // distance between substeps across the entire arc, including skipped ticks.
+        int slices=Math.max(1,(int)Math.ceil(ScythePose.angularTravelBound(from,to)*ScythePose.RANGE*16));
+        List<BladeSample> samples=new ArrayList<>(slices+1);
+        AABB swept=null;
+        for(int step=0;step<=slices;step++){
+            var frame=sample(boss,state,from+(to-from)*step/slices);
+            AABB bounds=frame.bladeBounds().inflate(1e-7);
+            samples.add(new BladeSample(frame,bounds));
+            swept=swept==null?bounds:swept.minmax(bounds);
+        }
+        var victims=level.getEntitiesOfClass(LivingEntity.class,swept,
+                v->v!=boss&&boss.isValidCombatTarget(v)&&!allied(boss,v)&&!state.hit.contains(v.getUUID()));
+        List<AABB> blocks=new ArrayList<>();
+        if(!boss.getScytheGroundImpact())
+            for(var shape:level.getBlockCollisions(boss,swept))blocks.addAll(shape.toAabbs());
+        var source=boss.damageSources().source(ModDamageTypes.SHENRON_VOID,boss);
+        for(var blade:samples){
+            for(var v:victims){
+                if(state.hit.contains(v.getUUID())||!boss.isValidCombatTarget(v)||allied(boss,v))continue;
+                AABB box=v.getBoundingBox();
+                if(!blade.bounds.intersects(box)||!ScytheBladeGeometry.intersects(blade.frame,box))continue;
+                state.hit.add(v.getUUID());
+                int old=v.invulnerableTime;
+                v.invulnerableTime=0;
+                boolean landed;
+                try{landed=ShenronCombatDamage.exactBudget(source,()->v.hurt(source,(float)ScythePose.damage(v.getMaxHealth())));}
+                finally{if(v.isAlive()&&!v.isRemoved())v.invulnerableTime=Math.max(old,v.invulnerableTime);}
+                if(landed){
+                    Vec3 p=box.getCenter();
+                    level.sendParticles(VOID,p.x,p.y,p.z,5,.22,.25,.22,.035);
+                    level.sendParticles(SILVER,p.x,p.y,p.z,2,.16,.18,.16,.025);
+                    if(!state.hitSound){
+                        state.hitSound=true;
+                        level.playSound(null,p.x,p.y,p.z,SoundEvents.PLAYER_ATTACK_STRONG,SoundSource.HOSTILE,1.15F,.76F);
+                    }
+                }
+                if(STATES.get(boss)!=state||!boss.isAlive())return false;
+            }
+            if(!boss.getScytheGroundImpact())for(var block:blocks){
+                if(!blade.bounds.intersects(block)||!ScytheBladeGeometry.intersects(blade.frame,block))continue;
+                boss.setScytheGroundImpact(true);
+                Vec3 p=block.getCenter();
+                level.sendParticles(VOID,p.x,p.y,p.z,10,.28,.28,.28,.04);
+                level.playSound(null,p.x,p.y,p.z,SoundEvents.ANVIL_HIT,SoundSource.HOSTILE,.85F,.85F);
+                break;
+            }
+        }
+        return true;
+    }
+
+    public static void stop(ShenronBossEntity boss){
+        State state=STATES.remove(boss);
+        if(state!=null){boss.setNoGravity(state.gravity);boss.setDeltaMovement(Vec3.ZERO);boss.fallDistance=0;}
+        else if(boss.getPersistentData().contains(GRAVITY))boss.setNoGravity(boss.getPersistentData().getBoolean(GRAVITY));
+        if(state!=null||boss.getPersistentData().contains(GRAVITY))boss.setPhase2FlightMovementLocked(false);
+        boss.getPersistentData().remove(GRAVITY);boss.setScytheStart(-1);boss.setScytheGroundImpact(false);boss.setScytheLocked(false);
+    }
+    @SubscribeEvent public static void world(LevelTickEvent.Post event){
+        if(!(event.getLevel() instanceof ServerLevel))return;
+        for(var entry:List.copyOf(STATES.entrySet()))if(entry.getKey().level()==event.getLevel())tick(entry.getKey(),entry.getValue().focus);
+    }
+    @SubscribeEvent public static void leave(EntityLeaveLevelEvent event){if(!event.getLevel().isClientSide&&event.getEntity() instanceof ShenronBossEntity b)stop(b);}
+    @SubscribeEvent public static void join(EntityJoinLevelEvent event){
+        if(!event.getLevel().isClientSide&&event.getEntity() instanceof ShenronBossEntity b&&b.getPersistentData().contains(GRAVITY))stop(b);
+    }
+    @SubscribeEvent public static void unload(LevelEvent.Unload event){for(var b:List.copyOf(STATES.keySet()))if(b.level()==event.getLevel())stop(b);}
 }

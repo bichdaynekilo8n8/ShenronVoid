@@ -43,6 +43,12 @@ public final class LindverRageSystem {
         return true;
     }
 
+    /** A one-shot inherited Ultimate owns a full charge; never touch its summoner's resource. */
+    static boolean chargeInheritedUltimate(LindverEntity shade) {
+        return shade != null && shade.isPhaseFiveUltimateShadow()
+                && setRageForCommand(shade, RAGE_LIMIT);
+    }
+
     /** Ultimate only: atomically spend all 100 Rage on a valid server cast. */
     public static boolean consumeUltimate(LindverEntity lindver) {
         if (lindver == null || lindver.level().isClientSide

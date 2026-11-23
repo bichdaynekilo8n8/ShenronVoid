@@ -262,7 +262,8 @@ public final class LindverFarewellPose {
     private static float sample(float[][] table, int bone, int axis, float tick) {
         int i = 0;
         while (i < TICKS.length - 2 && tick > TICKS[i + 1]) i++;
-        float f = com.bich.shenron.combat.ShenronPhase5Rules.between(tick, TICKS[i], TICKS[i + 1]);
+        float u = Math.clamp((tick - TICKS[i]) / (TICKS[i + 1] - TICKS[i]), 0F, 1F);
+        float f = u < .5F ? 16F * u*u*u*u*u : 1F - (float)Math.pow(2F - 2F*u, 5) / 2F;
         return table[bone][i*3 + axis] * (1F-f) + table[bone][(i+1)*3 + axis] * f;
     }
 }

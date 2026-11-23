@@ -102,6 +102,7 @@ public final class LindverAirSlashSystem {
         shot.putDouble(DZ, direction.z);
         shot.putInt(AGE, 0);
         lindver.getPersistentData().put(SHOT_KEY, shot);
+        LindverCombatController.recordNativeRelease(lindver,2);
 
         level.playSound(null, lindver.getX(), lindver.getY(), lindver.getZ(),
                 SoundEvents.TRIDENT_THROW, SoundSource.HOSTILE, 1.4F, 0.78F);

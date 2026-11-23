@@ -1,5 +1,7 @@
 package com.bich.shenron.entity;
 
+import com.bich.shenron.world.altar.AltarEncounter;
+
 import com.bich.shenron.combat.LindverCombatController;
 import com.bich.shenron.combat.LindverDragonShadowFlight;
 import com.bich.shenron.combat.LindverDragonShadowFlight.Point;
@@ -91,7 +93,7 @@ public final class LindverEnderDragonShadowEntity extends Entity implements com.
                 (float) Math.toDegrees(Math.atan2(-forward.x, forward.z)),
                 (float) Math.toDegrees(-Math.atan2(forward.y, forward.horizontalDistance())));
         shadow.setDeltaMovement(forward.scale(FLIGHT_SPEED));
-        return level.addFreshEntity(shadow) ? shadow : null;
+        return level.addFreshEntity(AltarEncounter.inherit(owner, shadow)) ? shadow : null;
     }
 
     private static Point point(Vec3 v) { return new Point(v.x, v.y, v.z); }

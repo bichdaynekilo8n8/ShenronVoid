@@ -65,9 +65,10 @@ if(process.argv.includes('--bake')){
 const current=JSON.parse(fs.readFileSync(file,'utf8')).animations,clip=current['animation.shenron.awaken'];
 assert.equal(clip.animation_length,10);assert.equal(clip.loop,false);assert.deepStrictEqual(current['animation.shenron.phase4_invocation'],original);
 const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
-assert.equal(hash(current['animation.shenron.phase4_invocation']),'b8964c13d4633b438c4aa681377e6c3e8d7743f6473e09375ed4d5952afbfb5c','Phase 4 original source changed');
-assert.equal(hash(Object.fromEntries(Object.entries(current).filter(([k])=>!['animation.shenron.awaken','animation.shenron.phase4_invocation','animation.shenron.phase3_awaken','animation.shenron.phase4_summon'].includes(k)))),
- '669e1982d3966a1361d5991d60ee211b5e4efd8a6b5834f560fdba2cc678fac4','an unrelated animation changed');
+assert.equal(hash(require('../../../tools/audit_animation.cjs').normalizeClip(current['animation.shenron.phase4_invocation'])),
+ 'b8964c13d4633b438c4aa681377e6c3e8d7743f6473e09375ed4d5952afbfb5c','Phase 4 original time/value mapping changed');
+require('../../../tools/audit_animation.cjs').assertUnchangedAnimations(current,file,
+ ['animation.shenron.awaken','animation.shenron.phase4_invocation','animation.shenron.phase3_awaken','animation.shenron.phase4_summon']);
 for(let [name,b] of Object.entries(clip.bones)){assert(byName.has(name),'missing bone '+name);for(let c of Object.values(b)){if(Array.isArray(c))continue;let last=-1;for(let [t,k] of Object.entries(c)){assert(Number(t)>=last,'GeckoLib keyframe order '+name);last=Number(t);assert(Number(t)>=0 && Number(t)<=10);assert(k.vector.every(Number.isFinite));assert(['linear','easeinoutsine'].includes(k.easing));}}}
 let maxSlip=0,maxSink=0;
 for(let t=0;t<120;t+=.25){let p=poseAt(clip,source(t)/20),f=fk(p);for(let side of feet){let b=byName.get(side+'_foot'),cube=b.cubes[0];for(let x of [cube.origin[0],cube.origin[0]+cube.size[0]])for(let z of [cube.origin[2],cube.origin[2]+cube.size[2]]){let v=[-x,cube.origin[1],z],a=point(f[side+'_foot'],v),b=point(rest[side+'_foot'],v);maxSlip=Math.max(maxSlip,Math.hypot(a[0]-b[0],a[2]-b[2])*1.2/16);maxSink=Math.max(maxSink,(b[1]-a[1])*1.2/16);}}}

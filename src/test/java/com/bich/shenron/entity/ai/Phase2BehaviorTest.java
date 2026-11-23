@@ -54,7 +54,8 @@ class Phase2BehaviorTest {
         assertFalse(b.eligible("INHERITED_SLASH",context(5,true,true,false,1),false,90,180));
         assertTrue(b.eligible("INHERITED_SLASH",context(5,true,true,false,1),false,20,180));
         finish(b,"INHERITED_SLASH",true,false,200); assertNull(b.next());
-        assertFalse(b.eligible("INHERITED_SLASH",context(5,true,true,false,1),false,0,210));
+        assertFalse(b.eligible("INHERITED_SLASH",context(5,true,true,false,1),false,0,203));
+        assertTrue(b.eligible("INHERITED_SLASH",context(5,true,true,false,1),false,0,204));
     }
     @Test void failedTeleportAndExpiredPlansReleaseTheCombo() {
         var b=brain();finish(b,"SHADOW_CLONES",false,false,60);
@@ -83,7 +84,7 @@ class Phase2BehaviorTest {
     }
     @Test void successfulCastChainsPromptlyButInterruptStillRecovers() {
         var b=brain();finish(b,"DARK_METEOR",false,true,60);
-        assertFalse(b.ready(61));assertTrue(b.ready(62));observe(b,80);
+        assertFalse(b.ready(67));assertTrue(b.ready(68));observe(b,80);
         assertEquals(ShenronPhase1TacticalRules.State.OBSERVE,b.state());assertTrue(b.ready(80));
         observe(b,100);assertTrue(b.ready(100));observe(b,110);assertTrue(b.ready(110));
         b.started("VOID_GRASP",111);b.interrupted(120);
@@ -115,7 +116,7 @@ class Phase2BehaviorTest {
         b.started("DARK_METEOR",8);b.finished("DARK_METEOR",true,false,false,56);
         b.observe(target,context(4,true,true,false,.3),empty,false,false,0,false,false,60);
         assertEquals(Strategy.RECOVER,b.strategy(),"recovery also updates the movement strategy");
-        assertTrue(b.ready(60),"new strategy does not add an idle cycle after a completed cast");
+        assertFalse(b.ready(60));assertTrue(b.ready(64),"strategy adds no idle after the eight-tick recovery");
         assertFalse(b.eligible("INHERITED_HEAL",context(4,true,true,false,.3),false,0,60));
     }
     @Test void reloadPreservesCooldownsWithoutRestoringAnActivePlan() {

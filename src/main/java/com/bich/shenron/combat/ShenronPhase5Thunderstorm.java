@@ -56,6 +56,7 @@ public final class ShenronPhase5Thunderstorm {
                 }
                 if(!storm.fired[i]&&storm.bolts[i]!=null&&now>=due){
                     storm.fired[i]=true;var p=storm.bolts[i].point;
+                    com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(caster,"THUNDERSTORM");
                     renderBolt(level,p.x,p.y+target.getBbHeight()*.5,p.z);
                     level.playSound(null,p.x,p.y,p.z,SoundEvents.LIGHTNING_BOLT_IMPACT,SoundSource.HOSTILE,.72F,1.4F);
                     if(target.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(p.x-.65,p.y-.5,p.z-.65,p.x+.65,p.y+3,p.z+.65)))

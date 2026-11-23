@@ -1,5 +1,7 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.AltarEffects;
+
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverShadeEntity;
 import com.bich.shenron.registry.ModDamageTypes;
@@ -201,14 +203,14 @@ public final class LindverShadowTrapSystem {
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster))
                     .getType() != HitResult.Type.MISS) continue;
 
-            ShenronStunHandler.stun(target, EFFECT_TICKS, 10);
-            target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
+            ShenronStunHandler.stun(caster, target, EFFECT_TICKS, 10);
+            AltarEffects.apply(caster, target, new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
                     EFFECT_TICKS, EFFECT_AMPLIFIER));
-            target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,
+            AltarEffects.apply(caster, target, new MobEffectInstance(MobEffects.WEAKNESS,
                     EFFECT_TICKS, EFFECT_AMPLIFIER));
-            target.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN,
+            AltarEffects.apply(caster, target, new MobEffectInstance(MobEffects.DIG_SLOWDOWN,
                     EFFECT_TICKS, EFFECT_AMPLIFIER));
-            target.addEffect(new MobEffectInstance(MobEffects.BLINDNESS,
+            AltarEffects.apply(caster, target, new MobEffectInstance(MobEffects.BLINDNESS,
                     EFFECT_TICKS, EFFECT_AMPLIFIER));
             if (LindverCombatController.dealAttributedDamage(caster, target,
                     caster.damageSources().source(ModDamageTypes.SHENRON_VOID, caster), 8.0F)) {

@@ -30,6 +30,7 @@ class Phase5BehaviorTest {
         for(String u:List.of("ABSOLUTE_ANNIHILATION","CELESTIAL_ANNIHILATION")){
             assertFalse(ShenronPhase5Rules.allowed(u,Set.of("TEMPORAL_DOMAIN"),false));
             assertFalse(ShenronPhase5Rules.allowed("TEMPORAL_DOMAIN",Set.of(u),false));
+            assertFalse(ShenronPhase5Rules.allowed("TEMPORAL_DOMINION",Set.of(u),false));
         }
         for(var pair:List.of(List.of("TEMPORAL_DOMAIN","TEMPORAL_DOMINION"),List.of("ABSOLUTE_COMMAND","AREA_CURSE"),List.of("REALITY_INVERSION","BLACK_HOLE")))
             for(int i=0;i<2;i++)assertFalse(ShenronPhase5Rules.allowed(pair.get(i),Set.of(pair.get(1-i)),false));
@@ -38,7 +39,7 @@ class Phase5BehaviorTest {
         assertTrue(ShenronPhase5Rules.allowed("AIR_SLASH_BARRAGE",Set.of("TEMPORAL_DOMINION"),false));
     }
     @Test void chaseAndTimePlansRequireRecoveryAndExpire(){
-        var b=brain();finish(b,"VOID_ORB",true,40);assertEquals("AIR_SLASH_BARRAGE",b.next());assertFalse(b.ready(41));
+        var b=brain();finish(b,"VOID_ORB",true,40);assertEquals("AIR_SLASH_BARRAGE",b.next());assertFalse(b.ready(47));assertTrue(b.ready(48));
         finish(b,"AIR_SLASH_BARRAGE",true,100);assertEquals("INHERITED_SLASH",b.next());
         assertFalse(b.eligible("INHERITED_SLASH",sample(16),false,0,120));
         b.observe(target,sample(16),ShenronCombatMemory.Habits.EMPTY,false,false,0,false,false,400);assertNull(b.next());
@@ -63,7 +64,7 @@ class Phase5BehaviorTest {
         var b=brain();b.sovereignEvidence(true,false,0);
         for(String passive:List.of("INHERITED_HEAL","SHIELD_RESTORATION","ORBITAL_SHIELDS","REFLECT_SHIELD"))assertFalse(b.eligible(passive,sample(16),false,0,20));
         assertEquals(2.8,b.desiredRange());assertTrue(b.eligible("AIR_SLASH_BARRAGE",sample(16),false,0,20));
-        finish(b,"AIR_SLASH_BARRAGE",false,40);assertFalse(b.ready(40));assertTrue(b.ready(41));
+        finish(b,"AIR_SLASH_BARRAGE",false,40);assertFalse(b.ready(41));assertTrue(b.ready(42));
     }
     @Test void defenseChainHasDamageOpportunityAndTargetChangesCancelPlans(){
         var b=brain();b.evidence(false,true);finish(b,"REFLECT_SHIELD",true,40);finish(b,"ORBITAL_SHIELDS",true,80);

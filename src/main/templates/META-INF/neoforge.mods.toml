@@ -50,6 +50,7 @@ Shenron: God of the Void adds a three-phase boss with tactical AI,
 unique combat animations, Void abilities, flight, pursuit mechanics,
 and two complete awakening transformations.
 '''
+enumExtensions="META-INF/shenronvoid.enumextensions.json"
 
 # The [[mixins]] block allows you to declare your mixin config to FML so that it gets loaded.
 [[mixins]]

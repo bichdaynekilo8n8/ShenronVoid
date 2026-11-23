@@ -37,11 +37,22 @@ public final class ShenronMod {
                     .title(Component.translatable("itemGroup.shenronvoid"))
                     .withTabsBefore(CreativeModeTabs.COMBAT)
                     .icon(() -> ModItems.SHENRON_SPAWN_EGG.get().getDefaultInstance())
-                    .displayItems((parameters, output) ->
-                            output.accept(ModItems.SHENRON_SPAWN_EGG.get()))
+                    .displayItems((parameters, output) -> {
+                        output.accept(ModItems.SHENRON_SPAWN_EGG.get());
+                        output.accept(ModItems.SHATTERED_VOID_SIGIL.get());
+                    })
                     .build());
 
-    public ShenronMod(IEventBus modEventBus) {
+    public ShenronMod(IEventBus modEventBus, net.neoforged.fml.ModContainer container) {
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT,
+                com.bich.shenron.combat.CelestialImpactConfig.SPEC, "shenronvoid-celestial-impact-client.toml");
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT,
+                com.bich.shenron.client.renderer.VerticalSeamConfig.SPEC, "shenronvoid-vertical-seam-client.toml");
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT,
+                com.bich.shenron.world.altar.CovenantClientConfig.SPEC, "shenronvoid-covenant-client.toml");
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,
+                com.bich.shenron.world.NoOxygenConfig.SPEC, "shenronvoid-no-oxygen-server.toml");
+        com.bich.shenron.world.shattered.ShatteredWorldFeatures.register(modEventBus);
         ModEntities.ENTITY_TYPES.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
         ModSounds.SOUND_EVENTS.register(modEventBus);
@@ -52,11 +63,16 @@ public final class ShenronMod {
         // Register MOD-bus listeners explicitly to avoid deprecated automatic bus selection.
         modEventBus.addListener(ModEntityEvents::registerAttributes);
         modEventBus.addListener(CelestialPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.VoidCelestialJudgmentPacket::register);
+        modEventBus.addListener(com.bich.shenron.world.city.MosslornAtmospherePacket::register);
+        modEventBus.addListener(com.bich.shenron.world.VerticalLoopResumePacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.CelestialImpactPacket::register);
         modEventBus.addListener(AbsoluteCommandPacket::register);
         modEventBus.addListener(RealityInversionPacket::register);
         modEventBus.addListener(TemporalDomainPacket::register);
         modEventBus.addListener(LindverHudPackets::register);
         modEventBus.addListener(com.bich.shenron.combat.SilverAwakeningReceipt::register);
+        modEventBus.addListener(com.bich.shenron.world.altar.CovenantPacket::register);
     }
 
     private void addCreative(BuildCreativeModeTabContentsEvent event) {

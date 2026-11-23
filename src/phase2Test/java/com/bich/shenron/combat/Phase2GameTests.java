@@ -4,14 +4,18 @@ import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ShenronGiantSwordEntity;
 import com.bich.shenron.entity.ai.*;
 import com.bich.shenron.registry.ModEntities;
+import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.*;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.*;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import java.util.*;
 
 /** Optional real-server fixtures, excluded from the release JAR. */
@@ -54,9 +58,130 @@ public final class Phase2GameTests {
         try{var m=ShenronBossEntity.class.getDeclaredMethod("setHealthFromBossLogic",float.class);m.setAccessible(true);m.invoke(b,hp);}
         catch(ReflectiveOperationException ex){throw new AssertionError(ex);}
     }
-    private static void invoke(Object object,String name,Class<?>[] types,Object... args){
-        try{var m=object.getClass().getDeclaredMethod(name,types);m.setAccessible(true);m.invoke(object,args);}
-        catch(ReflectiveOperationException ex){throw new AssertionError(ex);}
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void giantSwordEarthshatter(GameTestHelper test) throws ReflectiveOperationException {
+        BlockPos at = test.absolutePos(new BlockPos(1203, 100, 3));
+        BlockPos noContactAt = at.offset(96, 0, 0);
+        platform(test, at, 20);
+        platform(test, noContactAt, 20);
+        var level = test.getLevel();
+        var index = net.minecraft.server.players.PlayerList.class.getDeclaredField("playersByUUID");
+        index.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        var online = (Map<UUID, ServerPlayer>) index.get(level.getServer().getPlayerList());
+        var grounded = boss(test, Vec3.atBottomCenterOf(at), true);
+        var unsupported = boss(test, Vec3.atBottomCenterOf(noContactAt), true);
+        var victim = pig(test, grounded.position().add(0, 0, 8), false);
+        var other = pig(test, unsupported.position().add(0, 0, 8), false);
+        var groundedCast = cast(grounded, victim, "GIANT_SWORD");
+        var unsupportedCast = cast(unsupported, other, "GIANT_SWORD");
+        var chestPos = at.offset(4, -1, 8);
+        level.setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        var chest = (net.minecraft.world.level.block.entity.ChestBlockEntity) level.getBlockEntity(chestPos);
+        chest.setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND, 3));
+        var state = new Object() {
+            int age;
+            BlockPos removedFloor;
+            ShenronGiantSwordEntity.GroundImpact impact;
+            boolean releasedWithoutFloor;
+            float healthAfterHit;
+            List<FakePlayer> players = List.of();
+            double peak;
+            int liftedSamples;
+            boolean farRiderRaised;
+        };
+        test.onEachTick(() -> {
+            state.age++;
+            groundedCast.tick();
+            unsupportedCast.tick();
+            var sword = ShenronGiantSwordEntity.findFor(grounded);
+            var withoutFloor = ShenronGiantSwordEntity.findFor(unsupported);
+            if (withoutFloor != null && withoutFloor.isLocked() && state.removedFloor == null) {
+                var forward = Vec3.directionFromRotation(0, withoutFloor.getFacingYaw());
+                var contact = ShenronSwordCastSupport.contact(level, unsupported.position(), forward,
+                        ShenronSwordRules.NATIVE_SCALE * unsupported.getScale());
+                test.assertTrue(contact.grounded(), "Second sword had a floor at direction lock");
+                state.removedFloor = BlockPos.containing(contact.point().add(0, -.05, 0));
+                level.setBlockAndUpdate(state.removedFloor, Blocks.AIR.defaultBlockState());
+            }
+            if (withoutFloor != null && withoutFloor.isImpacted()) {
+                test.assertTrue(withoutFloor.groundImpact() == null, "A floor removed after lock cannot start Earthshatter");
+                state.releasedWithoutFloor = true;
+            }
+            if (sword != null && !sword.isImpacted()) test.assertTrue(sword.groundImpact() == null, "No Earthshatter before impact");
+            if (sword != null && sword.groundImpact() != null) {
+                var impact = sword.groundImpact();
+                if (state.impact == null) {
+                    state.impact = impact;
+                    state.healthAfterHit = victim.getHealth();
+                    var expected = ShenronSwordCastSupport.contact(level, grounded.position(),
+                            Vec3.directionFromRotation(0, sword.getFacingYaw()), ShenronSwordRules.NATIVE_SCALE * grounded.getScale());
+                    test.assertTrue(impact.point().distanceToSqr(expected.point()) < .0001, "Earthshatter center is the blade tip contact");
+                    test.assertTrue(impact.tick() == level.getGameTime() && state.healthAfterHit < 10000, "Impact sync and damage occur on the same tick");
+                    Vec3 floor = Vec3.atBottomCenterOf(BlockPos.containing(impact.point().add(0, .001, 0)));
+                    var players = new ArrayList<FakePlayer>();
+                    Vec3[] stands = {floor.add(-2, 0, 0), floor.add(-10, 0, 0), floor.add(2, 3, 0),
+                            floor.add(16, 0, 0), floor.add(2, 0, 0)};
+                    level.setBlockAndUpdate(BlockPos.containing(stands[4].add(0, 2, 0)), Blocks.STONE.defaultBlockState());
+                    for (int i = 0; i < stands.length; i++) {
+                        var player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "Earthshatter" + i));
+                        player.setGameMode(GameType.SURVIVAL);
+                        player.setPos(stands[i]);
+                        player.setOnGround(i != 2);
+                        player.setNoGravity(true);
+                        online.put(player.getUUID(), player);
+                        level.addNewPlayer(player);
+                        players.add(player);
+                    }
+                    state.players = players;
+                } else test.assertTrue(state.impact.equals(impact), "A cast publishes one ground impact");
+                double age = sword.earthshatterAge(impact, 0);
+                double base = BlockPos.containing(impact.point().add(0, .001, 0)).getY();
+                var rider = state.players.getFirst();
+                var farRider = state.players.get(1);
+                state.peak = Math.max(state.peak, rider.getY() - base);
+                if (farRider.getY() > base + .05) {
+                    test.assertTrue(age >= 10, "Outer players only rise after the wave reaches them");
+                    state.farRiderRaised = true;
+                }
+                if (age > 7 && age < 40) {
+                    var tile = sword.earthshatterSurface(impact, grounded).tile(rider.getBlockX(), rider.getBlockZ());
+                    double sampled = tile.top(age - 1, rider.getX(), rider.getZ());
+                    double current = tile.top(age, rider.getX(), rider.getZ());
+                    double error = Math.min(Math.abs(rider.getY() - sampled), Math.abs(rider.getY() - current));
+                    test.assertTrue(error < .02, "Standing player stays on the shared surface at wave age " + age + ", error "
+                            + error + ", feet " + rider.getY() + ", previous top " + sampled + ", current top " + current
+                            + ", in level " + level.players().contains(rider) + ", target " + grounded.isValidCombatTarget(rider)
+                            + ", owner " + (sword.earthshatterOwner(impact) != null) + ", flying " + rider.getAbilities().flying
+                            + ", motion " + rider.getKnownMovement() + ", clock " + (level.getGameTime() - impact.tick())
+                            + ", solid above " + !level.noCollision(rider, rider.getBoundingBox().move(0, .06, 0)));
+                    state.liftedSamples++;
+                }
+                test.assertTrue(state.players.get(2).getY() == base + 3, "Airborne player is not pulled to the floor");
+                test.assertTrue(state.players.get(3).getY() == base, "Player outside the wave stays at floor height");
+                test.assertTrue(state.players.get(4).getBoundingBox().maxY <= base + 2.00001, "The lift respects a solid ceiling");
+            }
+            if (state.age >= 260) {
+                test.assertTrue(state.impact != null && state.releasedWithoutFloor, "Grounded and unsupported releases both finished");
+                test.assertTrue(sword == null && withoutFloor == null && victim.getHealth() == state.healthAfterHit,
+                        "Both swords clean up and uplift adds no damage");
+                test.assertTrue(level.getBlockState(BlockPos.containing(state.impact.point().add(0, -.05, 0))).is(Blocks.STONE)
+                        && level.getBlockEntity(chestPos) == chest && chest.getItem(0).getCount() == 3,
+                        "Impact preserves both terrain and container contents");
+                double base = BlockPos.containing(state.impact.point().add(0, .001, 0)).getY();
+                test.assertTrue(state.liftedSamples > 20 && state.peak > 1 && state.farRiderRaised
+                                && Math.abs(state.players.getFirst().getY() - base) < .01
+                                && Math.abs(state.players.get(1).getY() - base) < .01,
+                        "Players ride the full wave and return to the unchanged floor");
+                for (var player : state.players) {
+                    online.remove(player.getUUID());
+                    level.removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+                }
+                for (var entity : List.of(grounded, unsupported, victim, other)) entity.discard();
+                test.succeed();
+            }
+        });
     }
 
     @GameTest(template="empty",timeoutTicks=100)
@@ -102,6 +227,76 @@ public final class Phase2GameTests {
         });
     }
 
+    @GameTest(template="empty",timeoutTicks=100)
+    public static void voidCelestialJudgment(GameTestHelper h) {
+        BlockPos ground = h.absolutePos(new BlockPos(700, 110, 12));
+        platform(h, ground, 16);
+        Vec3 landing = Vec3.atBottomCenterOf(ground);
+        var boss = boss(h, landing.add(0, 0, -8), true);
+        var dodger = pig(h, landing, false);
+        var goal = cast(boss, dodger, "SKY_LASERS");
+        var judgment = (VoidCelestialJudgment) field(goal, "judgment");
+        var plan = judgment.columns();
+        h.assertTrue(plan.size() == 4 && (int) field(goal, "remainingTicks") == VoidCelestialJudgment.END,
+                "Phase 2 uses the 72-tick Judgment with four columns");
+        h.assertTrue(Math.abs(plan.getLast().radius() / plan.getFirst().radius() - 1.3) < 1e-5,
+                "the final column has a 30% wider damage envelope");
+
+        Vec3 center = plan.getFirst().end();
+        Vec3 second = plan.get(1).end();
+        var firstVictim = pig(h, center, false);
+        var sheltered = pig(h, second, false);
+        var ally = pig(h, center.add(.95, 0, 0), false);
+        var scoreboard = h.getLevel().getScoreboard();
+        var team = scoreboard.addPlayerTeam("judgment_allies");
+        scoreboard.addPlayerToTeam(boss.getScoreboardName(), team);
+        scoreboard.addPlayerToTeam(ally.getScoreboardName(), team);
+        Vec3 last = plan.getLast().end();
+        var finalVictim = pig(h, last.add(1.38, 0, 0), false);
+        BlockPos axis = BlockPos.containing(second.x, landing.y + 6, second.z);
+        BlockPos roof = axis.offset(second.x - axis.getX() < .5 ? -1 : 1, 0, 0);
+        var state = new Object() { float healthBeforeThird; };
+        h.onEachTick(() -> {
+            int age = judgment.age();
+            if (age == 23) dodger.setPos(landing.add(0, 0, 12));
+            if (age == 25) h.getLevel().setBlockAndUpdate(roof, Blocks.STONE.defaultBlockState());
+            if (age == plan.get(2).fireAge()) state.healthBeforeThird = firstVictim.getHealth();
+            goal.tick();
+            h.assertTrue(judgment.columns().getFirst().source().equals(plan.getFirst().source()), "lock cannot track a dodge");
+            if (age == VoidCelestialJudgment.FIRE - 1) {
+                h.assertTrue(judgment.fired() == 0 && firstVictim.getHealth() == 10000, "telegraph deals no damage");
+            }
+            if (age == VoidCelestialJudgment.FIRE) {
+                double expected = (10 + .08 * firstVictim.getMaxHealth()) * boss.getAttackGrowthMultiplier() * boss.getAttackOutputScale();
+                h.assertTrue(judgment.fired() == 1 && Math.abs(10000 - firstVictim.getHealth() - expected) < .05,
+                        "the first beam preserves the original magic damage formula");
+                Vec3 third = plan.get(2).end();
+                firstVictim.setPos(third);
+            }
+            if (age == plan.get(1).fireAge()) {
+                h.assertTrue(judgment.fired() == 2 && judgment.columns().get(1).end().y == roof.getY() + 1,
+                        "a roof at the edge stops the width of the beam before damage");
+            }
+            if (age == plan.get(2).fireAge()) {
+                h.assertTrue(judgment.fired() == 3 && firstVictim.getHealth() == state.healthBeforeThird,
+                        "a second beam cannot damage a previously hit victim");
+            }
+            if (age == VoidCelestialJudgment.END) {
+                h.assertTrue(!goal.commandTestRunning() && judgment.fired() == 4, "all four shots complete at tick 72");
+                h.assertTrue(dodger.getHealth() == 10000 && sheltered.getHealth() == 10000 && ally.getHealth() == 10000,
+                        "dodger, shelter and ally remain safe");
+                h.assertTrue(finalVictim.getHealth() < 10000, "the wider beam reaches the edge: "
+                        + finalVictim.position().subtract(plan.getLast().end()) + ", hitbox=" + finalVictim.getBbWidth()
+                        + ", end=" + judgment.columns().getLast().end());
+                h.assertTrue(h.getLevel().getBlockState(roof).is(Blocks.STONE), "impact preserves terrain");
+                goal.stop();
+                for (var entity : List.of(boss, dodger, firstVictim, sheltered, ally, finalVictim)) entity.discard();
+                scoreboard.removePlayerTeam(team);
+                h.succeed();
+            }
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=350)
     public static void executorSafety(GameTestHelper h) {
         BlockPos at=h.absolutePos(new BlockPos(3,100,3));platform(h,at,35);
@@ -121,11 +316,6 @@ public final class Phase2GameTests {
         var cloneTarget=pig(h,clonesBoss.position().add(8,0,0),true);var clones=cast(clonesBoss,cloneTarget,"SHADOW_CLONES");
         var state=new Object(){int tick;float lockedYaw;boolean lockedSword;ShenronBossEntity lifetimeProbe;};
         BlockPos probeAt=at.offset(128,0,0);platform(h,probeAt,15);
-        var laserBoss=boss(h,Vec3.atBottomCenterOf(probeAt),true);
-        var laserDodger=pig(h,laserBoss.position().add(5,0,0),false);var laser=cast(laserBoss,laserDodger,"SKY_LASERS");
-        invoke(laser,"telegraphSkyLaser",new Class<?>[]{net.minecraft.server.level.ServerLevel.class},h.getLevel());
-        Object warning=((List<?>)field(laser,"pendingLasers")).getFirst();Vec3 laserPoint=(Vec3)field(warning,"position");
-        laserDodger.setPos(laserPoint.add(8,0,0));
         var hitBoss=boss(h,Vec3.atBottomCenterOf(probeAt).add(0,0,-10),true);
         var hitTarget=pig(h,hitBoss.position().add(2.5,0,0),false);var hitGrasp=cast(hitBoss,hitTarget,"VOID_GRASP");
         h.onEachTick(()->{
@@ -138,9 +328,6 @@ public final class Phase2GameTests {
                         h.assertTrue(!hitBoss.isSpecialSkillCasting(),"successful Grasp still releases cast channel for recovery");
                     }
                 }
-                invoke(laser,"tickPendingSkyLasers",new Class<?>[]{net.minecraft.server.level.ServerLevel.class},h.getLevel());
-                if(!((List<?>)field(laser,"pendingLasers")).isEmpty())
-                    h.assertTrue(laserPoint.equals(field(warning,"position")),"laser warning remains fixed after dodge");
             }
             if(t==5)pressure.setPos(heal.position().add(1,0,0));
             if(t<=35){miss.setDeltaMovement(Vec3.ZERO);grasp.tick();healing.tick();clones.tick();}
@@ -156,8 +343,7 @@ public final class Phase2GameTests {
             if(state.lockedSword&&sword!=null)h.assertTrue(sword.getFacingYaw()==state.lockedYaw,"sword cannot turn after commit");
             if(t==36){
                 h.assertTrue(hitTarget.getHealth()<10000,"Grasp hit probe took authored damage");
-                h.assertTrue(laserDodger.getHealth()==10000,"leaving the laser warning avoids damage");
-                hitGrasp.stop();laser.stop();hitBoss.discard();hitTarget.discard();laserBoss.discard();laserDodger.discard();
+                hitGrasp.stop();hitBoss.discard();hitTarget.discard();
                 grasp.stop();healing.stop();clones.stop();
                 h.assertTrue(missed.getHealth()==10000,"Grasp miss causes no remote damage");
                 h.assertTrue(!miss.getPhase2Brain().plannedNova(),"Grasp miss does not queue Nova");
@@ -193,7 +379,7 @@ public final class Phase2GameTests {
         var target=EntityType.HUSK.create(h.getLevel());target.setPos(center.add(10,0,0));target.setNoAi(true);
         target.setPersistenceRequired();h.getLevel().addFreshEntity(target);com.bich.shenron.command.CommandImmortality.set(target,true);b.setTarget(target);
         var other=pig(h,center.add(-10,0,0),true);
-        var state=new Object(){int tick,moves,castTicks,hops;Vec3 last=b.position();
+        var state=new Object(){int tick,moves,castTicks,hops;boolean interrupted;Vec3 last=b.position();
             Set<String> skills=new HashSet<>();Set<ShenronTacticalRules.Strategy> strategies=EnumSet.noneOf(ShenronTacticalRules.Strategy.class);
             Set<ShenronPhase1TacticalRules.State> states=EnumSet.noneOf(ShenronPhase1TacticalRules.State.class);};
         h.onEachTick(()->{
@@ -203,6 +389,14 @@ public final class Phase2GameTests {
                 state.strategies.add(b.getPhase2Brain().strategy());state.states.add(b.getPhase2Brain().state());
                 String skill=ShenronPhase2CombatGoal.getActiveSkillName(b);
                 if(!skill.equals("IDLE")){state.skills.add(skill);state.castTicks++;}
+                if (!state.interrupted && t >= 100 && (skill.equals("SKY_LASERS") || t >= 600 && !skill.equals("IDLE"))
+                        && ShenronPhase2CombatGoal.commandGoal(b).commandTestRunning()) {
+                    ShenronPhase2CombatGoal.abortForBoss(b);
+                    h.assertTrue(ShenronPhase2CombatGoal.getActiveSkillName(b).equals("IDLE"), "interruption releases the cast channel");
+                    state.states.add(b.getPhase2Brain().state());
+                    state.strategies.add(b.getPhase2Brain().strategy());
+                    state.interrupted = true;
+                }
                 double moved=b.position().distanceToSqr(state.last);if(moved>.001)state.moves++;
                 if(moved>16){state.hops++;h.assertTrue(h.getLevel().noCollision(b,b.getBoundingBox())
                         &&!h.getLevel().containsAnyLiquid(b.getBoundingBox()),"teleport destination clear and dry");}
@@ -225,7 +419,10 @@ public final class Phase2GameTests {
             }else if(t==900){
                 h.assertTrue(state.moves>60&&state.castTicks>100,"sustained navigation and casting "+state.moves+"/"+state.castTicks);
                 h.assertTrue(state.skills.size()>=3,"context selects varied existing skills: "+state.skills);
-                h.assertTrue(state.states.contains(ShenronPhase1TacticalRules.State.RECOVERY)&&state.states.contains(ShenronPhase1TacticalRules.State.REPOSITION),"counterplay windows reached");
+                // The current Phase 2 director repositions as a strategy during RECOVERY.
+                h.assertTrue(state.interrupted && state.states.contains(ShenronPhase1TacticalRules.State.RECOVERY)
+                                && state.strategies.contains(ShenronTacticalRules.Strategy.REPOSITION),
+                        "counterplay windows reached: "+state.states+" strategies="+state.strategies);
                 h.assertTrue(state.strategies.size()>=3,"strategy adapts to scenarios: "+state.strategies);
                 h.assertTrue(state.hops<35,"bounded teleport frequency");
                 b.discard();target.discard();other.discard();

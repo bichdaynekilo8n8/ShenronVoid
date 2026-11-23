@@ -43,6 +43,8 @@ public final class ShenronPhase5AbsoluteAnnihilation {
     public static final int WAVE_TICKS = 40;
     public static final double RADIUS = 64.0D;
     private static final double PULL_RADIUS = 64.0D;
+    private static final String RAGE_CHARGE = "ShenronRageAbsoluteCharge";
+    private static final String RAGE_RELEASED = "ShenronRageAbsoluteReleased";
 
     // Weak keys plus onLeave/phase checks prevent abandoned waves from retaining bosses.
     private static final Map<ShenronBossEntity, Wave> WAVES = new WeakHashMap<>();
@@ -52,6 +54,11 @@ public final class ShenronPhase5AbsoluteAnnihilation {
 
     private ShenronPhase5AbsoluteAnnihilation() { }
     public static boolean active(ShenronBossEntity boss){return CHARGES.containsKey(boss)||WAVES.containsKey(boss);}
+    public static boolean releasedInRage(ShenronBossEntity boss) { return boss.getPersistentData().getBoolean(RAGE_RELEASED); }
+    public static int remainingCharge(ShenronBossEntity boss) {
+        return boss.isFinalRage() ? CHARGE_TICKS - Math.clamp(boss.getPersistentData().getInt(RAGE_CHARGE), 0, CHARGE_TICKS - 1)
+                : CHARGE_TICKS;
+    }
 
     public static boolean canStart(ShenronBossEntity boss) {
         if (com.bich.shenron.command.ForceSkillTest.active(boss)) return true;
@@ -61,7 +68,7 @@ public final class ShenronPhase5AbsoluteAnnihilation {
                 && !boss.isAwakening() && !boss.isDeathCharging()
                 && !boss.isDeathCinematic() && !boss.isDeathLanding()
                 && boss.getMaxHealth() > 0.0F
-                && (boss.isFinalRage() ? RealityRules.rageWindow(boss.getFinalRageTicks(),CHARGE_TICKS,
+                && (boss.isFinalRage() ? !releasedInRage(boss) && RealityRules.rageWindow(boss.getFinalRageTicks(),remainingCharge(boss),
                         RealityRules.ragePlayback("ABSOLUTE_ANNIHILATION"),WAVE_TICKS)
                         : boss.getHealth() < boss.getMaxHealth() * 0.50F)
                 && !boss.isAnnihilationCharging() && !CHARGES.containsKey(boss)
@@ -71,11 +78,11 @@ public final class ShenronPhase5AbsoluteAnnihilation {
     public static void begin(ServerLevel level, ShenronBossEntity boss) {
         if (!canStart(boss) || boss.level() != level) return;
         CHARGES.put(boss, new ChargeState(boss.position(), boss.isNoGravity()));
-        boss.setAnnihilationChargeTicks(1);
+        boss.setAnnihilationChargeTicks(CHARGE_TICKS - remainingCharge(boss) + 1);
         boss.setNoGravity(true);
         boss.setDeltaMovement(Vec3.ZERO);
         int rate = boss.isFinalRage() ? RealityRules.ragePlayback("ABSOLUTE_ANNIHILATION") : 1;
-        int presentationTicks = (CHARGE_TICKS + rate - 1) / rate;
+        int presentationTicks = (remainingCharge(boss) + rate - 1) / rate;
         level.sendParticles(new ShenronDeathWaveOptions(boss.getId(),
                         ShenronDeathWaveOptions.ANNIHILATION_CHARGE, presentationTicks, 0.0F, 6.0F),
                 boss.getX(), boss.getY(), boss.getZ(), 1, 0, 0, 0, 0);
@@ -92,6 +99,7 @@ public final class ShenronPhase5AbsoluteAnnihilation {
             return;
         }
         int tick = Mth.clamp(elapsed + 1, 1, CHARGE_TICKS);
+        if (boss.isFinalRage()) boss.getPersistentData().putInt(RAGE_CHARGE, tick);
         boss.setAnnihilationChargeTicks(tick);
         boss.setNoGravity(true);
         boss.setPos(charge.anchor.x, charge.anchor.y, charge.anchor.z);
@@ -136,7 +144,9 @@ public final class ShenronPhase5AbsoluteAnnihilation {
     private static void detonate(ServerLevel level, ShenronBossEntity boss) {
         // Invulnerability ends BEFORE spawning the wave; the wave never damages the boss.
         abortCharge(boss);
+        if (boss.isFinalRage()) boss.getPersistentData().putBoolean(RAGE_RELEASED, true);
         WAVES.put(boss, new Wave(boss.position().add(0, boss.getBbHeight() * 0.5D, 0), level));
+        com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(boss,"ABSOLUTE_ANNIHILATION");
         Wave wave = WAVES.get(boss);
         Vec3 center = wave.center;
         level.sendParticles(new ShenronDeathWaveOptions(boss.getId(),
@@ -154,13 +164,13 @@ public final class ShenronPhase5AbsoluteAnnihilation {
         Wave wave = WAVES.get(boss);
         if (wave == null) return;
         ServerLevel level = wave.level.get();
-        if (level == null || !boss.isAlive() || boss.isRemoved() || !boss.isPhase5() || boss.isFinalRage()
+        if (level == null || !boss.isAlive() || boss.isRemoved() || !boss.isPhase5()
                 || boss.isDeathCharging() || boss.isDeathLanding() || boss.isDeathCinematic()
                 || boss.isAwakening() || boss.level() != level) {
             WAVES.remove(boss);
             return;
         }
-        if (!wave.clock.advance(boss, wave.center)) return;
+        if (!boss.isFinalRage() && !wave.clock.advance(boss, wave.center)) return;
         int step = ++wave.ticks;
         double outer = RADIUS * step / WAVE_TICKS;
         double inner = RADIUS * (step - 1) / WAVE_TICKS;
@@ -215,6 +225,7 @@ public final class ShenronPhase5AbsoluteAnnihilation {
     private static boolean eligible(ShenronBossEntity boss, LivingEntity entity) {
         if (entity == null || entity == boss || !entity.isAlive() || entity.isRemoved()
                 || entity.level() != boss.level() || entity.isSpectator()
+                || !com.bich.shenron.world.altar.AltarEncounter.affects(boss, entity)
                 || (entity instanceof Player player && player.isCreative())) return false;
         // Real Lindver, independent Lindver, every clone/shadow Shenron and
         // any mod-provided teammate are categorically protected in both directions.
@@ -227,7 +238,6 @@ public final class ShenronPhase5AbsoluteAnnihilation {
         ChargeState charge = CHARGES.remove(boss);
         if (boss.getAnnihilationChargeTicks() > 0) boss.setAnnihilationChargeTicks(0);
         if (charge != null && boss.isPhase5() && !boss.isAwakening()
-                && !boss.isFinalRage()
                 && !boss.isDeathCharging() && !boss.isDeathCinematic() && !boss.isDeathLanding()) {
             boss.setNoGravity(charge.wasNoGravity);
             boss.setDeltaMovement(Vec3.ZERO);

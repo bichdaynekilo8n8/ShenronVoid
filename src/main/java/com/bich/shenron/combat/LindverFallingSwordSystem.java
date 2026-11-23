@@ -2,6 +2,7 @@ package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverFallingSwordEntity;
+import com.bich.shenron.entity.LindverWeaponDefinition;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -115,7 +116,10 @@ public final class LindverFallingSwordSystem {
             if (elapsed >= CHARGE_TICKS - 10.0D)
                 caster.setMidSkillPose(LindverMidSkillRules.FALL_RELEASE);
             if (caster.tickCount % 4 == 0) {
-                Vec3 center = sword.position().add(0.0D, -3.0D, 0.0D);
+                float visualScale = LindverWeaponDefinition.chargeScale(
+                        sword.getChargeProgress(), LindverFallingSwordEntity.FULL_SCALE);
+                Vec3 center = sword.position().add(0.0D,
+                        LindverWeaponDefinition.fallingCenterOffset(visualScale), 0.0D);
                 level.sendParticles(CHARGE_COLOR, center.x, center.y, center.z,
                         8, 2.1D, 2.5D, 2.1D, 0.03D);
                 level.sendParticles(ParticleTypes.ENCHANT,
@@ -141,6 +145,7 @@ public final class LindverFallingSwordSystem {
         }
         if (previous < CHARGE_TICKS && elapsed >= CHARGE_TICKS) {
             sword.release(level);
+            LindverCombatController.recordNativeRelease(caster,6);
             level.playSound(null, sword.getX(), sword.getY(), sword.getZ(),
                     SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.HOSTILE, 2.0F, 0.65F);
         }

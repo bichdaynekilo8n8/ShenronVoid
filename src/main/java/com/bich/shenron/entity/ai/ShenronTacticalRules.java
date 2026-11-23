@@ -5,6 +5,13 @@ public final class ShenronTacticalRules {
     private ShenronTacticalRules() { }
 
     public enum Strategy { PRESSURE, ZONE_CONTROL, TRAP, PUNISH, COUNTER, RECOVER, REPOSITION }
+    static int recoveryAfter(String skill){
+        return switch(skill){
+            case "INHERITED_SLASH","INHERITED_HEAL","VOID_TELEPORT","RANDOM_TELEPORT",
+                    "COUNTER_BURST","REFLECT_SHIELD","TEMPORAL_DOMINION" -> 4;
+            default -> 8;
+        };
+    }
 
     /** Phase 2 extends the Phase-1 lifecycle and memory, retaining the existing skill executor. */
     public static class Phase2 {
@@ -13,7 +20,7 @@ public final class ShenronTacticalRules {
                 RECOVERY_TICKS=ShenronPhase1TacticalRules.RECOVERY_TICKS,
                 REPOSITION_TICKS=ShenronPhase1TacticalRules.REPOSITION_TICKS,
                 COMBO_TICKS=160, COMBO_COOLDOWN=160, CONTROL_GRACE=160,
-                SHADOW_INTERVAL=32, SHADOW_LIFETIME=1800, SLASH_INTERVAL=44;
+                SHADOW_INTERVAL=32, SHADOW_LIFETIME=1800, SLASH_INTERVAL=24;
         public static final double SAFE_HEAL_RANGE=ShenronPhase1TacticalRules.SAFE_HEAL_RANGE,
                 PREDICTION_TICKS=ShenronPhase1TacticalRules.MAX_LEAD,
                 MAX_LEAD=ShenronPhase1TacticalRules.MAX_LEAD_DISTANCE, AIM_ERROR=.35;
@@ -79,12 +86,6 @@ public final class ShenronTacticalRules {
             if(busy){state=ShenronPhase1TacticalRules.State.ATTACK;return;}
             if(state==ShenronPhase1TacticalRules.State.ATTACK){interrupted(now);return;}
             if(now<until)return;
-            if(state==ShenronPhase1TacticalRules.State.RECOVERY){
-                state=ShenronPhase1TacticalRules.State.REPOSITION;until=now+REPOSITION_TICKS;return;
-            }
-            if(state==ShenronPhase1TacticalRules.State.REPOSITION){
-                state=ShenronPhase1TacticalRules.State.OBSERVE;until=now+OBSERVE_TICKS;return;
-            }
             state=sample.sight?ShenronPhase1TacticalRules.State.OBSERVE:ShenronPhase1TacticalRules.State.APPROACH;
         }
         public static Strategy choose(Situation s,ShenronCombatMemory.Habits h,boolean healing,boolean counter){
@@ -165,7 +166,7 @@ public final class ShenronTacticalRules {
             // The previous cast already supplied its windup and execution window.
             // Reuse the sampled context for a prompt, fully gated director decision.
             state=ShenronPhase1TacticalRules.State.OBSERVE;
-            until=now+ShenronPhase1TacticalRules.FOLLOW_UP_TICKS;
+            until=now+recoveryAfter(skill);
             if(casts>=2)casts=0;
         }
         public void interrupted(long now){cancelPlan();casts=0;strategy=Strategy.REPOSITION;
@@ -254,9 +255,9 @@ public final class ShenronTacticalRules {
             switch(skill){
                 case "PHASE3_CLONES" -> {cancelPlan();if(canOpen){plan("ENCIRCLE","TORNADO_FIELD",now);comboReady=now+COMBO_COOLDOWN;}}
                 case "TORNADO_FIELD" -> {cancelPlan();if(landed&&"ENCIRCLE".equals(previousCombo))plan("ENCIRCLE","AIR_SLASH_BARRAGE",now);}
-                case "THROAT_GRAB" -> {cancelPlan();until=Math.max(until,now+THROW_RECOVERY);
+                case "THROAT_GRAB" -> {cancelPlan();controlReady=Math.max(controlReady,now+THROW_RECOVERY);
                     if(landed&&canOpen){plan("THROW","AIR_SLASH_BARRAGE",now);comboReady=now+COMBO_COOLDOWN;}}
-                case "AREA_CURSE" -> {cancelPlan();until=Math.max(until,now+CURSE_RECOVERY);
+                case "AREA_CURSE" -> {cancelPlan();
                     controlReady=now+CURSE_RECOVERY;
                     if(landed&&canOpen){plan("ZONE","BLACK_HOLE",now);comboReady=now+COMBO_COOLDOWN;}}
                 case "AIR_SLASH_BARRAGE","BLACK_HOLE" -> cancelPlan();
@@ -300,7 +301,7 @@ public final class ShenronTacticalRules {
             return switch(skill){
                 case "INHERITED_SLASH" -> s.distance<=6&&angle<=45;
                 case "INJURY_PUNCH" -> s.sight&&s.distance<=12&&!controlled&&controlOpen(now);
-                case "REALITY_INVERSION" -> !controlled&&(healing||s.learned.ranged()>.35||targetArmor>=15);
+                case "REALITY_INVERSION" -> !controlled;
                 case "RANDOM_TELEPORT" -> !controlled&&controlOpen(now);
                 default -> true;
             };
@@ -312,6 +313,7 @@ public final class ShenronTacticalRules {
             if(skill.equals(next)&&now<=comboUntil)weight*=2;
             if(rage)weight*=1+com.bich.shenron.combat.RealityRules.ragePower(skill)*2;
             if(healing&&skill.equals("REALITY_INVERSION"))weight*=4;
+            else if(skill.equals("REALITY_INVERSION")&&(s.learned.ranged()>.35||targetArmor>=15))weight*=2;
             return weight;
         }
         @Override public void started(String skill,long now){super.started(skill,now);step=Step.EXECUTE;

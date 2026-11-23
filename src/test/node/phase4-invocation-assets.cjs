@@ -19,7 +19,6 @@ function fk(pose){const out={};function bone(name){if(out[name])return out[name]
 function poseAt(clip,t){return Object.fromEntries(Object.entries(clip.bones).map(([n,b])=>[n,Object.fromEntries(Object.entries(b).map(([c,v])=>[c,sample(v,t,c==='scale'?[1,1,1]:[0,0,0])]))]));}
 function point(state,p){return add(state.p,mv(state.r,p));}
 
-const expected=["e532c06b6a6d8ff5cf09902b3fd83aa59fd55a52b28fe4affe8ecbea52ae1646","1e56eeb301c93fbf268068c8aec4686b8896f4cb83d145b46c6a6f7a6b30afbd"];
 const ticks=[0,20,60,100,120,140],channels={
  root:{position:[[0,0,0],[0,-.5,0],[0,-.3,0],[0,-.3,0],[0,-.3,0],[0,0,0]]},
  body:{rotation:[[0,0,0],[-4,0,0],[-3,-8,0],[-2,-8,0],[-2,-5,0],[0,0,0]]},
@@ -106,7 +105,7 @@ if(process.argv.includes('--bake')){
 for(let [index,file,key,length,rig]of [[0,sf,'animation.shenron.phase4_summon',7,geo],[1,lf,'animation.lindver.phase4_materialize',2,JSON.parse(fs.readFileSync(root+'geo/entity/lindver.geo.json'))['minecraft:geometry'][0]]]){
  let animations=JSON.parse(fs.readFileSync(file)).animations,clip=animations[key],names=new Set(rig.bones.map(b=>b.name));
  assert(clip);assert.equal(clip.animation_length,length);assert.equal(clip.loop,false);
- assert.equal(crypto.createHash('sha256').update(JSON.stringify(Object.fromEntries(Object.entries(animations).filter(([n])=>n!==key)))).digest('hex'),expected[index],'existing clip changed');
+ require('../../../tools/audit_animation.cjs').assertUnchangedAnimations(animations,file,[key]);
  for(let [n,b]of Object.entries(clip.bones)){assert(names.has(n),'missing bone '+n);for(let ch of Object.values(b)){
   if(Array.isArray(ch)){assert(ch.every(Number.isFinite));continue;}let prev=-1;
   for(let[t,v]of Object.entries(ch)){assert(Number(t)>=prev&&Number(t)<=length);prev=Number(t);assert(v.vector.every(Number.isFinite));}
@@ -114,7 +113,7 @@ for(let [index,file,key,length,rig]of [[0,sf,'animation.shenron.phase4_summon',7
  if(index===1)for(let[n,b]of Object.entries(B0))for(let[c,v]of Object.entries(b)){
   let end=clip.bones[n][c],value=Array.isArray(end)?end:Object.values(end).at(-1).vector;assert.deepStrictEqual(value,v,'B0 endpoint '+n+'.'+c);
  }
- console.log(JSON.stringify({clip:key,ticks:length*20,bones:Object.keys(clip.bones).length,existingClipsHash:expected[index]}));
+ console.log(JSON.stringify({clip:key,ticks:length*20,bones:Object.keys(clip.bones).length,unrelatedClipsUnchanged:true}));
 }
 const rendered=JSON.parse(fs.readFileSync(sf)).animations['animation.shenron.phase4_summon'];let slip=0,sink=0;
 for(let t=0;t<=140;t+=.25){let pose=poseAt(rendered,t/20),f=fk(pose);

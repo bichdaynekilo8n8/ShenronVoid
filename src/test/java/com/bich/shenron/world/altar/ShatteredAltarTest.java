@@ -17,6 +17,19 @@ import static com.bich.shenron.world.altar.AltarGeometry.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ShatteredAltarTest {
+    @Test void existingRealmKeepsItsLayoutAndNewRealmUsesColosseum(){
+        var legacy=new ShatteredAltarData();
+        legacy.selectLayout(true);
+        legacy.selectLayout(false);
+        assertEquals(ShatteredAltar.VERSION,legacy.layoutVersion());
+        var current=new ShatteredAltarData();
+        current.selectLayout(false);
+        current.generated(-1,0);
+        current.selectLayout(true);
+        assertEquals(VoidColosseum.VERSION,current.layoutVersion());
+        assertEquals(VoidColosseum.VERSION,current.version(-1,0));
+        assertEquals(0,current.version(0,0));
+    }
     private static final ShatteredAltar BLUEPRINT=ShatteredAltar.blueprint();
     private static final class Built {
         static final Map<Long,ShatteredAltar.ChunkBlueprint> CHUNKS=build();

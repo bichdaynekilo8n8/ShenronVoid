@@ -1,5 +1,7 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.AltarEncounter;
+
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ShenronGiantShadowEntity;
 import com.bich.shenron.registry.ModEntities;
@@ -33,7 +35,7 @@ public final class ShenronPhase5GiantShadow {
         ShenronGiantShadowEntity shadow = ModEntities.GIANT_SHADOW.get().create(level);
         if (shadow == null) return false;
         shadow.initialize(owner, target);
-        if (!level.addFreshEntity(shadow)) return false;
+        if (!level.addFreshEntity(AltarEncounter.inherit(owner, shadow))) return false;
         owner.getPersistentData().putUUID(ACTIVE, shadow.getUUID());
         owner.getPersistentData().putLong(UNTIL, level.getGameTime() + ShenronShadowRules.END_TICK + 20);
         return true;

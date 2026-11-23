@@ -1,5 +1,7 @@
 package com.bich.shenron.entity;
 
+import com.bich.shenron.world.altar.AltarEffects;
+
 import com.bich.shenron.combat.ShenronShieldSystem;
 import com.bich.shenron.combat.ShenronDamageRules;
 import com.bich.shenron.combat.ShenronCombatDamage;
@@ -91,6 +93,69 @@ import java.util.HashSet;
 import java.util.UUID;
 
 public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.shenron.temporal.TemporalClockOwner {
+    private static final EntityDataAccessor<Integer> DATA_ALTAR_ENCOUNTER =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Long> DATA_COVENANT_START =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
+
+    public void setAltarLayout(int layout) { entityData.set(DATA_ALTAR_ENCOUNTER, layout); }
+    public int altarLayout() { return entityData.get(DATA_ALTAR_ENCOUNTER); }
+
+    public boolean isCovenantSummoning() { return entityData.get(DATA_COVENANT_START) >= 0; }
+
+    public double covenantAge(float partial) {
+        return level().getGameTime() - entityData.get(DATA_COVENANT_START) + partial;
+    }
+
+    public void lockForCovenant(long start) {
+        entityData.set(DATA_COVENANT_START, start);
+        setNoAi(true);
+        setInvulnerable(true);
+        setNoGravity(true);
+        noPhysics = true;
+        setDeltaMovement(Vec3.ZERO);
+        entityData.set(DATA_BOSS_MUSIC_ACTIVE, false);
+    }
+
+    public void faceCovenant(float yaw) {
+        setYRot(yaw);
+        setYHeadRot(yaw);
+        setYBodyRot(yaw);
+    }
+
+    public void releaseCovenant(ServerPlayer focus) {
+        entityData.set(DATA_COVENANT_START, -1L);
+        setNoAi(false);
+        setInvulnerable(false);
+        setNoGravity(false);
+        noPhysics = false;
+        setDeltaMovement(Vec3.ZERO);
+        if (!isValidCombatTarget(focus) && level() instanceof ServerLevel level)
+            focus = level.players().stream().filter(this::isValidCombatTarget)
+                    .min(java.util.Comparator.comparingDouble(this::distanceToSqr)).orElse(null);
+        if (isValidCombatTarget(focus)) setTargetFromBossLogic(focus);
+        updateBossBar();
+        updateShieldBossBar();
+        updateBossMusicFlag();
+    }
+
+    public void releaseAltarTarget() {
+        clearRelentlessPursuitTarget();
+        setTargetFromBossLogic(null);
+        getNavigation().stop();
+    }
+
+    public void syncAltarBossBars(ServerLevel level) {
+        for (ServerPlayer player : level.players()) {
+            if (com.bich.shenron.world.altar.AltarEncounter.watching(this, player)) {
+                bossEvent.addPlayer(player);
+                shieldBossEvent.addPlayer(player);
+            } else {
+                shieldBossEvent.removePlayer(player);
+                bossEvent.removePlayer(player);
+            }
+        }
+    }
     private final ShenronSilverAfterglow silverAfterglow = new ShenronSilverAfterglow();
 
     public void markSilverAfterglow(LivingEntity victim, int durationTicks, float strength) {
@@ -154,7 +219,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     public float getCombatPlaybackRate(){return isFinalRage()?(isSpecialSkillCasting()?entityData.get(DATA_COMBAT_PLAYBACK):com.bich.shenron.combat.RealityRules.RAGE_PLAYBACK):1F;}
     public void setCombatPlaybackRate(float rate){entityData.set(DATA_COMBAT_PLAYBACK,rate);}
     private boolean finalRageUsed, finalRageHealthWrite;
-    private boolean finalRageCleanupPending, deathShockwaveDamage;
+    private boolean finalRageCleanupPending;
 
     public enum FinalLifeState { NORMAL, FINAL_RAGE, DEATH_CINEMATIC, DEAD }
 
@@ -166,22 +231,6 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         return this.isFinalRage() ? FinalLifeState.FINAL_RAGE : FinalLifeState.NORMAL;
     }
 
-    public boolean isDeathShockwaveDamage() { return this.deathShockwaveDamage; }
-
-    /** Only the authored Death wave may damage targets after combat has stopped. */
-    public boolean dealDeathShockwaveDamage(LivingEntity victim, float amount) {
-        if (this.level().isClientSide || this.isFinalRage()
-                || (!this.isDeathCharging() && !this.isDeathCinematic())
-                || victim == null || !victim.isAlive() || victim == this
-                || this.isAlliedTo(victim) || victim.isAlliedTo(this)
-                || !Float.isFinite(amount) || amount <= 0) return false;
-        this.deathShockwaveDamage = true;
-        try {
-            return victim.hurt(this.damageSources().source(com.bich.shenron.registry.ModDamageTypes.SHENRON_VOID, this), amount);
-        } finally {
-            this.deathShockwaveDamage = false;
-        }
-    }
     private long finalRageLastWorldTick = Long.MIN_VALUE;
     private DamageSource finalRageSource;
     public boolean isFinalRage() { return this.entityData.get(DATA_FINAL_RAGE); }
@@ -198,7 +247,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     /** No attack helper may outlive its cast or the current combat phase. */
     public boolean isCombatSuppressed() {
-        if (this.isAwakening() || this.isPhase4()
+        if (this.isCovenantSummoning() || this.isAwakening() || this.isPhase4()
                 || this.isDeathCharging() || this.isDeathLanding() || this.isDeathCinematic()) return true;
         if (this.isShadowClone() && this.level() instanceof ServerLevel level) {
             return this.shadowOwner == null
@@ -1225,7 +1274,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     }
 
     private boolean safeFlightBox(AABB box) {
-        return box.minY > level().getMinBuildHeight() && box.maxY < level().getMaxBuildHeight()
+        return com.bich.shenron.world.altar.AltarEncounter.fits(this, level(), box)
+                && box.minY > level().getMinBuildHeight() && box.maxY < level().getMaxBuildHeight()
                 && level().getWorldBorder().isWithinBounds(box)
                 && level().hasChunksAt(BlockPos.containing(box.minX, box.minY, box.minZ),
                         BlockPos.containing(box.maxX, box.maxY, box.maxZ))
@@ -1733,6 +1783,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     // So tick con lai
     private int attackTicksRemaining = 0;
+    private int basicSlashVisualCastId;
     private LivingEntity basicAttackTarget;
 
     public boolean isBasicAttackMovementLocked() { return attackTicksRemaining > 0 && !isFinalRage(); }
@@ -1939,6 +1990,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             case VOID_PULSE -> PULSE_DURATION;
             case PHASE1_HEAL -> HEAL_DURATION;
         };
+        if (attack == AttackType.ABYSS_STRIKE) basicSlashVisualCastId = tickCount;
 
         String animationTrigger = switch (attack) {
             case VOID_SLASH -> "basic_attack";
@@ -1985,6 +2037,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     /** Huy don danh thuong khi mot tuyet ky uu tien cao bat dau. */
     public void cancelComboAttack() {
+        if (currentAttack == AttackType.ABYSS_STRIKE && attackTicksRemaining > 0)
+            ShenronPhase1ProjectileSystem.inheritedCastVisual(this, basicSlashVisualCastId,
+                    STRIKE_DURATION - attackTicksRemaining, true);
         if(usesTacticalController()&&attackTicksRemaining>0)getCombatBrain().interrupted(tickCount);
         if(isPhase1()&&attackTicksRemaining>0&&!com.bich.shenron.command.ForceSkillTest.active(this)){
             phase1Brain.coverage().finished(currentAttack.name(),false,false);
@@ -2024,23 +2079,23 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     public boolean isPhase2SkillReady(int skillIndex) {
         return skillIndex >= 0 && skillIndex < this.phase2SkillCooldownTicks.length
-                && this.phase2SkillCooldownTicks[skillIndex] <= 0;
+                && (this.isFinalRage() || this.phase2SkillCooldownTicks[skillIndex] <= 0);
     }
 
     public void setPhase2SkillCooldown(int skillIndex, int ticks) {
         if (skillIndex >= 0 && skillIndex < this.phase2SkillCooldownTicks.length) {
             this.phase2SkillCooldownTicks[skillIndex] = Mth.clamp(
-                    ticks, 0, MAX_SAVED_SKILL_COOLDOWN);
+                    this.isFinalRage() ? 0 : ticks, 0, MAX_SAVED_SKILL_COOLDOWN);
         }
     }
 
     public boolean isPhase2GlobalSkillReady() {
-        return this.phase2GlobalSkillCooldownTicks <= 0;
+        return this.isFinalRage() || this.phase2GlobalSkillCooldownTicks <= 0;
     }
 
     public void setPhase2GlobalSkillCooldown(int ticks) {
         this.phase2GlobalSkillCooldownTicks = Mth.clamp(
-                ticks, 0, MAX_SAVED_SKILL_COOLDOWN);
+                this.isFinalRage() ? 0 : ticks, 0, MAX_SAVED_SKILL_COOLDOWN);
     }
 
     public boolean isPhase2AntiCheeseReady() {
@@ -2061,6 +2116,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     /** Target selector/mod ngoai khong the doi con moi sau khi UUID da khoa. */
     @Override
     public void setTarget(LivingEntity candidate) {
+        if (candidate != null && !com.bich.shenron.world.altar.AltarEncounter.affects(this, candidate)) return;
         if (!this.level().isClientSide && !this.isPhase1() && this.healthIntegrityArmed
                 && this.targetMutationAuthorizationDepth <= 0) {
             if (this.isAwakening()) return;
@@ -2096,7 +2152,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                 player.getUUID()) != player)) {
             return false;
         }
-        return candidate != null
+        return candidate != null && com.bich.shenron.world.altar.AltarEncounter.affects(this, candidate)
                 && candidate != this
                 && candidate.isAlive()
                 && !candidate.isRemoved()
@@ -2145,7 +2201,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     }
 
     public boolean isSpecialSkillCasting() {
-        return com.bich.shenron.combat.ShenronAbsoluteCommand.casting(this)
+        return com.bich.shenron.combat.ShenronScythe.active(this)
+                || com.bich.shenron.combat.ShenronAbsoluteCommand.casting(this)
                 || this.phase2SkillCasting
                 || com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(this)!=null;
     }
@@ -2295,6 +2352,10 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     /** Giu dung mot chunk cua Boss ticking de duoi duoc player da doi chieu. */
     private void maintainPursuitChunkTicket() {
         if (this.level().isClientSide || this.isShadowClone()) return;
+        if (com.bich.shenron.world.altar.AltarEncounter.bound(this)) {
+            this.releasePursuitChunkTicket();
+            return;
+        }
         if (this.relentlessPursuitTargetUuid == null
                 || !this.isEligiblePursuitTarget(this.relentlessPursuitTarget)) {
             this.releasePursuitChunkTicket();
@@ -2373,6 +2434,14 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             return null;
         }
 
+        if (com.bich.shenron.world.altar.AltarEncounter.bound(this) && level() instanceof ServerLevel arena) {
+            if (arena.getEntity(this.relentlessPursuitTargetUuid) instanceof LivingEntity living && isValidCombatTarget(living)) {
+                this.relentlessPursuitTarget = living;
+                return living;
+            }
+            clearRelentlessPursuitTarget();
+            return null;
+        }
         if (this.relentlessPursuitTargetIsPlayer) {
             ServerPlayer online = this.level().getServer().getPlayerList()
                     .getPlayer(this.relentlessPursuitTargetUuid);
@@ -2988,14 +3057,33 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     private static final EntityDataAccessor<Long> DATA_SCYTHE_START = SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Float> DATA_SCYTHE_YAW = SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Boolean> DATA_SCYTHE_GROUND = SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_SCYTHE_LOCKED = SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<CompoundTag> DATA_SCYTHE_ANCHOR = SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.COMPOUND_TAG);
+    private static final EntityDataAccessor<Float> DATA_SCYTHE_FLOOR = SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.FLOAT);
+    public float getScytheFloor(){return entityData.get(DATA_SCYTHE_FLOOR);}
+    public void setScytheFloor(float value){if(!level().isClientSide)entityData.set(DATA_SCYTHE_FLOOR,value);}
     public void setScytheStart(long value){if(!level().isClientSide)entityData.set(DATA_SCYTHE_START,value);}
     public void setScytheYaw(float value){if(!level().isClientSide)entityData.set(DATA_SCYTHE_YAW,value);}
     public float getScytheYaw(){return entityData.get(DATA_SCYTHE_YAW);}
+    public long getScytheStart(){return entityData.get(DATA_SCYTHE_START);}
+    public boolean getScytheGroundImpact(){return entityData.get(DATA_SCYTHE_GROUND);}
+    public void setScytheGroundImpact(boolean value){if(!level().isClientSide)entityData.set(DATA_SCYTHE_GROUND,value);}
+    public void setScytheLocked(boolean value){if(!level().isClientSide)entityData.set(DATA_SCYTHE_LOCKED,value);}
+    public void setScytheAnchor(Vec3 p){if(!level().isClientSide){var tag=new CompoundTag();tag.putDouble("X",p.x);tag.putDouble("Y",p.y);tag.putDouble("Z",p.z);entityData.set(DATA_SCYTHE_ANCHOR,tag);}}
+    public Vec3 getScytheAnchor(){var tag=entityData.get(DATA_SCYTHE_ANCHOR);return tag.contains("X")?new Vec3(tag.getDouble("X"),tag.getDouble("Y"),tag.getDouble("Z")):position();}
     public double scytheAge(float partial){long start=entityData.get(DATA_SCYTHE_START);return start<0?-1:level().getGameTime()-start+partial;}
     public boolean isScytheCharging(){double age=scytheAge(0);return age>=0&&age<120;}
-    @Override public void teleportTo(double x,double y,double z){if(!isScytheCharging())super.teleportTo(x,y,z);}
+    public boolean isScytheMovementLocked(){return entityData.get(DATA_SCYTHE_LOCKED)&&com.bich.shenron.combat.ShenronScythe.active(this)&&isAlive()&&!isDeathCharging()&&!isDeathCinematic()&&!isDeathLanding();}
+    @Override public void travel(Vec3 input){if(isScytheMovementLocked()){setDeltaMovement(Vec3.ZERO);return;}super.travel(input);}
+    @Override public void move(net.minecraft.world.entity.MoverType type,Vec3 motion){if(!isScytheMovementLocked())super.move(type,motion);}
+    @Override public void teleportTo(double x,double y,double z){
+        if(!isScytheMovementLocked()&&com.bich.shenron.world.altar.AltarEncounter.canTeleport(this,level(),new Vec3(x,y,z)))
+            super.teleportTo(x,y,z);
+    }
     @Override public boolean teleportTo(ServerLevel level,double x,double y,double z,java.util.Set<net.minecraft.world.entity.RelativeMovement> relatives,float yaw,float pitch){
-        return !isScytheCharging()&&super.teleportTo(level,x,y,z,relatives,yaw,pitch);
+        return !isScytheMovementLocked()&&com.bich.shenron.world.altar.AltarEncounter.canTeleport(this,level,new Vec3(x,y,z))
+                &&super.teleportTo(level,x,y,z,relatives,yaw,pitch);
     }
 
     public java.util.Optional<UUID> getShieldHudId() { return this.entityData.get(DATA_SHIELD_BAR_UUID); }
@@ -3446,9 +3534,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         dismissOwnedCombatSummons();
     }
 
-    public void prepareCommandSkillTest(LivingEntity focus) {
+    public void prepareCommandSkillTest(LivingEntity focus, boolean preservePhase) {
         clearCommandSkillTestEffects();
-        this.entityData.set(DATA_PHASE, PHASE_FIVE);
+        if (!preservePhase) this.entityData.set(DATA_PHASE, PHASE_FIVE);
         this.entityData.set(DATA_PHASE3_AWAKENING, false);
         this.entityData.set(DATA_PHASE5_AWAKENING_TICKS, 0);
         this.entityData.set(DATA_FINAL_RAGE, false);
@@ -3751,6 +3839,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.phase4NextSpawnTick = now + 20L;
         LindverEntity lindver = ModEntities.LINDVER.get().create(level);
         if (lindver == null) return false;
+        com.bich.shenron.world.altar.AltarEncounter.inherit(this, lindver);
         lindver.refreshDimensions(); // Ground validation must use the actual initialized scale, before the first entity tick.
         lindver.moveTo(this.getX(), this.getY(), this.getZ(), this.getYRot(), 0.0F);
         LivingEntity focus = phaseFourFocus(level);
@@ -3814,6 +3903,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         body.publishInvocationOwner(this);
     }
     private Vec3 findInvocationGround(ServerLevel level,LindverEntity body,LivingEntity focus){
+        com.bich.shenron.world.altar.AltarEncounter.inherit(this, body);
         Vec3 desired=position().add(Vec3.directionFromRotation(0,phase4RitualFacing).scale(6));
         Vec3 ground=ShenronPhase4Controller.findGround(level,body,Vec3.atBottomCenterOf(BlockPos.containing(desired)));
         if(ground==null)ground=ShenronPhase4Controller.findGround(level,body,Vec3.atBottomCenterOf(blockPosition()));
@@ -4566,17 +4656,16 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                     .thenPlayAndHold("animation.shenron.awaken");
     private static final RawAnimation PHASE3_AWAKENING_ANIMATION =
             RawAnimation.begin().thenPlayAndHold("animation.shenron.phase3_awaken");
-    // A neutral base pose; ShenronGeoModel supplies the 20-second fall/float
-    // choreography, and the vanilla-style dragon rays supply the finale.
+    // Legacy non-Sovereign death controller. Phase 5 has one absolute Java pose owner.
     private static final RawAnimation DEATH_CINEMATIC_ANIMATION =
             RawAnimation.begin().thenPlay("animation.shenron.death_cinematic");
     private static final int DEATH_CHARGE_DURATION = 200; // 10 seconds, 20 TPS
     private static final int DEATH_SHOCKWAVE_DURATION = 40; // radial propagation for 2 seconds
     private static final int DEATH_CINEMATIC_DURATION = 400;
-    private static final int DEATH_COLLAPSE_END_TICK = 110;
-    private static final int DEATH_FLOAT_START_TICK = 160;
-    private static final int DEATH_FLOAT_END_TICK = 300;
-    private static final double DEATH_FLOAT_HEIGHT = 10.0D;
+    private static final int DEATH_COLLAPSE_END_TICK = 120;
+    private static final int DEATH_FLOAT_START_TICK = 120;
+    private static final int DEATH_FLOAT_END_TICK = 180;
+    private static final double DEATH_FLOAT_HEIGHT = 7.0D;
     // End-game boss reward: exactly ten million genuine experience points.
     private static final int DEATH_REWARD_EXPERIENCE = 10_000_000;
     // 800 unique-valued physical XP orbs over five seconds. Vanilla cannot
@@ -4592,15 +4681,10 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     private static final int DEATH_REWARD_END_TICK =
             DEATH_REWARD_START_TICK + DEATH_REWARD_WAVES * DEATH_REWARD_INTERVAL_TICKS + 2;
     private static final int DEATH_REWARD_FAILSAFE_TICK = DEATH_REWARD_END_TICK + 200;
+    private java.util.UUID deathWitness;
     private int deathCinematicTicks;
     private int deathChargeTicks;
     private int deathShockwaveTicks;
-    private final Set<UUID> deathShockwaveHitIds = new HashSet<>();
-
-    /** Reject repeated damage when entities cross the expanding wavefront. */
-    public boolean markDeathShockwaveHit(UUID victimId) {
-        return this.deathShockwaveHitIds.add(victimId);
-    }
     private int deathRewardWavesEmitted;
     private int deathRewardOrbsEmitted;
     private int deathRewardExperienceGranted;
@@ -4629,6 +4713,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
+        builder.define(DATA_ALTAR_ENCOUNTER, 0);
+        builder.define(DATA_COVENANT_START, -1L);
         builder.define(DATA_FINAL_RAGE, false);
         builder.define(DATA_AWAKENING_GAZE, java.util.Optional.empty());
         builder.define(DATA_COMBAT_PLAYBACK, 1F);
@@ -4649,6 +4735,10 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         builder.define(DATA_DOMAIN_OFFSET, 0L);
         builder.define(DATA_SCYTHE_START, -1L);
         builder.define(DATA_SCYTHE_YAW, 0F);
+        builder.define(DATA_SCYTHE_FLOOR, 0F);
+        builder.define(DATA_SCYTHE_GROUND, false);
+        builder.define(DATA_SCYTHE_LOCKED, false);
+        builder.define(DATA_SCYTHE_ANCHOR, new CompoundTag());
         builder.define(DATA_SHIELD_BAR_UUID, java.util.Optional.empty());
         builder.define(DATA_PHASE4_SUMMON_TICKS, PHASE4_SUMMON_TOTAL_TICKS);
         builder.define(DATA_INVOCATION_GENERATION,java.util.Optional.empty());
@@ -4676,6 +4766,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        if (isCovenantSummoning()) tag.putLong("CovenantStart", entityData.get(DATA_COVENANT_START));
         if (hasAwakeningGaze()) {
             getAwakeningGazeTargetUUID().ifPresent(id -> tag.putUUID("ShenronAwakeningGaze", id));
             tag.putFloat("ShenronAwakeningGazeBody", awakeningGazeBody);
@@ -4809,6 +4900,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         if (this.phase4BodyLastPos != null)
             tag.putLong("ShenronPhase4BodyPos", this.phase4BodyLastPos.asLong());
         tag.putBoolean("ShenronVoidRage", this.voidRageActive);
+        tag.putInt("ShenronDeathTimelineVersion", 3);
+        if (deathWitness != null) tag.putUUID("ShenronDeathWitness", deathWitness);
         tag.putBoolean("ShenronDeathCinematic", this.isDeathCinematic());
         tag.putBoolean("ShenronDeathCharging", this.isDeathCharging());
         tag.putInt("ShenronDeathChargeTicks", this.deathChargeTicks);
@@ -4828,17 +4921,17 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     /** Phase 4's invisible bookkeeping entity must not obstruct its attack body. */
     @Override
     public boolean isPickable() {
-        return !this.isPhase4() && super.isPickable();
+        return !this.isCovenantSummoning() && !this.isPhase4() && super.isPickable();
     }
 
     @Override
     public boolean isPushable() {
-        return !this.isPhase4() && !this.isFinalRage() && super.isPushable();
+        return !this.isCovenantSummoning() && !this.isPhase4() && !this.isFinalRage() && super.isPushable();
     }
 
     @Override
     public boolean canBeCollidedWith() {
-        return !this.isPhase4() && super.canBeCollidedWith();
+        return !this.isCovenantSummoning() && !this.isPhase4() && super.canBeCollidedWith();
     }
 
     @Override
@@ -4874,7 +4967,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        if (this.level().isClientSide) return false;
+        if (this.level().isClientSide || this.isCovenantSummoning()) return false;
         if (!level().isClientSide && usesPhase123Tactics() && Float.isFinite(amount) && amount > 0
                 && (source.is(net.minecraft.tags.DamageTypeTags.IS_PROJECTILE)
                     ||usesPhase3Tactics()&&(source.is(DamageTypes.MAGIC)||source.is(DamageTypes.INDIRECT_MAGIC)))
@@ -4950,6 +5043,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.phase4BodyLastPos = tag.contains("ShenronPhase4BodyPos")
                 ? BlockPos.of(tag.getLong("ShenronPhase4BodyPos")) : this.blockPosition();
         super.readAdditionalSaveData(tag);
+        if (tag.contains("CovenantStart", net.minecraft.nbt.Tag.TAG_LONG)) lockForCovenant(tag.getLong("CovenantStart"));
         phaseCoverage.clear();
         var coverageTag=tag.getCompound(com.bich.shenron.combat.SkillCoverageData.TAG);
         phase1Brain.restoreCoverage(com.bich.shenron.combat.SkillCoverageData.load(coverageTag.getCompound("1"),getUUID()));
@@ -5168,6 +5262,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.entityData.set(DATA_AIRBORNE, false);
         this.flightNavigationInstalled = false;
         this.landingRequested = false;
+        this.deathWitness = tag.hasUUID("ShenronDeathWitness") ? tag.getUUID("ShenronDeathWitness") : null;
         boolean resumeDeathCinematic = !this.isShadowClone()
                 && tag.getBoolean("ShenronDeathCinematic");
         boolean resumeDeathLanding = !this.isShadowClone()
@@ -5187,10 +5282,14 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.deathCinematicTicks = resumeDeathCinematic
                 ? Mth.clamp(tag.getInt("ShenronDeathCinematicTicks"), 0,
                 DEATH_REWARD_FAILSAFE_TICK) : 0;
+        // Version 2 inserted forty invisible ticks before XP. Keep already-paid
+        // rewards and their progress when moving back to the disappearance tick.
+        if (resumeDeathCinematic && tag.getInt("ShenronDeathTimelineVersion") == 2
+                && this.deathCinematicTicks >= DEATH_CINEMATIC_DURATION)
+            this.deathCinematicTicks = Math.max(DEATH_CINEMATIC_DURATION, this.deathCinematicTicks - 40);
         this.deathShockwaveTicks = resumeDeathCinematic
                 ? Mth.clamp(tag.getInt("ShenronDeathShockwaveTicks"), 0,
                         DEATH_SHOCKWAVE_DURATION) : 0;
-        this.deathShockwaveHitIds.clear();
         // Save the actual XP total, not just an orb count: older versions
         // used different numbers and values of orbs for the same 10M prize.
         int rewardFormat = tag.getInt("ShenronDeathRewardFormat");
@@ -5338,6 +5437,15 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     }
     @Override
     public void tick() {
+        if (isCovenantSummoning()) {
+            if (!level().isClientSide) {
+                var core = com.bich.shenron.world.altar.AltarEncounter.anchor();
+                if (position().distanceToSqr(core) > .00001) setPos(core);
+                setDeltaMovement(Vec3.ZERO);
+            }
+            super.tick();
+            return;
+        }
         if(!level().isClientSide&&isShadowClone()&&!isPhase5Mirror()){
             long expiry=getPersistentData().getLong("ShenronPhase2ShadowExpiresAt");
             if(expiry<=0)getPersistentData().putLong("ShenronPhase2ShadowExpiresAt",
@@ -5391,6 +5499,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             }
         }
         if (!this.level().isClientSide) tickPhase123Tactics();
+        double beforeVanillaY = this.getY();
         super.tick();
 
         if (!this.level().isClientSide) {
@@ -5408,7 +5517,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                 return;
             }
             if (this.isDeathLanding()) {
-                this.tickDeathLanding();
+                this.tickDeathLanding(beforeVanillaY);
                 return;
             }
             if (this.isDeathCinematic()) {
@@ -5674,7 +5783,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                 this,
                 "death_controller",
                 0,
-                state -> this.isDeathCinematic()
+                state -> this.isDeathCinematic() && !this.isPhase5()
                         ? state.setAndContinue(DEATH_CINEMATIC_ANIMATION)
                         : PlayState.STOP
         ));
@@ -5775,6 +5884,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                                 "absolute_command", RawAnimation.begin().thenLoop("animation.shenron.sky_lasers"))
                         .triggerableAnim(
                                 "celestial_annihilation", RawAnimation.begin().thenLoop("animation.shenron.sky_lasers"))
+                        .triggerableAnim("abyss_scythe",RawAnimation.begin().thenLoop("animation.shenron.sky_lasers"))
                         .triggerableAnim(
                                 "phase3_beam", PHASE3_BEAM_ANIMATION)
                         .triggerableAnim(
@@ -5972,17 +6082,18 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     }
 
     /** One shared launcher keeps Phase 1 and inherited Phase 2 slash visuals/damage identical. */
-    private void launchAbyssStrikeVolley(LivingEntity target) {
+    private int launchAbyssStrikeVolley(LivingEntity target) {
         if ((this.isPhase1() || this.isPhase2()) && target != null && target.isAlive()) {
             // The same projectile system owns 1-6 slashes, movement, impacts and mixed damage.
-            this.phase1Projectiles.launchSlashVolley(
+            return this.phase1Projectiles.launchSlashVolley(
                     this, target, 1 + this.getRandom().nextInt(6));
         }
+        return 0;
     }
 
     /** Phase 2 uses the target locked by its skill goal, not a newly acquired target. */
-    public void castInheritedPhase2Slash(LivingEntity target) {
-        if (this.isPhase2()) launchAbyssStrikeVolley(target);
+    public boolean castInheritedPhase2Slash(LivingEntity target) {
+        return this.isPhase2()&&launchAbyssStrikeVolley(target)>0;
     }
 
     public void castInheritedPhase2Heal() {
@@ -6330,7 +6441,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             );
         }
 
-        target.addEffect(new MobEffectInstance(
+        AltarEffects.apply(this, target, new MobEffectInstance(
                 MobEffects.MOVEMENT_SLOWDOWN,
                 rageFinisher ? 60 : 40,
                 rageFinisher ? 1 : 0,
@@ -6362,8 +6473,11 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         return this.animationCache;
     }
 
-    /** Stop every attack once; the vanilla-style death never locks the camera. */
+    /** Stop every attack once; the Sovereign farewell never locks the camera. */
     private void prepareDeathSequence(DamageSource source) {
+        Player witness = source.getEntity() instanceof Player p ? p
+                : this.getTarget() instanceof Player p ? p : null;
+        if (witness != null && witness.isAlive() && !witness.isSpectator()) deathWitness = witness.getUUID();
         com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.abortForBoss(this);
         com.bich.shenron.combat.ShenronAbsoluteCommand.abort(this);
         com.bich.shenron.combat.RealityInversion.abort(this);
@@ -6382,7 +6496,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.setNoAi(true);
         this.getNavigation().stop();
         // GeckoLib-triggered skills outlive AI goals unless explicitly stopped.
-        // The death_controller is now a neutral idle pose below the dragon rays.
+        // Phase 5 is posed after every controller from its synchronized death timeline.
         this.stopTriggeredAnim("attack_controller", null);
         this.setTargetFromBossLogic(null);
         this.clearRelentlessPursuitTarget();
@@ -6427,18 +6541,39 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         }
     }
 
-    /** Fatal hit -> charged detonation -> full twenty-second death animation. */
+    /** Fatal hit -> land if airborne -> charge -> full twenty-second death animation. */
     private void beginDeathSequence(DamageSource source) {
         if (this.level().isClientSide || this.isDeathCharging()
                 || this.isDeathCinematic() || this.isDeathLanding()) return;
         prepareDeathSequence(source);
-        startDeathCharge();
+        if (hasDeathGroundSupport()) startDeathCharge();
+        else {
+            this.deathLandingTicks = 0;
+            this.entityData.set(DATA_DEATH_LANDING, true);
+            this.setAirborne(false);
+            this.setNoGravity(false);
+            this.noPhysics = false;
+            this.fallDistance = 0;
+            this.setDeltaMovement(0, -.12, 0);
+        }
+    }
+
+    private boolean hasDeathGroundSupport() {
+        // onGround can still describe the last flight frame. Test real collision
+        // beneath the feet, including slabs/cave floors, not another living entity.
+        AABB box = this.getBoundingBox();
+        AABB feet = new AABB(box.minX + .01, box.minY - .04, box.minZ + .01,
+                box.maxX - .01, box.minY + .001, box.maxZ - .01);
+        return this.level().getBlockCollisions(this, feet).iterator().hasNext();
     }
 
     private void startDeathCharge() {
+        this.entityData.set(DATA_DEATH_LANDING, false);
         this.deathChargeTicks = 0;
         this.deathShockwaveTicks = 0;
-        this.deathShockwaveHitIds.clear();
+        // Entity Rotation is persisted; body yaw itself is not. Align them so
+        // reloading a supported death pose cannot rotate the feet to an old aim.
+        this.setYRot(this.yBodyRot);
         this.entityData.set(DATA_DEATH_CHARGING, true);
         this.entityData.set(DATA_DEATH_CHARGE_TICKS, 0);
         this.setNoAi(true);
@@ -6455,6 +6590,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         if (!(this.level() instanceof ServerLevel level)) return;
         this.getNavigation().stop();
         this.setDeltaMovement(Vec3.ZERO);
+        this.updateDeathGaze(this.deathChargeTicks >= 100 && this.deathChargeTicks < 160);
         this.deathChargeTicks = Math.min(DEATH_CHARGE_DURATION, this.deathChargeTicks + 1);
         this.entityData.set(DATA_DEATH_CHARGE_TICKS, this.deathChargeTicks);
         ShenronDeathCinematic.tickCharge(level, this, this.deathChargeTicks,
@@ -6466,7 +6602,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         }
     }
 
-    private void tickDeathLanding() {
+    private void tickDeathLanding(double beforeVanillaY) {
         if (!(this.level() instanceof ServerLevel level)) return;
         this.deathLandingTicks++;
         this.getNavigation().stop();
@@ -6474,34 +6610,25 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.setNoGravity(false);
         this.noPhysics = false;
         this.fallDistance = 0.0F;
-        if (this.onGround()) {
+        if (hasDeathGroundSupport()) {
             this.setDeltaMovement(Vec3.ZERO);
             level.sendParticles(ParticleTypes.CLOUD, this.getX(), this.getY() + 0.16D,
                     this.getZ(), 42, 1.2D, 0.08D, 1.2D, 0.085D);
             level.playSound(null, this.getX(), this.getY(), this.getZ(),
                     SoundEvents.ANVIL_LAND, SoundSource.HOSTILE, 1.35F, 0.65F);
-            startDeathCinematic();
+            startDeathCharge();
         } else {
             Vec3 velocity = this.getDeltaMovement();
-            this.setDeltaMovement(0.0D, Math.max(-1.5D, Math.min(-0.12D, velocity.y)), 0.0D);
-            // A no-AI flying boss can fail to report onGround() in some modded
-            // collision setups. Do not leave an invulnerable 1-HP corpse in
-            // permanent landing mode. Prefer a solid terrain surface.
-            if (this.deathLandingTicks >= 120) {
-                int x = Mth.floor(this.getX());
-                int z = Mth.floor(this.getZ());
-                int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-                if (surfaceY > level.getMinBuildHeight() + 1
-                        && !level.getBlockState(new BlockPos(x, surfaceY - 1, z)).isAir()) {
-                    this.setPos(this.getX(), surfaceY + 0.05D, this.getZ());
-                    this.setDeltaMovement(Vec3.ZERO);
-                    startDeathCinematic();
-                } else if (this.deathLandingTicks >= 200) {
-                    // A void-only dimension may have no ground whatsoever.
-                    // Completing the death is safer than a permanently stuck boss.
-                    startDeathCinematic();
-                }
-            }
+            boolean stalled = Math.abs(this.getY() - beforeVanillaY) < 1.0E-6D;
+            this.setDeltaMovement(0.0D, Math.max(-1.5D,
+                    Math.min(-0.12D, stalled ? -.12D - .08D * this.deathLandingTicks : velocity.y)), 0.0D);
+            // NoAI can skip LivingEntity.travel entirely. Supply exactly one
+            // collision-resolved movement only when vanilla did not move us.
+            if (stalled) this.move(net.minecraft.world.entity.MoverType.SELF, this.getDeltaMovement());
+            // Never teleport to a heightmap surface (which may be a roof above
+            // this corpse), or disappear while still falling toward real ground.
+            // Only a fall out of a genuinely empty world needs a terminal fallback.
+            if (this.getY() < level.getMinBuildHeight() - 16) startDeathCharge();
         }
     }
 
@@ -6519,9 +6646,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         // blocks out of camera view as soon as the cinematic began. Keep the
         // corpse near the actual killing blow; settle onto the floor only
         // when that floor is already directly beneath its feet.
-        this.deathCinematicGroundY = Math.max(
-                this.deathCinematicStartY - 1.5D,
-                Math.min(this.deathCinematicStartY, this.findDeathGroundY()));
+        double nearbyFloor = this.findDeathGroundY();
+        this.deathCinematicGroundY = this.deathCinematicStartY - nearbyFloor <= 1.5D
+                ? Math.min(this.deathCinematicStartY, nearbyFloor) : this.deathCinematicStartY;
         this.entityData.set(DATA_DEATH_LANDING, false);
         this.entityData.set(DATA_DEATH_CINEMATIC, true);
         this.entityData.set(DATA_DEATH_CINEMATIC_TICKS, 0);
@@ -6531,11 +6658,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.noPhysics = true;
         this.setDeltaMovement(Vec3.ZERO);
 
-        if (this.level() instanceof ServerLevel level) {
-            ShenronDeathCinematic.onStart(level, this);
-        }
-
-        this.bossEvent.setProgress(0.0F);
+this.bossEvent.setProgress(0.0F);
         this.shieldBossEvent.setProgress(0.0F);
         this.bossEvent.setVisible(true);
         this.shieldBossEvent.setVisible(true);
@@ -6543,6 +6666,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     private void tickDeathCinematic() {
         if (!(this.level() instanceof ServerLevel level)) return;
+        this.updateDeathGaze(this.deathCinematicTicks >= 350 && this.deathCinematicTicks < 390);
         this.deathCinematicTicks = Math.min(
                 DEATH_REWARD_FAILSAFE_TICK, this.deathCinematicTicks + 1);
         this.entityData.set(DATA_DEATH_CINEMATIC_TICKS, this.deathCinematicTicks);
@@ -6553,15 +6677,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.setPos(this.deathCinematicStartX,
                 this.getDeathSceneY(this.deathCinematicTicks),
                 this.deathCinematicStartZ);
-        // The damaging wave travels across the arena while the body falls.
-        // This overlaps (rather than extends) the exactly 20-second cinematic.
-        if (this.deathShockwaveTicks < DEATH_SHOCKWAVE_DURATION) {
-            this.deathShockwaveTicks++;
-            ShenronDeathCinematic.tickShockwave(level, this,
-                    this.deathCinematicStartX, this.deathCinematicStartY,
-                    this.deathCinematicStartZ, this.deathShockwaveTicks,
-                    DEATH_SHOCKWAVE_DURATION);
-        }
+        // Persist the cosmetic wave age for compatibility with older saves.
+        this.deathShockwaveTicks = Math.min(DEATH_SHOCKWAVE_DURATION, this.deathCinematicTicks);
         if (this.deathCinematicTicks <= DEATH_CINEMATIC_DURATION) {
             ShenronDeathCinematic.tick(level, this, this.deathCinematicTicks);
         }
@@ -6584,18 +6701,38 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     }
 
     /**
-     * A five-and-a-half-second back fall, 2.5 seconds resting on the ground,
-     * and a seven-second levitation. The last five seconds dissolve into rays.
+     * Settle only onto a nearby floor, then rise seven blocks during ticks 120?180.
      */
     private double getDeathSceneY(int tick) {
         double settle = smoothDeathMotion(
                 tick / (double) DEATH_COLLAPSE_END_TICK);
         double lieY = Mth.lerp(settle, this.deathCinematicStartY,
-                this.deathCinematicGroundY + 0.25D);
+                this.deathCinematicGroundY);
         double ascent = smoothDeathMotion(
                 (tick - DEATH_FLOAT_START_TICK)
                         / (double) (DEATH_FLOAT_END_TICK - DEATH_FLOAT_START_TICK));
         return lieY + DEATH_FLOAT_HEIGHT * ascent;
+    }
+
+    /** Vanilla rotation packets carry the gaze; the remembered winner survives chunk reloads. */
+    private void updateDeathGaze(boolean active) {
+        if (!active) return;
+        Player winner = deathWitness == null ? null : this.level().getPlayerByUUID(deathWitness);
+        if (winner == null || !winner.isAlive() || winner.isSpectator() || this.distanceToSqr(winner) > 96 * 96) {
+            winner = ((ServerLevel)this.level()).players().stream()
+                    .filter(p -> p.isAlive() && !p.isSpectator() && this.distanceToSqr(p) <= 96 * 96)
+                    .min(java.util.Comparator.comparingDouble(this::distanceToSqr)).orElse(null);
+            if (winner == null || !winner.isAlive() || winner.isSpectator()) return;
+            deathWitness = winner.getUUID();
+        }
+        Vec3 delta = winner.getEyePosition().subtract(this.position().add(0, 1.5, 0));
+        float yaw = (float)(Math.toDegrees(Math.atan2(delta.z, delta.x)) - 90);
+        // Keep the support pose anchored. Turning the whole body to follow a
+        // moving witness made the planted feet swivel during the collapse.
+        float relativeYaw = Mth.clamp(Mth.wrapDegrees(yaw - this.yBodyRot), -55, 55);
+        this.setYHeadRot(Mth.approachDegrees(this.getYHeadRot(), this.yBodyRot + relativeYaw, 2.5F));
+        float pitch = (float)-Math.toDegrees(Math.atan2(delta.y, delta.horizontalDistance()));
+        this.setXRot(Mth.approachDegrees(this.getXRot(), Mth.clamp(pitch, -35, 35), 1.5F));
     }
 
     private static double smoothDeathMotion(double value) {
@@ -6744,6 +6881,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     @Override
     public void die(DamageSource source) {
+        if (this.isCovenantSummoning()) return;
         if (com.bich.shenron.command.CommandImmortality.blocksHealthLoss(this)) return;
         if (this.isFinalRage()) return;
 
@@ -6815,7 +6953,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     public void startSeenByPlayer(ServerPlayer player) {
 
         super.startSeenByPlayer(player);
-        if (this.isShadowClone()) return;
+        if (this.isShadowClone() || !com.bich.shenron.world.altar.AltarEncounter.watching(this, player)) return;
 
         // HP is registered first so it renders above the compact Shield HUD.
         this.bossEvent.addPlayer(player);
@@ -6837,7 +6975,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
         super.aiStep();
 
-        if (this.level().isClientSide) {
+        if (this.level().isClientSide || isCovenantSummoning()) {
             return;
         }
 
@@ -6870,6 +7008,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         holdBasicAttackPosition();
         faceBasicAttackTarget();
         this.attackTicksRemaining--;
+        if (currentAttack == AttackType.ABYSS_STRIKE)
+            ShenronPhase1ProjectileSystem.inheritedCastVisual(this, basicSlashVisualCastId,
+                    STRIKE_DURATION - attackTicksRemaining, attackTicksRemaining == 0);
 
         // Small emerald motes gather around the caster during the charge.
         if (this.currentAttack == AttackType.PHASE1_HEAL
@@ -6904,6 +7045,15 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
             if (this.currentAttackIsFinisher) {
                 performComboFinisher();
+            } else if(isPhase1()&&phase1Brain.coverage().state(currentAttack.name()).active){
+                float healthBefore=getHealth();
+                boolean released=switch(currentAttack){
+                    case VOID_SLASH -> {performVoidSlash();yield true;}
+                    case ABYSS_STRIKE -> launchAbyssStrikeVolley(basicAttackTarget)>0;
+                    case VOID_PULSE -> phase1Projectiles.launch(this,basicAttackTarget,false);
+                    case PHASE1_HEAL -> {performPhase1Heal();yield getHealth()>healthBefore;}
+                };
+                if(released)phase1Brain.coverage().release(currentAttack.name(),level().getGameTime());
             } else {
                 switch (this.currentAttack) {
                     case VOID_SLASH -> performVoidSlash();
@@ -6948,7 +7098,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             this.comboQueue.clear();
             this.comboFinisherArmed = false;
             this.currentAttackIsFinisher = false;
-            this.comboRecoveryTicks = this.isVoidRage() ? 4 : (this.isPhase2() ? 8 : 14);
+            this.comboRecoveryTicks = this.isFinalRage() ? 0 : (this.isVoidRage() ? 2 : 4);
             return;
         }
 

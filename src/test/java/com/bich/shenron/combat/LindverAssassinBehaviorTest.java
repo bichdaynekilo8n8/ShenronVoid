@@ -20,18 +20,21 @@ class LindverAssassinBehaviorTest {
         assertTrue(b.eligible(8,low,10));assertFalse(b.eligible(6,c(12,0,0,true,false,false,0),10));
         assertTrue(b.eligible(6,c(12,0,0,true,true,false,0),10));
     }
-    @Test void rageNeverGrantsAnUltimateBeforeOneHundredOrIntoStun(){
+    @Test void fullRageKeepsPressureOptionsWhenTheNativeUltimateChannelIsUnavailable(){
         var b=brain();assertFalse(b.eligible(14,c(12,99,6,true,false,false,0),10));
         assertTrue(b.eligible(14,c(12,100,6,true,false,false,0),10));
-        assertFalse(b.eligible(14,c(12,100,6,true,false,true,0),10));
-        for(int skill=1;skill<14;skill++)assertFalse(b.eligible(skill,c(12,100,6,true,false,false,0),10));
+        assertTrue(b.eligible(14,c(12,100,6,true,false,true,0),10));
+        assertTrue(b.eligible(2,c(12,100,6,true,false,true,0),10));
+        assertFalse(b.eligible(14,c(12,100,6,true,false,false,90),10));
         assertFalse(b.eligible(1,c(10,98,0,true,false,false,0),10));
     }
     @Test void swordChainSlashHasRecoveryAndCanBeCancelled(){
         var b=brain();b.started(5,10);b.finished(5,true,114);assertEquals(4,b.next());
-        assertFalse(b.ready(114+LindverSkillSelectionRules.FOLLOW_UP_TICKS-1));
-        assertTrue(b.ready(114+LindverSkillSelectionRules.FOLLOW_UP_TICKS));
-        b.observe(c(10,0,0,true,false,false,0),false,130);assertEquals(CombatState.OBSERVE,b.state());
+        b.observe(c(10,0,0,true,false,false,0),false,121);
+        assertFalse(b.ready(121));
+        b.observe(c(10,0,0,true,false,false,0),false,123);
+        assertTrue(b.ready(123));
+        b.observe(c(10,0,0,true,false,false,0),false,130);assertTrue(b.ready(130));
         b.observe(c(10,0,0,true,false,false,0),false,145);b.observe(c(10,0,0,true,false,false,0),false,155);
         assertTrue(b.ready(155));b.started(4,155);assertEquals(CombatState.CHAIN,b.state());
         b.finished(4,true,249);assertEquals(2,b.next());b.interrupted(250);assertEquals(0,b.next());
@@ -49,7 +52,7 @@ class LindverAssassinBehaviorTest {
         b.trapHit(target,35);assertEquals(11,b.next());
         assertFalse(b.eligible(11,c(9,0,0,true,false,true,0),90));
         assertFalse(b.eligible(11,c(9,0,0,true,false,false,0),100));
-        assertFalse(b.eligible(2,c(9,0,0,true,false,false,0),100),"ordinary damage also leaves a counterplay window after trap");
+        assertTrue(b.eligible(2,c(9,0,0,true,false,false,0),100),"damage can continue during the control lockout");
         assertTrue(b.eligible(11,c(9,0,0,true,false,false,0),116));
     }
     @Test void comboTimeoutTargetSwapAndInterruptReleaseEveryState(){

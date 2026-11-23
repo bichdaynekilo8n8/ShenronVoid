@@ -40,10 +40,11 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
 
     @Override
     protected int getAttackInterval() {
+        if (boss.isFinalRage()) return 1;
         if (boss.isVoidRage()) {
-            return 15 + boss.getRandom().nextInt(6);
+            return 10 + boss.getRandom().nextInt(3);
         }
-        return boss.isPhase3() ? 20 : (boss.isPhase2() ? 24 : 32);
+        return boss.isPhase3() ? 12 : (boss.isPhase2() ? 14 : 16);
     }
 
     @Override
@@ -183,8 +184,10 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
             moveX=predictedPosition.x+radialX*desiredRange+tangentX*ShenronPhase1TacticalRules.STRAFE_STEP;
             moveZ=predictedPosition.z+radialZ*desiredRange+tangentZ*ShenronPhase1TacticalRules.STRAFE_STEP;
         }
-        boolean path = boss.getNavigation().moveTo(moveX, pursuitY, moveZ,
-                basePursuitSpeed * pursuitMultiplier);
+        boolean path = boss.isPhase1()&&desiredRange<=ShenronPhase1TacticalRules.MELEE_SPACING
+                &&!boss.isWithinMeleeAttackRange(target)
+                ?boss.getNavigation().moveTo(target,basePursuitSpeed)
+                :boss.getNavigation().moveTo(moveX,pursuitY,moveZ,basePursuitSpeed*pursuitMultiplier);
         if (tactical && !path && (!boss.isPhase1()||boss.hasLineOfSight(target))) {
             // Let the ground pathfinder route around the actual obstacle rather
             // than constantly retrying an unreachable orbit waypoint.

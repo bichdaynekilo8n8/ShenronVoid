@@ -108,22 +108,53 @@ public final class SkillCoverageGameTests {
                     "VOID_TELEPORT","ABYSS_NOVA","VOID_GRASP","DARK_METEOR","COUNTER_BURST","REFLECT_SHIELD"});}
     @GameTest(template="empty",timeoutTicks=20500)
     public static void lindverLongFightCoversFourteenNativeSkills(GameTestHelper h){
-        Vec3 at=arena(h,2003,96);var b=ModEntities.LINDVER.get().create(h.getLevel());
-        LindverCombatController.configureStandalone(b);b.setPos(at);b.getRandom().setSeed(404+Long.getLong("shenron.director.seed",0));
-        b.setHealth(b.getMaxHealth()*.2F);h.getLevel().addFreshEntity(b);
+        lindverLongFight(h,false);
+    }
+    @GameTest(template="empty",timeoutTicks=20500)
+    public static void linkedPhase4LongFightCoversFourteenNativeSkills(GameTestHelper h){
+        lindverLongFight(h,true);
+    }
+    private static void lindverLongFight(GameTestHelper h,boolean linked){
+        // The Phase 5 online-subject arena is too close at x=4703 for a real linked pursuer.
+        Vec3 at=arena(h,linked?12003:2003,64,6);
+        BlockPos center=BlockPos.containing(at);
+        for(int side:new int[]{-50,50}){
+            for(BlockPos pos:BlockPos.betweenClosed(center.offset(side,0,-50),center.offset(side,14,50)))
+                h.getLevel().setBlock(pos,Blocks.STONE.defaultBlockState(),2);
+            for(BlockPos pos:BlockPos.betweenClosed(center.offset(-50,0,side),center.offset(50,14,side)))
+                h.getLevel().setBlock(pos,Blocks.STONE.defaultBlockState(),2);
+        }
+        var owner=linked?boss(h,4,at):null;
+        var b=linked?owner.getPhaseFourLindver():ModEntities.LINDVER.get().create(h.getLevel());
+        h.assertTrue(b!=null,"Lindver body exists");
+        b.setPos(at);b.getRandom().setSeed(404+Long.getLong("shenron.director.seed",0));
+        if(!linked){LindverCombatController.configureStandalone(b);h.getLevel().addFreshEntity(b);}
+        b.setHealth(b.getMaxHealth()*.2F);
         var p=target(h,at.add(0,0,8));com.bich.shenron.command.CommandImmortality.set(p,true);b.setTarget(p);
-        var state=new Object(){int age;};
+        var state=new Object(){int age;String lastSkill;};
         h.onEachTick(()->{
             int age=++state.age;keepTicking(h,b);p.setHealth(p.getMaxHealth());
-            if(age%600==1)p.setPos(at.add(0,0,(age/600)%2==0?5:18));
+            h.assertTrue(b.isAlive(),"fixture Lindver stays alive: last cast="+state.lastSkill+", last damage="
+                    +b.getLastDamageSource()+", position="+b.position());
+            if(LindverCombatController.hasActiveAttack(b))state.lastSkill=Integer.toString(LindverCombatController.getCurrentSkillId(b));
+            if(p.distanceToSqr(at)>48*48||p.getY()<at.y-2){p.setPos(at.add(0,0,8));p.setDeltaMovement(Vec3.ZERO);}
+            if(age%40==1&&!LindverCombatController.hasActiveAttack(b)&&b.distanceToSqr(at)<38*38){
+                double distance=switch((age/200)%4){case 0->4.5;case 1->8;case 2->19;default->12;};
+                var forward=b.getLookAngle().multiply(1,0,1).normalize();
+                p.setPos(b.getX()+forward.x*distance,at.y,b.getZ()+forward.z*distance);
+                p.setDeltaMovement((age/200)%4==3?.15:0,0,0);
+            }
             if(age==20000){
                 var c=SkillCoverageData.load(b.getPersistentData().getCompound(SkillCoverageData.TAG),b.getUUID());
-                java.util.List<String> missing=new java.util.ArrayList<>();StringBuilder counts=new StringBuilder("DIRECTOR_LONG_P4");
+                java.util.List<String> missing=new java.util.ArrayList<>();StringBuilder counts=new StringBuilder(linked?"DIRECTOR_LONG_P4_LINKED":"DIRECTOR_LONG_P4_SOLO");
                 for(int id=1;id<=14;id++){String name=Integer.toString(id);counts.append(' ').append(id).append('=').append(c.uses(name));
                     if(c.uses(name)==0)missing.add(name+":"+c.state(name).blocked+":offers="+c.state(name).offered+":attempts="+c.state(name).attempted);}
                 System.out.println(counts+" entityAge="+b.tickCount+" distance="+b.distanceTo(p)
                         +" skill="+LindverCombatController.getCurrentSkillId(b)+" alive="+b.isAlive()
                         +" removed="+b.isRemoved()+" y="+b.getY());b.discard();p.discard();
+                if(owner!=null)owner.discard();
+                var buff=c.state("1");
+                h.assertTrue(buff.started==buff.uses&&buff.completed==buff.uses,"buff records one start, release and completion per cast");
                 metrics(c,4);
                 h.assertTrue(missing.isEmpty(),"missing Lindver native casts: "+missing);h.succeed();
             }
@@ -190,8 +221,11 @@ public final class SkillCoverageGameTests {
         return arena(h,offset,24);
     }
     private static Vec3 arena(GameTestHelper h,int offset,int radius){
+        return arena(h,offset,radius,100);
+    }
+    private static Vec3 arena(GameTestHelper h,int offset,int radius,int height){
         h.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL,true);
-        BlockPos at=h.absolutePos(new BlockPos(offset,100,3));
+        BlockPos at=h.absolutePos(new BlockPos(offset,height,3));
         for(int x=-radius;x<=radius;x++)for(int z=-radius;z<=radius;z++)
             h.getLevel().setBlock(at.offset(x,-1,z),Blocks.STONE.defaultBlockState(),2);
         for(int x=(at.getX()-radius)>>4;x<=(at.getX()+radius)>>4;x++)
@@ -220,6 +254,7 @@ public final class SkillCoverageGameTests {
     }
     private static ShenronBossEntity boss(GameTestHelper h,int phase,Vec3 at){
         var b=ModEntities.SHENRON.get().create(h.getLevel());
+        b.setPos(at);
         h.assertTrue(b.configurePhaseForCommand(phase,null),"phase fixture");
         b.setPos(at);b.setYRot(0);b.setYHeadRot(0);b.yBodyRot=0;h.getLevel().addFreshEntity(b);return b;
     }
@@ -266,22 +301,72 @@ public final class SkillCoverageGameTests {
     @GameTest(template="empty",timeoutTicks=600)
     public static void phase3InheritedHeavyCoverage(GameTestHelper h){heavy(h,3,303);}
 
-    @GameTest(template="empty",timeoutTicks=240)
-    public static void phase4UltimateNeedsRageAndRecordsRealStart(GameTestHelper h){
+    @GameTest(template="empty",timeoutTicks=280)
+    public static void phase4UltimateTurnsAndReleasesAgainstStunnedTarget(GameTestHelper h){
         Vec3 at=arena(h,403);var b=ModEntities.LINDVER.get().create(h.getLevel());
-        LindverCombatController.configureStandalone(b);b.setPos(at);b.setYRot(0);b.setYHeadRot(0);b.yBodyRot=0;
+        LindverCombatController.configureStandalone(b);b.setPos(at);b.setYRot(180);b.setYHeadRot(180);b.yBodyRot=180;
         var p=target(h,at.add(0,0,12));b.setTarget(p);h.getLevel().addFreshEntity(b);
+        com.bich.shenron.command.CommandImmortality.set(p,true);
         h.assertTrue(!LindverUltimateLaserSystem.canStart(h.getLevel(),b,p),"zero Rage blocks Ultimate");
-        h.assertTrue(!LindverUltimateLaserSystem.start(h.getLevel(),b,p),"failed cast");
-        h.assertTrue(SkillCoverageData.load(b.getPersistentData().getCompound(SkillCoverageData.TAG),b.getUUID()).uses("14")==0,"failed cast is not used");
+        ShenronStunHandler.stun(p,160,0);
         LindverRageSystem.setRageForCommand(b,100);
+        var observed=new Object(){boolean windup;};
+        h.onEachTick(()->{
+            var laser=SkillCoverageData.load(b.getPersistentData().getCompound(SkillCoverageData.TAG),b.getUUID()).state("14");
+            if(laser.started==1&&laser.uses==0){
+                observed.windup=true;
+                h.assertTrue(LindverRageSystem.getRage(b)==2,"native start consumes 100 Rage once");
+            }
+        });
         h.succeedWhen(()->{
             var coverage=SkillCoverageData.load(b.getPersistentData().getCompound(SkillCoverageData.TAG),b.getUUID());
-            h.assertTrue(coverage.uses("14")==1,"natural Ultimate committed once");
+            h.assertTrue(coverage.uses("14")==1&&coverage.state("14").completed==1,"natural Ultimate releases and completes once");
+            h.assertTrue(observed.windup,"charge is observable without a release count");
             h.assertTrue(coverage.state("14").attempted==1&&coverage.state("14").offered==1,"native ultimate records its real opportunity and attempt");
-            h.assertTrue(LindverRageSystem.getRage(b)==2,"100 Rage paid, original +2 committed-cast reward retained");
-            h.assertTrue(LindverCombatController.getCurrentSkillId(b)==14,"laser owns native channel");
             b.discard();p.discard();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=1100)
+    public static void linkedPhase4RecoversLineOfSightAndPhase5ResumesCombat(GameTestHelper h){
+        Vec3 at=arena(h,3803);var owner=boss(h,4,at);
+        var body=owner.getPhaseFourLindver();
+        h.assertTrue(body!=null,"native linked body spawned");
+        body.setPos(at);body.setHealth(body.getMaxHealth()*.2F);
+        var target=target(h,at.add(0,0,12));
+        com.bich.shenron.command.CommandImmortality.set(target,true);
+        body.setTarget(target);
+        LindverRageSystem.setRageForCommand(body,100);
+        BlockPos wall=BlockPos.containing(at.add(0,0,6));
+        for(BlockPos pos:BlockPos.betweenClosed(wall.offset(-10,0,0),wall.offset(10,5,0)))
+            h.getLevel().setBlock(pos,Blocks.STONE.defaultBlockState(),2);
+        h.assertTrue(!body.hasLineOfSight(target),"fixture blocks initial sight");
+        h.assertTrue(!LindverUltimateLaserSystem.canStart(h.getLevel(),body,target),"wall blocks native laser");
+        h.runAfterDelay(24,()->{
+            for(BlockPos pos:BlockPos.betweenClosed(wall.offset(-10,0,0),wall.offset(10,5,0)))
+                h.getLevel().setBlock(pos,Blocks.AIR.defaultBlockState(),2);
+            target.setPos(body.position().add(0,0,9));
+        });
+        var observed=new Object(){boolean advanced;};
+        h.onEachTick(()->{
+            if(observed.advanced)return;
+            var coverage=SkillCoverageData.load(body.getPersistentData().getCompound(SkillCoverageData.TAG),body.getUUID());
+            if(coverage.uses("14")==0)return;
+            h.assertTrue(ShenronPhase4Controller.findOwner(body)==owner,"linked body casts its own laser");
+            h.assertTrue(owner.getSkillCoverage().skills().isEmpty(),"Phase 4 owner did not cast");
+            PhaseFourEncounterData.get(h.getLevel()).recordDeath(body.getUUID(),owner.getUUID());
+            owner.onLindverKilled(body.getUUID());
+            body.discard();
+            observed.advanced=true;
+        });
+        h.succeedWhen(()->{
+            h.assertTrue(observed.advanced&&owner.getCombatPhase()==5,"transition after linked natural release");
+            h.assertTrue(!owner.isAwakening(),"native cinematic completed");
+            owner.setTarget(target);
+            h.assertTrue(owner.getSkillCoverage().skills().stream().anyMatch(s->owner.getSkillCoverage().uses(s)>0),
+                    "Phase 5 releases a natural cast after transition");
+            h.assertTrue(owner.getSkillCoverage().uses("SHADOW_CLONES")==0,"Phase 5 excludes ID 4");
+            body.discard();owner.discard();target.discard();
         });
     }
     @GameTest(template="empty",timeoutTicks=240)
@@ -291,9 +376,10 @@ public final class SkillCoverageGameTests {
         h.succeedWhen(()->{
             h.assertTrue(b.getSkillCoverage().uses("LINDVER_SHADOW_ULTIMATE")>0,"rare ultimate starts naturally");
             h.assertTrue(b.getSkillCoverage().uses("SHADOW_CLONES")==0,"no excluded skill");
-            b.setNoAi(true);var before=SkillCoverageData.save(b.getSkillCoverage(),b.getUUID());
+            b.setNoAi(true);
             // ForceSkillTest snapshots/restores the entity; coverage must remain natural-only.
             com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.abortForBoss(b);
+            var before=SkillCoverageData.save(b.getSkillCoverage(),b.getUUID());
             var source=h.getLevel().getServer().createCommandSourceStack().withLevel(h.getLevel()).withPermission(2);
             h.assertTrue(ForceSkillTest.start(source,b,"INHERITED_SLASH"),"command test starts independently");
             ForceSkillTest.finish(b.getUUID());

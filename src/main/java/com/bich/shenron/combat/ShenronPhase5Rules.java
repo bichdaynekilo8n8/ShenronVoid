@@ -5,7 +5,7 @@ public final class ShenronPhase5Rules {
     private ShenronPhase5Rules() {}
 
     public static final int PLAN_TIMEOUT=260, PLAN_COOLDOWN=180, DEFENSE_WINDOW=240,
-            DEFENSE_OPENING=120, THUNDER_WARNING=10, RAGE_RECOVERY=1;
+            DEFENSE_OPENING=120, THUNDER_WARNING=10, RAGE_RECOVERY=2;
     public static final int SHIELD_BREAK_DELAY=480, SHIELD_MEND_INTERVAL=10;
     public static final float SHIELD_HIT_CAP=.10F, HEALTH_HIT_CAP=.05F, SHIELD_MEND=2F;
     public static boolean cloneOffense(String skill) {
@@ -39,7 +39,8 @@ public final class ShenronPhase5Rules {
                 || active.stream().anyMatch(ShenronPhase5Rules::hardControl))) return false;
         if (skill.equals("TEMPORAL_DOMAIN") && (active.contains("TEMPORAL_DOMINION")
                 || active.stream().anyMatch(ShenronPhase5Rules::ultimate))) return false;
-        if (skill.equals("TEMPORAL_DOMINION") && active.contains("TEMPORAL_DOMAIN")) return false;
+        if (skill.equals("TEMPORAL_DOMINION") && (active.contains("TEMPORAL_DOMAIN")
+                ||active.stream().anyMatch(ShenronPhase5Rules::ultimate))) return false;
         if (hardControl(skill) && (active.contains("ABSOLUTE_COMMAND")||active.contains("REALITY_INVERSION")
                 ||active.stream().anyMatch(ShenronPhase5Rules::ultimate)||controlled
                 ||active.stream().anyMatch(ShenronPhase5Rules::hardControl))) return false;

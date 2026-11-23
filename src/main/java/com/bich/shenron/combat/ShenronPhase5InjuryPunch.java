@@ -25,6 +25,7 @@ public final class ShenronPhase5InjuryPunch {
                         SoundSource.HOSTILE, 1.2F, .65F + elapsed * .005F);
         }
         if (elapsed != ShenronInjuryRules.IMPACT_TICK) return;
+        com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(boss,"INJURY_PUNCH");
         Vec3 forward = boss.getLookAngle();
         Vec3 attackOrigin=boss.position().add(0,1.25,0);
         Vec3 fist = attackOrigin.add(forward.scale(1.2));
@@ -41,7 +42,7 @@ public final class ShenronPhase5InjuryPunch {
                         .getType()==net.minecraft.world.phys.HitResult.Type.MISS
                 && ShenronCombatDamage.hitInjuryPunch(boss, target)) {
             com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.confirmedPhase5Hit(boss,"INJURY_PUNCH",target);
-            ShenronInjuryEffect.apply(target);
+            ShenronInjuryEffect.apply(boss, target, ShenronInjuryRules.EFFECT_TICKS);
             level.sendParticles(ParticleTypes.CRIT, target.getX(), target.getY() + target.getBbHeight() * .6,
                     target.getZ(), 12, .3, .3, .3, .06);
         }
@@ -52,7 +53,8 @@ public final class ShenronPhase5InjuryPunch {
         Vec3 center = boss.position().add(0, .8, 0);
         // Living mobs, dropped items and projectiles are all movable entities; the caster/allies are excluded.
         for (Entity entity : level.getEntities(boss, boss.getBoundingBox().inflate(radius),
-                e -> !e.isRemoved() && !e.isSpectator() && !e.isPassenger() && !boss.isAlliedTo(e))) {
+                e -> !e.isRemoved() && !e.isSpectator() && !e.isPassenger() && !boss.isAlliedTo(e)
+                        && com.bich.shenron.world.altar.AltarEncounter.affects(boss, e))) {
             if (entity instanceof Player p && (p.isCreative() || p.isSpectator())) continue;
             if (boss.distanceToSqr(entity) > radius * radius || !boss.hasLineOfSight(entity)) continue;
             Vec3 delta = center.subtract(entity.position());

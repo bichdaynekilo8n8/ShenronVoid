@@ -35,7 +35,7 @@ public final class LindverUltimateLaserSystem {
         Vec3 direction;
         double[][] axes;
         boolean locked;
-        final boolean fixedAim;
+        final boolean nativeAim;
         final long started;
         final boolean previousNoGravity;
         long lastTick;
@@ -44,7 +44,7 @@ public final class LindverUltimateLaserSystem {
             this.anchor = caster.position(); this.origin = origin;
             this.started = com.bich.shenron.temporal.TemporalEntityTime.time(caster); this.lastTick = started;
             this.previousNoGravity = caster.isNoGravity();
-            this.fixedAim = caster.isPhaseFiveUltimateShadow();
+            this.nativeAim = usesNativeAim(caster);
             aim(direction);
         }
 
@@ -57,6 +57,14 @@ public final class LindverUltimateLaserSystem {
             axes = new double[][]{{side.x, side.y, side.z}, {up.x, up.y, up.z},
                     {direction.x, direction.y, direction.z}};
         }
+    }
+
+    private static boolean usesNativeAim(LindverEntity caster) {
+        return caster.isPhaseFiveUltimateShadow() || LindverTacticalAI.adaptive(caster);
+    }
+
+    static Vec3 origin(LindverEntity caster) {
+        return caster.position().add(0, (float) (caster.getBbHeight() * 0.65D), 0);
     }
 
     public static boolean canStart(ServerLevel level, LindverEntity caster, LivingEntity target) {
@@ -79,7 +87,7 @@ public final class LindverUltimateLaserSystem {
         return startChannel(level, caster, target, false);
     }
 
-    /** Only the owned one-shot shade may bypass Rage and the native Ultimate cooldown. */
+    /** Owned one-shot entry; the summoned shade brings its own full Rage charge. */
     static boolean startShadow(ServerLevel level, LindverEntity caster, LivingEntity target) {
         if (level == null || caster == null || caster.level() != level || !caster.isAlive()
                 || caster.isRemoved() || (caster.isNoAi() && !com.bich.shenron.command.ForceSkillTest.active(caster)) || (caster.isSummoning() && !com.bich.shenron.command.ForceSkillTest.active(caster))
@@ -93,20 +101,20 @@ public final class LindverUltimateLaserSystem {
     }
 
     private static boolean startChannel(ServerLevel level, LindverEntity caster, LivingEntity target, boolean shadow) {
-        Vec3 origin = caster.position().add(0, (float) (caster.getBbHeight() * 0.65D), 0);
+        Vec3 origin = origin(caster);
         Vec3 aim = target.getBoundingBox().getCenter().subtract(origin);
         if (!Double.isFinite(aim.lengthSqr()) || aim.lengthSqr() < 1.0E-5D) return false;
-        if(LindverTacticalAI.adaptive(caster)&&Double.isFinite(caster.getLookAngle().lengthSqr())
+        if(usesNativeAim(caster)&&Double.isFinite(caster.getLookAngle().lengthSqr())
                 &&caster.getLookAngle().lengthSqr()>.01)aim=caster.getLookAngle();
-        if (!shadow && !com.bich.shenron.command.ForceSkillTest.active(caster) && !LindverRageSystem.consumeUltimate(caster)) return false;
+        if (!com.bich.shenron.command.ForceSkillTest.active(caster) && !LindverRageSystem.consumeUltimate(caster)) return false;
         // Spending 100 Rage and earning +2 for the committed cast are two
-        // distinct operations. Shade casts never affect the native resource.
-        if (!shadow) LindverRageSystem.onSkillCast(caster);
+        // distinct operations. Every caster owns its resource, including a shade.
+        LindverRageSystem.onSkillCast(caster);
         if (shadow) ShenronPhase5LindverUltimateShadow.markStarted(caster);
         Beam beam = new Beam(level, caster, target, origin, aim.normalize());
         CHANNELS.put(caster.getUUID(), beam);
         // Persist at acceptance: unloading/reloading cannot refund Rage or bypass recovery.
-        if (!shadow) caster.getPersistentData().putLong(COOLDOWN,
+        caster.getPersistentData().putLong(COOLDOWN,
                 beam.started + TOTAL_TICKS + LindverUltimateLaserRules.COOLDOWN_TICKS);
         caster.beginUltimateLaser(beam.direction, (float) (origin.y - beam.anchor.y),
                 (float) origin.distanceTo(visibleEnd(beam)), beam.started);
@@ -139,6 +147,7 @@ public final class LindverUltimateLaserSystem {
         boolean inChargeRange = validTarget && caster.distanceToSqr(victim)
                 <= LindverUltimateLaserRules.RANGE * LindverUltimateLaserRules.RANGE;
         boolean invalidTarget = !com.bich.shenron.command.ForceSkillTest.active(caster)
+                && !ShenronPhase5LindverUltimateShadow.keepsRageTime(caster)
                 && LindverUltimateLaserRules.mustCancelForTarget(
                 age, validTarget, inChargeRange);
         if (level != beam.level || !caster.isAlive() || caster.isRemoved() || (caster.isNoAi() && !com.bich.shenron.command.ForceSkillTest.active(caster))
@@ -174,10 +183,12 @@ public final class LindverUltimateLaserSystem {
         if (!beam.locked) {
             // Sample after entity movement, once per world tick, including the release boundary.
             // If a tick was skipped, retain the last charge sample rather than track during fire.
-            boolean nativeAI=LindverTacticalAI.adaptive(caster);
+            boolean nativeAI=beam.nativeAim;
             long lock=nativeAI?LindverUltimateLaserRules.NATIVE_AIM_LOCK_TICKS:CHARGE_TICKS;
-            if (!beam.fixedAim && age <= lock) {
-                if (level.getEntity(beam.victim) instanceof LivingEntity target) {
+            if (age <= lock) {
+                if (level.getEntity(beam.victim) instanceof LivingEntity target
+                        && (!ShenronPhase5LindverUltimateShadow.keepsRageTime(caster)
+                            || LindverTacticalAI.isEnemy(level, caster, target))) {
                     Vec3 aim = target.getBoundingBox().getCenter().subtract(beam.origin);
                     // An overlapping target has no unique bearing: preserve the last valid direction.
                     if (Double.isFinite(aim.lengthSqr()) && aim.lengthSqr() >= 1.0E-5D)
@@ -197,6 +208,7 @@ public final class LindverUltimateLaserSystem {
         Vec3 end = visibleEnd(beam);
         caster.updateUltimateLaser(LindverUltimateLaserRules.firing(age) ? 2 : 1, beam.direction,
                 (float) beam.origin.distanceTo(end));
+        if(LindverUltimateLaserRules.firing(age))LindverCombatController.recordNativeRelease(caster,14);
         if (age == CHARGE_TICKS)
             level.playSound(null, caster.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL,
                     SoundSource.HOSTILE, 2.0F, 0.65F);
@@ -240,7 +252,7 @@ public final class LindverUltimateLaserSystem {
                     LindverUltimateLaserRules.damage(target.getMaxHealth()));
             // Raw Void damage intentionally skips LivingDamageEvent; explicitly
             // award the same once-per-cast Rage and Death Mark as ordinary hits.
-            if (landed && !beam.fixedAim) {
+            if (landed) {
                 LindverRageSystem.onSkillHit(caster);
                 LindverDeathMarkSystem.onDirectVoidHit(level, caster, target);
             }

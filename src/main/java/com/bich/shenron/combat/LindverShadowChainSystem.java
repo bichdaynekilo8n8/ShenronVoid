@@ -257,6 +257,7 @@ public final class LindverShadowChainSystem {
                                     LivingEntity target, int stage) {
         CompoundTag data = caster.getPersistentData();
         ListTag lines = data.getList(LINES, Tag.TAG_COMPOUND);
+        if(!lines.isEmpty())LindverCombatController.recordNativeRelease(caster,4);
         for (int i = 0; i < lines.size(); i++) {
             if (!LindverTacticalAI.isEnemy(level, caster, target)) break;
             CompoundTag line = lines.getCompound(i);

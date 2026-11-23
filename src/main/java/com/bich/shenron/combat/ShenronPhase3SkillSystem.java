@@ -1,5 +1,9 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.AltarEffects;
+
+import com.bich.shenron.world.altar.AltarEncounter;
+
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ShenronSilverTornadoEntity;
 import com.bich.shenron.entity.ai.ShenronTacticalRules;
@@ -298,7 +302,7 @@ public final class ShenronPhase3SkillSystem {
                     || !level.getWorldBorder().isWithinBounds(BlockPos.containing(center))) continue;
             ShenronSilverTornadoEntity visual = ShenronSilverTornadoEntity.create(
                     level, boss, center.x, center.y, center.z);
-            if (visual == null || !level.addFreshEntity(visual)) continue;
+            if (visual == null || !level.addFreshEntity(AltarEncounter.inherit(boss, visual))) continue;
             list.add(new Tornado(center, ShenronSilverTornadoEntity.DURATION_TICKS,
                     visual));
         }
@@ -322,7 +326,7 @@ public final class ShenronPhase3SkillSystem {
             if(Math.abs(floor-target.getY())>3||!level.getWorldBorder().isWithinBounds(volume)
                     ||!level.noCollision(volume)||level.containsAnyLiquid(volume))continue;
             ShenronSilverTornadoEntity visual=ShenronSilverTornadoEntity.create(level,boss,center.x,center.y,center.z);
-            if(visual!=null&&level.addFreshEntity(visual))TORNADOES.computeIfAbsent(boss,ignored->new ArrayList<>())
+            if(visual!=null&&level.addFreshEntity(AltarEncounter.inherit(boss, visual)))TORNADOES.computeIfAbsent(boss,ignored->new ArrayList<>())
                     .add(new Tornado(center,ShenronSilverTornadoEntity.DURATION_TICKS,visual));
         }
     }
@@ -382,6 +386,7 @@ public final class ShenronPhase3SkillSystem {
             list.add(new VirtualProjectile(origin, direction, boss.tickCount + i * 2,
                     ProjectileKind.AIR_SLASH, 42.0D));
         }
+        com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(boss,"AIR_SLASH_BARRAGE");
     }
 
     public static void launchRadialSlashes(ShenronBossEntity boss) {
@@ -399,6 +404,7 @@ public final class ShenronPhase3SkillSystem {
             list.add(new VirtualProjectile(origin, direction, boss.tickCount + i / 4,
                     ProjectileKind.RADIAL_SLASH, 18.0D));
         }
+        com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(boss,"RADIAL_SLASH");
     }
 
     public static void launchGiantArrow(ShenronBossEntity boss, LivingEntity target) {
@@ -414,6 +420,7 @@ public final class ShenronPhase3SkillSystem {
         PROJECTILES.computeIfAbsent(boss, ignored -> new ArrayList<>())
                 .add(new VirtualProjectile(origin, direction, boss.tickCount,
                         ProjectileKind.GIANT_ARROW, 72.0D));
+        com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(boss,"GIANT_ARROW");
     }
 
     /** Skill 17: an expanding sphere with a fixed launch heading. */
@@ -441,6 +448,7 @@ public final class ShenronPhase3SkillSystem {
     public static void startReflection(ShenronBossEntity boss, int ticks) {
         if (canCast(boss) && ticks > 0) {
             REFLECTION_END_TICK.put(boss, boss.tickCount + ticks);
+            com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(boss,"REFLECT_SHIELD");
         }
     }
 
@@ -496,6 +504,7 @@ public final class ShenronPhase3SkillSystem {
                 net.minecraft.world.level.ClipContext.Block.COLLIDER,
                 net.minecraft.world.level.ClipContext.Fluid.NONE, boss));
         if (wall.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) end = wall.getLocation();
+        com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(boss,"PHASE3_BEAM");
         for (double distance = 1; distance <= start.distanceTo(end); distance += 1) {
             Vec3 point = start.add(direction.scale(distance));
             level.sendParticles(ParticleTypes.END_ROD, point.x, point.y, point.z,
@@ -521,6 +530,7 @@ public final class ShenronPhase3SkillSystem {
         if (!canCast(boss) || !isValidTarget(boss, target)) return;
         float absorption = target.getAbsorptionAmount();
         if (!Float.isFinite(absorption) || absorption <= 0.0F) return;
+        com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(boss,"ABSORPTION_PUNISH");
         target.invulnerableTime = 0;
         target.hurt(boss.damageSources().source(ModDamageTypes.SHENRON_VOID, boss),
                 safeFloat(absorption * damageScale(boss)));
@@ -605,7 +615,7 @@ public final class ShenronPhase3SkillSystem {
                         victim.getBoundingBox().minX,victim.getBoundingBox().maxX,
                         victim.getBoundingBox().minZ,victim.getBoundingBox().maxZ);
                 if(coreDistance<=ShenronPhase3HazardRules.TORNADO_CORE_RADIUS*ShenronPhase3HazardRules.TORNADO_CORE_RADIUS) {
-                    victim.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                    AltarEffects.apply(boss, victim, new net.minecraft.world.effect.MobEffectInstance(
                             net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 200, 0));
                     ShenronAbyssVortex.applyVortex(level, victim, boss);
                 }
@@ -644,7 +654,7 @@ public final class ShenronPhase3SkillSystem {
                     hole.center.z - 4.0D, hole.center.x + 4.0D,
                     hole.center.y + 4.0D, hole.center.z + 4.0D);
             for (Entity entity : level.getEntities(boss, area,
-                    other -> other.isAlive() && other != boss && !boss.isAlliedTo(other)
+                    other -> other.isAlive() && other != boss && !boss.isAlliedTo(other) && AltarEncounter.affects(boss, other)
                             && !(other instanceof Player player
                             && (player.isCreative() || player.isSpectator())))) {
                 if (!canCast(boss)) return;
@@ -944,6 +954,7 @@ public final class ShenronPhase3SkillSystem {
 
     private static boolean isValidTarget(ShenronBossEntity boss, LivingEntity target) {
         return target != null && target.isAlive() && target != boss
+                && AltarEncounter.affects(boss, target)
                 && !boss.isAlliedTo(target) && !target.isAlliedTo(boss)
                 && !(target instanceof Player player
                 && (player.isCreative() || player.isSpectator()));

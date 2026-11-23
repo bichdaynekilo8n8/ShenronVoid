@@ -161,6 +161,7 @@ public final class LindverDiveSlamSystem {
             }
         }
         if (previous < LAND_TICK && elapsed >= LAND_TICK) {
+            LindverCombatController.recordNativeRelease(caster,7);
             data.putBoolean(IMPACTED, true); // Exactly one hit, even across save/reload.
             caster.setNoGravity(false);
             caster.fallDistance = 0.0F;

@@ -16,6 +16,15 @@ class FinalRageLastStandTest {
         assertEquals(3,RealityRules.ragePlayback("ABSOLUTE_ANNIHILATION"));
         assertEquals(1,RealityRules.ragePlayback("CELESTIAL_ANNIHILATION"),"world timeline must stay synchronized");
     }
+    @Test void allThreeUltimateTimelinesFitWithTheirFullTails() {
+        assertTrue(RealityRules.rageLindverWindow(0));
+        assertFalse(RealityRules.rageLindverWindow(RealityRules.RAGE_CELESTIAL_EARLIEST - LindverUltimateLaserRules.TOTAL_TICKS));
+        assertTrue(RealityRules.rageAbsoluteWindow(RealityRules.RAGE_ABSOLUTE_START, 240));
+        assertFalse(RealityRules.rageAbsoluteWindow(177, 240));
+        assertTrue(RealityRules.rageAbsoluteWindow(220, 60));
+        assertTrue(RealityRules.rageWindow(RealityRules.RAGE_CELESTIAL_LATEST, CelestialRules.END, 1, 2));
+        assertFalse(RealityRules.rageWindow(RealityRules.RAGE_CELESTIAL_LATEST + 1, CelestialRules.END, 1, 2));
+    }
     @Test void oldAndNewSavesKeepTheirRecoveryProgressWithoutRestartingRage() {
         assertEquals(450,RealityRules.restoreRageTicks(200,0));
         assertEquals(450,RealityRules.restoreRageTicks(200,400));

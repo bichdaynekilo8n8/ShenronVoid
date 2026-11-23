@@ -14,6 +14,9 @@ import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 @Mod(value = ShenronMod.MODID, dist = Dist.CLIENT)
 public class ShenronModClient {
     public ShenronModClient(IEventBus modEventBus, ModContainer container) {
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT,
+                com.bich.shenron.client.event.UnknownRealmAtmosphereConfig.SPEC, "shenronvoid-realm-atmosphere-client.toml");
+        modEventBus.addListener(com.bich.shenron.client.event.UnknownRealmEffects::register);
         modEventBus.addListener(ModClientEvents::registerRenderers);
         modEventBus.addListener(ModClientEvents::registerParticles);
         modEventBus.addListener(ShenronModClient::onClientSetup);

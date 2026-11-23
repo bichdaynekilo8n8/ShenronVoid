@@ -146,6 +146,7 @@ public final class LindverEnderDragonShadowSystem {
                     return;
                 }
                 data.putUUID(SHADOW_UUID, shadow.getUUID());
+                LindverCombatController.recordNativeRelease(caster,13);
                 data.putLong(DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(caster) + LindverEnderDragonShadowEntity.MAX_LIFETIME);
                 Vec3 release = shadow.position();
                 level.sendParticles(ParticleTypes.DRAGON_BREATH,

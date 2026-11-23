@@ -32,7 +32,7 @@ public final class Phase5GameTests {
     public static void inversionThenFightingRage(GameTestHelper h) {
         var level=h.getLevel();
         level.getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL,true);
-        var at=h.absolutePos(new BlockPos(3,4,3));
+        var at=h.absolutePos(new BlockPos(12003,80,3));
         for(int x=-64;x<=64;x++)for(int z=-64;z<=64;z++)
             level.setBlock(at.offset(x,-1,z),Blocks.STONE.defaultBlockState(),2);
         for(int x=(at.getX()-64)>>4;x<=(at.getX()+64)>>4;x++)
@@ -125,7 +125,9 @@ public final class Phase5GameTests {
         timeCaster.setPos(boss.position().add(25,0,0));timeCaster.setNoAi(true);timeCaster.setNoGravity(true);level.addFreshEntity(timeCaster);
         h.assertTrue(com.bich.shenron.temporal.TemporalDomain.beginCharge(timeCaster),"external time-stop fixture starts");
         Vec3 origin=boss.position();long start=level.getGameTime();
-        var state=new Object(){ShenronBossEntity current=boss;int moved,casts,hits,lastSecond;long previousHits;boolean resumed;Vec3 last=origin;String ending="";};
+        var state=new Object(){ShenronBossEntity current=boss;int moved,casts,hits,lastSecond;long previousHits;
+            boolean resumed; Vec3 last=origin; String ending="";
+            int laserFiring, absoluteWaves, celestialStart=-1, celestialEnd=-1;};
         h.onEachTick(()->{
             var b=state.current;
             long age=level.getGameTime()-start;
@@ -145,6 +147,16 @@ public final class Phase5GameTests {
                 if(b.position().distanceToSqr(state.last)>.0001)state.moved++;
                 state.last=b.position();
                 String skill=ShenronPhase2CombatGoal.getActiveSkillName(b);
+                int tick = b.getFinalRageTicks();
+                if (!level.getEntitiesOfClass(com.bich.shenron.entity.LindverEntity.class,
+                        b.getBoundingBox().inflate(80), shade -> shade.isPhaseFiveUltimateShadow()
+                                && shade.getUltimateLaserPhase()==2 && ShenronPhase5LindverShadow.belongsTo(shade,b)).isEmpty())
+                    state.laserFiring++;
+                if (ShenronPhase5AbsoluteAnnihilation.releasedInRage(b) && ShenronPhase5AbsoluteAnnihilation.active(b))
+                    state.absoluteWaves++;
+                if (CelestialAnnihilation.casting(b) && state.celestialStart < 0) state.celestialStart = tick;
+                if (!CelestialAnnihilation.casting(b) && state.celestialStart >= 0 && state.celestialEnd < 0)
+                    state.celestialEnd = tick;
                 h.assertTrue(!RealityRules.special(skill.replace("QUEUED_","")),"only ordinary casts");
                 if(!skill.equals("IDLE")||b.isComboAttackActive())state.casts++;
                 // Released projectiles/fields continue offense after their casting pose ends.
@@ -152,7 +164,8 @@ public final class Phase5GameTests {
                 if(b.getFinalRageTicks()>=880)state.ending="t="+b.getFinalRageTicks()+" skill="+skill+" distance="+b.distanceTo(target)
                         +" position="+b.position()+" target="+target.position()+" brain="+b.getCombatBrain().state()
                         +" plan="+b.getCombatBrain().opportunity.skill()+" special="+b.isSpecialSkillCasting();
-                if(b.getFinalRageTicks()>=880&&(!skill.equals("IDLE")||b.isComboAttackActive()||acceptedHits>state.previousHits))state.lastSecond++;
+                if (b.getFinalRageTicks() >= 880 && (!skill.equals("IDLE") || b.isComboAttackActive()
+                        || CelestialAnnihilation.casting(b) || acceptedHits > state.previousHits)) state.lastSecond++;
                 state.previousHits=acceptedHits;
                 if(b.getFinalRageTicks()%20==0){
                     b.setTarget(target);
@@ -170,15 +183,20 @@ public final class Phase5GameTests {
                 h.assertTrue(!com.bich.shenron.command.ForceSkillTest.start(source,b,"INHERITED_SLASH")
                         &&b.isCombatSuppressed(),"manual test cannot resurrect an active Death Cinematic");
                 h.assertTrue(state.moved>40&&state.casts>30,"sustained pursuit and ordinary skills");
+                h.assertTrue(state.laserFiring >= 59 && state.absoluteWaves >= 39
+                                && state.celestialStart >= RealityRules.RAGE_CELESTIAL_EARLIEST
+                                && state.celestialEnd - state.celestialStart >= 599 && state.celestialEnd < 900,
+                        "All three ultimates finish inside Rage: laser=" + state.laserFiring + " wave=" + state.absoluteWaves
+                                + " Celestial=" + state.celestialStart + ".." + state.celestialEnd);
                 h.assertTrue(state.lastSecond>0,"offense continues in the final second: "+state.ending);
-                h.assertTrue(b.getSkillCoverage().uses("CELESTIAL_ANNIHILATION")+b.getSkillCoverage().uses("ABSOLUTE_ANNIHILATION")>0,
-                        "Rage actually commits an offensive Ultimate");
                 h.assertTrue(target.getPersistentData().getLong("ShenronImmortalHits")>0,"Rage attacks reached the native damage pipeline");
                 h.assertTrue(b.saveWithoutId(new CompoundTag()).getBoolean("ShenronFinalRageUsed"),"one-shot latch persists");
                 b.die(b.damageSources().genericKill());h.assertTrue(!b.isFinalRage(),"Death cannot trigger Rage twice");
             } else {
                 h.assertTrue(state.resumed,"reload covered");target.discard();timeCaster.discard();
-                System.out.println("PHASE5_PASS ticks=900 moved="+state.moved+" ordinaryCastTicks="+state.casts);
+                System.out.println("PHASE5_PASS ticks=900 moved="+state.moved+" castTicks="+state.casts
+                        +" laserFire="+state.laserFiring+" absoluteWave="+state.absoluteWaves
+                        +" celestial="+state.celestialStart+".."+state.celestialEnd);
                 h.succeed();
             }
         });

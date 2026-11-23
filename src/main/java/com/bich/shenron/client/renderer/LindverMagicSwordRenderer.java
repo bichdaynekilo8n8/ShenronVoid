@@ -2,6 +2,7 @@ package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.client.model.LindverMagicSwordGeoModel;
 import com.bich.shenron.entity.LindverMagicSwordEntity;
+import com.bich.shenron.entity.LindverWeaponDefinition;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.util.Mth;
@@ -11,7 +12,6 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
-import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 
 /** Small luminous 3D swords, oriented along the actual (non-homing) flight ray. */
 public final class LindverMagicSwordRenderer
@@ -19,7 +19,6 @@ public final class LindverMagicSwordRenderer
     public LindverMagicSwordRenderer(EntityRendererProvider.Context context) {
         super(context, new LindverMagicSwordGeoModel());
         this.shadowRadius = 0.0F;
-        this.addRenderLayer(new AutoGlowingGeoLayer<>(this));
     }
 
     @Override
@@ -32,15 +31,18 @@ public final class LindverMagicSwordRenderer
         stack.mulPose(Axis.XP.rotationDegrees(-90.0F - Mth.lerp(partialTick, sword.xRotO, sword.getFacingPitch())));
         if (!sword.isLaunched())
             stack.mulPose(Axis.YP.rotationDegrees((sword.tickCount + partialTick) * 8.0F + sword.getSlot() * 45.0F));
+        // The server sweeps the projectile POSITION. Keep the visible leading tip there.
+        stack.translate(0.0D, -LindverWeaponDefinition.NATIVE_TIP, 0.0D);
     }
 
     @Override
     public void render(LindverMagicSwordEntity sword, float yaw, float partialTick,
                        PoseStack stack, MultiBufferSource buffers, int light) {
         stack.pushPose();
-        stack.scale(0.25F, 0.25F, 0.25F);
-        super.render(sword, yaw, partialTick, stack, buffers, light);
-        stack.popPose();
+        float scale = LindverWeaponDefinition.STORM_SCALE;
+        stack.scale(scale, scale, scale);
+        try { super.render(sword, yaw, partialTick, stack, buffers, light); }
+        finally { stack.popPose(); }
     }
 
     @Override

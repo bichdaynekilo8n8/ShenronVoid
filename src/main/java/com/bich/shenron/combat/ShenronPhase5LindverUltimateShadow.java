@@ -1,5 +1,7 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.AltarEncounter;
+
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.registry.ModEntities;
@@ -17,18 +19,19 @@ public final class ShenronPhase5LindverUltimateShadow {
     private static final String STARTED = "ShenronVoidP5UltimateShadowStarted";
     private static final String BORN = "ShenronVoidP5UltimateShadowBorn";
     private static final String WORLD_BORN = "ShenronVoidP5UltimateShadowWorldBorn";
+    private static final String RAGE_RELEASED = "ShenronRageLindverReleased";
     private static final int MAX_WORLD_LIFETIME = LindverUltimateLaserRules.TOTAL_TICKS * 4;
     private ShenronPhase5LindverUltimateShadow() { }
 
     private static boolean validOwner(ShenronBossEntity owner) {
-        return owner.isAlive() && !owner.isRemoved() && !owner.isFinalRage() && owner.canUseFullPhase5Skills()
+        return owner.isAlive() && !owner.isRemoved() && owner.canUseFullPhase5Skills()
                 && !owner.isAwakening() && !owner.isDeathCharging()
                 && !owner.isDeathCinematic() && !owner.isDeathLanding();
     }
 
     public static boolean canSummon(ShenronBossEntity owner) {
         if (com.bich.shenron.command.ForceSkillTest.active(owner)) return true;
-        if (owner.isFinalRage()) return false;
+        if (owner.isFinalRage() && (releasedInRage(owner) || !RealityRules.rageLindverWindow(owner.getFinalRageTicks()))) return false;
         if (!(owner.level() instanceof ServerLevel level) || !validOwner(owner)) return false;
         CompoundTag data = owner.getPersistentData();
         if (!data.hasUUID(ACTIVE)) return true;
@@ -37,6 +40,14 @@ public final class ShenronPhase5LindverUltimateShadow {
                 && shade.isPhaseFiveUltimateShadow()
                 && ShenronPhase5LindverShadow.belongsTo(shade, owner)) return false;
         return previous != null || level.getGameTime() >= data.getLong(UNTIL);
+    }
+
+    public static boolean releasedInRage(ShenronBossEntity owner) { return owner.getPersistentData().getBoolean(RAGE_RELEASED); }
+
+    public static boolean keepsRageTime(Entity entity) {
+        return entity instanceof LindverEntity shade && shade.isPhaseFiveUltimateShadow()
+                && entity.level() instanceof ServerLevel level && owner(level, shade) instanceof ShenronBossEntity boss
+                && boss.isFinalRage();
     }
 
     private static ShenronBossEntity owner(ServerLevel level, LindverEntity shade) {
@@ -68,6 +79,7 @@ public final class ShenronPhase5LindverUltimateShadow {
         if (boss.level() != level || !canSummon(boss) || !boss.isValidCombatTarget(target)) return false;
         LindverEntity shade = ModEntities.LINDVER.get().create(level);
         if (shade == null) return false;
+        AltarEncounter.inherit(boss, shade);
         LindverCombatController.configureStandalone(shade);
         shade.setPhaseFiveShadow(true);
         shade.setPhaseFiveUltimateShadow(true);
@@ -93,6 +105,12 @@ public final class ShenronPhase5LindverUltimateShadow {
             if (placed) break;
         }
         if (!placed) return false;
+        // Face the victim before the shared channel samples the caster's look.
+        // Tracking/turn limits and the tick-90 lock then belong entirely to the native laser.
+        Vec3 initialAim = target.getBoundingBox().getCenter().subtract(LindverUltimateLaserSystem.origin(shade));
+        float yaw = (float) Math.toDegrees(Math.atan2(-initialAim.x, initialAim.z));
+        shade.setYRot(yaw); shade.setYBodyRot(yaw); shade.setYHeadRot(yaw);
+        shade.setXRot((float) -Math.toDegrees(Math.atan2(initialAim.y, initialAim.horizontalDistance())));
         shade.setTarget(target);
         shade.setOnGround(true);
         shade.setNoGravity(true);
@@ -102,10 +120,12 @@ public final class ShenronPhase5LindverUltimateShadow {
         CompoundTag state = boss.getPersistentData();
         state.putUUID(ACTIVE, shade.getUUID());
         state.putLong(UNTIL, level.getGameTime() + MAX_WORLD_LIFETIME + 20);
-        if (!LindverCombatController.startShadowUltimate(level, shade, target)) {
+        if (!LindverRageSystem.chargeInheritedUltimate(shade)
+                || !LindverCombatController.startShadowUltimate(level, shade, target)) {
             dissolve(level, shade);
             return false;
         }
+        if (boss.isFinalRage()) state.putBoolean(RAGE_RELEASED, true);
         level.sendParticles(ParticleTypes.LARGE_SMOKE, shade.getX(), shade.getY() + 1, shade.getZ(),
                 32, .65D, 1.0D, .65D, .04D);
         level.sendParticles(ParticleTypes.REVERSE_PORTAL, shade.getX(), shade.getY() + 1, shade.getZ(),

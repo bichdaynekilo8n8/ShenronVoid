@@ -2,6 +2,7 @@ package com.bich.shenron.combat;
 
 import com.bich.shenron.registry.ModParticles;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -41,9 +42,7 @@ public final class ShenronSwordEffects {
     public static void impact(ServerLevel level,Vec3 anchor,Vec3 facing,double scale,double multiplier,
                                ShenronSwordCastSupport.Contact contact) {
         Vec3 point=contact.point();
-        // A removed floor cannot generate a fake ground explosion after direction lock.
-        double floor=ShenronSwordCastSupport.surface(level,point.x,point.z,point.y+.1,1);
-        boolean grounded=contact.grounded()&&Double.isFinite(floor)&&Math.abs(floor-point.y)<.04;
+        boolean grounded=ShenronSwordCastSupport.hasGroundContact(level, contact);
         level.sendParticles(ModParticles.SHENRON_SWORD_IMPACT.get(),point.x,point.y+.08,point.z,
                 grounded?5:1,Math.min(3,scale*.45),.12,Math.min(3,scale*.45),.02);
         if(grounded)level.sendParticles(ParticleTypes.EXPLOSION,point.x,point.y+.2,point.z,5,
@@ -59,6 +58,18 @@ public final class ShenronSwordEffects {
         }
         level.playSound(null,BlockPos.containing(point),SoundEvents.GENERIC_EXPLODE.value(),
                 SoundSource.HOSTILE,multiplier>1?4F:2F,.5F);
+    }
+    public static void earthshatterImpact(ServerLevel level, Vec3 point, boolean grounded) {
+        level.sendParticles(ModParticles.SHENRON_SWORD_IMPACT.get(), point.x, point.y + .1, point.z,
+                grounded ? 2 : 1, .32, .12, .32, .015);
+        if (!grounded) return;
+        var floor = BlockPos.containing(point.add(0, -.05, 0));
+        var state = level.getBlockState(floor);
+        if (!state.isAir()) level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, state),
+                point.x, point.y + .18, point.z, 24, .66, .24, .66, .14);
+        level.sendParticles(ParticleTypes.POOF, point.x, point.y + .25, point.z, 16, .65, .22, .65, .08);
+        level.sendParticles(ParticleTypes.REVERSE_PORTAL, point.x, point.y + .45, point.z, 10, .46, .32, .46, .13);
+        level.playSound(null, floor, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 2F, .5F);
     }
     public static void dissolve(ServerLevel level,Vec3 anchor,Vec3 facing,double scale,int age,double floor) {
         if(age%4!=0||age>ShenronSwordRules.FADE_END)return;

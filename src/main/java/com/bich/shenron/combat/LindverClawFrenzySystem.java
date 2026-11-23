@@ -142,6 +142,7 @@ public final class LindverClawFrenzySystem {
                 return;
             }
         }
+        if(crossed(previous,elapsed,LUNGE_END))LindverCombatController.recordNativeRelease(caster,8);
         if (crossed(previous, elapsed, LUNGE_END))
             clawHit(level, caster, target, 1, 10.0D, 0.0D);
 

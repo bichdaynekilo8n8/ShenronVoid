@@ -123,6 +123,7 @@ public final class LindverAerialAssaultSystem {
             f.blockedTicks=0;f.phase+=Math.PI*.5D;f.velocity=Vec3.ZERO;
         }
         Vec3 actual=caster.position().subtract(from);
+        if(actual.lengthSqr()>0.0001D)LindverCombatController.recordNativeRelease(caster,12);
         if(!teleported&&actual.horizontalDistanceSqr()>0.0001D) {
             Vec3 facing = now < f.shotPoseUntil ? center.subtract(caster.position()) : actual;
             float wanted=(float)Math.toDegrees(Math.atan2(-facing.x,facing.z));

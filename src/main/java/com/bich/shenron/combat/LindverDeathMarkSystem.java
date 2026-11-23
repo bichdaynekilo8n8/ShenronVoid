@@ -2,6 +2,7 @@ package com.bich.shenron.combat;
 
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.registry.ModDamageTypes;
+import com.bich.shenron.world.altar.AltarEncounter;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -36,6 +37,7 @@ public final class LindverDeathMarkSystem {
     private static final String EXPIRES_KEY = "ExpiresAt";
     private static final String CASTER_KEY = "Caster";
     private static final String LAST_HIT_KEY = "LastHitTick";
+    private static final String ARENA_KEY = "ArenaEncounter";
     private static final int MARK_TICKS = 200;
     private static final int MAX_STACKS = 7;
 
@@ -47,6 +49,7 @@ public final class LindverDeathMarkSystem {
     public static int stacks(LindverEntity caster,LivingEntity target){
         CompoundTag mark=target.getPersistentData().getCompound(MARK_KEY);
         return mark.hasUUID(CASTER_KEY)&&mark.getUUID(CASTER_KEY).equals(caster.getUUID())
+                &&active(target,mark)
                 &&com.bich.shenron.temporal.TemporalEntityTime.time(target)<mark.getLong(EXPIRES_KEY)
                 ?Math.max(0,Math.min(6,mark.getInt(STACK_KEY))):0;
     }
@@ -98,6 +101,8 @@ public final class LindverDeathMarkSystem {
 
         CompoundTag mark = new CompoundTag();
         mark.putUUID(CASTER_KEY, lindver.getUUID());
+        var arena = AltarEncounter.owner(lindver);
+        if (arena != null) mark.putUUID(ARENA_KEY, arena);
         mark.putLong(LAST_HIT_KEY, now);
         mark.putLong(EXPIRES_KEY, now + MARK_TICKS);
 
@@ -179,7 +184,7 @@ public final class LindverDeathMarkSystem {
         CompoundTag mark = data.getCompound(MARK_KEY);
         int stacks = mark.getInt(STACK_KEY);
         long now = com.bich.shenron.temporal.TemporalEntityTime.time(target);
-        if (!target.isAlive() || stacks >= MAX_STACKS
+        if (!target.isAlive() || !active(target, mark) || stacks >= MAX_STACKS
                 || now >= mark.getLong(EXPIRES_KEY)
                 || (stacks <= 0 && now > mark.getLong(LAST_HIT_KEY))) {
             data.remove(MARK_KEY);
@@ -192,5 +197,9 @@ public final class LindverDeathMarkSystem {
                     target.getZ(), Math.min(7, stacks + 1),
                     0.32D, 0.45D, 0.32D, 0.015D);
         }
+    }
+
+    private static boolean active(LivingEntity target, CompoundTag mark) {
+        return !mark.hasUUID(ARENA_KEY) || AltarEncounter.activeFor(target, mark.getUUID(ARENA_KEY));
     }
 }

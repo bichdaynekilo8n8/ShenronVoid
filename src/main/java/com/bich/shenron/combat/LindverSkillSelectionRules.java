@@ -2,14 +2,12 @@ package com.bich.shenron.combat;
 
 /** Pure weighted AI selector: stable order is part of the combat contract. */
 public final class LindverSkillSelectionRules {
-    // One observation sample allows the spear fighter to reorient between native channels.
-    public static final int FOLLOW_UP_TICKS=2;
     private LindverSkillSelectionRules() { }
     public enum CombatState { OBSERVE, PURSUE, FLANK, ATTACK, CHAIN, RECOVER, REPOSITION }
     public enum Intent { PURSUE, FLANK, PRESSURE, PUNISH, DISENGAGE, RAGE_PREPARE, ULTIMATE }
-    public static final int SAMPLE_TICKS=3, OBSERVE_TICKS=3, RECOVERY_TICKS=8,
-            REPOSITION_TICKS=6, COMBO_TIMEOUT=320, COMBO_COOLDOWN=220, TRAP_ESCAPE_TICKS=80,
-            AERIAL_OPENING_TICKS=400, SHADOW_WARNING_TICKS=10, FALL_WARNING_TICKS=30;
+    public static final int SAMPLE_TICKS=2, OBSERVE_TICKS=2, RECOVERY_TICKS=4,
+            COMBO_TIMEOUT=320, COMBO_COOLDOWN=220, TRAP_ESCAPE_TICKS=80,
+            SHADOW_WARNING_TICKS=10, FALL_WARNING_TICKS=30;
     public static final double MAX_LEAD=1.2, START_ANGLE=55, AIM_TURN_DEGREES=6, ORB_TURN_DEGREES=8;
     public record Context(java.util.UUID target,double distance,double height,boolean visible,
                           boolean moving,boolean blocking,boolean healing,boolean retreating,
@@ -54,15 +52,13 @@ public final class LindverSkillSelectionRules {
                 state=intent==Intent.PURSUE?CombatState.PURSUE:intent==Intent.FLANK||intent==Intent.DISENGAGE
                         ||intent==Intent.RAGE_PREPARE?CombatState.FLANK:CombatState.OBSERVE;
             if(now<until)return;
-            if(state==CombatState.RECOVER){state=CombatState.REPOSITION;until=now+REPOSITION_TICKS;return;}
-            if(state==CombatState.REPOSITION){state=CombatState.OBSERVE;until=now+OBSERVE_TICKS;return;}
             state=intent==Intent.PURSUE?CombatState.PURSUE:intent==Intent.FLANK||intent==Intent.DISENGAGE
                     ||intent==Intent.RAGE_PREPARE?CombatState.FLANK:CombatState.OBSERVE;
         }
         public boolean eligible(int skill,Context c,long now){
-            if(c==null||c.target==null||!c.target.equals(target)||c.stunned||now<controlReady)return false;
+            if(c==null||c.target==null||!c.target.equals(target))return false;
             if(skill==14)return c.rage==100&&c.visible&&c.distance<=36&&c.angle<=START_ANGLE;
-            if(c.rage==100)return false;
+            if((skill==9||skill==11)&&(c.stunned||now<controlReady))return false;
             return switch(skill){
                 case -1 -> c.visible&&c.distance<=5.5&&c.angle<=START_ANGLE;
                 case 1 -> c.rage<70&&c.distance>=5&&c.distance<=20;
@@ -70,9 +66,9 @@ public final class LindverSkillSelectionRules {
                 case 3 -> c.visible&&c.distance>=7;
                 case 6 -> c.visible&&(!c.moving||c.healing||c.blocking||stationary>.5);
                 case 8 -> c.health<.3&&c.visible&&c.distance<=8;
-                case 9 -> c.visible&&!c.stunned&&c.distance<=9&&(c.retreating||Math.abs(lateral)>.35||c.distance<5);
-                case 11 -> c.visible&&c.distance>=4&&c.distance<=14&&c.angle<=START_ANGLE;
-                case 12 -> c.rage<70&&(Math.abs(c.height)>3||c.distance>=16)&&!c.stunned;
+                case 9 -> c.visible&&c.distance<=9&&(c.retreating||Math.abs(lateral)>.35||c.distance<5);
+                case 11 -> c.visible; // Native rush owns its range, floor and locked bearing.
+                case 12 -> c.rage<70&&c.visible;
                 case 13 -> c.angle<=75;
                 default -> true;
             };
@@ -85,6 +81,8 @@ public final class LindverSkillSelectionRules {
             if(c.marks<=2&&(skill==2||skill==5))factor*=1.5;
             if(c.marks>=3&&c.marks<=6&&(skill==4||skill==7))factor*=1.6;
             if(c.marks==6&&(skill==-1||skill==2)&&c.visible)factor*=1.4;
+            if(skill==11&&c.angle>START_ANGLE)factor*=.6;
+            if(skill==12&&Math.abs(c.height)<=3&&c.distance<16)factor*=.35;
             factor*=switch(intent){
                 case PURSUE -> skill==4||skill==7||skill==11?2:1;
                 case FLANK -> skill==5||skill==9||skill==3?1.7:1;
@@ -106,7 +104,11 @@ public final class LindverSkillSelectionRules {
             else if(skill==3&&now>=comboReady){combo=2;next=7;expires=now+COMBO_TIMEOUT;comboReady=now+COMBO_COOLDOWN;}
             else if(skill==1&&now>=comboReady){combo=4;next=2;expires=now+COMBO_TIMEOUT;comboReady=now+COMBO_COOLDOWN;}
             else if(skill==2||skill==7||skill==11||skill==14){next=combo=0;}
-            state=CombatState.OBSERVE;until=now+FOLLOW_UP_TICKS;
+            state=CombatState.RECOVER;
+            until=now+switch(skill){
+                case -1,1,2,9 -> 4;
+                default -> 8;
+            };
         }
         public void trapHit(java.util.UUID victim,long now){
             if(target==null||!target.equals(victim))return;
@@ -125,15 +127,13 @@ public final class LindverSkillSelectionRules {
         return chooseCoverage(weights,coverage,comboPending,null);
     }
     public static int chooseCoverage(int[] weights, SkillCoverage coverage, boolean comboPending,String prepared) {
-        {
-            String[] names=new String[weights.length];
-            boolean[] rare=new boolean[weights.length];
-            for(int i=0;i<names.length;i++){names[i]=coverageSkill(i);rare[i]=i==6;}
-            boolean chainReady=comboPending&&prepared!=null&&coverage.state(prepared).retry==0;
-            int covered=coverage.choose(names,weights,rare,.5,prepared);
-            if(chainReady)for(int i=0;i<names.length;i++)if(names[i].equals(prepared)&&weights[i]>0)return i;
-            return covered;
+        String[] names=new String[weights.length];
+        boolean[] rare=new boolean[weights.length];
+        for(int i=0;i<names.length;i++){
+            names[i]=coverageSkill(i);
+            rare[i]=i==6||i==9; // Low-health claw and the geometry-checked Impale rush.
         }
+        return coverage.choose(names,weights,rare,.5,prepared);
     }
 
     public static int eligibleWeight(int base, int eligibility, boolean offCooldown) {

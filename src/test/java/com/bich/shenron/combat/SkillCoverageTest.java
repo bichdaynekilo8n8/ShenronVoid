@@ -7,6 +7,23 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SkillCoverageTest {
+    @Test void nativeCastCountsOnlyOnceAndAnInterruptedWindupKeepsDebt(){
+        SkillCoverage c=new SkillCoverage();
+        c.restore("14",0,8);
+        c.offered("14");c.attempted("14");c.begin("14");
+        assertEquals(0,c.uses("14"));
+        c.finished("14",false,false);
+        assertEquals(1,c.state("14").failed);
+        assertEquals(8,c.misses("14"));
+
+        c.offered("14");c.attempted("14");c.begin("14");
+        c.release("14",50);c.release("14",51);
+        c.finished("14",true,false);c.finished("14",true,false);
+        assertEquals(2,c.state("14").started);
+        assertEquals(1,c.uses("14"));
+        assertEquals(1,c.state("14").completed);
+        assertEquals(50,c.state("14").lastCommittedAt);
+    }
     @Test void everyLegalSkillDebutsPromptlyEvenAgainstAPreparedHighWeightFavorite(){
         String[] pool=Arrays.stream(ShenronPhase5Rules.commandNames()).filter(s->!s.isEmpty())
                 .map(s->s.toUpperCase(Locale.ROOT)).toArray(String[]::new);
@@ -143,5 +160,14 @@ class SkillCoverageTest {
         assertEquals(1,c.misses("2"));assertEquals(0,c.uses("4"));
         c.attempted("4");c.failed("4","CHANGED_GATE");
         assertNotEquals(pick,LindverSkillSelectionRules.chooseCoverage(weights,c,true,"4"));
+    }
+    @Test void aPreparedChainCannotOverrideStarvationOrMakeAThirdRepeat(){
+        SkillCoverage c=new SkillCoverage();
+        String[] skills={"INHERITED_SLASH","ABSOLUTE_COMMAND"};
+        c.started(skills[0]);c.started(skills[0]);
+        assertEquals(1,c.choose(skills,new int[]{2000,1},new boolean[2],.2,skills[0]));
+        assertEquals(0,c.choose(skills,new int[]{2000,0},new boolean[2],.2,skills[0]));
+        c.started(skills[1]);c.restore(skills[1],1,13);
+        assertEquals(1,c.choose(skills,new int[]{2000,1},new boolean[2],.2,skills[0]));
     }
 }

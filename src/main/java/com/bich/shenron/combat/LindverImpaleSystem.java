@@ -1,5 +1,7 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.AltarEffects;
+
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.registry.ModMobEffects;
@@ -164,6 +166,7 @@ public final class LindverImpaleSystem {
                 }
             }
             if (previous < RUSH_TICKS && elapsed >= RUSH_TICKS) {
+                LindverCombatController.recordNativeRelease(boss,11);
                 thrust(level, boss, target);
                 if (!data.getBoolean(GRIPPED)) finish(boss,true);
             }
@@ -180,7 +183,7 @@ public final class LindverImpaleSystem {
         if (held < 0) { finish(boss); return; }
         if (!LindverLateSkillRules.holdFinished(held)) {
             Vec3 anchor = spearAnchor(boss, target, forward(data));
-            if (!victimPathClear(level, target, anchor)) {
+            if (!arenaAnchor(boss, target, anchor) || !victimPathClear(level, target, anchor)) {
                 // A newly constructed wall never forces the captive inside it.
                 finish(boss);
                 return;
@@ -225,7 +228,7 @@ public final class LindverImpaleSystem {
                 face.dot(new Vec3(forwardToVictim.x, 0.0D, forwardToVictim.z)
                         .normalize()) < 0.52D) return;
         Vec3 anchor = spearAnchor(boss, target, face);
-        if (!victimPathClear(level, target, anchor)) return;
+        if (!arenaAnchor(boss, target, anchor) || !victimPathClear(level, target, anchor)) return;
         float amount = (float) Math.min(Float.MAX_VALUE,
                 80.0D + 0.08D * Math.max(0.0D, target.getMaxHealth()));
         if (!hitPhysical(boss, target, amount)) return;
@@ -241,9 +244,9 @@ public final class LindverImpaleSystem {
         boss.setNoGravity(false);
         boss.fallDistance = 0;
         boss.setLateSkillPose(LindverLateSkillRules.IMPALE_HOLD);
-        target.addEffect(new MobEffectInstance(ModMobEffects.LINDVER_TRAUMA,
+        AltarEffects.apply(boss, target, new MobEffectInstance(ModMobEffects.LINDVER_TRAUMA,
                 TRAUMA_WORLD_TICKS, 0, false, true, true));
-        ShenronStunHandler.stun(target, HOLD_WORLD_TICKS + 2, 10);
+        ShenronStunHandler.stun(boss, target, HOLD_WORLD_TICKS + 2, 10);
         ShenronStunHandler.moveStunnedAnchor(target, anchor);
         target.fallDistance = 0.0F;
         level.sendParticles(ParticleTypes.CRIT,
@@ -504,6 +507,12 @@ public final class LindverImpaleSystem {
                 && data.getUUID(VICTIM).equals(victim.getUUID()) && pin.hasUUID(PINNED_BY)
                 && LindverLateSkillRules.samePin(boss.getUUID(), pin.getUUID(PINNED_BY), data.getInt(CAST), pin.getInt(PIN_CAST));
     }
+    private static boolean arenaAnchor(LindverEntity boss, LivingEntity victim, Vec3 to) {
+        return com.bich.shenron.world.altar.AltarEncounter.affects(boss, victim)
+                && com.bich.shenron.world.altar.AltarEncounter.fits(boss, victim.level(),
+                        victim.getBoundingBox().expandTowards(to.subtract(victim.position())));
+    }
+
     private static boolean victimPathClear(ServerLevel level, LivingEntity victim, Vec3 to) {
         if (!valid(to)) return false;
         Vec3 from = victim.position();AABB base = victim.getBoundingBox();

@@ -57,6 +57,7 @@ public final class ShenronPhase1ProjectileSystem {
     private static final DustParticleOptions PULSE_CYAN_DUST =
             new DustParticleOptions(new Vector3f(0.17F, 0.84F, 1.0F), 0.95F);
     private final List<Shot> shots = new ArrayList<>();
+    private int nextVisualId;
     /** Existing virtual bolts participate in the Phase-3 formation pressure budget. */
     public static int formationProjectileCount(ShenronBossEntity boss){
         UUID owner=boss.isShadowClone()?boss.getShadowOwnerUUID():boss.getUUID();int count=0;
@@ -93,6 +94,8 @@ public final class ShenronPhase1ProjectileSystem {
         private Vec3 velocity;
         private final boolean slash;
         private final float roll;
+        private boolean inherited;
+        private int ownerId, visualId;
         private final Set<UUID> hitEntities = new HashSet<>();
         private int ticksLeft = MAX_FLIGHT_TICKS;
 
@@ -167,6 +170,11 @@ public final class ShenronPhase1ProjectileSystem {
         // This projectile never re-targets after launch. Keeping a LivingEntity
         // reference served no purpose and could pin an unloaded level in RAM.
         Shot shot = new Shot(origin, direction.normalize().scale(speed), slash, roll);
+        // Skill 01's original Phase-1 cast and inherited casts share this launcher.
+        // Selecting the mesh by phase left autonomous Phase-1 attacks on the old gold VFX.
+        shot.inherited = slash;
+        shot.ownerId = boss.getId();
+        shot.visualId = ++nextVisualId;
         shots.add(shot);
         ACTIVE.put(boss, this);
         if (slash) {
@@ -197,6 +205,7 @@ public final class ShenronPhase1ProjectileSystem {
             if (!shots.contains(shot)) continue;
             if (!shot.clock.advance(boss, shot.position)) continue;
             if (--shot.ticksLeft <= 0) {
+                if (shot.inherited) emitInherited(level, shot, shot.position, AbyssSlashOptions.INHERITED_END, MAX_FLIGHT_TICKS);
                 shots.remove(shot);
                 continue;
             }
@@ -205,6 +214,9 @@ public final class ShenronPhase1ProjectileSystem {
 
             Vec3 from = shot.position;
             Vec3 next = from.add(shot.velocity);
+            Vec3 clipped = com.bich.shenron.world.altar.AltarEncounter.clipFlight(boss, from, next);
+            boolean boundary = !next.equals(clipped);
+            next = clipped;
             Vec3 end = next;
             Vec3 traceStart = from;
             boolean blocked = false;
@@ -230,11 +242,12 @@ public final class ShenronPhase1ProjectileSystem {
             List<LivingEntity> victims = level.getEntitiesOfClass(
                     LivingEntity.class, corridor,
                     entity -> entity.isAlive() && entity != boss
+                            && com.bich.shenron.world.altar.AltarEncounter.affects(boss, entity)
                             && !boss.isAlliedTo(entity)
                             && !(entity instanceof Player player
                             && (player.isCreative() || player.isSpectator())));
             victims.sort(Comparator.comparingDouble(victim -> from.distanceToSqr(victim.position())));
-            boolean removeShot = false;
+            boolean removeShot = boundary;
             for (LivingEntity victim : victims) {
                 if (shot.slash && shot.hitEntities.contains(victim.getUUID())) continue;
                 AABB hitBox = victim.getBoundingBox().inflate(radius);
@@ -252,7 +265,9 @@ public final class ShenronPhase1ProjectileSystem {
                 if (shot.slash) shot.hitEntities.add(victim.getUUID());
                 if (landed) boss.markSilverAfterglow(victim,
                         shot.slash ? 48 : 36, shot.slash ? 0.8F : 0.6F);
-                if (shot.slash) {
+                if (shot.inherited) {
+                    if (landed) emitInherited(level, shot, center, AbyssSlashOptions.INHERITED_HIT, victim.getId());
+                } else if (shot.slash) {
                     level.sendParticles(ModParticles.ABYSS_SHARD.get(),
                             victim.getX(), victim.getY() + victim.getBbHeight() * 0.5D,
                             victim.getZ(), 8, 0.32D, 0.38D, 0.32D, 0.09D);
@@ -313,6 +328,11 @@ public final class ShenronPhase1ProjectileSystem {
     /** Render-only layers follow the same direction as the server collision ray. */
     private static void emitAbyssSlashVisual(ServerLevel level, Shot shot,
                                               Vec3 position, boolean blocked) {
+        if (shot.inherited) {
+            emitInherited(level, shot, position, blocked ? AbyssSlashOptions.INHERITED_END
+                    : AbyssSlashOptions.INHERITED_FLIGHT, MAX_FLIGHT_TICKS - shot.ticksLeft);
+            return;
+        }
         Vec3 direction = shot.velocity;
         double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
         float yaw = (float) Math.toDegrees(Math.atan2(direction.x, direction.z));
@@ -356,5 +376,21 @@ public final class ShenronPhase1ProjectileSystem {
         float hardness = state.getDestroySpeed(level, pos);
         return !state.isAir() && hardness >= 0.0F && hardness < STONE_HARDNESS
                 && level.destroyBlock(pos, false, boss);
+    }
+
+    private static void emitInherited(ServerLevel level, Shot shot, Vec3 position, int stage, int step) {
+        Vec3 d = shot.velocity;
+        float yaw = (float)Math.toDegrees(Math.atan2(d.x, d.z));
+        float pitch = (float)-Math.toDegrees(Math.atan2(d.y, d.horizontalDistance()));
+        level.sendParticles(new AbyssSlashOptions(.86F, yaw, pitch, shot.roll, stage,
+                shot.ownerId, shot.visualId, step), position.x, position.y, position.z, 1, 0, 0, 0, 0);
+    }
+
+    /** Cosmetic clock only; the Goal still owns animation, release tick and damage. */
+    public static void inheritedCastVisual(ShenronBossEntity boss, int castId, int elapsed, boolean cancel) {
+        if (!(boss.level() instanceof ServerLevel level)) return;
+        level.sendParticles(new AbyssSlashOptions(boss.getCombatPlaybackRate(), boss.getYRot(), boss.getXRot(), 0,
+                cancel ? AbyssSlashOptions.INHERITED_CANCEL : AbyssSlashOptions.INHERITED_CAST,
+                boss.getId(), castId, elapsed), boss.getX(), boss.getY(), boss.getZ(), 1, 0, 0, 0, 0);
     }
 }

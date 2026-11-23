@@ -1,6 +1,7 @@
 package com.bich.shenron.world.altar;
 
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -9,19 +10,69 @@ import net.minecraft.world.level.saveddata.SavedData;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 /** Generation receipts, not a repair scheduler. A generated chunk is never replayed on reload. */
 public final class ShatteredAltarData extends SavedData {
     private static final Factory<ShatteredAltarData> FACTORY=new Factory<>(ShatteredAltarData::new,ShatteredAltarData::load);
     private final Map<Long,Integer> versions=new HashMap<>();
+    private int layoutVersion;
+    private UUID encounter;
+    private BlockPos encounterPosition;
+    private AltarCovenant.Ritual covenant;
     public static ShatteredAltarData get(ServerLevel level){return level.getDataStorage().computeIfAbsent(FACTORY,"shenronvoid_shattered_altar");}
+    public int layoutVersion(){return layoutVersion;}
+    UUID encounter(){return encounter;}
+    BlockPos encounterPosition(){return encounterPosition;}
+    AltarCovenant.Ritual covenant() { return covenant; }
+    void covenant(AltarCovenant.Ritual ritual) {
+        if (java.util.Objects.equals(covenant, ritual)) return;
+        covenant = ritual;
+        setDirty();
+    }
+    void encounter(UUID owner, BlockPos position){
+        if(java.util.Objects.equals(encounter,owner)&&java.util.Objects.equals(encounterPosition,position))return;
+        encounter=owner;
+        encounterPosition=position==null?null:position.immutable();
+        setDirty();
+    }
+    public void selectLayout(boolean previouslyInitialized){
+        if(layoutVersion!=0)return;
+        layoutVersion=previouslyInitialized?ShatteredAltar.VERSION:VoidColosseum.VERSION;
+        setDirty();
+    }
     public int version(int cx,int cz){return versions.getOrDefault(ShatteredAltar.key(cx,cz),0);}
-    public void generated(int cx,int cz){if(versions.putIfAbsent(ShatteredAltar.key(cx,cz),ShatteredAltar.VERSION)==null)setDirty();}
-    private static ShatteredAltarData load(CompoundTag tag,HolderLookup.Provider registries){var result=new ShatteredAltarData();
+    public void generated(int cx,int cz){if(versions.putIfAbsent(ShatteredAltar.key(cx,cz),layoutVersion)==null)setDirty();}
+    static ShatteredAltarData load(CompoundTag tag,HolderLookup.Provider registries){var result=new ShatteredAltarData();
+        result.layoutVersion=tag.getInt("BlueprintVersion");
+        if(tag.hasUUID("Encounter")&&tag.contains("EncounterPosition",Tag.TAG_LONG)){
+            result.encounter=tag.getUUID("Encounter");
+            result.encounterPosition=BlockPos.of(tag.getLong("EncounterPosition"));
+        }
+        var ritual = tag.getCompound("Covenant");
+        if (ritual.hasUUID("Id") && ritual.contains("Start", Tag.TAG_LONG))
+            result.covenant = new AltarCovenant.Ritual(ritual.getUUID("Id"), ritual.getLong("Start"),
+                    ritual.hasUUID("Player") ? ritual.getUUID("Player") : null, ritual.getFloat("Yaw"));
         var list=tag.getList("Chunks",Tag.TAG_COMPOUND);for(int i=0;i<list.size();i++){var entry=list.getCompound(i);
-            if(entry.getInt("Version")>0)result.versions.put(entry.getLong("Chunk"),entry.getInt("Version"));}return result;}
+            int version=entry.getInt("Version");
+            if(version>0)result.versions.put(entry.getLong("Chunk"),version);
+            if(version==ShatteredAltar.VERSION)result.layoutVersion=ShatteredAltar.VERSION;
+            else if(result.layoutVersion==0&&version>0)result.layoutVersion=version;
+        }return result;}
     @Override public CompoundTag save(CompoundTag tag,HolderLookup.Provider registries){
-        tag.putInt("BlueprintVersion",ShatteredAltar.VERSION);tag.putLong("LayoutSeed",ShatteredAltar.LAYOUT_SEED);
+        tag.putInt("BlueprintVersion",layoutVersion);
+        if(encounter!=null&&encounterPosition!=null){
+            tag.putUUID("Encounter",encounter);
+            tag.putLong("EncounterPosition",encounterPosition.asLong());
+        }
+        if (covenant != null) {
+            var ritual = new CompoundTag();
+            ritual.putUUID("Id", covenant.id());
+            ritual.putLong("Start", covenant.start());
+            if (covenant.player() != null) ritual.putUUID("Player", covenant.player());
+            ritual.putFloat("Yaw", covenant.yaw());
+            tag.put("Covenant", ritual);
+        }
         var list=new ListTag();versions.forEach((key,version)->{var entry=new CompoundTag();entry.putLong("Chunk",key);entry.putInt("Version",version);list.add(entry);});
         tag.put("Chunks",list);return tag;
     }

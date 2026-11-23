@@ -1,5 +1,7 @@
 package com.bich.shenron.entity;
 
+import com.bich.shenron.world.altar.AltarEncounter;
+
 import com.bich.shenron.combat.LindverCombatController;
 import com.bich.shenron.combat.LindverHomingBarrageSystem;
 import com.bich.shenron.combat.LindverTacticalAI;
@@ -75,7 +77,7 @@ public final class LindverHomingOrbEntity extends Entity {
         orb.direction = initialDirection.normalize();
         orb.cast = cast;
         orb.setPos(position.x, position.y, position.z);
-        if (!level.addFreshEntity(orb)) return false;
+        if (!level.addFreshEntity(AltarEncounter.inherit(owner, orb))) return false;
         LindverHomingBarrageSystem.trackOrb(owner, orb);
         return true;
     }

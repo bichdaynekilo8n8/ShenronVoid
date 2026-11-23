@@ -1,5 +1,7 @@
 package com.bich.shenron.entity;
 
+import com.bich.shenron.world.altar.AltarEncounter;
+
 import com.bich.shenron.combat.LindverShadowChainSystem;
 import com.bich.shenron.combat.LindverCombatController;
 import com.bich.shenron.combat.LindverEarlySkillRules;
@@ -87,7 +89,7 @@ public final class LindverShadeEntity extends Entity implements GeoEntity, com.b
                 ? (float) Math.toDegrees(Math.atan2(-direction.x, direction.z)) : owner.getYRot();
         visual.setYRot(yaw);
         visual.yRotO = yaw;
-        return level.addFreshEntity(visual) ? visual : null;
+        return level.addFreshEntity(AltarEncounter.inherit(owner, visual)) ? visual : null;
     }
 
     /** Stationary six-second decoy, managed independently of Skill 4. */
@@ -108,7 +110,7 @@ public final class LindverShadeEntity extends Entity implements GeoEntity, com.b
         visual.entityData.set(PLAYBACK_SPEED, 1.0F);
         visual.setPos(at.x, at.y, at.z);
         visual.setYRot(owner.getYRot());
-        return level.addFreshEntity(visual) ? visual : null;
+        return level.addFreshEntity(AltarEncounter.inherit(owner, visual)) ? visual : null;
     }
 
     private static boolean finite(Vec3 pos) {

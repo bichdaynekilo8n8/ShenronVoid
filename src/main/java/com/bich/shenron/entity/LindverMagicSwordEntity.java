@@ -1,5 +1,7 @@
 package com.bich.shenron.entity;
 
+import com.bich.shenron.world.altar.AltarEncounter;
+
 import com.bich.shenron.combat.LindverCombatController;
 import com.bich.shenron.combat.LindverSwordStormSystem;
 import com.bich.shenron.combat.LindverMidSkillSupport;
@@ -79,7 +81,7 @@ public final class LindverMagicSwordEntity extends Entity implements GeoEntity {
         sword.castNumber = cast;
         sword.entityData.set(SLOT, slot);
         sword.setPos(owner.getX(), owner.getY() + 1.7D, owner.getZ());
-        return level.addFreshEntity(sword) ? sword : null;
+        return level.addFreshEntity(AltarEncounter.inherit(owner, sword)) ? sword : null;
     }
 
     @Override

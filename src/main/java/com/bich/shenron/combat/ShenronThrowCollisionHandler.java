@@ -2,6 +2,7 @@ package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.particle.ThroatGrabOptions;
+import com.bich.shenron.world.altar.AltarEncounter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
@@ -37,6 +38,8 @@ public final class ShenronThrowCollisionHandler {
         Vec3 direction = new Vec3(horizontalDirection.x, 0.0D, horizontalDirection.z);
         if (direction.lengthSqr() < 0.001D) return;
         direction = direction.normalize();
+        Vec3 impulse = new Vec3(direction.x * 1.35D, 0.15D, direction.z * 1.35D);
+        if (!AltarEncounter.fits(boss, level, victim.getBoundingBox().expandTowards(impulse))) return;
         distance = Math.max(18.0D, Math.min(24.0D, distance));
         CompoundTag data = victim.getPersistentData();
         data.putUUID(OWNER, boss.getUUID());
@@ -46,7 +49,7 @@ public final class ShenronThrowCollisionHandler {
         data.putDouble(VECTOR_X, direction.x);
         data.putDouble(VECTOR_Z, direction.z);
         data.putDouble(DISTANCE, distance);
-        victim.setDeltaMovement(direction.x * 1.35D, 0.15D, direction.z * 1.35D);
+        victim.setDeltaMovement(impulse);
         victim.hasImpulse = true;
         victim.hurtMarked = true;
         victim.fallDistance = 0.0F;
@@ -117,9 +120,16 @@ public final class ShenronThrowCollisionHandler {
         }
 
         double speed = Math.min(1.35D, maximumDistance - travelled);
-        victim.setDeltaMovement(data.getDouble(VECTOR_X) * speed,
+        Vec3 impulse = new Vec3(data.getDouble(VECTOR_X) * speed,
                 Math.max(-0.08D, Math.min(0.12D, victim.getDeltaMovement().y)),
                 data.getDouble(VECTOR_Z) * speed);
+        if (!AltarEncounter.fits(boss, level, victim.getBoundingBox().expandTowards(impulse))) {
+            victim.setDeltaMovement(Vec3.ZERO);
+            victim.hurtMarked = true;
+            clear(data);
+            return;
+        }
+        victim.setDeltaMovement(impulse);
         victim.hasImpulse = true;
         victim.hurtMarked = true;
     }

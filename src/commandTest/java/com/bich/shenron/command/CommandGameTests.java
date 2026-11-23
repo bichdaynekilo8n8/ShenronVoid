@@ -24,7 +24,7 @@ public final class CommandGameTests {
         helper.assertTrue(level.getServer().getCommands().getDispatcher().execute(
                 "sv skill 33 " + boss.getUUID(), source) == 1, "33 full lifecycle start");
         var target = boss.getTarget();
-        helper.runAfterDelay(245, () -> {
+        helper.runAfterDelay(445, () -> {
             helper.assertTrue(boss.getPersistentData().getBoolean("ShenronCelestialImpacted"), "real impact executed");
             helper.assertTrue(CelestialAnnihilation.scene(boss) != null, "cinematic continues after impact");
         });

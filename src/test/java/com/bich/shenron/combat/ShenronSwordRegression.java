@@ -12,12 +12,12 @@ public final class ShenronSwordRegression {
         check(ShenronSwordRules.componentDamage(Double.NaN,3000,1)==0,"invalid damage rejected");
         for(double floor:new double[]{-16,-8,0,8,16}) {
             var impact=ShenronSwordPose.sample(199,floor);
-            check(Math.abs(impact.tip().y()-floor)<1e-9,"actual tip on sampled surface");
+            check(Math.abs(impact.contactTip().y()-floor)<1e-9,"lower edge of the tip on sampled surface");
             for(double time=24;time<=199;time+=.125) {
                 var f=ShenronSwordPose.sample(time,floor);
                 check(Math.abs(f.pitch()[11])<Math.toRadians(45),"wrist remains anatomical");
                 check(Math.abs(f.tip().x()-f.grip().x())<1e-10,"no lateral sword sweep");
-                check(f.tip().y()>=floor-1e-8,"tip cannot cross ground before contact");
+                check(f.contactTip().y()>=floor-1e-8,"tip edge cannot cross ground before contact");
                 if(time<=180)check(Math.abs(f.handAngle()-Math.PI)<1e-10,"blade faces sky during charge");
                 double length=Math.hypot(f.tip().y()-f.grip().y(),f.tip().z()-f.grip().z());
                 check(Math.abs(length-ShenronSwordRules.REACH_PIXELS)<1e-8,"blade length invariant");

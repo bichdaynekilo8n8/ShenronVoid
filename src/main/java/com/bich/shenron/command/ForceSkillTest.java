@@ -71,7 +71,7 @@ public final class ForceSkillTest {
 
     public static boolean start(CommandSourceStack source, ShenronBossEntity boss, String name) {
         if (!source.hasPermission(2)) return false;
-        if(boss==null||!boss.isAlive()||boss.isRemoved()||boss.isDeathCharging()
+        if(boss==null||!boss.isAlive()||boss.isRemoved()||boss.isCovenantSummoning()||boss.isDeathCharging()
                 ||boss.isDeathLanding()||boss.isDeathCinematic())return false;
         if("CELESTIAL_ANNIHILATION".equalsIgnoreCase(name)&&boss.isShadowClone()) {
             source.sendFailure(Component.literal("Celestial Annihilation requires the original Shenron."));return false;
@@ -107,7 +107,8 @@ public final class ForceSkillTest {
                 if (!source.getLevel().addFreshEntity(dummy)) throw new IllegalStateException("Cannot spawn test target");
                 target = dummy;
             }
-            boss.prepareCommandSkillTest(target);
+            boolean phase2Judgment = "SKY_LASERS".equalsIgnoreCase(name) && boss.getCombatPhase() == 2;
+            boss.prepareCommandSkillTest(target, phase2Judgment);
             ShenronPhase2CombatGoal goal = ShenronPhase2CombatGoal.commandGoal(boss);
             session = new Session(boss, saved, oldTarget, dummy, goal, source,
                     source.getLevel().getGameTime() + 13000,

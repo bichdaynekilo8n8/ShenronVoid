@@ -2,6 +2,7 @@ package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.client.model.LindverFallingSwordGeoModel;
 import com.bich.shenron.entity.LindverFallingSwordEntity;
+import com.bich.shenron.entity.LindverWeaponDefinition;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -10,7 +11,6 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
-import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 
 /** One downward-pointing 3D sword, growing during a six-second ritual. */
 public final class LindverFallingSwordRenderer
@@ -18,7 +18,7 @@ public final class LindverFallingSwordRenderer
 
     public LindverFallingSwordRenderer(EntityRendererProvider.Context context) {
         super(context, new LindverFallingSwordGeoModel());
-        this.addRenderLayer(new AutoGlowingGeoLayer<>(this));
+        this.shadowRadius = 0.0F;
     }
 
     @Override
@@ -33,21 +33,25 @@ public final class LindverFallingSwordRenderer
     public void render(LindverFallingSwordEntity sword, float yaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
         float progress = sword.getChargeProgress(partialTick);
-        float ease = progress * progress * (3.0F - 2.0F * progress);
-        float scale = 0.14F + (LindverFallingSwordEntity.FULL_SCALE - 0.14F) * ease;
+        float scale = LindverWeaponDefinition.chargeScale(progress, LindverFallingSwordEntity.FULL_SCALE);
         float fade = 1.0F;
         if (sword.hasImpacted()) {
             // Tip remains embedded while the mesh shrinks into portal smoke.
-            fade = Math.max(0.01F, 1.0F - (sword.getDissolveAge() + partialTick) / 18.0F);
+            fade = Math.max(0.01F, 1.0F - (sword.getDissolveAge() + partialTick)
+                    / LindverFallingSwordEntity.DISSOLVE_TICKS);
             scale *= fade;
         }
         poseStack.pushPose();
         if (sword.hasImpacted())
             poseStack.translate(0.0D,
                     -LindverFallingSwordEntity.BLADE_LENGTH * (1.0F - fade), 0.0D);
+        // Keep the original polearm's scale/proportions; translate its grip instead
+        // of stretching a short native blade to fit the old server marker.
+        poseStack.translate(0.0D, LindverWeaponDefinition.fallingGripOffset(scale), 0.0D);
+        scale *= LindverWeaponDefinition.FALLING_VISUAL_MULTIPLIER;
         poseStack.scale(scale, scale, scale);
-        super.render(sword, yaw, partialTick, poseStack, buffer, packedLight);
-        poseStack.popPose();
+        try { super.render(sword, yaw, partialTick, poseStack, buffer, packedLight); }
+        finally { poseStack.popPose(); }
     }
 
     @Override

@@ -211,7 +211,8 @@ public final class LindverHomingBarrageSystem {
             Vec3 outward = right.scale(Math.cos(angle)).add(up.scale(Math.sin(angle)));
             Vec3 spawn = eye.add(outward.scale(0.72D)).add(centerAim.scale(0.6D));
             Vec3 initial = centerAim.add(outward.scale(0.14D)).normalize();
-            LindverHomingOrbEntity.launch(level, caster, target, spawn, initial, cast);
+            if(LindverHomingOrbEntity.launch(level, caster, target, spawn, initial, cast))
+                LindverCombatController.recordNativeRelease(caster,10);
         }
         level.playSound(null, eye.x, eye.y, eye.z,
                 SoundEvents.BEACON_POWER_SELECT, SoundSource.HOSTILE, 1.2F,

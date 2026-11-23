@@ -160,7 +160,7 @@ public final class SovereignGameTests {
                 b.discard();fixedBoss.discard();runner.discard();fixed.discard();ally.discard();System.out.println("SOVEREIGN_THUNDER_TIME_PASS dodge=true stationaryHit=true tripleStep=true alliesHalf=true cleanup=true");h.succeed();}
         });
     }
-    @GameTest(template="empty",timeoutTicks=330)
+    @GameTest(template="empty",timeoutTicks=500)
     public static void bothUltimatesKeepOriginalLethalityWithoutSanctuary(GameTestHelper h){
         var at=arena(h,3003,45);var b=boss(h,at,true);hp(b,2500);
         var sheltered=pig(h,b.position().add(12,0,0),false);var exposed=pig(h,b.position().add(-12,0,0),false);b.setTarget(sheltered);
@@ -175,14 +175,14 @@ public final class SovereignGameTests {
             int t=++state.tick;if(t<=240)ShenronPhase5AbsoluteAnnihilation.chargeTick(h.getLevel(),b,t-1);
             sheltered.setDeltaMovement(Vec3.ZERO);exposed.setDeltaMovement(Vec3.ZERO);
             if(t==230)h.assertTrue(exposed.isAlive()&&doomed.isAlive(),"no lethal damage before original charge boundary");
-            if(t==285){
+            if(t==445){
                 h.assertTrue(!sheltered.isAlive()||sheltered.isRemoved(),"Absolute has no sanctuary exemption");
                 h.assertTrue(!safe.isAlive()||safe.isRemoved(),"Celestial has no sanctuary exemption");
                 h.assertTrue(!exposed.isAlive()||exposed.isRemoved(),"Absolute retains lethal power outside sanctuary");
                 h.assertTrue(!doomed.isAlive()||doomed.isRemoved(),"Celestial retains lethal power outside sanctuary");
                 CelestialAnnihilation.abort(celestial);CelestialTerrain.get(h.getLevel()).cancel(celestial.getUUID());
                 b.discard();celestial.discard();sheltered.discard();exposed.discard();safe.discard();doomed.discard();
-                System.out.println("SOVEREIGN_ORIGINAL_ULTIMATES_PASS charge=240 absoluteRange=64 celestialRange=256 sanctuary=false");h.succeed();
+                System.out.println("SOVEREIGN_ORIGINAL_ULTIMATES_PASS absoluteCharge=240 celestialCharge=440 absoluteRange=64 celestialRange=256 sanctuary=false");h.succeed();
             }
         });
     }

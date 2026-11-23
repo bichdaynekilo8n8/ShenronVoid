@@ -11,11 +11,10 @@ public final class ShenronStage6VisualRegression {
     private ShenronStage6VisualRegression() { }
 
     public static void main(String[] args) {
-        // A narrow terminal tip cube reaches Y=127.2, beyond the broad blade.
-        check(ShenronSwordRules.TIP_PIXELS == 127.2D, "geometry-derived sword tip");
+        check(ShenronSwordRules.TIP_PIXELS == 62.0D, "geometry-derived sword tip");
         for (double floor : new double[]{-12, -4, 0, 4, 12}) {
             var frame = ShenronSwordPose.sample(ShenronSwordRules.IMPACT, floor);
-            check(Math.abs(frame.tip().y() - floor) < 1.0E-8D, "sword contacts surface");
+            check(Math.abs(frame.contactTip().y() - floor) < 1.0E-8D, "sword contacts surface");
             check(Math.abs(frame.tip().x() - frame.grip().x()) < 1.0E-8D, "vertical slash");
         }
         for (double tick = 0; tick <= ShenronSwordRules.END; tick += .25D) {

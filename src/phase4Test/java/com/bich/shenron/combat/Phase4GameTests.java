@@ -87,10 +87,12 @@ public final class Phase4GameTests {
             if(age>=94&&age<159)h.assertTrue(state.locked.equals(caster.getUltimateLaserDirection()),"no tracking after pre-fire lock");
             if(age<100)h.assertTrue(target.getHealth()==10000,"no charge damage before five seconds");
             if(age>=101&&age<159)h.assertTrue(caster.getUltimateLaserPhase()==2,"full three-second firing phase");
+            // Sample the laser's own resource before it releases control at tick 160.
+            // The live AI may legitimately begin a new +2 Rage cast by tick 162.
+            if(age>=151&&age<160)h.assertTrue(LindverRageSystem.getRage(caster)==2,"missed laser gives no hit Rage");
             if(age>=162){
                 h.assertTrue(!LindverUltimateLaserSystem.isActive(caster),"channel ends after 160 world ticks");
                 h.assertTrue(target.getHealth()==10000&&LindverDeathMarkSystem.stacks(caster,target)==0,"dodged laser grants no damage/mark");
-                h.assertTrue(LindverRageSystem.getRage(caster)==2,"missed laser gives no hit Rage");
                 h.assertTrue(state.hits==7&&Math.abs(victim.getHealth()-9917.4F)<.2,"seventh mark uses 18% current missing HP");
                 caster.discard();target.discard();hitter.discard();victim.discard();
                 System.out.println("PHASE4_LASER_PASS charge=100 fire=60 lock=90 range=36 dodge=true rage=true marks=true");h.succeed();

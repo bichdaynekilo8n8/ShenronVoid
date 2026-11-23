@@ -20,7 +20,7 @@ kneel=copy.deepcopy(zero);kneel.update({'pelvis':[0,0,-2], 'waist':[32,-2,0], 'b
 core=copy.deepcopy(kneel);core.update({'head':[-8,0,0],'chest':[16,0,0]})
 stand=copy.deepcopy(zero);stand.update({'body':[-3,0,0],'chest':[-3,0,0],'head':[-6,0,0], 'right_arm':[-14,-8,22],'left_arm':[-12,8,-22], 'right_elbow':[14,0,0],'left_elbow':[16,0,0],'right_leg':[0,0,-3],'left_leg':[0,0,3]})
 spread=copy.deepcopy(stand);spread.update({'body':[-4,0,0],'head':[-10,0,0], 'right_arm':[-10,-8,72],'left_arm':[-10,8,-72], 'right_elbow':[12,0,0],'left_elbow':[12,0,0], 'right_wrist':[-8,-12,10], 'left_wrist':[-8,12,-10], 'right_leg':[5,0,2],'left_leg':[4,0,-2], 'right_knee':[16,0,0],'left_knee':[20,0,0], 'right_ankle':[-10,0,0],'left_ankle':[-12,0,0]})
-compress=copy.deepcopy(spread);compress.update({'body':[6,0,0],'chest':[5,0,0],'head':[18,0,0],'right_arm':[-111.116,-.848,-85],'left_arm':[-111.116,.848,85],'right_elbow':[98.873,0,0],'left_elbow':[98.873,0,0],'right_wrist':[-12,-15,6],'left_wrist':[-12,15,-6]})
+compress=copy.deepcopy(spread);compress.update({'body':[6,0,0],'chest':[5,0,0],'head':[18,0,0],'right_arm':[-78,-12,28],'left_arm':[-72,12,-32],'right_elbow':[92,0,0],'left_elbow':[100,0,0],'right_wrist':[-10,-8,4],'left_wrist':[-12,8,-4]})
 release=copy.deepcopy(spread);release.update({'body':[-9,0,0],'chest':[-5,0,0],'head':[-4,0,0],'right_arm':[-4,-8,84],'left_arm':[-4,8,-84],'right_elbow':[5,0,0],'left_elbow':[5,0,0]})
 hover_clip=read('animations/entity/shenron_phase1.animation.json')['animations']['animation.shenron.hover']
 hover=copy.deepcopy(zero)
@@ -91,7 +91,8 @@ TABLES
     private static float sample(float[][] table, int bone, int axis, float tick) {
         int i = 0;
         while (i < TICKS.length - 2 && tick > TICKS[i + 1]) i++;
-        float f = com.bich.shenron.combat.ShenronPhase5Rules.between(tick, TICKS[i], TICKS[i + 1]);
+        float u = Math.clamp((tick - TICKS[i]) / (TICKS[i + 1] - TICKS[i]), 0F, 1F);
+        float f = u < .5F ? 16F * u*u*u*u*u : 1F - (float)Math.pow(2F - 2F*u, 5) / 2F;
         return table[bone][i*3 + axis] * (1F-f) + table[bone][(i+1)*3 + axis] * f;
     }
 }

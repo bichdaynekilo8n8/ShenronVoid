@@ -2,7 +2,9 @@ package com.bich.shenron.world;
 
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.combat.ServerWorldTasks;
+import com.bich.shenron.world.altar.ShatteredAltarData;
 import com.bich.shenron.world.altar.ShatteredAltarGeneration;
+import com.bich.shenron.world.altar.VoidColosseum;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.BlockPos;
@@ -38,7 +40,8 @@ import java.util.Set;
 public final class UnknownRealm {
     public static final ResourceKey<Level> KEY = ResourceKey.create(Registries.DIMENSION,
             ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, "the_unknown_realm"));
-    public static final BlockPos SPAWN = new BlockPos(0, 1, 0);
+    public static final BlockPos SPAWN = VoidColosseum.ARRIVAL;
+    private static final BlockPos LEGACY_SPAWN = new BlockPos(0, 1, 0);
     public static final String PLAYER_DATA = "ShenronVoidUnknownRealm";
     private UnknownRealm() { }
 
@@ -49,16 +52,21 @@ public final class UnknownRealm {
 
     public static void initialize(ServerLevel level) {
         if (!level.dimension().equals(KEY)) throw new IllegalArgumentException("Not The Unknown Realm");
-        ShatteredAltarGeneration.ensureArrival(level);
         var data = UnknownRealmPlatformData.get(level);
+        ShatteredAltarData.get(level).selectLayout(data.initialized);
+        ShatteredAltarGeneration.ensureArrival(level);
         if (!data.initialized) {
             // Non-Overworld LevelData is derived from the Overworld. Do not call
             // setDefaultSpawnPos: it cannot persist a separate spawn and broadcasts globally.
             // SPAWN is the dimension-local debug arrival point used by enter/reconnect below.
             data.initialized();
-            ShenronMod.LOGGER.info("[UnknownRealm] Shattered Altar arrival initialized: {}, min_y={}, height={}, spawn={}",
-                    KEY.location(),level.getMinBuildHeight(),level.getHeight(),SPAWN);
+            ShenronMod.LOGGER.info("[UnknownRealm] Arena arrival initialized: {}, min_y={}, height={}, spawn={}",
+                    KEY.location(),level.getMinBuildHeight(),level.getHeight(),arrival(level));
         }
+    }
+
+    static BlockPos arrival(ServerLevel level) {
+        return ShatteredAltarData.get(level).layoutVersion()==VoidColosseum.VERSION?SPAWN:LEGACY_SPAWN;
     }
 
     public static boolean safe(ServerLevel level, Vec3 point) {
@@ -128,14 +136,10 @@ public final class UnknownRealm {
         ServerLevel level=player.getServer().getLevel(KEY);
         if(level==null){player.sendSystemMessage(Component.literal("The Unknown Realm is missing from the dimension registry."));return false;}
         initialize(level);
-        Vec3 spawn=nearby(level,Vec3.atBottomCenterOf(SPAWN),8);
+        Vec3 spawn=nearby(level,Vec3.atBottomCenterOf(arrival(level)),8);
         if(spawn==null) {
-            // Repair only the debug arrival pad. Never modify a vanilla dimension's blocks.
-            for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++) {
-                level.setBlock(new BlockPos(x,SPAWN.getY()-1,z),Blocks.BEDROCK.defaultBlockState(),3);
-                for(int y=SPAWN.getY();y<=SPAWN.getY()+2;y++)level.setBlock(new BlockPos(x,y,z),Blocks.AIR.defaultBlockState(),3);
-            }
-            spawn=Vec3.atBottomCenterOf(SPAWN);
+            player.sendSystemMessage(Component.literal("No safe arrival position is available in The Unknown Realm."));
+            return false;
         }
         return teleport(player,level,spawn,0,0);
     }
@@ -191,7 +195,7 @@ public final class UnknownRealm {
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent event) {
         if(event.getEntity() instanceof ServerPlayer player && player.level().dimension().equals(KEY)) {
             initialize(player.serverLevel());
-            if(!safe(player.serverLevel(),player.position()))enter(player);
+            if(!VerticalSpaceLoop.resume(player))enter(player);
         }
     }
 
@@ -207,7 +211,7 @@ public final class UnknownRealm {
                 .then(Commands.literal("info").requires(s->s.hasPermission(2)).executes(c->{
                     var level=c.getSource().getServer().getLevel(KEY);
                     if(level==null){c.getSource().sendFailure(Component.literal("Dimension registry entry missing: "+KEY.location()));return 0;}
-                    c.getSource().sendSuccess(()->Component.literal(KEY.location()+" min_y="+level.getMinBuildHeight()+" height="+level.getHeight()+" spawn="+SPAWN),false);return 1;})));
+                    c.getSource().sendSuccess(()->Component.literal(KEY.location()+" min_y="+level.getMinBuildHeight()+" height="+level.getHeight()+" spawn="+arrival(level)),false);return 1;})));
     }
 
     private record ReturnPoint(ResourceKey<Level> dimension,Vec3 position,float yaw,float pitch) {

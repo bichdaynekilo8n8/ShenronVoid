@@ -165,6 +165,7 @@ public final class LindverDragonVolleySystem {
             orbs.add(orb);
         }
         data.put(ORBS_KEY, orbs);
+        LindverCombatController.recordNativeRelease(boss,3);
         level.sendParticles(ParticleTypes.DRAGON_BREATH,
                 origin.x, origin.y, origin.z, 72,
                 0.75D, 0.75D, 0.75D, 0.12D);

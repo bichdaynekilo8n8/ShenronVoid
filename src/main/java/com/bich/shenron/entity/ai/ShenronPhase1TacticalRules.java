@@ -4,10 +4,10 @@ import java.util.UUID;
 
 /** Phase-1 policy and per-boss FSM. No world/entity references or persisted combat queues. */
 public final class ShenronPhase1TacticalRules {
-    public static final int FOLLOW_UP_TICKS=2;
-    public static final int SAMPLE_INTERVAL=3, OBSERVE_TICKS=4, RECOVERY_TICKS=8,
-            TURN_RECOVERY_TICKS=14, REPOSITION_TICKS=8, COMBO_TIMEOUT=110,
-            PULSE_COOLDOWN=54, STRIKE_COOLDOWN=39, TELEPORT_COOLDOWN=96;
+    public static final int FOLLOW_UP_TICKS=4;
+    public static final int SAMPLE_INTERVAL=2, OBSERVE_TICKS=2, RECOVERY_TICKS=4,
+            TURN_RECOVERY_TICKS=8, REPOSITION_TICKS=4, COMBO_TIMEOUT=110,
+            PULSE_COOLDOWN=32, STRIKE_COOLDOWN=22, TELEPORT_COOLDOWN=64;
     public static final double SAFE_HEAL_RANGE=8, RANGED_RANGE=28, TELEPORT_RANGE=24, MAX_LEAD=2.0,
             MAX_LEAD_DISTANCE=1.25, TURN_RATE=18, START_ANGLE=45, SLASH_HALF_ANGLE=55;
     public static final double MELEE_SPACING=.95, STRAFE_STEP=.25;
@@ -80,22 +80,25 @@ public final class ShenronPhase1TacticalRules {
             if(c.healReady&&c.distance>=SAFE_HEAL_RANGE){offer(Action.PHASE1_HEAL);return;}
             if(now>=teleportReady&&comboStep==0){teleport=Teleport.ESCAPE;return;}
             if(!c.healReady){combo=Combo.NONE;comboStep=0;}
-            else {state=State.APPROACH;return;}
         }
         if(combo==Combo.CHASE&&comboStep==1&&now>=teleportReady){teleport=Teleport.CHASE;return;}
         if((!c.sight||c.distance>14)&&c.distance<=TELEPORT_RANGE&&now>=teleportReady){teleport=c.sight?Teleport.CHASE:Teleport.SIGHT;return;}
         if(!c.sight){state=State.APPROACH;return;}
         if(combo==Combo.NONE&&c.distance<5&&now>=pulseReady
+                &&coverage.uses("VOID_SLASH")>coverage.uses("VOID_PULSE")
                 &&coverage.uses("VOID_SLASH")+coverage.uses("ABYSS_STRIKE")>=2+2*coverage.uses("VOID_PULSE"))
             opportunity.prepare("VOID_PULSE",7,c.distance,now);
+        if(combo==Combo.NONE&&!c.melee&&c.distance>1.35
+                &&2L*coverage.uses("VOID_SLASH")<coverage.uses("ABYSS_STRIKE"))
+            opportunity.prepare("VOID_SLASH",.3,c.distance,now);
         // Reserve a bounded locomotion window; another melee windup would lock movement again.
-        if(opportunity.active()&&c.distance<5){state=State.APPROACH;return;}
-        if(state==State.APPROACH){enter(State.OBSERVE,now,OBSERVE_TICKS);return;}
-        if(state==State.OBSERVE&&now<until)return;
-        if((combo==Combo.DEFENSE||combo==Combo.CHASE)&&comboStep>=2){
-            if(c.melee&&c.angle<=START_ANGLE){offer(Action.VOID_SLASH);return;}
+        if(opportunity.waitForMovement(c.distance,c.height,now)
+                ||"VOID_SLASH".equals(opportunity.skill())&&!c.melee&&opportunity.needsMovement(c.distance,c.height)){
             state=State.APPROACH;return;
         }
+        if(state==State.APPROACH){enter(State.OBSERVE,now,OBSERVE_TICKS);return;}
+        if(state==State.OBSERVE&&now<until)return;
+        boolean followUp=(combo==Combo.DEFENSE||combo==Combo.CHASE)&&comboStep>=2;
         int slash=c.melee&&c.angle<=START_ANGLE?110:0;
         int strike=now>=strikeReady&&c.distance<=RANGED_RANGE&&Math.abs(c.height)<12
                 ?30+(c.blocking?110:0)+(c.retreating?45:0)+(c.dodges>=2?45:0)+(Math.abs(c.lateralBias)>.45?25:0):0;
@@ -107,14 +110,14 @@ public final class ShenronPhase1TacticalRules {
         int best=Math.max(slash,Math.max(strike,pulse));
         if(best==0){state=State.APPROACH;return;}
         int covered=coverage.choose(new String[]{"VOID_SLASH","ABYSS_STRIKE","VOID_PULSE"},
-                new int[]{slash,strike,pulse},new boolean[3],roll);
+                new int[]{slash,strike,pulse},new boolean[3],roll,followUp?"VOID_SLASH":opportunity.skill());
         if(covered>=0){offer(Action.values()[covered]);return;}
         state=State.APPROACH;
     }
     private void offer(Action action){offered=action;teleport=Teleport.NONE;
         if(action==Action.PHASE1_HEAL)coverage.offered(action.name());}
     public void started(Action action,Context c,long now){
-        coverage.started(action.name());
+        coverage.begin(action.name());
         opportunity.committed(action.name(),now);
         previous=action;offered=null;state=State.ATTACK;
         if(action!=Action.PHASE1_HEAL)attacks++;
