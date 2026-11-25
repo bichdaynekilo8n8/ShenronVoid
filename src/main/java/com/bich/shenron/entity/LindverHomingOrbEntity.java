@@ -1,5 +1,8 @@
 package com.bich.shenron.entity;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.world.altar.AltarEncounter;
 
 import com.bich.shenron.combat.LindverCombatController;
@@ -187,6 +190,7 @@ public final class LindverHomingOrbEntity extends Entity {
             victim.invulnerableTime = Math.max(oldIFrames, victim.invulnerableTime);
         }
         if (hit) LindverHomingBarrageSystem.onOrbHit(caster, cast);
+        ArenaResonance.impact(caster, ArenaResonanceProfile.LINDVER_HOMING_BARRAGE, victim.position());
         burst(server, victim.getBoundingBox().getCenter(), hit);
     }
 

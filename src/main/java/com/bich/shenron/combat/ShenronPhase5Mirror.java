@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.world.altar.AltarEncounter;
 
 import com.bich.shenron.entity.ShenronBossEntity;
@@ -72,6 +75,7 @@ public final class ShenronPhase5Mirror {
         mirror.initializePhase5Mirror(original,original.usesPhase5Tactics()?supportTarget(original,target):target, until);
         if (!mirror.isPhase5Mirror() || !level.noCollision(mirror)
                 || !level.addFreshEntity(AltarEncounter.inherit(original, mirror))) return false;
+        ArenaResonance.impact(original, ArenaResonanceProfile.PHASE5_MIRROR, mirror.position());
         CompoundTag state = original.getPersistentData();
         state.putUUID(ACTIVE, mirror.getUUID());
         state.putLong(UNTIL, until);

@@ -1,5 +1,6 @@
 package com.bich.shenron.entity;
 
+import com.bich.shenron.combat.LindverAirSlashSystem;
 import com.bich.shenron.combat.LindverCombatController;
 import com.bich.shenron.combat.LindverMovementPolicy;
 import com.bich.shenron.combat.LindverWingFlightRules;
@@ -46,8 +47,14 @@ import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.AnimationState;
 import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.animation.state.BoneSnapshot;
+import software.bernie.geckolib.cache.object.GeoBone;
+import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.util.GeckoLibUtil;
+
+import java.util.Map;
 
 /**
  * Grounded spear fighter with skill-owned temporary flight. No inherited vibration brain, digging,
@@ -126,6 +133,10 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
             SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_EARLY_SKILL_POSE =
             SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Float> DATA_AIR_SLASH_TIME =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_AIR_SLASH_YAW =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.FLOAT);
     private static final RawAnimation POWER_POSE = RawAnimation.begin().thenPlayAndHold("animation.lindver.power_buff");
     private static final RawAnimation AIR_SLASH_POSE = RawAnimation.begin().thenPlayAndHold("animation.lindver.air_slash");
     private static final RawAnimation DRAGON_CHARGE_POSE = RawAnimation.begin().thenLoop("animation.lindver.dragon_charge");
@@ -209,9 +220,31 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
 
     private Vec3 previousLaserDirection;
     private int laserDirectionReceivedTick;
+    private float previousAirSlashTime;
+    private float clientAirSlashTime;
+    private int airSlashTimeReceivedTick;
+    private boolean airSlashReleaseReceived;
+    private float previousAirSlashYaw;
+    private float clientAirSlashYaw;
+    private int airSlashYawReceivedTick;
 
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        if (level().isClientSide && DATA_AIR_SLASH_TIME.equals(key)) {
+            float time = entityData.get(DATA_AIR_SLASH_TIME);
+            previousAirSlashTime = Math.min(clientAirSlashTime, time);
+            clientAirSlashTime = time;
+            airSlashTimeReceivedTick = tickCount;
+            if (time == 0.0F) airSlashReleaseReceived = false;
+        }
+        if (level().isClientSide && DATA_EARLY_SKILL_POSE.equals(key)
+                && getEarlySkillPose() != LindverEarlySkillRules.POSE_AIR_SLASH)
+            airSlashReleaseReceived = false;
+        if (level().isClientSide && DATA_AIR_SLASH_YAW.equals(key)) {
+            previousAirSlashYaw = getAirSlashTime(1.0F) <= 0 ? yBodyRot : clientAirSlashYaw;
+            clientAirSlashYaw = entityData.get(DATA_AIR_SLASH_YAW);
+            airSlashYawReceivedTick = tickCount;
+        }
         // Capture the current displayed bearing before accepting the next server sample.
         // Rotation packets have a separate interpolation clock, so never use them for the beam pose.
         if (level().isClientSide && DATA_LASER_DIRECTION.equals(key)) {
@@ -591,7 +624,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
             double strideSpeed = (runningAnimation ? 0.30D : 0.18D) * this.getScale();
             return Mth.clamp(visualGroundSpeed / strideSpeed, 0.25D, 2.75D);
         }));
-        controllers.add(new AnimationController<>(this, "lindver_early_skill", 0, state -> {
+        controllers.add(new AnimationController<LindverEntity>(this, "lindver_early_skill", 0, state -> {
             int pose = getEarlySkillPose();
             if (pose == LindverEarlySkillRules.POSE_NONE || isDeadOrDying() || isLinkedMaterializing()
                     || getUltimateLaserPhase() != 0 || getLateSkillPose() != 0 || getMidSkillPose() != 0) {
@@ -605,10 +638,27 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
                 case LindverEarlySkillRules.POSE_DRAGON_RELEASE -> DRAGON_RELEASE_POSE;
                 default -> SHADOW_VANISH_POSE;
             });
-        }).setAnimationSpeedHandler(state ->
-                getEarlySkillPose() == LindverEarlySkillRules.POSE_AIR_SLASH
-                        || getEarlySkillPose() == LindverEarlySkillRules.POSE_SHADOW_CHAIN
-                        ? getAccelerationMultiplier() : 1.0D));
+        }) {
+            private float partialTick;
+
+            @Override
+            public void process(GeoModel<LindverEntity> model, AnimationState<LindverEntity> state,
+                                Map<String, GeoBone> bones, Map<String, BoneSnapshot> snapshots,
+                                double seekTime, boolean crashOnMissingBone) {
+                partialTick = (float) state.getPartialTick();
+                super.process(model, state, bones, snapshots, seekTime, crashOnMissingBone);
+            }
+
+            @Override
+            protected double adjustTick(double tick) {
+                double localTick = super.adjustTick(tick);
+                if (getEarlySkillPose() == LindverEarlySkillRules.POSE_AIR_SLASH
+                        && getAnimationState() == AnimationController.State.RUNNING)
+                    return LindverAirSlashSystem.clipTick(getAirSlashTime(partialTick));
+                return localTick;
+            }
+        }.setAnimationSpeedHandler(state -> getEarlySkillPose() == LindverEarlySkillRules.POSE_SHADOW_CHAIN
+                ? getAccelerationMultiplier() : 1.0D));
         controllers.add(new AnimationController<>(this, "lindver_mid_skill", 0, state -> {
             int pose = getMidSkillPose();
             if (pose == LindverMidSkillRules.NONE || isDeadOrDying() || isLinkedMaterializing()
@@ -679,6 +729,30 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     /** Synced explicitly; client-side persistent NBT is not the server action clock. */
     public int getEarlySkillPose() {
         return this.entityData.get(DATA_EARLY_SKILL_POSE);
+    }
+
+    public float getAirSlashTime(float partialTick) {
+        if (!level().isClientSide) return entityData.get(DATA_AIR_SLASH_TIME);
+        float elapsed = tickCount > airSlashTimeReceivedTick + 1 ? clientAirSlashTime
+                : Mth.lerp(partialTick, previousAirSlashTime, clientAirSlashTime);
+        return airSlashReleaseReceived ? Math.max(elapsed, (float) LindverAirSlashSystem.RELEASE_TICK) : elapsed;
+    }
+
+    public void onAirSlashReleaseReceived() {
+        if (level().isClientSide && getEarlySkillPose() == LindverEarlySkillRules.POSE_AIR_SLASH)
+            airSlashReleaseReceived = true;
+    }
+
+    public float getVisualAirSlashYaw(float partialTick) {
+        return tickCount > airSlashYawReceivedTick + 1 ? clientAirSlashYaw
+                : Mth.rotLerp(partialTick, previousAirSlashYaw, clientAirSlashYaw);
+    }
+
+    public void setAirSlashPose(double elapsed, float yaw) {
+        if (!level().isClientSide) {
+            entityData.set(DATA_AIR_SLASH_TIME, (float) elapsed);
+            entityData.set(DATA_AIR_SLASH_YAW, yaw);
+        }
     }
 
     public void setEarlySkillPose(int pose) {
@@ -877,6 +951,8 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         builder.define(DATA_MOVEMENT_STATE, State.IDLE.ordinal());
         builder.define(DATA_SKILL_FLIGHT, false);
         builder.define(DATA_EARLY_SKILL_POSE, LindverEarlySkillRules.POSE_NONE);
+        builder.define(DATA_AIR_SLASH_TIME, 0.0F);
+        builder.define(DATA_AIR_SLASH_YAW, 0.0F);
         builder.define(DATA_MID_SKILL_POSE, LindverMidSkillRules.NONE);
         builder.define(DATA_LATE_SKILL_POSE, LindverLateSkillRules.NONE);
         builder.define(DATA_LASER_PHASE, 0);

@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.world.altar.AltarEffects;
 
 import com.bich.shenron.entity.LindverEntity;
@@ -166,6 +169,7 @@ public final class LindverImpaleSystem {
                 }
             }
             if (previous < RUSH_TICKS && elapsed >= RUSH_TICKS) {
+                ArenaResonance.impact(boss, ArenaResonanceProfile.LINDVER_IMPALE, target.position());
                 LindverCombatController.recordNativeRelease(boss,11);
                 thrust(level, boss, target);
                 if (!data.getBoolean(GRIPPED)) finish(boss,true);

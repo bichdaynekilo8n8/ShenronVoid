@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.entity.ShenronBossEntity;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -28,6 +31,7 @@ public final class ShenronPhase5InjuryPunch {
         com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(boss,"INJURY_PUNCH");
         Vec3 forward = boss.getLookAngle();
         Vec3 attackOrigin=boss.position().add(0,1.25,0);
+        ArenaResonance.impact(boss, ArenaResonanceProfile.INJURY_PUNCH, boss.position().add(forward.scale(2)));
         Vec3 fist = attackOrigin.add(forward.scale(1.2));
         level.sendParticles(ParticleTypes.SWEEP_ATTACK, fist.x, fist.y, fist.z,
                 1, 0, 0, 0, 0);

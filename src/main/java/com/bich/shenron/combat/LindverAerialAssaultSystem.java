@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.registry.ModDamageTypes;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -218,6 +221,7 @@ public final class LindverAerialAssaultSystem {
         }
     }
     private static void explode(ServerLevel level,LindverEntity caster,Flight f,Vec3 center) {
+        ArenaResonance.impact(caster, ArenaResonanceProfile.LINDVER_AERIAL_ASSAULT, center);
         level.sendParticles(ParticleTypes.EXPLOSION,center.x,center.y,center.z,3,.48,.48,.48,.03);
         level.sendParticles(PURPLE,center.x,center.y,center.z,38,1.2,1.2,1.2,.06);
         level.playSound(null,center.x,center.y,center.z,SoundEvents.GENERIC_EXPLODE,SoundSource.HOSTILE,.85F,1.45F);

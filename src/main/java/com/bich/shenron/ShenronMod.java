@@ -63,16 +63,21 @@ public final class ShenronMod {
         // Register MOD-bus listeners explicitly to avoid deprecated automatic bus selection.
         modEventBus.addListener(ModEntityEvents::registerAttributes);
         modEventBus.addListener(CelestialPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.BlackHoleVisualPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.Phase3BeamPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.VoidCelestialJudgmentPacket::register);
         modEventBus.addListener(com.bich.shenron.world.city.MosslornAtmospherePacket::register);
         modEventBus.addListener(com.bich.shenron.world.VerticalLoopResumePacket::register);
         modEventBus.addListener(com.bich.shenron.combat.CelestialImpactPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.LindverAirSlashPacket::register);
         modEventBus.addListener(AbsoluteCommandPacket::register);
         modEventBus.addListener(RealityInversionPacket::register);
         modEventBus.addListener(TemporalDomainPacket::register);
         modEventBus.addListener(LindverHudPackets::register);
         modEventBus.addListener(com.bich.shenron.combat.SilverAwakeningReceipt::register);
         modEventBus.addListener(com.bich.shenron.world.altar.CovenantPacket::register);
+        modEventBus.addListener(com.bich.shenron.world.altar.AltarSigilPacket::register);
+        modEventBus.addListener(com.bich.shenron.world.altar.ArenaResonancePacket::register);
     }
 
     private void addCreative(BuildCreativeModeTabContentsEvent event) {

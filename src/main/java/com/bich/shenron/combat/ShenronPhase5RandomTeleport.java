@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.particle.VoidTeleportOptions;
 import net.minecraft.core.BlockPos;
@@ -46,6 +49,7 @@ public final class ShenronPhase5RandomTeleport {
         // Do not award Injury if a teleport hook prevented/redirected the actual relocation.
         if (target.level() != level || target.position().distanceToSqr(destination) > 0.01D)
             return false;
+        ArenaResonance.impact(boss, ArenaResonanceProfile.RANDOM_TELEPORT, destination);
         ShenronStunHandler.moveStunnedAnchor(target,destination);
         target.setDeltaMovement(Vec3.ZERO);
         target.fallDistance = 0.0F;

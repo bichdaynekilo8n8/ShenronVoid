@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.world.altar.AltarEncounter;
 
 import com.bich.shenron.entity.LindverEntity;
@@ -125,6 +128,7 @@ public final class ShenronPhase5LindverUltimateShadow {
             dissolve(level, shade);
             return false;
         }
+        ArenaResonance.impact(boss, ArenaResonanceProfile.LINDVER_SHADOW_ULTIMATE, shade.position());
         if (boss.isFinalRage()) state.putBoolean(RAGE_RELEASED, true);
         level.sendParticles(ParticleTypes.LARGE_SMOKE, shade.getX(), shade.getY() + 1, shade.getZ(),
                 32, .65D, 1.0D, .65D, .04D);

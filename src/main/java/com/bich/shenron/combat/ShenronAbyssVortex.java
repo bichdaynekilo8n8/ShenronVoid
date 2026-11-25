@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.world.altar.AltarEffects;
 
 import com.bich.shenron.world.altar.AltarEncounter;
@@ -70,6 +73,7 @@ public final class ShenronAbyssVortex {
             var storm = ModEntities.ABYSS_VORTEX.get().create(level); if (storm == null) return false;
             storm.setPos(x, y, z); storm.initialize(b.getUUID(), level.getGameTime());
             if (!level.addFreshEntity(AltarEncounter.inherit(b, storm))) return false;
+            ArenaResonance.impact(b, ArenaResonanceProfile.ABYSS_VORTEX, storm.position());
             b.getPersistentData().putUUID(ACTIVE, storm.getUUID()); b.getPersistentData().putLong(UNTIL, storm.end());
             level.playSound(null, storm.blockPosition(), SoundEvents.BREEZE_WHIRL, SoundSource.HOSTILE, 3F, .55F);
             return true;

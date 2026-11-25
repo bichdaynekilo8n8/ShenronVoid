@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.registry.ModDamageTypes;
 import net.minecraft.core.BlockPos;
@@ -113,6 +116,7 @@ public final class LindverUltimateLaserSystem {
         if (shadow) ShenronPhase5LindverUltimateShadow.markStarted(caster);
         Beam beam = new Beam(level, caster, target, origin, aim.normalize());
         CHANNELS.put(caster.getUUID(), beam);
+        ArenaResonance.begin(caster, ArenaResonanceProfile.LINDVER_ULTIMATE_LASER, visibleEnd(beam));
         // Persist at acceptance: unloading/reloading cannot refund Rage or bypass recovery.
         caster.getPersistentData().putLong(COOLDOWN,
                 beam.started + TOTAL_TICKS + LindverUltimateLaserRules.COOLDOWN_TICKS);
@@ -208,7 +212,10 @@ public final class LindverUltimateLaserSystem {
         Vec3 end = visibleEnd(beam);
         caster.updateUltimateLaser(LindverUltimateLaserRules.firing(age) ? 2 : 1, beam.direction,
                 (float) beam.origin.distanceTo(end));
-        if(LindverUltimateLaserRules.firing(age))LindverCombatController.recordNativeRelease(caster,14);
+        if (LindverUltimateLaserRules.firing(age)) {
+            ArenaResonance.beam(caster, ArenaResonanceProfile.LINDVER_ULTIMATE_LASER, beam.origin, end);
+            LindverCombatController.recordNativeRelease(caster,14);
+        }
         if (age == CHARGE_TICKS)
             level.playSound(null, caster.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL,
                     SoundSource.HOSTILE, 2.0F, 0.65F);

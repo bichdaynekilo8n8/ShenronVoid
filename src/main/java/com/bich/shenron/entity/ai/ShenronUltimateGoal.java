@@ -1,5 +1,8 @@
 package com.bich.shenron.entity.ai;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.combat.ShenronCombatDamage;
 import com.bich.shenron.combat.ShenronStunHandler;
 import com.bich.shenron.entity.ShenronBossEntity;
@@ -133,6 +136,7 @@ public final class ShenronUltimateGoal extends Goal {
                 );
 
         boss.startVoidUltimate(CAST_DURATION_TICKS);
+        if (boss.isUltimateCasting()) ArenaResonance.begin(boss, ArenaResonanceProfile.PHASE_ONE_ULTIMATE, impactCenter);
         boss.triggerAnim("attack_controller", "void_annihilation");
         boss.getNavigation().stop();
 
@@ -188,6 +192,7 @@ public final class ShenronUltimateGoal extends Goal {
 
         if (!impactResolved && elapsedTicks >= IMPACT_TICK) {
             impactResolved = true;
+            ArenaResonance.impact(boss, ArenaResonanceProfile.PHASE_ONE_ULTIMATE, impactCenter);
             performImpact(level);
         }
     }
@@ -196,6 +201,7 @@ public final class ShenronUltimateGoal extends Goal {
     public void stop() {
         if (elapsedTicks > 0 && elapsedTicks < CAST_DURATION_TICKS)
             boss.stopTriggeredAnim("attack_controller", null);
+        ArenaResonance.finish(boss, ArenaResonanceProfile.PHASE_ONE_ULTIMATE, impactResolved, 0);
         boss.finishVoidUltimate();
         castPhase = -1;
         target = null;

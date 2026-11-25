@@ -1,8 +1,12 @@
 package com.bich.shenron.client.particle;
 
+import com.bich.shenron.client.event.ShenronDeathCameraShake;
+import com.bich.shenron.combat.ThroatGrabPose;
+import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.particle.ThroatGrabOptions;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleProvider;
@@ -11,19 +15,25 @@ import net.minecraft.client.particle.SpriteSet;
 import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
- * Client-only crimson/void-blood grab FX inspired by cinematic boss grabs.
+ * Client-only frost-violet and Void energy around the hand and released target.
  * Just one mesh per stage: no auxiliary entity, GPU shader or external mod.
  * Every damaging pulse comes from the server's actual damage tick.
  */
+@net.neoforged.fml.common.EventBusSubscriber(modid = "shenronvoid", value = net.neoforged.api.distmarker.Dist.CLIENT)
 public final class ShenronThroatGrabParticle extends TextureSheetParticle {
     private static final int LAST_SPRITE = 3;
+    private static final Map<Integer, Integer> HOLDS = new HashMap<>();
+    private static ClientLevel holdLevel;
     private final SpriteSet sprites;
     private final int ownerId;
     private final int victimId;
@@ -38,15 +48,15 @@ public final class ShenronThroatGrabParticle extends TextureSheetParticle {
         this.sprites = sprites;
         this.ownerId = option.ownerId();
         this.victimId = option.victimId();
-        this.stage = Mth.clamp(option.stage(), ThroatGrabOptions.WARP,
-                ThroatGrabOptions.SIPHON_CLONE);
+        this.stage = Mth.clamp(option.stage(), ThroatGrabOptions.REACH,
+                ThroatGrabOptions.GROUND_IMPACT);
         this.phase = random.nextFloat() * (float) (Math.PI * 2.0D);
         this.origin = new Vec3(x, y, z);
         this.lifetime = switch (stage) {
-            case ThroatGrabOptions.HOLD -> 95;
+            case ThroatGrabOptions.HOLD -> ThroatGrabPose.DURATION;
             case ThroatGrabOptions.SIPHON, ThroatGrabOptions.SIPHON_CLONE -> 10;
             case ThroatGrabOptions.THROW -> 18;
-            case ThroatGrabOptions.IMPACT -> 12;
+            case ThroatGrabOptions.IMPACT, ThroatGrabOptions.GROUND_IMPACT -> 16;
             default -> 10;
         };
         this.gravity = 0.0F;
@@ -54,6 +64,28 @@ public final class ShenronThroatGrabParticle extends TextureSheetParticle {
         this.hasPhysics = false;
         this.xd = this.yd = this.zd = 0.0D;
         setSprite(sprites.get(0, LAST_SPRITE));
+        if (stage == ThroatGrabOptions.GROUND_IMPACT)
+            ShenronDeathCameraShake.register(level, origin, 11, 0, 4, .32F, () -> true);
+    }
+
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void trackHolds(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
+        var mc = Minecraft.getInstance();
+        var level = mc.level;
+        if (holdLevel != level) {
+            HOLDS.clear();
+            holdLevel = level;
+        }
+        if (level == null || mc.player == null || mc.isPaused()) return;
+        HOLDS.entrySet().removeIf(entry -> !(level.getEntity(entry.getKey()) instanceof ShenronBossEntity boss)
+                || boss.getFirstPassenger() == null || boss.getFirstPassenger().getId() != entry.getValue());
+        for (var boss : level.getEntitiesOfClass(ShenronBossEntity.class, mc.player.getBoundingBox().inflate(32),
+                b -> b.getFirstPassenger() instanceof LivingEntity && !b.isCombatSuppressed())) {
+            var victim = boss.getFirstPassenger();
+            if (HOLDS.putIfAbsent(boss.getId(), victim.getId()) == null)
+                level.addParticle(new ThroatGrabOptions(boss.getId(), victim.getId(), ThroatGrabOptions.HOLD),
+                        victim.getX(), victim.getY(), victim.getZ(), 0, 0, 0);
+        }
     }
 
     @Override
@@ -65,7 +97,7 @@ public final class ShenronThroatGrabParticle extends TextureSheetParticle {
             remove();
             return;
         }
-        if (stage == ThroatGrabOptions.WARP || stage == ThroatGrabOptions.IMPACT) return;
+        if (stage == ThroatGrabOptions.REACH || stage == ThroatGrabOptions.IMPACT || stage == ThroatGrabOptions.GROUND_IMPACT) return;
 
         Entity victim = level.getEntity(victimId);
         if (victim == null || !victim.isAlive()) {
@@ -75,6 +107,10 @@ public final class ShenronThroatGrabParticle extends TextureSheetParticle {
         if (stage != ThroatGrabOptions.THROW) {
             Entity owner = level.getEntity(ownerId);
             if (owner == null || !owner.isAlive() || owner.distanceToSqr(victim) > 32.0D) {
+                remove();
+                return;
+            }
+            if (stage == ThroatGrabOptions.HOLD && victim.getVehicle() != owner) {
                 remove();
                 return;
             }
@@ -96,7 +132,7 @@ public final class ShenronThroatGrabParticle extends TextureSheetParticle {
         float alpha = (1.0F - t) * (1.0F - t);
         float spin = phase + time * 0.12F;
 
-        if (stage == ThroatGrabOptions.WARP) {
+        if (stage == ThroatGrabOptions.REACH) {
             Vec3 center = new Vec3(x, y + 1.05D, z);
             float flare = Mth.sin((float) Math.PI * t);
             ring(buffer, cameraPos, center, 0.65F + 1.00F * t, spin,
@@ -108,29 +144,39 @@ public final class ShenronThroatGrabParticle extends TextureSheetParticle {
             return;
         }
 
-        if (stage == ThroatGrabOptions.IMPACT) {
+        if (stage == ThroatGrabOptions.IMPACT || stage == ThroatGrabOptions.GROUND_IMPACT) {
             Vec3 center = new Vec3(x, y + 0.05D, z);
             float burst = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
-            ring(buffer, cameraPos, center, 0.20F + burst * 1.90F, spin * 0.32F,
-                    0.72F, 0.10F, 0.27F, alpha * 0.83F);
+            ring(buffer, cameraPos, center, 0.20F + burst * 2.45F, spin * 0.32F,
+                    0.62F, 0.26F, 0.96F, alpha * 0.83F);
             ring(buffer, cameraPos, center.add(0, 0.08D, 0), 0.30F + burst * 1.35F,
                     -spin * 0.50F, 0.54F, 0.20F, 0.97F, alpha * 0.72F);
             glow(buffer, cameraPos, center.add(0, 0.26D, 0), 0.55F + burst * 0.85F,
                     0.98F, 0.72F, 0.85F, alpha * 0.58F);
+            if (stage == ThroatGrabOptions.GROUND_IMPACT) for (int i = 0; i < 6; i++) {
+                double angle = phase + i * Math.PI / 3;
+                Vec3 inner = center.add(Math.cos(angle) * .16, .007, Math.sin(angle) * .16);
+                Vec3 outer = center.add(Math.cos(angle) * (1 + 2.5 * burst), .012, Math.sin(angle) * (1 + 2.5 * burst));
+                beam(buffer, cameraPos, inner, outer, time, .043F, .7F, .25F, 1, alpha * .92F, false);
+            }
             return;
         }
 
         if (stage == ThroatGrabOptions.THROW) {
-            Vec3 release = origin.add(0.0D, 0.85D, 0.0D);
+            Vec3 release = origin;
             ring(buffer, cameraPos, release, 0.36F + 1.65F * t, -spin,
                     0.70F, 0.10F, 0.34F, alpha * 0.77F);
             glow(buffer, cameraPos, release, 0.55F + 0.65F * t,
                     0.50F, 0.20F, 0.96F, alpha * 0.45F);
             int index = 0;
+            Vec3 last = null;
             for (Vec3 point : throwTrail) {
                 float fade = (1.0F - index / 8.0F) * (1.0F - t * 0.85F);
                 glow(buffer, cameraPos, point, 0.30F + 0.16F * fade,
                         0.67F, 0.11F, 0.35F, fade * 0.36F);
+                if (last != null) beam(buffer, cameraPos, last, point, time, .14F,
+                        .58F, .18F, .92F, fade * .65F, false);
+                last = point;
                 index++;
             }
             return;
@@ -138,33 +184,34 @@ public final class ShenronThroatGrabParticle extends TextureSheetParticle {
 
         Entity owner = level.getEntity(ownerId);
         Entity victim = level.getEntity(victimId);
-        if (owner == null || victim == null) return;
+        if (!(owner instanceof ShenronBossEntity boss) || !(victim instanceof LivingEntity living)) return;
 
         Vec3 bossPos = interpolated(owner, partialTick);
         Vec3 victimPos = interpolated(victim, partialTick);
-        Vec3 direction = victimPos.subtract(bossPos);
-        direction = new Vec3(direction.x, 0.0D, direction.z);
-        if (direction.lengthSqr() < 1.0E-5D) direction = new Vec3(0.0D, 0.0D, 1.0D);
-        direction = direction.normalize();
-
-        // Never anchor to a static world point: follow both moving entities.
-        Vec3 throat = victimPos.add(0.0D, victim.getBbHeight() * 0.83D, 0.0D);
-        // The energy converges between both palms rather than above them.
-        Vec3 palm = bossPos.add(direction.scale(0.66D))
-                .add(0.0D, owner.getBbHeight() * 0.65D, 0.0D);
+        Vec3 throat = victimPos.add(0, ThroatGrabPose.throatHeight(living), 0);
+        float yaw = Mth.rotLerp(partialTick, boss.yRotO, boss.getYRot());
+        Vec3 palm = boss.throatGrabPalm(bossPos, yaw, boss.throatGrabAge(boss.temporalRenderPartial(partialTick) - 1));
         Vec3 heart = bossPos.add(0.0D, owner.getBbHeight() * 0.57D, 0.0D);
 
         if (stage == ThroatGrabOptions.HOLD) {
             float appear = Mth.clamp(time / 6.0F, 0.0F, 1.0F);
             float breath = 0.92F + Mth.sin(time * 0.22F) * 0.07F;
             ring(buffer, cameraPos, throat, 0.30F * breath, spin,
-                    0.72F, 0.08F, 0.24F, appear * 0.80F);
+                    0.52F, 0.18F, 0.95F, appear * 0.85F);
             ring(buffer, cameraPos, throat.add(0, 0.035D, 0), 0.38F * breath,
                     -spin * 0.80F, 0.48F, 0.20F, 0.95F, appear * 0.45F);
             glow(buffer, cameraPos, palm, 0.43F,
                     0.61F, 0.17F, 0.86F, appear * 0.43F);
             beam(buffer, cameraPos, throat, palm, time, 0.065F,
                     0.30F, 0.02F, 0.16F, appear * 0.32F, false);
+            for (int i = 0; i < 7; i++) {
+                double angle = spin * 2 - i * .79;
+                Vec3 curl = throat.add(Math.cos(angle) * (.28 + i * .028), -.22 + i * .085,
+                        Math.sin(angle) * (.28 + i * .028));
+                glow(buffer, cameraPos, curl, .08F + i * .014F, .20F, .045F, .34F, appear * .47F);
+                if (i % 3 == 0) beam(buffer, cameraPos, curl, throat.add(0, .18, 0), time + i, .029F,
+                        .72F, .4F, 1, appear * (.35F + .31F * Mth.sin(time * 1.4F + i)), false);
+            }
             return;
         }
 

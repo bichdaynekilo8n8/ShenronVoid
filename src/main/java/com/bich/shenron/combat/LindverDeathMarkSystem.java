@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.registry.ModDamageTypes;
 import com.bich.shenron.world.altar.AltarEncounter;
@@ -133,6 +136,7 @@ public final class LindverDeathMarkSystem {
 
     /** After the triggering hit: 18% of maxHealth - currentHealth, not max HP. */
     private static void burst(ServerLevel level, LindverEntity lindver, LivingEntity target) {
+        ArenaResonance.instant(lindver, ArenaResonanceProfile.LINDVER_DEATH_MARK, target.position());
         double maxHp = target.getMaxHealth();
         double currentHp = target.getHealth();
         double damage = LindverPassiveRules.burstDamage(maxHp, currentHp);

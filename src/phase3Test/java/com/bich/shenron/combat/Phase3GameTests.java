@@ -2,6 +2,7 @@ package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ShenronGiantSwordEntity;
+import com.bich.shenron.entity.ShenronSilverTornadoEntity;
 import com.bich.shenron.entity.ai.*;
 import com.bich.shenron.registry.ModEntities;
 import net.minecraft.core.BlockPos;
@@ -122,7 +123,9 @@ public final class Phase3GameTests {
                 h.assertTrue(state.moves>80&&state.castTicks>150,"continued movement/casting "+state.moves+"/"+state.castTicks);
                 h.assertTrue(state.skills.size()>=4&&state.starts<35,"varied skills without spam: "+state.skills+" starts="+state.starts);
                 h.assertTrue(state.tactics.size()>=3,"observed tactical adaptation: "+state.tactics);
-                h.assertTrue(state.states.contains(ShenronPhase1TacticalRules.State.RECOVERY)&&state.states.contains(ShenronPhase1TacticalRules.State.REPOSITION),"recovery and reposition both exit");
+                h.assertTrue(state.states.contains(ShenronPhase1TacticalRules.State.OBSERVE)
+                                && state.states.contains(ShenronPhase1TacticalRules.State.APPROACH),
+                        "director resumes observing and approaching after casts: " + state.states);
                 copies.forEach(Entity::discard);b.discard();target.discard();other.discard();
                 System.out.println("PHASE3_AI_PASS moves="+state.moves+" castTicks="+state.castTicks+" starts="+state.starts+" skills="+state.skills+" tactics="+state.tactics+" states="+state.states);h.succeed();
             }
@@ -208,7 +211,8 @@ public final class Phase3GameTests {
         h.assertTrue(!ShenronPhase3SkillSystem.tryReflectDamage(reflectBoss,attacker.damageSources().mobAttack(attacker),1),"reflection is inactive during telegraph");
         BlockPos extra=at.offset(128,0,0);platform(h,extra,45);
         var grabBoss=boss(h,Vec3.atBottomCenterOf(extra).add(0,0,-20),true);grabBoss.setYRot(0);
-        var grabbed=pig(h,grabBoss.position().add(0,0,2.5),true);var grab=cast(grabBoss,grabbed,"THROAT_GRAB");
+        var grabbed=pig(h,grabBoss.position().add(0,0,2.5),true);grabbed.setNoGravity(false);
+        var grab=cast(grabBoss,grabbed,"THROAT_GRAB");
         var holeBoss=boss(h,Vec3.atBottomCenterOf(extra).add(0,0,20),true);
         var holeTarget=pig(h,holeBoss.position().add(0,0,12),false);var hole=cast(holeBoss,holeTarget,"BLACK_HOLE");
         Vec3 holeCenter=holeBoss.getPhase3AimPoint();h.assertTrue(holeCenter!=null,"black hole locks warned zone before activation");
@@ -228,7 +232,7 @@ public final class Phase3GameTests {
         absorptionTarget.setAbsorptionAmount(0);float plain=absorptionTarget.getHealth();
         ShenronPhase3SkillSystem.punishAbsorption(absorptionBoss,absorptionTarget);
         h.assertTrue(absorptionTarget.getHealth()==plain,"zero absorption means no punish damage");
-        var state=new Object(){int tick;Vec3 arrowAim;boolean thrown;};
+        var state=new Object(){int tick;Vec3 arrowAim, releasePoint;boolean thrown;int heldTicks;double peak;};
         h.onEachTick(()->{
             int t=++state.tick;
             if(t==3){beamTarget.setPos(center.add(10,0,12));barrageTarget.setPos(barrageBoss.position().add(10,0,12));}
@@ -243,11 +247,29 @@ public final class Phase3GameTests {
             }
             if(grab.commandTestRunning()){
                 grab.tick();
+                if (grabbed.getVehicle() == grabBoss) {
+                    state.heldTicks++;
+                    state.peak = Math.max(state.peak, grabbed.getY() - center.y);
+                    var expected = grabBoss.throatGrabFeet(grabbed, grabBoss.throatGrabAge(0));
+                    h.assertTrue(grabbed.position().distanceToSqr(expected) < .0001, "held target follows the right-hand attachment");
+                }
                 if((int)field(grab,"remainingTicks")==0){
+                    String followUpState = " target=" + (grabBoss.getTarget() == grabbed)
+                            + " landed=" + field(grab,"comboLanded") + " released=" + field(grab,"coverageRecorded")
+                            + " phase=" + grabBoss.getCombatPhase() + " tactical=" + grabBoss.usesPhase3Tactics();
                     grab.stop();state.thrown=true;
+                    state.releasePoint = grabbed.position();
+                    grabbed.setNoAi(false);
+                    h.assertTrue(grabbed.getVehicle() == null && state.heldTicks >= 90 && state.peak > .6
+                                    && grabbed.getDeltaMovement().horizontalDistance() > 1,
+                            "Abyssal Chokehold completed at tick " + t + ", held=" + state.heldTicks + ", lift=" + state.peak
+                                    + ", caster=" + grabBoss.position() + ", target=" + grabbed.position());
                     h.assertTrue("AIR_SLASH_BARRAGE".equals(grabBoss.getPhase3Brain().next())
-                            &&grabBoss.getPhase3Brain().state()==ShenronPhase1TacticalRules.State.RECOVERY,
-                            "successful throw plans barrage after recovery, without immediate cast");
+                            &&grabBoss.getPhase3Brain().state()==ShenronPhase1TacticalRules.State.OBSERVE
+                            && !grabBoss.getPhase3Brain().ready(grabBoss.tickCount),
+                            "successful throw plans barrage after recovery, without immediate cast"
+                                    + followUpState + " next=" + grabBoss.getPhase3Brain().next()
+                                    + " state=" + grabBoss.getPhase3Brain().state());
                 }
             }
             if(t<=31){beam.tick();if(beam.commandTestRunning())h.assertTrue(beamAim.equals(beamBoss.getPhase3AimPoint()),"beam keeps committed line");}
@@ -263,6 +285,13 @@ public final class Phase3GameTests {
             if(t==12)h.assertTrue(ShenronPhase3SkillSystem.tryReflectDamage(reflectBoss,attacker.damageSources().mobAttack(attacker),1),"reflection activates after telegraph");
             if(t==200){
                 h.assertTrue(state.thrown&&holeTarget.getHealth()==10000&&orbTarget.getHealth()==10000,"throw completed; black hole and orb escape remain safe");
+                h.assertTrue(grabbed.onGround() && grabbed.position().subtract(state.releasePoint).horizontalDistance() > 2
+                                && !grabbed.getPersistentData().contains("ShenronThrownBy"),
+                        "released victim lands after a real forward flight and clears the throw receipt: "
+                                + grabbed.position().subtract(state.releasePoint) + ", ground=" + grabbed.onGround()
+                                + ", hits=" + grabbed.getPersistentData().getLong("ShenronImmortalHits"));
+                h.assertTrue(grabbed.getPersistentData().getLong("ShenronImmortalHits") == 11,
+                        "ten choke pulses and one terrain impact retain their native damage calls");
                 h.assertTrue(!ShenronPhase3SkillSystem.tryReflectDamage(reflectBoss,attacker.damageSources().mobAttack(attacker),1),"reflection expires on the server entity clock");
                 h.assertTrue(beamTarget.getHealth()==10000&&barrageTarget.getHealth()==10000&&arrowTarget.getHealth()==10000,
                         "beam/barrage/arrow dodge HP "+beamTarget.getHealth()+"/"+barrageTarget.getHealth()+"/"+arrowTarget.getHealth());
@@ -273,6 +302,213 @@ public final class Phase3GameTests {
             }
         });
     }
+    @GameTest(template = "empty", batch = "phase3_beam")
+    public static void beamPreservesPiercingAndCover(GameTestHelper h) {
+        BlockPos at = h.absolutePos(new BlockPos(1620, 100, 3));
+        platform(h, at, 44);
+        var level = h.getLevel();
+        var caster = boss(h, Vec3.atBottomCenterOf(at), true);
+        Vec3 eye = caster.getEyePosition();
+        Vec3 feet = eye.add(0, -0.52, 0);
+        var near = pig(h, feet.add(0, 0, 5), false);
+        var far = pig(h, feet.add(0, 0, 9), false);
+        var covered = pig(h, feet.add(0, 0, 15), false);
+        var outOfRange = pig(h, feet.add(0, 0, 39), false);
+        var ally = pig(h, feet.add(0, 0, 3), false);
+        var scoreboard = level.getScoreboard();
+        var team = scoreboard.addPlayerTeam("beam_allies");
+        scoreboard.addPlayerToTeam(caster.getScoreboardName(), team);
+        scoreboard.addPlayerToTeam(ally.getScoreboardName(), team);
+        caster.setTarget(covered);
+        caster.setPhase3AimPoint(eye.add(0, 0, 15));
+        BlockPos wall = BlockPos.containing(eye.add(0, 0, 11));
+        for (int y = -1; y <= 1; y++) level.setBlock(wall.above(y), Blocks.OBSIDIAN.defaultBlockState(), 2);
+        float hp = near.getHealth(), rearHp = far.getHealth(), safeHp = covered.getHealth();
+        float distantHp = outOfRange.getHealth(), allyHp = ally.getHealth();
+
+        ShenronPhase3SkillSystem.fireBeam(caster, covered);
+        h.assertTrue(near.getHealth() < hp && far.getHealth() < rearHp,
+                "The first eligible target does not absorb the native piercing beam");
+        h.assertTrue(covered.getHealth() == safeHp && ally.getHealth() == allyHp,
+                "Solid cover and allied status still protect targets");
+        for (int y = -1; y <= 1; y++) level.setBlock(wall.above(y), Blocks.AIR.defaultBlockState(), 2);
+        ShenronPhase3SkillSystem.fireBeam(caster, covered);
+        h.assertTrue(covered.getHealth() < safeHp && outOfRange.getHealth() == distantHp,
+                "Removing cover exposes the target but does not extend the 36-block range");
+        for (var entity : List.of(caster, near, far, covered, outOfRange, ally)) entity.discard();
+        scoreboard.removePlayerTeam(team);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "phase3_tornado", timeoutTicks = 680)
+    public static void tornadoFieldCoverAndClock(GameTestHelper h) {
+        BlockPos at = h.absolutePos(new BlockPos(1540, 100, 3));
+        platform(h, at, 34);
+        var level = h.getLevel();
+        var caster = boss(h, Vec3.atBottomCenterOf(at), true);
+        var target = pig(h, caster.position().add(0, 0, 10), true);
+        target.setNoGravity(false);
+        target.setOnGround(true);
+        caster.setTarget(target);
+        ShenronPhase3SkillSystem.spawnTornadoField(caster);
+        var storms = hazards("TORNADOES").getOrDefault(caster, List.of());
+        h.assertTrue(storms.size() == 4, "Phase 3 still spawns four tornadoes");
+        var first = storms.getFirst();
+        Vec3 center = (Vec3) field(first, "center");
+        UUID id = (UUID) field(first, "visualId");
+        var visual = (ShenronSilverTornadoEntity) level.getEntity(id);
+        h.assertTrue(visual != null, "Each live hazard has a tracked visual");
+
+        BlockPos cover = BlockPos.containing(center.add(1.20, 0, 0));
+        for (int y = 0; y < 5; y++) for (int z = -1; z <= 1; z++)
+            level.setBlock(cover.offset(0, y, z), Blocks.OBSIDIAN.defaultBlockState(), 2);
+        var sheltered = pig(h, center.add(3.12, 0, 0), false);
+        var exposed = pig(h, center.add(-3.12, 0, -3.12), false);
+        var ally = pig(h, center.add(-2, 0, 2), false);
+        var scoreboard = level.getScoreboard();
+        var team = scoreboard.addPlayerTeam("tornado_field_allies");
+        scoreboard.addPlayerToTeam(caster.getScoreboardName(), team);
+        scoreboard.addPlayerToTeam(ally.getScoreboardName(), team);
+        Vec3 shelteredStart = sheltered.position(), exposedStart = exposed.position(), allyStart = ally.position();
+        float shelteredHealth = sheltered.getHealth(), exposedHealth = exposed.getHealth(), allyHealth = ally.getHealth();
+
+        h.runAfterDelay(2, () -> h.assertTrue(exposed.getDeltaMovement().dot(center.subtract(exposedStart)) > 0,
+                "Open corner of the square footprint receives inward motion"));
+        h.runAfterDelay(12, () -> {
+            h.assertTrue(exposed.getHealth() < exposedHealth, "Open corner receives the authored damage pulse");
+            h.assertTrue(sheltered.getHealth() == shelteredHealth && sheltered.position().distanceToSqr(shelteredStart) < 0.01,
+                    "A solid wall blocks pull and damage");
+            h.assertTrue(ally.getHealth() == allyHealth && ally.position().distanceToSqr(allyStart) < 0.01,
+                    "Allies receive neither pull nor damage");
+            for (int y = 0; y < 5; y++) for (int z = -1; z <= 1; z++)
+                level.setBlock(cover.offset(0, y, z), Blocks.AIR.defaultBlockState(), 2);
+        });
+        h.runAfterDelay(24, () -> {
+            h.assertTrue(sheltered.getHealth() < shelteredHealth, "Removing the wall exposes the target to the next pulse");
+            for (var entity : List.of(sheltered, exposed, ally)) entity.discard();
+            scoreboard.removePlayerTeam(team);
+        });
+        h.runAfterDelay(599, () -> {
+            h.assertTrue(level.getEntity(id) == visual, "Visual survives with the hazard through its last second");
+            int age = ShenronSilverTornadoEntity.DURATION_TICKS - (int) field(first, "remainingTicks");
+            h.assertTrue(Math.abs(age - visual.visualAge(0)) <= 1, "Tracked age matches server work ticks");
+        });
+        h.runAfterDelay(601, () -> {
+            h.assertTrue(level.getEntity(id) == null && hazards("TORNADOES").getOrDefault(caster, List.of()).isEmpty(),
+                    "Remaining visuals and hazard state expire after 600 work ticks");
+            ShenronPhase3SkillSystem.spawnTornadoField(caster);
+            h.assertTrue(hazards("TORNADOES").getOrDefault(caster, List.of()).size() == 4,
+                    "Expiry releases the cast's slots");
+            h.assertTrue(caster.enterPhaseFourInsteadOfDying(caster.damageSources().mobAttack(target)),
+                    "Lethal Phase 3 damage transitions the caster to Phase 4");
+        });
+        h.runAfterDelay(605, () -> {
+            h.assertTrue(hazards("TORNADOES").getOrDefault(caster, List.of()).isEmpty(), "Phase change clears the field");
+            caster.discard();
+            target.discard();
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "phase3_black_hole", timeoutTicks = 190)
+    public static void blackHoleLifetimeAndAllies(GameTestHelper h) {
+        BlockPos at = h.absolutePos(new BlockPos(1470, 100, 3));
+        platform(h, at, 25);
+        Vec3 origin = Vec3.atBottomCenterOf(at);
+        var caster = boss(h, origin, true);
+        var target = pig(h, origin.add(0, 0, 12), false);
+        var goal = cast(caster, target, "BLACK_HOLE");
+        Vec3 center = caster.getPhase3AimPoint();
+        h.assertTrue(center != null, "Black Hole has a committed center");
+        var pulled = pig(h, center.add(-2, 0, 0), false);
+        var ally = pig(h, center.add(2, 0, 0), false);
+        var blastOnly = pig(h, center.add(6, 0, 0), false);
+        var outsideSphere = pig(h, center.add(7, 0, 7), false);
+        var scoreboard = h.getLevel().getScoreboard();
+        var team = scoreboard.addPlayerTeam("black_hole_allies");
+        scoreboard.addPlayerToTeam(caster.getScoreboardName(), team);
+        scoreboard.addPlayerToTeam(ally.getScoreboardName(), team);
+        Vec3 allyStart = ally.position();
+        float pulledHealth = pulled.getHealth(), allyHealth = ally.getHealth();
+        float blastHealth = blastOnly.getHealth(), outsideHealth = outsideSphere.getHealth();
+
+        var state = new Object() {
+            int tick, firstTick, firstRemaining;
+            double closest = pulled.position().distanceToSqr(center);
+            boolean inwardVelocity;
+        };
+        h.onEachTick(() -> {
+            if (++state.tick == 5) target.setPos(target.position().add(0, 0, 11));
+            if (state.tick <= 30) goal.tick();
+            var holes = hazards("BLACK_HOLES").getOrDefault(caster, List.of());
+            if (!holes.isEmpty()) {
+                int remaining = (int) field(holes.getFirst(), "remainingTicks");
+                if (state.firstTick == 0) {
+                    state.firstTick = state.tick;
+                    state.firstRemaining = remaining;
+                    h.assertTrue(remaining >= 139, "Observation begins with the full 140-tick hazard");
+                }
+                Vec3 toward = center.subtract(pulled.position());
+                state.closest = Math.min(state.closest, toward.lengthSqr());
+                state.inwardVelocity |= pulled.getDeltaMovement().dot(toward) > 0.05;
+                h.assertTrue(blastOnly.getHealth() == blastHealth, "Blast-only target stays safe during suction");
+                return;
+            }
+            if (state.firstTick == 0) return;
+            h.assertTrue(state.tick - state.firstTick == state.firstRemaining, "Blast occurs on the final suction tick");
+            h.assertTrue(pulled.getHealth() < pulledHealth && (state.inwardVelocity || state.closest < 3),
+                    "Hostile target is pulled and damaged: hp=" + pulled.getHealth() + "/" + pulledHealth
+                            + " nearest distance squared=" + state.closest);
+            h.assertTrue(blastOnly.getHealth() < blastHealth, "Blast reaches a target outside the pull volume");
+            h.assertTrue(outsideSphere.getHealth() == outsideHealth, "Blast respects the spherical boundary");
+            h.assertTrue(ally.getHealth() == allyHealth && ally.position().distanceToSqr(allyStart) < 0.01,
+                    "The caster's ally receives neither pull nor damage");
+            goal.stop();
+            for (var entity : List.of(caster, target, pulled, ally, blastOnly, outsideSphere)) entity.discard();
+            scoreboard.removePlayerTeam(team);
+            h.succeed();
+        });
+    }
+
+    @GameTest(template="empty",timeoutTicks=100)
+    public static void chokeholdSafety(GameTestHelper h) {
+        BlockPos at = h.absolutePos(new BlockPos(1210, 100, 3));
+        platform(h, at, 16);
+        var level = h.getLevel();
+        var center = Vec3.atBottomCenterOf(at);
+        var blocked = boss(h, center, true);
+        blocked.setYRot(0);
+        var hidden = pig(h, center.add(0, 0, 2.6), true);
+        for (int y = 0; y < 3; y++) level.setBlockAndUpdate(at.offset(0, y, 1), Blocks.OBSIDIAN.defaultBlockState());
+        var blockedCast = cast(blocked, hidden, "THROAT_GRAB");
+        var interrupt = boss(h, center.add(8, 0, 0), true);
+        interrupt.setYRot(0);
+        var passenger = pig(h, interrupt.position().add(0, 0, 2.5), true);
+        passenger.setNoGravity(false);
+        var interruptCast = cast(interrupt, passenger, "THROAT_GRAB");
+        var elapsed = new int[1];
+        h.onEachTick(() -> {
+            int tick = ++elapsed[0];
+            if (blockedCast.commandTestRunning()) blockedCast.tick();
+            if (interruptCast.commandTestRunning()) interruptCast.tick();
+            h.assertTrue(hidden.getVehicle() == null && blocked.position().distanceToSqr(center) < .0001
+                    && hidden.getPersistentData().getLong("ShenronImmortalHits") == 0, "solid wall prevents contact and damage");
+            if (tick == 15) {
+                h.assertTrue(passenger.getVehicle() == interrupt && passenger.getY() > center.y + .4,
+                        "unobstructed victim is lifted at the hand before interruption");
+                interrupt.configurePhaseForCommand(2, null);
+            }
+            if (tick == 21) {
+                h.assertTrue(passenger.getVehicle() == null && !passenger.isNoGravity() && interrupt.throatGrabAge(0) < 0,
+                        "phase change clears the grab without leaving an abnormal physics flag");
+                blockedCast.stop();
+                interruptCast.stop();
+                for (var entity : List.of(blocked, hidden, interrupt, passenger)) entity.discard();
+                h.succeed();
+            }
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=100)
     public static void multiplayerLifecycle(GameTestHelper h)throws Exception {
         BlockPos at=h.absolutePos(new BlockPos(603,100,3));platform(h,at,15);

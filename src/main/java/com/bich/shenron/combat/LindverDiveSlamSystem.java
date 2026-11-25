@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.entity.LindverEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -172,6 +175,7 @@ public final class LindverDiveSlamSystem {
 
     private static void impact(ServerLevel level, LindverEntity caster,
                                LivingEntity target, Vec3 landing) {
+        ArenaResonance.impact(caster, ArenaResonanceProfile.LINDVER_DIVE_SLAM, landing);
         // This burst is purely cosmetic for bystanders: the selected victim
         // must still be inside the LOCKED area at the instant Lindver lands.
         level.sendParticles(ParticleTypes.EXPLOSION, landing.x, landing.y + 0.2D,

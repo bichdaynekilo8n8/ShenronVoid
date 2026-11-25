@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.particle.AbyssSlashOptions;
 import com.bich.shenron.particle.VoidPulseOptions;
@@ -262,6 +265,8 @@ public final class ShenronPhase1ProjectileSystem {
                         boss, victim, 12.0D, 0.10D, 12.0D, 0.05D)
                         : ShenronCombatDamage.hitPhase1Magic(boss, victim, 4.0D, 0.02D);
                 if (!shots.contains(shot)) return;
+                ArenaResonance.impact(boss, shot.slash ? ArenaResonanceProfile.INHERITED_SLASH
+                        : ArenaResonanceProfile.PHASE_ONE_ORBS, contact);
                 if (shot.slash) shot.hitEntities.add(victim.getUUID());
                 if (landed) boss.markSilverAfterglow(victim,
                         shot.slash ? 48 : 36, shot.slash ? 0.8F : 0.6F);
@@ -295,8 +300,11 @@ public final class ShenronPhase1ProjectileSystem {
                 emitVoidPulseVisual(level, shot, end, blocked);
             }
 
-            if (blocked) shots.remove(shot);
-            else shot.position = next;
+            if (blocked) {
+                ArenaResonance.impact(boss, shot.slash ? ArenaResonanceProfile.INHERITED_SLASH
+                        : ArenaResonanceProfile.PHASE_ONE_ORBS, end);
+                shots.remove(shot);
+            } else shot.position = next;
         }
     }
 

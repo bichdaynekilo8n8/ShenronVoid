@@ -1,6 +1,10 @@
 {
   "item.shenronvoid.shattered_void_sigil": "Shattered Void Sigil",
-  "message.shenronvoid.covenant.hint": "Hold use for 3 seconds with the Shattered Void Sigil aimed at the altar core.",
+  "message.shenronvoid.covenant.hint": "Use the Sigil on the altar core to insert it. With empty hands, use to retrieve it or hold Sneak + Use to charge.",
+  "message.shenronvoid.covenant.inserted": "Sigil inserted. Use with empty hands to retrieve it, or hold Sneak + Use to charge for 3 seconds.",
+  "message.shenronvoid.covenant.inventory_full": "Free an inventory slot to receive the Sigil.",
+  "message.shenronvoid.covenant.refund_pending": "Your Sigil will be returned when you have an inventory slot.",
+  "message.shenronvoid.covenant.refunded": "The altar returned your Sigil.",
   "message.shenronvoid.covenant.started": "The Shattered Covenant has begun.",
   "message.shenronvoid.covenant.busy": "The altar already has a ritual or an encounter.",
   "message.shenronvoid.covenant.blocked": "The altar core needs a clear space for Shenron.",

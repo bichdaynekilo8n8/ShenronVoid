@@ -1,5 +1,8 @@
 package com.bich.shenron.entity;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.combat.ShenronSwordCastSupport;
 import com.bich.shenron.combat.ShenronSwordRules;
 import com.bich.shenron.combat.ShenronSwordEffects;
@@ -113,6 +116,7 @@ public final class ShenronGiantShadowEntity extends Entity implements GeoEntity,
                 ShenronShadowRules.GIANT_SCALE,age,floorPixels(),ShenronShadowRules.MULTIPLIER);
         if(!impacted && age>=ShenronSwordRules.IMPACT) {
             impacted=true;
+            ArenaResonance.impact(caster, ArenaResonanceProfile.GIANT_SHADOW, contact.point());
             ShenronSwordCastSupport.impact(level,caster,anchor,facing,ShenronShadowRules.MULTIPLIER);
             ShenronSwordEffects.impact(level,anchor,facing,ShenronShadowRules.GIANT_SCALE,
                     ShenronShadowRules.MULTIPLIER,contact);

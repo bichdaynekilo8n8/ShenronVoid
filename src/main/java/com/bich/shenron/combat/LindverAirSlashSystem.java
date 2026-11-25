@@ -2,8 +2,6 @@ package com.bich.shenron.combat;
 
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.LindverEntity;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
@@ -11,13 +9,14 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
-import org.joml.Vector3f;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Lindver Skill 2: a fast, straight, non-homing air slash.
@@ -25,8 +24,7 @@ import org.joml.Vector3f;
  * One slash strikes the first enemy on its flight path for physical damage:
  * 50 + 15% of the victim's missing health at the precise impact tick.
  *
- * Server-side NBT state survives save/reload; hit detection sweeps the entire
- * travelled segment each tick to avoid tunnelling through fast-moving targets.
+ * The server sweeps the blade volume each tick. The client draws confirmed segments.
  */
 @EventBusSubscriber(modid = ShenronMod.MODID)
 public final class LindverAirSlashSystem {
@@ -36,7 +34,16 @@ public final class LindverAirSlashSystem {
     private static final double SPEED_PER_TICK = 4.0D;
     private static final int MAX_FLIGHT_TICKS = 24;
     private static final double TARGET_SELECTION_RANGE = 64.0D;
-    private static final double BLADE_RADIUS = 0.72D;
+    public static final double RELEASE_TICK = 7.0D;
+    public static final double BLADE_RADIUS = 0.72D;
+    public static final double BLADE_CHORD = 0.31D;
+    public static final double BLADE_DEPTH = 0.18D;
+    private static final double VIEW_RADIUS = 96;
+    private static final double CHUNK_MARGIN = 1.0D;
+    // Air Slash clip at 0.218 s: grip-mounted Weapen at HELD_SCALE in model blocks.
+    // The blade point is 78% of the native tip distance from BladeLocator.
+    private static final Vec3 RELEASE_POINT = new Vec3(1.230420D, 1.430188D, -1.335836D);
+    private static final Vec3 RELEASE_AXIS = new Vec3(2.098893D, -0.288507D, -0.726535D).normalize();
     private static final String SHOT_KEY = "ShenronVoidLindverAirSlash";
     private static final String X = "X";
     private static final String Y = "Y";
@@ -44,12 +51,8 @@ public final class LindverAirSlashSystem {
     private static final String DX = "DX";
     private static final String DY = "DY";
     private static final String DZ = "DZ";
+    private static final String YAW = "Yaw";
     private static final String AGE = "Age";
-    private static final DustParticleOptions SILVER =
-            new DustParticleOptions(new Vector3f(0.82F, 0.91F, 1.0F), 1.45F);
-    private static final DustParticleOptions VIOLET =
-            new DustParticleOptions(new Vector3f(0.62F, 0.30F, 0.96F), 1.25F);
-
     private LindverAirSlashSystem() {}
 
     public static int selectionWeight(ServerLevel level, LindverEntity lindver,
@@ -62,37 +65,65 @@ public final class LindverAirSlashSystem {
                 ? SKILL_TWO_WEIGHT : 0;
     }
 
-    /** Launch point at the polearm's forward side, not below the boss. */
-    private static Vec3 launchOrigin(LindverEntity lindver, Vec3 direction) {
-        return new Vec3(lindver.getX(),
-                lindver.getY() + lindver.getBbHeight() * 0.60D, lindver.getZ())
-                .add(direction.scale(Math.max(0.75D, lindver.getBbWidth() * 0.62D)));
+    /** Reuse the authored wind-up and first forward cut, timed to the server release. */
+    public static double clipTick(double elapsed) {
+        if (elapsed < 4) return Mth.lerp(elapsed / 4, 1.60D, 3.20D);
+        if (elapsed < RELEASE_TICK) return Mth.lerp((elapsed - 4) / 3, 3.20D, 4.36D);
+        return Mth.lerp(Mth.clamp((elapsed - RELEASE_TICK) / 4, 0, 1), 4.36D, 6.0D);
     }
 
-    /** Only called at cast/early telegraph. Never tracks after aim is locked. */
-    public static Vec3 computeLockedDirection(LindverEntity lindver, LivingEntity target) {
-        Vec3 from = new Vec3(lindver.getX(),
-                lindver.getY() + lindver.getBbHeight() * 0.60D, lindver.getZ());
+    private static Vec3 launchOrigin(LindverEntity lindver, float yaw) {
+        return lindver.position().add(modelToWorld(RELEASE_POINT, yaw).scale(lindver.getScale()));
+    }
+
+    private static Vec3 modelToWorld(Vec3 vector, float yaw) {
+        return vector.yRot((180.0F - yaw) * Mth.DEG_TO_RAD);
+    }
+
+    /** Aim settles during the existing wind-up and stays locked after that. */
+    public record Aim(float yaw, Vec3 direction) {}
+
+    public static Aim computeAim(LindverEntity lindver, LivingEntity target, float fallbackYaw) {
         Vec3 motion = target.getDeltaMovement();
-        Vec3 lead = new Vec3(motion.x * 2.0D, motion.y * 1.0D, motion.z * 2.0D);
+        Vec3 lead = new Vec3(motion.x * 2.0D, motion.y, motion.z * 2.0D);
         if (lead.lengthSqr() > 1.44D) lead = lead.normalize().scale(1.2D);
-        Vec3 delta = target.getBoundingBox().getCenter().add(lead).subtract(from);
-        if (delta.lengthSqr() < 0.01D) return lindver.getLookAngle().normalize();
-        return delta.normalize();
+        Vec3 predicted = target.getBoundingBox().getCenter().add(lead);
+        Vec3 offset = predicted.subtract(lindver.position());
+        double range = offset.horizontalDistance();
+        double scale = lindver.getScale();
+        float yaw = fallbackYaw;
+        if (range > 0.05D) {
+            double bearing = Math.atan2(-offset.x, offset.z);
+            // Rotate the stance so the offset sword and the aim share a horizontal bearing.
+            double correction = Math.asin(Mth.clamp(RELEASE_POINT.x * scale / range, 0, 0.95D));
+            yaw = (float) Math.toDegrees(bearing - correction);
+        }
+        Vec3 delta = predicted.subtract(launchOrigin(lindver, yaw));
+        Vec3 forward = modelToWorld(new Vec3(0, 0, -1), yaw);
+        double travel = delta.dot(forward);
+        if (travel <= 0.15D) {
+            // A point inside the blade's overhang must never make the cut travel backwards.
+            travel = 0.5D;
+        }
+        return new Aim(yaw, forward.scale(travel).add(0, delta.y, 0).normalize());
     }
 
-    /** Server-authoritative projectile creation from an already locked vector. */
-    public static void launch(ServerLevel level, LindverEntity lindver, Vec3 lockedDirection) {
+    public static void launch(ServerLevel level, LindverEntity lindver, Vec3 lockedDirection, float yaw) {
         if (!lindver.isAlive() || lindver.level() != level || ShenronStunHandler.isStunned(lindver)
                 || !LindverEarlySkillRules.validVector(lockedDirection.x, lockedDirection.y, lockedDirection.z)
-                || lockedDirection.lengthSqr() < 0.01D
-                || lindver.getPersistentData().contains(SHOT_KEY, Tag.TAG_COMPOUND)) return;
+                || lockedDirection.lengthSqr() < 0.01D || hasPendingEffects(lindver)) return;
         Vec3 direction = lockedDirection.normalize();
-        Vec3 origin = launchOrigin(lindver, direction);
-        Vec3 chest = new Vec3(lindver.getX(), lindver.getY() + lindver.getBbHeight() * 0.60D, lindver.getZ());
-        if (!LindverEarlySkillLifecycle.loaded(level, chest, origin, BLADE_RADIUS)
-                || level.clip(new ClipContext(chest, origin, ClipContext.Block.COLLIDER,
-                        ClipContext.Fluid.NONE, lindver)).getType() != HitResult.Type.MISS) return;
+        Vec3 span = bladeSpan(direction, yaw);
+        Vec3 origin = launchOrigin(lindver, yaw);
+        Vec3 chest = lindver.position().add(0, lindver.getBbHeight() * 0.60D, 0);
+        if (!LindverEarlySkillLifecycle.loaded(level, chest, origin, CHUNK_MARGIN)) return;
+        HitResult obstruction = level.clip(new ClipContext(chest, origin, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, lindver));
+        if (obstruction.getType() != HitResult.Type.MISS) {
+            sendSegment(level, lindver, 0, obstruction.getLocation(), direction, span, 0, true);
+            return;
+        }
+
         CompoundTag shot = new CompoundTag();
         shot.putDouble(X, origin.x);
         shot.putDouble(Y, origin.y);
@@ -100,17 +131,22 @@ public final class LindverAirSlashSystem {
         shot.putDouble(DX, direction.x);
         shot.putDouble(DY, direction.y);
         shot.putDouble(DZ, direction.z);
+        shot.putFloat(YAW, yaw);
         shot.putInt(AGE, 0);
         lindver.getPersistentData().put(SHOT_KEY, shot);
-        LindverCombatController.recordNativeRelease(lindver,2);
-
+        LindverCombatController.recordNativeRelease(lindver, 2);
         level.playSound(null, lindver.getX(), lindver.getY(), lindver.getZ(),
                 SoundEvents.TRIDENT_THROW, SoundSource.HOSTILE, 1.4F, 0.78F);
-        level.sendParticles(ParticleTypes.SWEEP_ATTACK,
-                origin.x, origin.y, origin.z, 6,
-                0.25D, 0.25D, 0.25D, 0.025D);
-        level.sendParticles(SILVER, origin.x, origin.y, origin.z, 24,
-                0.4D, 0.4D, 0.4D, 0.05D);
+    }
+
+    private static Vec3 bladeSpan(Vec3 direction, float yaw) {
+        Vec3 blade = modelToWorld(RELEASE_AXIS, yaw);
+        Vec3 span = blade.subtract(direction.scale(blade.dot(direction)));
+        if (span.lengthSqr() < 0.01D) {
+            Vec3 sideways = modelToWorld(new Vec3(1, 0, 0), yaw);
+            span = sideways.subtract(direction.scale(sideways.dot(direction)));
+        }
+        return span.normalize();
     }
 
     public static boolean hasPendingEffects(LindverEntity boss) {
@@ -146,67 +182,58 @@ public final class LindverAirSlashSystem {
             return;
         }
         Vec3 to = from.add(velocity.scale(SPEED_PER_TICK * lindver.getAccelerationMultiplier()));
+        Vec3 span = bladeSpan(velocity, shot.contains(YAW, Tag.TAG_FLOAT)
+                ? shot.getFloat(YAW) : lindver.yBodyRot);
 
-        if (!LindverEarlySkillLifecycle.loaded(level, from, to, BLADE_RADIUS)) {
+        if (!LindverEarlySkillLifecycle.loaded(level, from, to, CHUNK_MARGIN)) {
             clear(lindver);
             return;
         }
-        // Block collision first: do not damage a target standing behind walls.
-        HitResult wall = level.clip(new ClipContext(from, to,
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, lindver));
-        Vec3 stop = wall.getType() == HitResult.Type.MISS ? to : wall.getLocation();
-        double maxHitDistanceSq = from.distanceToSqr(stop);
+
+        Vec3 extents = bladeExtents(velocity, span);
+        AABB search = new AABB(from, to).inflate(extents.x, extents.y, extents.z);
+        Vec3 stop = to;
+        double wallDistance = Double.POSITIVE_INFINITY;
+        for (var shape : level.getBlockCollisions(lindver, search.inflate(1e-6D))) {
+            for (AABB block : shape.toAabbs()) {
+                Vec3 point = contact(block, from, to, extents);
+                if (point != null && from.distanceToSqr(point) < wallDistance) {
+                    stop = point;
+                    wallDistance = from.distanceToSqr(point);
+                }
+            }
+        }
 
         LivingEntity hitEntity = null;
-        Vec3 hitPoint = null;
-        double nearestSq = maxHitDistanceSq + 0.00001D;
-        AABB search = new AABB(from, stop).inflate(BLADE_RADIUS + 0.75D);
+        Vec3 hitPoint = stop;
+        double nearestSq = wallDistance;
         for (LivingEntity candidate : level.getEntitiesOfClass(LivingEntity.class, search,
                 entity -> LindverTacticalAI.isEnemy(level, lindver, entity))) {
-            // Inflated slash width must never let the attack clip through walls.
-            HitResult occlusion = level.clip(new ClipContext(from,
-                    candidate.getBoundingBox().getCenter(),
+            Vec3 point = contact(candidate.getBoundingBox(), from, to, extents);
+            if (point == null || from.distanceToSqr(point) >= nearestSq) continue;
+            // A target beside the blade can still have cover between its body and the cut.
+            HitResult cover = level.clip(new ClipContext(point, candidate.getBoundingBox().getCenter(),
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, lindver));
-            if (occlusion.getType() != HitResult.Type.MISS) continue;
-            AABB collider = candidate.getBoundingBox().inflate(BLADE_RADIUS);
-            Vec3 point = collider.contains(from) ? from : collider.clip(from, stop).orElse(null);
-            if (point == null) continue;
-            double distanceSq = from.distanceToSqr(point);
-            if (distanceSq < nearestSq) {
-                nearestSq = distanceSq;
-                hitEntity = candidate;
-                hitPoint = point;
-            }
+            if (cover.getType() != HitResult.Type.MISS) continue;
+            nearestSq = from.distanceToSqr(point);
+            hitEntity = candidate;
+            hitPoint = point;
         }
 
-        Vec3 visualStop = hitPoint != null ? hitPoint : stop;
-        drawTravellingSlash(level, from, visualStop, velocity);
-        if (hitEntity != null) {
-            double missing = Math.max(0.0D,
-                    hitEntity.getMaxHealth() - hitEntity.getHealth());
-            float amount = (float) Math.min(Float.MAX_VALUE,
-                    BASE_DAMAGE + missing * MISSING_HEALTH_RATIO);
-            if (Float.isFinite(amount) && amount > 0.0F
-                    && LindverCombatController.dealAttributedPhysicalDamage(
-                            lindver, hitEntity, amount)) {
-                LindverRageSystem.onSkillHit(lindver);
-                level.sendParticles(ParticleTypes.CRIT,
-                        hitPoint.x, hitPoint.y, hitPoint.z, 26,
-                        0.55D, 0.45D, 0.55D, 0.14D);
-                level.sendParticles(ParticleTypes.SWEEP_ATTACK,
-                        hitPoint.x, hitPoint.y, hitPoint.z, 8,
-                        0.35D, 0.5D, 0.35D, 0.03D);
-                level.playSound(null, hitPoint.x, hitPoint.y, hitPoint.z,
-                        SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.HOSTILE, 1.3F, 0.88F);
+        boolean impact = hitEntity != null || wallDistance != Double.POSITIVE_INFINITY;
+        sendSegment(level, lindver, age, from, velocity, span, from.distanceTo(hitPoint), impact);
+        if (impact) {
+            clear(lindver);
+            if (hitEntity != null) {
+                double missing = Math.max(0.0D, hitEntity.getMaxHealth() - hitEntity.getHealth());
+                float amount = (float) Math.min(Float.MAX_VALUE, BASE_DAMAGE + missing * MISSING_HEALTH_RATIO);
+                if (Float.isFinite(amount) && amount > 0.0F
+                        && LindverCombatController.dealAttributedPhysicalDamage(lindver, hitEntity, amount)) {
+                    LindverRageSystem.onSkillHit(lindver);
+                    level.playSound(null, hitPoint.x, hitPoint.y, hitPoint.z,
+                            SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.HOSTILE, 1.3F, 0.88F);
+                }
             }
-            data.remove(SHOT_KEY); // Single-target impact: no repeat hits.
-            return;
-        }
-        if (wall.getType() != HitResult.Type.MISS) {
-            level.sendParticles(ParticleTypes.CLOUD,
-                    stop.x, stop.y, stop.z, 11,
-                    0.25D, 0.25D, 0.25D, 0.02D);
-            data.remove(SHOT_KEY);
             return;
         }
 
@@ -214,26 +241,27 @@ public final class LindverAirSlashSystem {
         shot.putDouble(Y, to.y);
         shot.putDouble(Z, to.z);
         shot.putInt(AGE, age + 1);
-        data.put(SHOT_KEY, shot);
     }
 
-    private static void drawTravellingSlash(ServerLevel level, Vec3 from,
-                                             Vec3 to, Vec3 direction) {
-        Vec3 side = new Vec3(-direction.z, 0.0D, direction.x);
-        if (side.lengthSqr() < 0.01D) side = new Vec3(1.0D, 0.0D, 0.0D);
-        else side = side.normalize();
-        for (int i = 0; i < 5; i++) {
-            Vec3 point = from.lerp(to, (i + 1) / 5.0D);
-            level.sendParticles(ParticleTypes.SWEEP_ATTACK,
-                    point.x, point.y, point.z, 1, 0.05D, 0.05D, 0.05D, 0.0D);
-            level.sendParticles(SILVER, point.x, point.y, point.z,
-                    2, 0.13D, 0.13D, 0.13D, 0.02D);
-            Vec3 left = point.add(side.scale(0.56D));
-            Vec3 right = point.subtract(side.scale(0.56D));
-            level.sendParticles(VIOLET, left.x, left.y, left.z,
-                    1, 0.06D, 0.06D, 0.06D, 0.0D);
-            level.sendParticles(ParticleTypes.END_ROD, right.x, right.y, right.z,
-                    1, 0.06D, 0.06D, 0.06D, 0.01D);
-        }
+    private static Vec3 bladeExtents(Vec3 forward, Vec3 span) {
+        Vec3 normal = forward.cross(span);
+        return new Vec3(
+                Math.abs(span.x) * BLADE_RADIUS + Math.abs(forward.x) * BLADE_CHORD + Math.abs(normal.x) * BLADE_DEPTH,
+                Math.abs(span.y) * BLADE_RADIUS + Math.abs(forward.y) * BLADE_CHORD + Math.abs(normal.y) * BLADE_DEPTH,
+                Math.abs(span.z) * BLADE_RADIUS + Math.abs(forward.z) * BLADE_CHORD + Math.abs(normal.z) * BLADE_DEPTH);
+    }
+
+    private static Vec3 contact(AABB box, Vec3 from, Vec3 to, Vec3 extents) {
+        AABB expanded = box.inflate(extents.x, extents.y, extents.z);
+        // AABB.clip finds entry surfaces; explicitly include an initial overlap.
+        return expanded.contains(from) ? from : expanded.clip(from, to).orElse(null);
+    }
+
+    private static void sendSegment(ServerLevel level, LindverEntity caster, int age,
+                                    Vec3 from, Vec3 forward, Vec3 span, double distance, boolean impact) {
+        Vec3 middle = from.add(forward.scale(distance * 0.5D));
+        PacketDistributor.sendToPlayersNear(level, null, middle.x, middle.y, middle.z, VIEW_RADIUS,
+                new LindverAirSlashPacket(level.dimension().location(), caster.getId(), age,
+                        from, forward, span, (float) distance, impact));
     }
 }

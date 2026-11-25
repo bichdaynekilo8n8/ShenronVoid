@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverMagicSwordEntity;
 import net.minecraft.core.BlockPos;
@@ -200,6 +203,7 @@ public final class LindverSwordStormSystem {
             if(LindverTacticalAI.adaptive(caster))future=target.getBoundingBox().getCenter().add(LindverTacticalAI.boundedLead(target,2));
             Vec3 direction = future.subtract(sword.position());
             if (sword.launch(direction)) {
+                ArenaResonance.impact(caster, ArenaResonanceProfile.LINDVER_SWORD_STORM, sword.position());
                 LindverCombatController.recordNativeRelease(caster,5);
                 level.sendParticles(ParticleTypes.END_ROD,
                         sword.getX(), sword.getY(), sword.getZ(),

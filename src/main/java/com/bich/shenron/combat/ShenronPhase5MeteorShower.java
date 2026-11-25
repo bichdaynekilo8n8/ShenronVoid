@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.particle.DarkMeteorOptions;
 import net.minecraft.core.BlockPos;
@@ -155,6 +158,7 @@ public final class ShenronPhase5MeteorShower {
     }
 
     private static void impact(ServerLevel level, ShenronBossEntity boss, Vec3 point) {
+        ArenaResonance.impact(boss, ArenaResonanceProfile.METEOR_SHOWER, point);
         visual(level, point, DarkMeteorOptions.IMPACT);
         level.sendParticles(ParticleTypes.EXPLOSION, point.x, point.y + 0.6D, point.z,
                 2, 0.7D, 0.4D, 0.7D, 0);

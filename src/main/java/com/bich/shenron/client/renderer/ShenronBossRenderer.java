@@ -36,7 +36,7 @@ public class ShenronBossRenderer
     public boolean shouldRender(ShenronBossEntity entity, Frustum frustum,
                                 double cameraX, double cameraY, double cameraZ) {
         if (entity.isCovenantSummoning()) return entity.distanceToSqr(cameraX, cameraY, cameraZ) <= 112 * 112
-                && frustum.isVisible(entity.getBoundingBox().inflate(3, CovenantTimeline.RIFT_HEIGHT, 3));
+                && frustum.isVisible(entity.getBoundingBox().inflate(5, CovenantTimeline.RIFT_HEIGHT, 5));
         if (entity.isPhase4() && !entity.isPhaseFourSummoning()) return false;
         if(entity.isPhaseFourSummoning()){
             var body=entity.getInvocationBody();var site=entity.getInvocationGround();
@@ -75,8 +75,9 @@ public class ShenronBossRenderer
     protected void applyRotations(ShenronBossEntity entity, PoseStack poseStack,
                                   float ageInTicks, float rotationYaw,
                                   float partialTick, float nativeScale) {
-        if (entity.isCovenantSummoning()) poseStack.translate(0, CovenantTimeline.descent(entity.covenantAge(partialTick)), 0);
         if(entity.scytheAge(0)>=0&&entity.scytheAge(0)<148)rotationYaw=entity.getScytheYaw();
+        if (entity.throatGrabAge(0) >= 0 && entity.throatGrabAge(0) < com.bich.shenron.combat.ThroatGrabPose.DURATION)
+            rotationYaw = net.minecraft.util.Mth.rotLerp(partialTick, entity.yRotO, entity.getYRot());
         var sword=com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(entity);
         if(sword!=null)rotationYaw=sword.getFacingYaw();
         if (entity.isDeathCinematic()) {
@@ -88,6 +89,14 @@ public class ShenronBossRenderer
         }
         super.applyRotations(entity, poseStack, ageInTicks, rotationYaw,
                 partialTick, nativeScale);
+    }
+
+    @Override
+    public net.minecraft.world.phys.Vec3 getRenderOffset(ShenronBossEntity entity, float partial) {
+        if (entity.isCovenantSummoning())
+            return CovenantTimeline.arrivalOffset(entity.covenantAge(partial),
+                    net.minecraft.util.Mth.rotLerp(partial, entity.yBodyRotO, entity.yBodyRot));
+        return super.getRenderOffset(entity, partial);
     }
 
     @Override
@@ -287,6 +296,7 @@ public class ShenronBossRenderer
         ordinaryShadowRadius=this.shadowRadius;
 
         this.withScale(1.2F, 1.2F);
+        this.addRenderLayer(new com.bich.shenron.client.renderer.layer.CovenantGripLayer(this, deferredBoneRender));
         silverVfx=new com.bich.shenron.client.renderer.layer.SilverAwakeningVfx(this,deferredBoneRender);
         this.addRenderLayer(silverVfx);
         invocationAnchors=new com.bich.shenron.client.renderer.layer.InvocationAnchorLayer<>(this,deferredBoneRender);

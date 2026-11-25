@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ai.ShenronPhase2CombatGoal;
 import com.bich.shenron.registry.ModDamageTypes;
@@ -98,6 +101,10 @@ public final class ShenronScythe {
         }
         if(state.armed&&age>=CHARGE&&state.last<SWING_END){
             if(state.last<CHARGE)ShenronPhase2CombatGoal.nativeReleased(boss,"ABYSS_SCYTHE");
+            if (state.last < CHARGE + 8 && age >= CHARGE + 8) {
+                ArenaResonance.impact(boss, ArenaResonanceProfile.ABYSS_SCYTHE,
+                        sample(boss, state, CHARGE + 8).world(ScythePose.TIP));
+            }
             if(!sweep(boss,state,level,Math.max(CHARGE,state.last),Math.min(SWING_END,age)))return 0;
         }
         state.last=age;return END-age;

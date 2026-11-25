@@ -1,7 +1,9 @@
 package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.client.model.LindverGeoModel;
+import com.bich.shenron.combat.LindverEarlySkillRules;
 import com.bich.shenron.entity.LindverEntity;
+import com.bich.shenron.entity.LindverWeaponDefinition;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -26,6 +28,10 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
     @Override
     protected void applyRotations(LindverEntity entity, PoseStack poseStack,
                                   float ageInTicks, float yaw, float partialTick, float scale) {
+        if (entity.getEarlySkillPose() == LindverEarlySkillRules.POSE_AIR_SLASH && entity.isAlive()) {
+            super.applyRotations(entity, poseStack, ageInTicks, entity.getVisualAirSlashYaw(partialTick), partialTick, scale);
+            return;
+        }
         if (entity.getUltimateLaserPhase() != 0 && !entity.isDeadOrDying()) {
             var direction = entity.getVisualUltimateLaserDirection(partialTick);
             float aimYaw = (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
@@ -106,6 +112,11 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
         } catch(RuntimeException|Error error){invocationDeferred.discard();throw error;}
         finally{poseStack.popPose();}
         invocationDeferred.flush();
+        if (entity.getEarlySkillPose() == LindverEarlySkillRules.POSE_AIR_SLASH) {
+            var weapon = getGeoModel().getAnimationProcessor()
+                    .getBone(LindverWeaponDefinition.ROOT_BONE);
+            LindverAirSlashRenderer.charge(entity, partialTick, weapon, modelRenderTranslations, poseStack, buffers);
+        }
         LindverUltimateLaserRenderer.render(entity, partialTick, poseStack, buffers);
         if (entity.isPhaseFourFarewell())
             ShenronSovereignRenderer.renderFarewell(entity, partialTick, poseStack, buffers);

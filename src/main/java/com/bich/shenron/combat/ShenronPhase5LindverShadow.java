@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.world.altar.AltarEncounter;
 
 import com.bich.shenron.entity.LindverEntity;
@@ -128,6 +131,7 @@ public final class ShenronPhase5LindverShadow {
         if (!ShenronShadowRules.isLindverAttack(selected)) return false;
         shade.getPersistentData().putInt(SELECTED, selected);
         if (!level.addFreshEntity(AltarEncounter.inherit(owner, shade))) return false;
+        ArenaResonance.impact(owner, ArenaResonanceProfile.LINDVER_SHADOW, shade.position());
         state.putUUID(OWNER_ACTIVE, shade.getUUID());
         state.putLong("ShenronVoidP5ShadowActiveUntil", level.getGameTime() + MAX_WORLD_LIFETIME + 20);
         emit(level, shade.position().add(0, 1.0D, 0), true);

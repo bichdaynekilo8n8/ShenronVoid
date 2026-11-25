@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.entity.ShenronBossEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.*;
@@ -57,6 +60,7 @@ public final class CelestialAnnihilation {
         CelestialTerrain.get(level).enqueue(s.owner,s.center,com.bich.shenron.world.altar.AltarEncounter.bound(boss)?level:null);
         com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(boss,"CELESTIAL_ANNIHILATION");
         Vec3 center=Vec3.atCenterOf(s.center);
+        ArenaResonance.impact(boss, ArenaResonanceProfile.CELESTIAL_ANNIHILATION, center);
         PacketDistributor.sendToPlayersNear(level, null, center.x, center.y, center.z,
                 CelestialImpactPacket.VIEW_RADIUS, new CelestialImpactPacket(level.dimension().location(),
                         s.owner, s.center, s.start, level.getGameTime()));

@@ -1,10 +1,11 @@
 package com.bich.shenron.entity;
 
 import com.bich.shenron.registry.ModEntities;
-import com.bich.shenron.registry.ModParticles;
 import com.bich.shenron.combat.ShenronPhase3SkillSystem;
-import net.minecraft.core.particles.ParticleTypes;
+import com.bich.shenron.temporal.TemporalDominion;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -19,6 +20,12 @@ import java.util.UUID;
 public final class ShenronSilverTornadoEntity extends Entity {
     public static final int DURATION_TICKS = 600;
     private static final String OWNER_TAG = "ShenronTornadoOwner";
+    private static final EntityDataAccessor<Integer> HAZARD_AGE =
+            SynchedEntityData.defineId(ShenronSilverTornadoEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Long> CLOCK_TICK =
+            SynchedEntityData.defineId(ShenronSilverTornadoEntity.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Float> CLOCK_RATE =
+            SynchedEntityData.defineId(ShenronSilverTornadoEntity.class, EntityDataSerializers.FLOAT);
     private UUID ownerId;
 
     public ShenronSilverTornadoEntity(EntityType<? extends ShenronSilverTornadoEntity> type, Level level) {
@@ -31,12 +38,31 @@ public final class ShenronSilverTornadoEntity extends Entity {
         ShenronSilverTornadoEntity tornado = new ShenronSilverTornadoEntity(ModEntities.SILVER_TORNADO.get(), level);
         tornado.setPos(x, y, z);
         tornado.ownerId = owner.getUUID();
+        tornado.syncClock(0, TemporalDominion.rateAt(level, x, y, z), true);
         return tornado;
     }
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
-        // No extra synched fields: an instance always has the same lifespan.
+        builder.define(HAZARD_AGE, 0);
+        builder.define(CLOCK_TICK, 0L);
+        builder.define(CLOCK_RATE, 1.0F);
+    }
+
+    public void syncClock(int age, double rate, boolean checkpoint) {
+        float lastRate = entityData.get(CLOCK_RATE);
+        long now = level().getGameTime();
+        // Bound metadata traffic during the gradual Temporal Domain slowdown.
+        if (!checkpoint && now - entityData.get(CLOCK_TICK) < 20
+                && Math.abs(rate - lastRate) < 0.125 && (rate == 0) == (lastRate == 0)) return;
+        entityData.set(HAZARD_AGE, age);
+        entityData.set(CLOCK_TICK, now);
+        entityData.set(CLOCK_RATE, (float) rate);
+    }
+
+    public float visualAge(float partialTick) {
+        double elapsed = Math.clamp(level().getGameTime() - entityData.get(CLOCK_TICK) + partialTick, 0, 20);
+        return (float) Math.min(DURATION_TICKS - 0.01, entityData.get(HAZARD_AGE) + elapsed * entityData.get(CLOCK_RATE));
     }
 
     @Override
@@ -61,43 +87,6 @@ public final class ShenronSilverTornadoEntity extends Entity {
                     || !ShenronPhase3SkillSystem.ownsTornadoVisual(boss, getUUID())) {
                 discard();
                 return;
-            }
-        }
-        if (tickCount >= DURATION_TICKS) {
-            if (!level().isClientSide) discard();
-            return;
-        }
-        if (level().isClientSide) {
-            // Only this visual entity emits continuous motes. The gameplay
-            // hazard remains server-authoritative and lasts exactly 600 ticks.
-            float visibility = Math.min(1.0F, Math.min(
-                    tickCount / 20.0F, (DURATION_TICKS - tickCount) / 20.0F));
-            if (visibility <= 0.0F) return;
-            if (tickCount % 4 == 0) {
-                double angle = tickCount * 0.172D + random.nextDouble() * Math.PI * 2.0D;
-                double height = 0.5D + random.nextDouble() * 8.9D;
-                double radius = (0.57D + height * 0.235D) * visibility;
-                level().addParticle(ModParticles.STORM_TRAIL.get(),
-                        getX(), getY(), getZ(), radius, height, angle);
-            }
-            if (tickCount % 7 == 0) {
-                double angle = tickCount * 0.15D + random.nextDouble() * Math.PI * 2.0D;
-                double height = random.nextDouble() * 9.2D;
-                double radius = (0.50D + height * 0.24D) * visibility;
-                level().addParticle(ModParticles.SANDSTORM_MIST.get(),
-                        getX() + Math.cos(angle) * radius, getY() + height,
-                        getZ() + Math.sin(angle) * radius,
-                        -Math.sin(angle) * 0.085D, 0.045D,
-                        Math.cos(angle) * 0.085D);
-            }
-            if (tickCount % 11 == 0) {
-                double height = 0.9D + random.nextDouble() * 8.1D;
-                double angle = tickCount * 0.18D + random.nextDouble() * Math.PI * 2.0D;
-                double radius = (0.50D + height * 0.22D) * visibility;
-                level().addParticle(ParticleTypes.END_ROD,
-                        getX() + Math.cos(angle) * radius, getY() + height,
-                        getZ() + Math.sin(angle) * radius,
-                        0.0D, 0.018D, 0.0D);
             }
         }
     }

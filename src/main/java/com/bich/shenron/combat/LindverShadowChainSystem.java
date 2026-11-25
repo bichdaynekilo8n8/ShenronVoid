@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverShadeEntity;
@@ -257,7 +260,12 @@ public final class LindverShadowChainSystem {
                                     LivingEntity target, int stage) {
         CompoundTag data = caster.getPersistentData();
         ListTag lines = data.getList(LINES, Tag.TAG_COMPOUND);
-        if(!lines.isEmpty())LindverCombatController.recordNativeRelease(caster,4);
+        if(!lines.isEmpty()) {
+            CompoundTag first = lines.getCompound(0);
+            ArenaResonance.impact(caster, ArenaResonanceProfile.LINDVER_SHADOW_CHAIN,
+                    new Vec3(first.getDouble(IX), first.getDouble(IY), first.getDouble(IZ)));
+            LindverCombatController.recordNativeRelease(caster,4);
+        }
         for (int i = 0; i < lines.size(); i++) {
             if (!LindverTacticalAI.isEnemy(level, caster, target)) break;
             CompoundTag line = lines.getCompound(i);

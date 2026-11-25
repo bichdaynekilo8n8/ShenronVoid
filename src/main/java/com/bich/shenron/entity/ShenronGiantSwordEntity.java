@@ -1,5 +1,8 @@
 package com.bich.shenron.entity;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.combat.EarthshatterRiders;
 import com.bich.shenron.combat.EarthshatterSurface;
 import com.bich.shenron.combat.EarthshatterWave;
@@ -160,11 +163,13 @@ public final class ShenronGiantSwordEntity extends Entity implements GeoEntity {
         if(contact==null||age<=ShenronSwordRules.LOCK) {
             contact=ShenronSwordCastSupport.contact(level,at,forward,scale);
             entityData.set(FLOOR,(float)contact.floorPixels());
+            if (age >= ShenronSwordRules.LOCK) ArenaResonance.aim(caster, ArenaResonanceProfile.GIANT_SWORD, contact.point());
         }
         if(age<ShenronSwordRules.IMPACT) ShenronSwordEffects.charge(level,at,forward,scale,age,floorPixels(),1);
         if(!isImpacted()&&age>=ShenronSwordRules.IMPACT) {
             entityData.set(IMPACTED,true); // Latch before callbacks, never a second damage scan.
             com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(caster,"GIANT_SWORD");
+            ArenaResonance.impact(caster, ArenaResonanceProfile.GIANT_SWORD, contact.point());
             ShenronSwordCastSupport.impact(level,caster,at,forward,1);
             boolean grounded = ShenronSwordCastSupport.hasGroundContact(level, contact);
             if (grounded) {

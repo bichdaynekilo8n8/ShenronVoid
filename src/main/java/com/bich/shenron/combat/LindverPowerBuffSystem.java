@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.LindverEntity;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -68,6 +71,7 @@ public final class LindverPowerBuffSystem {
         data.putLong(POSE_END_TAG, now + 12L);
         // Upper-body-only pose: the instant buff does not cancel ground locomotion.
         lindver.setEarlySkillPose(LindverEarlySkillRules.POSE_POWER);
+        ArenaResonance.instant(lindver, ArenaResonanceProfile.LINDVER_POWER_BUFF, lindver.position());
         LindverRageSystem.onSkillCast(lindver); // Every skill cast earns +2 Rage.
 
         double y = lindver.getY() + lindver.getBbHeight() * 0.55D;

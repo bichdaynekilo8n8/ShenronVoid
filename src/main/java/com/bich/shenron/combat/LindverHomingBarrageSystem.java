@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverHomingOrbEntity;
 import net.minecraft.core.BlockPos;
@@ -225,6 +228,7 @@ public final class LindverHomingBarrageSystem {
 
     private static void slam(ServerLevel level, LindverEntity caster,
                              LivingEntity target, Vec3 land, int cast) {
+        ArenaResonance.impact(caster, ArenaResonanceProfile.LINDVER_HOMING_BARRAGE, land);
         level.sendParticles(ParticleTypes.EXPLOSION, land.x, land.y + 0.3D, land.z,
                 8, 0.8D, 0.15D, 0.8D, 0.04D);
         level.sendParticles(VIOLET, land.x, land.y + 0.6D, land.z,

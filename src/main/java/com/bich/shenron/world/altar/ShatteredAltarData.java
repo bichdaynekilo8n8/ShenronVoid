@@ -6,13 +6,14 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.saveddata.SavedData;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** Generation receipts, not a repair scheduler. A generated chunk is never replayed on reload. */
+/** Generation receipts and the durable altar reservation, including its socket. */
 public final class ShatteredAltarData extends SavedData {
     private static final Factory<ShatteredAltarData> FACTORY=new Factory<>(ShatteredAltarData::new,ShatteredAltarData::load);
     private final Map<Long,Integer> versions=new HashMap<>();
@@ -20,11 +21,17 @@ public final class ShatteredAltarData extends SavedData {
     private UUID encounter;
     private BlockPos encounterPosition;
     private AltarCovenant.Ritual covenant;
+    private AltarSigil.Socket sigil;
     public static ShatteredAltarData get(ServerLevel level){return level.getDataStorage().computeIfAbsent(FACTORY,"shenronvoid_shattered_altar");}
     public int layoutVersion(){return layoutVersion;}
     UUID encounter(){return encounter;}
     BlockPos encounterPosition(){return encounterPosition;}
     AltarCovenant.Ritual covenant() { return covenant; }
+    AltarSigil.Socket sigil() { return sigil; }
+    void sigil(AltarSigil.Socket value) {
+        sigil = value;
+        setDirty();
+    }
     void covenant(AltarCovenant.Ritual ritual) {
         if (java.util.Objects.equals(covenant, ritual)) return;
         covenant = ritual;
@@ -53,6 +60,15 @@ public final class ShatteredAltarData extends SavedData {
         if (ritual.hasUUID("Id") && ritual.contains("Start", Tag.TAG_LONG))
             result.covenant = new AltarCovenant.Ritual(ritual.getUUID("Id"), ritual.getLong("Start"),
                     ritual.hasUUID("Player") ? ritual.getUUID("Player") : null, ritual.getFloat("Yaw"));
+        var socket = tag.getCompound("SigilSocket");
+        if (socket.hasUUID("Id") && socket.hasUUID("Depositor")) {
+            var stack = ItemStack.parseOptional(registries, socket.getCompound("Item"));
+            if (!stack.isEmpty()) {
+                result.sigil = new AltarSigil.Socket(socket.getUUID("Id"), socket.getUUID("Depositor"), stack,
+                        AltarSigil.StoredStage.read(socket.getString("Stage")), socket.getLong("Start"),
+                        socket.hasUUID("Activator") ? socket.getUUID("Activator") : null, socket.getFloat("Yaw"));
+            }
+        }
         var list=tag.getList("Chunks",Tag.TAG_COMPOUND);for(int i=0;i<list.size();i++){var entry=list.getCompound(i);
             int version=entry.getInt("Version");
             if(version>0)result.versions.put(entry.getLong("Chunk"),version);
@@ -72,6 +88,17 @@ public final class ShatteredAltarData extends SavedData {
             if (covenant.player() != null) ritual.putUUID("Player", covenant.player());
             ritual.putFloat("Yaw", covenant.yaw());
             tag.put("Covenant", ritual);
+        }
+        if (sigil != null) {
+            var socket = new CompoundTag();
+            socket.putUUID("Id", sigil.id());
+            socket.putUUID("Depositor", sigil.depositor());
+            socket.put("Item", sigil.stack().save(registries));
+            socket.putString("Stage", sigil.stage().name());
+            socket.putLong("Start", sigil.start());
+            if (sigil.activator() != null) socket.putUUID("Activator", sigil.activator());
+            socket.putFloat("Yaw", sigil.yaw());
+            tag.put("SigilSocket", socket);
         }
         var list=new ListTag();versions.forEach((key,version)->{var entry=new CompoundTag();entry.putLong("Chunk",key);entry.putInt("Version",version);list.add(entry);});
         tag.put("Chunks",list);return tag;

@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.world.altar.AltarEncounter;
 
 import com.bich.shenron.entity.ShenronBossEntity;
@@ -36,6 +39,7 @@ public final class ShenronPhase5GiantShadow {
         if (shadow == null) return false;
         shadow.initialize(owner, target);
         if (!level.addFreshEntity(AltarEncounter.inherit(owner, shadow))) return false;
+        ArenaResonance.impact(owner, ArenaResonanceProfile.GIANT_SHADOW, shadow.position());
         owner.getPersistentData().putUUID(ACTIVE, shadow.getUUID());
         owner.getPersistentData().putLong(UNTIL, level.getGameTime() + ShenronShadowRules.END_TICK + 20);
         return true;

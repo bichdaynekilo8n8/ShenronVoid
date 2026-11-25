@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.world.altar.AltarEncounter;
 
 import com.bich.shenron.entity.ShenronBossEntity;
@@ -294,7 +297,10 @@ public final class ShenronAbsoluteCommand {
                     else send(p, c, 60, AbsoluteCommandPacket.OBEYED);
                 } else if (now % 2 == 0) send(p, c, (int)(c.end - now), AbsoluteCommandPacket.COMMAND);
             }
-            if (now >= c.end) casts.remove(c.owner);
+            if (now >= c.end) {
+                ArenaResonance.impact(b, ArenaResonanceProfile.ABSOLUTE_COMMAND, b.position());
+                casts.remove(c.owner);
+            }
         }
         if (casts.isEmpty()) CASTS.remove(server);
     }

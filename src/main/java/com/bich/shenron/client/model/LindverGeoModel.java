@@ -1,6 +1,7 @@
 package com.bich.shenron.client.model;
 
 import com.bich.shenron.entity.LindverEntity;
+import com.bich.shenron.combat.LindverEarlySkillRules;
 import com.bich.shenron.combat.LindverMidSkillRules;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.model.GeoModel;
@@ -120,15 +121,15 @@ public final class LindverGeoModel extends GeoModel<LindverEntity> {
             }
         }
         // Weapen is an independent AllBody_Molang child in the original rig.
-        // During Skills 5/6 follow the animated grip, without reparenting the model
-        // or introducing a second held-weapon layer. The snapshot above restores
+        // During Air Slash and Skills 5/6 follow the animated grip. The snapshot above restores
         // the authored pose on the next frame/instance, including interruptions.
         int midPose = entity.getMidSkillPose();
         boolean weaponSkill = midPose == LindverMidSkillRules.STORM_RISE
                 || midPose == LindverMidSkillRules.STORM_HOVER
                 || midPose == LindverMidSkillRules.FALL_CHARGE
                 || midPose == LindverMidSkillRules.FALL_RELEASE;
-        if (weaponSkill && !entity.isPhaseFiveShadow() && !entity.isDeadOrDying() && !entity.isSummoning()
+        boolean airSlash = entity.getEarlySkillPose() == LindverEarlySkillRules.POSE_AIR_SLASH;
+        if ((airSlash || weaponSkill && !entity.isPhaseFiveShadow()) && !entity.isDeadOrDying() && !entity.isSummoning()
                 && entity.getUltimateLaserPhase() == 0 && entity.getLateSkillPose() == 0) {
             com.bich.shenron.client.animation.LindverWeaponPose.attach(
                     getAnimationProcessor().getBone(com.bich.shenron.entity.LindverWeaponDefinition.ROOT_BONE),

@@ -1,4 +1,12 @@
 {
+  "summoning_music": {
+    "sounds": [
+      {
+        "name": "shenronvoid:music/summoning_music",
+        "stream": true
+      }
+    ]
+  },
   "no_oxygen": {
     "subtitle": "subtitles.shenronvoid.no_oxygen",
     "sounds": [

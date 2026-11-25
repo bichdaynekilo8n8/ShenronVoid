@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.world.altar.AltarEffects;
 
 import com.bich.shenron.ShenronMod;
@@ -103,7 +106,6 @@ public final class LindverCombatController {
     private static final int ENDER_DRAGON_SHADOW_WEIGHT = 300;
     private static final int POWER_BUFF_WEIGHT = 260;
     private static final double GROUP_RECOVERY_TICKS = 20.0D;
-    private static final double AIR_SLASH_HIT_TICK = 7.0D;
     private static final double TARGET_PERIOD_TICKS = 10.0D;
     private static final double NORMAL_HIT_TICK = 7.0D;
     private static final double NORMAL_FINISH_TICK = 11.0D;
@@ -614,6 +616,7 @@ public final class LindverCombatController {
                 && (attacker != null || event.getSource().getDirectEntity() != null)
                 && lindver.getRandom().nextFloat() < 0.10F) {
             lindver.animateWingParry();
+            ArenaResonance.instant(lindver, ArenaResonanceProfile.LINDVER_WING_PARRY, lindver.position());
             level.sendParticles(ParticleTypes.CRIT,
                     lindver.getX(), lindver.getY() + lindver.getBbHeight() * 0.65D,
                     lindver.getZ(), 18, 0.95D, 0.8D, 0.95D, 0.08D);
@@ -1112,6 +1115,7 @@ public final class LindverCombatController {
         lindver.getNavigation().stop();
         lindver.setCombatAnimationActive(true);
         lindver.animateSpearStrike();
+        ArenaResonance.begin(lindver, ArenaResonanceProfile.LINDVER_SPEAR, target.position());
         LindverRageSystem.onSkillCast(lindver);
         } finally {
             int skill=getCurrentSkillId(lindver);
@@ -1143,6 +1147,10 @@ public final class LindverCombatController {
     }
 
     static void recordNativeRelease(LindverEntity boss,int skill){
+        if (skill == -1 || skill == 2 || skill == 3 || skill == 8 || skill == 13) {
+            Vec3 focus = boss.position().add(boss.getLookAngle().scale(1.5));
+            ArenaResonance.impact(boss, ArenaResonanceProfile.lindver(skill), focus);
+        }
         if(boss.level().isClientSide||!LindverTacticalAI.adaptive(boss))return;
         var data=boss.getPersistentData();
         String name=skill==-1?"MELEE":Integer.toString(skill);
@@ -1156,6 +1164,7 @@ public final class LindverCombatController {
 
     /** Called once by native channels when they release their owned state. */
     public static void recordNativeOutcome(LindverEntity boss,int skill,boolean completed){
+        ArenaResonance.finish(boss, ArenaResonanceProfile.lindver(skill), completed, 0);
         if(boss.level().isClientSide||boss.isPhaseFiveShadow()||com.bich.shenron.command.ForceSkillTest.active(boss))return;
         var data=boss.getPersistentData();var coverage=SkillCoverageData.load(data.getCompound(SkillCoverageData.TAG),boss.getUUID());
         String name=Integer.toString(skill);
@@ -1267,14 +1276,15 @@ public final class LindverCombatController {
         data.putLong(EARLY_CAST_DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(lindver) + 51L);
         data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
         data.putInt(ATTACK_MODE_TAG, ATTACK_AIR_SLASH);
+        ArenaResonance.begin(lindver, ArenaResonanceProfile.LINDVER_AIR_SLASH, target.position());
         data.putDouble(ATTACK_TIME_TAG, 0.0D);
         data.putFloat(ATTACK_FACING_TAG,
                 LindverTacticalAI.aimAt(lindver, target, 1.5D, true));
-        saveAirSlashDirection(data,
-                LindverAirSlashSystem.computeLockedDirection(lindver, target));
+        saveAirSlashAim(data, LindverAirSlashSystem.computeAim(lindver, target, data.getFloat(ATTACK_FACING_TAG)));
         data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
         lindver.getNavigation().stop();
         lindver.setCombatAnimationActive(true);
+        lindver.setAirSlashPose(0.0D, data.getFloat(ATTACK_FACING_TAG));
         lindver.setEarlySkillPose(LindverEarlySkillRules.POSE_AIR_SLASH);
         LindverRageSystem.onSkillCast(lindver);
     }
@@ -1286,6 +1296,7 @@ public final class LindverCombatController {
         data.putLong(EARLY_CAST_DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(lindver) + 101L);
         data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
         data.putInt(ATTACK_MODE_TAG, ATTACK_DRAGON_VOLLEY);
+        ArenaResonance.begin(lindver, ArenaResonanceProfile.LINDVER_DRAGON_VOLLEY, target.position());
         data.putDouble(ATTACK_TIME_TAG, 0.0D);
         data.putFloat(ATTACK_FACING_TAG,
                 LindverTacticalAI.aimAt(lindver, target, 1.5D, true));
@@ -1306,6 +1317,7 @@ public final class LindverCombatController {
         data.putLong(EARLY_CAST_DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(lindver) + 134L);
         data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
         data.putInt(ATTACK_MODE_TAG, ATTACK_SHADOW_CHAIN);
+        ArenaResonance.begin(lindver, ArenaResonanceProfile.LINDVER_SHADOW_CHAIN, target.position());
         data.putDouble(ATTACK_TIME_TAG, 0.0D);
         data.putFloat(ATTACK_FACING_TAG,
                 LindverTacticalAI.aimAt(lindver, target, 1.5D, true));
@@ -1322,6 +1334,7 @@ public final class LindverCombatController {
         data.putLong(MID_CAST_DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(lindver) + 144L);
         data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
         data.putInt(ATTACK_MODE_TAG, ATTACK_SWORD_STORM);
+        ArenaResonance.begin(lindver, ArenaResonanceProfile.LINDVER_SWORD_STORM, target.position());
         data.putDouble(ATTACK_TIME_TAG, 0.0D);
         data.putFloat(ATTACK_FACING_TAG,
                 LindverTacticalAI.aimAt(lindver, target, 1.5D, true));
@@ -1337,6 +1350,7 @@ public final class LindverCombatController {
         data.putLong(MID_CAST_DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(lindver) + 190L);
         data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
         data.putInt(ATTACK_MODE_TAG, ATTACK_FALLING_SWORD);
+        ArenaResonance.begin(lindver, ArenaResonanceProfile.LINDVER_FALLING_SWORD, target.position());
         data.putDouble(ATTACK_TIME_TAG, 0.0D);
         data.putFloat(ATTACK_FACING_TAG,
                 LindverTacticalAI.aimAt(lindver, target, 1.5D, true));
@@ -1352,6 +1366,7 @@ public final class LindverCombatController {
         data.putLong(MID_CAST_DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(lindver) + 76L);
         data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
         data.putInt(ATTACK_MODE_TAG, ATTACK_DIVE_SLAM);
+        ArenaResonance.begin(lindver, ArenaResonanceProfile.LINDVER_DIVE_SLAM, target.position());
         data.putDouble(ATTACK_TIME_TAG, 0.0D);
         data.putFloat(ATTACK_FACING_TAG,
                 lindver.getYRot());
@@ -1367,6 +1382,7 @@ public final class LindverCombatController {
         data.putLong(MID_CAST_DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(lindver) + 105L);
         data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
         data.putInt(ATTACK_MODE_TAG, ATTACK_CLAW_FRENZY);
+        ArenaResonance.begin(lindver, ArenaResonanceProfile.LINDVER_CLAW_FRENZY, target.position());
         data.putDouble(ATTACK_TIME_TAG, 0.0D);
         data.putFloat(ATTACK_FACING_TAG,
                 lindver.getYRot());
@@ -1399,6 +1415,7 @@ public final class LindverCombatController {
         data.putLong(LATE_CAST_DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(lindver) + 146L);
         data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
         data.putInt(ATTACK_MODE_TAG, ATTACK_HOMING_BARRAGE);
+        ArenaResonance.begin(lindver, ArenaResonanceProfile.LINDVER_HOMING_BARRAGE, target.position());
         data.putDouble(ATTACK_TIME_TAG, 0.0D);
         data.putFloat(ATTACK_FACING_TAG,
                 LindverTacticalAI.aimAt(lindver, target, 1.5D, true));
@@ -1415,6 +1432,7 @@ public final class LindverCombatController {
         data.putLong(LATE_CAST_DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(lindver) + 108L);
         data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
         data.putInt(ATTACK_MODE_TAG, ATTACK_IMPALE);
+        ArenaResonance.begin(lindver, ArenaResonanceProfile.LINDVER_IMPALE, target.position());
         data.putDouble(ATTACK_TIME_TAG, 0.0D);
         data.putFloat(ATTACK_FACING_TAG,
                 LindverTacticalAI.aimAt(lindver, target, 0.0D, false));
@@ -1431,6 +1449,7 @@ public final class LindverCombatController {
         data.putLong(LATE_CAST_DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(caster) + 840L);
         data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
         data.putInt(ATTACK_MODE_TAG, ATTACK_AERIAL_ASSAULT);
+        ArenaResonance.begin(caster, ArenaResonanceProfile.LINDVER_AERIAL_ASSAULT, target.position());
         data.putDouble(ATTACK_TIME_TAG, 0.0D);
         data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
     }
@@ -1441,6 +1460,7 @@ public final class LindverCombatController {
         if (!LindverEnderDragonShadowSystem.start(level, caster, target)) return;
         data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
         data.putInt(ATTACK_MODE_TAG, ATTACK_ENDER_DRAGON_SHADOW);
+        ArenaResonance.begin(caster, ArenaResonanceProfile.LINDVER_ENDER_DRAGON_SHADOW, target.position());
         data.putDouble(ATTACK_TIME_TAG, 0.0D);
         data.putFloat(ATTACK_FACING_TAG,
                 LindverTacticalAI.aimAt(caster, target, 1.5D, false));
@@ -1460,15 +1480,12 @@ public final class LindverCombatController {
                     (float) Math.toDegrees(Math.atan2(-direction.x, direction.z)));
     }
 
-    private static void saveAirSlashDirection(CompoundTag data, Vec3 direction) {
+    private static void saveAirSlashAim(CompoundTag data, LindverAirSlashSystem.Aim aim) {
+        Vec3 direction = aim.direction();
         data.putDouble(AIR_AIM_X, direction.x);
         data.putDouble(AIR_AIM_Y, direction.y);
         data.putDouble(AIR_AIM_Z, direction.z);
-        // The visible facing and the locked projectile vector use the same horizontal axis.
-        if (LindverEarlySkillRules.validVector(direction.x, direction.y, direction.z)
-                && direction.horizontalDistanceSqr() > 0.0025D)
-            data.putFloat(ATTACK_FACING_TAG,
-                    (float) Math.toDegrees(Math.atan2(-direction.x, direction.z)));
+        data.putFloat(ATTACK_FACING_TAG, aim.yaw());
     }
 
     private static boolean canStartAttack(ServerLevel level, LindverEntity lindver,
@@ -1560,8 +1577,7 @@ public final class LindverCombatController {
             data.putFloat(ATTACK_FACING_TAG,
                     LindverTacticalAI.aimAt(lindver, target, 1.5D, false));
             if (mode == ATTACK_AIR_SLASH)
-                saveAirSlashDirection(data,
-                        LindverAirSlashSystem.computeLockedDirection(lindver, target));
+                saveAirSlashAim(data, LindverAirSlashSystem.computeAim(lindver, target, data.getFloat(ATTACK_FACING_TAG)));
         }
         float lockedYaw = data.getFloat(ATTACK_FACING_TAG);
         lindver.setYRot(lockedYaw);
@@ -1583,10 +1599,11 @@ public final class LindverCombatController {
             }
             if (elapsed >= NORMAL_FINISH_TICK) finishAttack(lindver, data);
         } else if (mode == ATTACK_AIR_SLASH) {
-            if (previous < AIR_SLASH_HIT_TICK && elapsed >= AIR_SLASH_HIT_TICK) {
+            lindver.setAirSlashPose(elapsed, lockedYaw);
+            if (previous < LindverAirSlashSystem.RELEASE_TICK && elapsed >= LindverAirSlashSystem.RELEASE_TICK) {
                 Vec3 lockedDirection = new Vec3(data.getDouble(AIR_AIM_X),
                         data.getDouble(AIR_AIM_Y), data.getDouble(AIR_AIM_Z));
-                LindverAirSlashSystem.launch(level, lindver, lockedDirection);
+                LindverAirSlashSystem.launch(level, lindver, lockedDirection, lockedYaw);
             }
             if (elapsed >= NORMAL_FINISH_TICK) finishAttack(lindver, data);
         } else if (mode == ATTACK_DRAGON_VOLLEY) {
@@ -1836,7 +1853,7 @@ public final class LindverCombatController {
 
     private static void finishAttack(LindverEntity lindver, CompoundTag data) {
         int finishedMode = data.getInt(ATTACK_MODE_TAG);
-        if(finishedMode!=0&&LindverTacticalAI.adaptive(lindver)){
+        if(finishedMode!=0){
             double elapsed=data.getDouble(ATTACK_TIME_TAG);
             double end=switch(finishedMode){
                 case ATTACK_NORMAL,ATTACK_AIR_SLASH -> NORMAL_FINISH_TICK;
@@ -1853,12 +1870,16 @@ public final class LindverCombatController {
             };
             if(end>0){
                 int id=getCurrentSkillId(lindver);String name=id==-1?"MELEE":Integer.toString(id);
-                var coverage=SkillCoverageData.load(data.getCompound(SkillCoverageData.TAG),lindver.getUUID());
                 boolean completed=elapsed>=end&&lindver.isAlive()&&!ShenronStunHandler.isStunned(lindver);
-                LindverTacticalAI.behavior(lindver).finished(id,completed&&coverage.state(name).released,
-                        com.bich.shenron.temporal.TemporalEntityTime.time(lindver));
-                coverage.finished(name,completed,data.getBoolean(ATTACK_HIT_RAGE_TAG));
-                data.put(SkillCoverageData.TAG,SkillCoverageData.save(coverage,lindver.getUUID()));
+                int flight = switch (id) { case 2, 3, 5, 6, 9, 10 -> 100; default -> 0; };
+                ArenaResonance.finish(lindver, ArenaResonanceProfile.lindver(id), completed, flight);
+                if (LindverTacticalAI.adaptive(lindver)) {
+                    var coverage=SkillCoverageData.load(data.getCompound(SkillCoverageData.TAG),lindver.getUUID());
+                    LindverTacticalAI.behavior(lindver).finished(id,completed&&coverage.state(name).released,
+                            com.bich.shenron.temporal.TemporalEntityTime.time(lindver));
+                    coverage.finished(name,completed,data.getBoolean(ATTACK_HIT_RAGE_TAG));
+                    data.put(SkillCoverageData.TAG,SkillCoverageData.save(coverage,lindver.getUUID()));
+                }
             }
         }
         setModeCooldown(data, finishedMode, com.bich.shenron.temporal.TemporalEntityTime.time(lindver));

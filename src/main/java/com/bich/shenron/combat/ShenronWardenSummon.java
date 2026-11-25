@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.world.altar.AltarEncounter;
 
 import com.bich.shenron.entity.ShenronBossEntity;
@@ -101,6 +104,7 @@ public final class ShenronWardenSummon {
         for(Warden w:group){if(!level.addFreshEntity(AltarEncounter.inherit(boss, w))){for(Warden previous:added)previous.discard();return false;}added.add(w);}
         boss.getPersistentData().putLong(GROUP_UNTIL,level.getGameTime()+GROUP_LIFETIME_TICKS);
         for(Warden w:group){
+            ArenaResonance.clusterImpact(boss, ArenaResonanceProfile.WARDEN_SUMMON, w.position());
             Player target=nearest(level,w);
             if(target!=null){w.increaseAngerAt(target,150,false);w.setAttackTarget(target);}
             w.setPose(Pose.EMERGING);

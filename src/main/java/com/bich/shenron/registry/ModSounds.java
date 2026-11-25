@@ -70,6 +70,7 @@ public final class ModSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> SOVEREIGN_CHARGE = ritual("sovereign_charge");
     public static final DeferredHolder<SoundEvent, SoundEvent> SOVEREIGN_RELEASE = ritual("sovereign_release");
     public static final DeferredHolder<SoundEvent, SoundEvent> NO_OXYGEN = ritual("no_oxygen");
+    public static final DeferredHolder<SoundEvent, SoundEvent> SUMMONING_MUSIC = ritual("summoning_music");
 
     private static DeferredHolder<SoundEvent, SoundEvent> ritual(String name) {
         return SOUND_EVENTS.register(name, () -> SoundEvent.createVariableRangeEvent(

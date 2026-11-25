@@ -11,6 +11,7 @@ import com.bich.shenron.client.animation.ShenronPhase5Pose;
 import com.bich.shenron.combat.ScythePose;
 import com.bich.shenron.combat.ShenronSwordPose;
 import com.bich.shenron.combat.ShenronSwordRules;
+import com.bich.shenron.combat.ThroatGrabPose;
 import com.bich.shenron.combat.VoidCelestialJudgment;
 import com.bich.shenron.client.renderer.VoidCelestialJudgmentRenderer;
 import net.minecraft.util.Mth;
@@ -225,8 +226,30 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         } finally {
             // Run after P3/P4 entry blending and the absolute P5 pose, including early returns.
             awakeningGaze.apply(this, entity, partial);
+            if (!entity.isCombatSuppressed() && entity.throatGrabAge(0) >= 0) {
+                double age = entity.throatGrabAge(entity.temporalRenderPartial(partial) - 1);
+                if (age < ThroatGrabPose.DURATION) applyThroatGrab(age);
+            }
             if (entity.isPhase5() && (entity.isDeathCharging() || entity.isDeathCinematic()))
                 sovereignDeath.apply(this, entity, partial);
+        }
+    }
+
+    private void applyThroatGrab(double age) {
+        var frame = ThroatGrabPose.sample(age);
+        float weight = frame.weight();
+        for (var joint : frame.joints()) {
+            var bone = getAnimationProcessor().getBone(joint.name());
+            if (bone == null) continue;
+            bone.setRotX(blendAngle(bone.getRotX(), joint.pitch(), weight));
+            bone.setRotY(blendAngle(bone.getRotY(), joint.yaw(), weight));
+            bone.setRotZ(blendAngle(bone.getRotZ(), joint.roll(), weight));
+            bone.setPosX(bone.getPosX() * (1 - weight));
+            bone.setPosY(bone.getPosY() * (1 - weight));
+            bone.setPosZ(bone.getPosZ() * (1 - weight));
+            bone.setScaleX(Mth.lerp(weight, bone.getScaleX(), 1));
+            bone.setScaleY(Mth.lerp(weight, bone.getScaleY(), 1));
+            bone.setScaleZ(Mth.lerp(weight, bone.getScaleZ(), 1));
         }
     }
 
@@ -578,14 +601,27 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
 
     private void applyCovenantPose(double age) {
         float landing = (float) com.bich.shenron.world.altar.CovenantTimeline.landingPose(age);
-        float arrival = (float) com.bich.shenron.world.altar.CovenantTimeline.envelope(age, 320, 339, 409, 432);
-        if (landing + arrival < .001F) return;
-        poseRotation("right_arm", -.38F * arrival - .31F * landing, 0, -.34F * arrival);
-        poseRotation("left_arm", -.31F * arrival - .45F * landing, 0, .38F * arrival);
+        float arrival = (float) com.bich.shenron.world.altar.CovenantTimeline.envelope(age, 320, 345, 377, 400);
+        float gait = (float) com.bich.shenron.world.altar.CovenantTimeline.envelope(age, 391, 400, 428, 443);
+        float stride = (float) Math.sin((age - 392) * .32) * gait;
+        float grasp = (float) com.bich.shenron.world.altar.CovenantTimeline.gripWeight(age);
+        float pull = (float) com.bich.shenron.world.altar.CovenantTimeline.envelope(age, 443, 455, 460, 475);
+        float recover = (float) ShenronSwordRules.between(age, 467, 499);
+        float reach = (float) ShenronSwordRules.between(age, 417, 443) * (1 - recover);
+        float gaze = (float) ShenronSwordRules.between(age, 470, 486);
+        poseRotation("body", .26F * landing + .13F * reach - .12F * pull, -.12F * reach, 0);
+        poseRotation("right_arm", .20F * arrival + .21F * stride + 1.25F * reach + .84F * pull + .32F * grasp * recover,
+                .43F * reach, -.17F * arrival - .24F * pull - .20F * grasp);
+        poseRotation("right_elbow", .30F * reach + .23F * pull, 0, 0);
+        poseRotation("right_wrist", -.12F * grasp + .19F * pull, 0, -.19F * pull);
+        poseRotation("left_arm", -.31F * arrival - .45F * landing - .23F * stride, 0, .30F * arrival + .15F * pull);
+        poseRotation("head", -.18F * landing - .19F * reach + .12F * gaze * (1 - recover), .12F * reach, 0);
         var pelvis = getAnimationProcessor().getBone("pelvis");
-        if (pelvis != null) pelvis.setPosY(pelvis.getPosY() - 4 * landing);
-        poseRotation("right_leg", -.44F * landing, 0, 0);
-        poseRotation("left_leg", .27F * landing, 0, 0);
+        if (pelvis != null) pelvis.setPosY(pelvis.getPosY() - 3.2F * landing + .24F * Math.abs(stride));
+        poseRotation("right_leg", -.44F * landing + .46F * stride, 0, 0);
+        poseRotation("left_leg", .27F * landing - .46F * stride, 0, 0);
+        poseRotation("right_knee", -.28F * landing - .30F * Math.max(0, stride), 0, 0);
+        poseRotation("left_knee", -.29F * landing + .30F * Math.min(0, stride), 0, 0);
     }
 
     private void poseRotation(String name, float x, float y, float z) {

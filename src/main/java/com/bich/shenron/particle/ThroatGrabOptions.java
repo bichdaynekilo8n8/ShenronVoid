@@ -13,12 +13,13 @@ import net.minecraft.network.codec.StreamCodec;
 public record ThroatGrabOptions(int ownerId, int victimId, int stage)
         implements ParticleOptions {
 
-    public static final int WARP = 0;
+    public static final int REACH = 0;
     public static final int HOLD = 1;
     public static final int SIPHON = 2;
     public static final int THROW = 3;
     public static final int IMPACT = 4;
     public static final int SIPHON_CLONE = 5;
+    public static final int GROUND_IMPACT = 6;
 
     public static final MapCodec<ThroatGrabOptions> MAP_CODEC = RecordCodecBuilder.mapCodec(instance ->
             instance.group(

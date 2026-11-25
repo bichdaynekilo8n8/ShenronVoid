@@ -4,7 +4,6 @@ import com.bich.shenron.ShenronMod;
 import com.bich.shenron.particle.AbyssSlashOptions;
 import com.bich.shenron.particle.AbyssNovaOptions;
 import com.bich.shenron.particle.DarkMeteorOptions;
-import com.bich.shenron.particle.BlackHoleOptions;
 import com.bich.shenron.particle.CounterBurstOptions;
 import com.bich.shenron.particle.Phase3CloneOptions;
 import com.bich.shenron.particle.ShenronDeathWaveOptions;
@@ -155,20 +154,6 @@ public final class ModParticles {
                 @Override
                 public StreamCodec<? super RegistryFriendlyByteBuf, DarkMeteorOptions> streamCodec() {
                     return DarkMeteorOptions.STREAM_CODEC;
-                }
-            });
-
-    /** One client-rendered singularity and a synchronized final shockwave. */
-    public static final Supplier<ParticleType<BlackHoleOptions>> BLACK_HOLE =
-            PARTICLES.register("black_hole", () -> new ParticleType<BlackHoleOptions>(false) {
-                @Override
-                public MapCodec<BlackHoleOptions> codec() {
-                    return BlackHoleOptions.MAP_CODEC;
-                }
-
-                @Override
-                public StreamCodec<? super RegistryFriendlyByteBuf, BlackHoleOptions> streamCodec() {
-                    return BlackHoleOptions.STREAM_CODEC;
                 }
             });
 

@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverFallingSwordEntity;
 import com.bich.shenron.entity.LindverWeaponDefinition;
@@ -158,6 +161,7 @@ public final class LindverFallingSwordSystem {
         if (!caster.isAlive() || caster.isRemoved()||caster.level() != level
                 ||!(level.getEntity(swordUUID) instanceof LindverFallingSwordEntity sword)
                 ||!sword.isOwnedBy(caster)||sword.getCastNumber()!=castNumber||!sword.claimImpactDamage())return;
+        if (cast.getInt(CAST) == castNumber) ArenaResonance.impact(caster, ArenaResonanceProfile.LINDVER_FALLING_SWORD, point);
         if(cast.getInt(CAST)==castNumber){
             cast.putBoolean(IMPACTED,true);
             if(isActive(caster))caster.setMidSkillPose(LindverMidSkillRules.FALL_RELEASE);

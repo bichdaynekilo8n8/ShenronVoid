@@ -1,5 +1,8 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.world.altar.AltarEffects;
 
 import com.bich.shenron.entity.LindverEntity;
@@ -99,6 +102,7 @@ public final class LindverShadowTrapSystem {
         caster.setCombatAnimationActive(true);
         caster.setNoGravity(true);
         caster.setLateSkillPose(LindverLateSkillRules.TRAP_STEP);
+        ArenaResonance.instant(caster, ArenaResonanceProfile.LINDVER_SHADOW_TRAP, from);
         LindverRageSystem.onSkillCast(caster);
         level.playSound(null, from.x, from.y, from.z,
                 SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 1.2F, 0.7F);

@@ -30,6 +30,73 @@ public final class Phase4GameTests {
         p.getAttribute(Attributes.MAX_HEALTH).setBaseValue(10000);p.setHealth(10000);h.getLevel().addFreshEntity(p);
         if(immortal)CommandImmortality.set(p,true);return p;
     }
+
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void airSlashHitsOnceAndSkipsAllies(GameTestHelper h) {
+        BlockPos at = h.absolutePos(new BlockPos(3403, 100, 3));
+        platform(h, at, 20);
+        Vec3 center = Vec3.atBottomCenterOf(at);
+        var caster = body(h, center, true);
+        var ally = pig(h, center.add(0.30, 0.85, 4), false);
+        var enemy = pig(h, center.add(0, 0.8, 9), false);
+        var behind = pig(h, center.add(-0.25, 0.75, 12), false);
+        enemy.setHealth(9900);
+        var scoreboard = h.getLevel().getScoreboard();
+        var team = scoreboard.addPlayerTeam("air_slash_test");
+        scoreboard.addPlayerToTeam(caster.getScoreboardName(), team);
+        scoreboard.addPlayerToTeam(ally.getScoreboardName(), team);
+        caster.setTarget(enemy);
+        var source = h.getLevel().getServer().createCommandSourceStack().withLevel(h.getLevel()).withPermission(2);
+        h.assertTrue(ForceSkillTest.startLindver(source, caster, 2), "Air Slash starts through the native controller");
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(enemy.getHealth() == 9900 && !LindverAirSlashSystem.hasPendingEffects(caster),
+                    "Wind-up cannot damage or launch");
+        });
+        h.runAfterDelay(15, () -> {
+            double expected = LindverCombatRules.scaleMeleeBase(65, caster.getAttributeValue(Attributes.ATTACK_DAMAGE));
+            h.assertTrue(Math.abs(enemy.getHealth() - (9900 - expected)) < 0.01D,
+                    "One hit deals 50 + 15% missing health after existing scaling, hp=" + enemy.getHealth());
+            h.assertTrue(ally.getHealth() == 10000 && behind.getHealth() == 10000,
+                    "Friendly fire is filtered and the shot ends on the first enemy");
+            h.assertTrue(!LindverAirSlashSystem.hasPendingEffects(caster), "Impact clears the server shot");
+            scoreboard.removePlayerTeam(team);
+            ForceSkillTest.finish(caster.getUUID());
+            caster.discard();
+            ally.discard();
+            enemy.discard();
+            behind.discard();
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 40)
+    public static void airSlashStopsAtTerrain(GameTestHelper h) {
+        BlockPos at = h.absolutePos(new BlockPos(3453, 100, 3));
+        platform(h, at, 20);
+        Vec3 center = Vec3.atBottomCenterOf(at);
+        var caster = body(h, center, true);
+        var enemy = pig(h, center.add(0, 0.85, 10), false);
+        caster.setTarget(enemy);
+        var source = h.getLevel().getServer().createCommandSourceStack().withLevel(h.getLevel()).withPermission(2);
+        h.assertTrue(ForceSkillTest.startLindver(source, caster, 2), "Air Slash starts before cover is placed");
+        var state = new Object() { boolean sawFlight; };
+        h.onEachTick(() -> state.sawFlight |= LindverAirSlashSystem.hasPendingEffects(caster));
+        h.runAfterDelay(4, () -> {
+            for (int y = 0; y < 3; y++) {
+                h.getLevel().setBlockAndUpdate(at.offset(0, y, 6), Blocks.STONE.defaultBlockState());
+            }
+        });
+        h.runAfterDelay(15, () -> {
+            h.assertTrue(state.sawFlight, "The projectile launched before contacting cover");
+            h.assertTrue(enemy.getHealth() == 10000, "Swept projectile cannot damage through a wall");
+            h.assertTrue(!LindverAirSlashSystem.hasPendingEffects(caster), "Wall impact clears the server shot");
+            ForceSkillTest.finish(caster.getUUID());
+            caster.discard();
+            enemy.discard();
+            h.succeed();
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=1200)
     public static void allFourteenExecutors(GameTestHelper h){
         var level=h.getLevel();var source=level.getServer().createCommandSourceStack().withLevel(level).withPermission(2);

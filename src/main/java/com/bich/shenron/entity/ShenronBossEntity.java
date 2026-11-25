@@ -1,5 +1,8 @@
 package com.bich.shenron.entity;
 
+import com.bich.shenron.world.altar.ArenaResonance;
+import com.bich.shenron.world.altar.ArenaResonanceProfile;
+
 import com.bich.shenron.world.altar.AltarEffects;
 
 import com.bich.shenron.combat.ShenronShieldSystem;
@@ -1982,6 +1985,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                     isWithinMeleeAttackRange(getTarget()) && hasLineOfSight(getTarget()));
         }
         this.currentAttack = attack;
+        ArenaResonance.begin(this, resonanceFor(attack), attack == AttackType.PHASE1_HEAL ? position() : focus.position());
         this.currentAttackIsFinisher = finisher;
         this.currentAttackImpactResolved = false;
         this.attackTicksRemaining = switch (attack) {
@@ -2003,6 +2007,16 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             if(isPhase1())phase1HealCooldownTicks=PHASE1_HEAL_COOLDOWN;
             this.emitPhase1HealCharge();
         }
+    }
+
+    private static ArenaResonanceProfile resonanceFor(AttackType attack) {
+        if (attack == null) return null;
+        return switch (attack) {
+            case VOID_SLASH -> ArenaResonanceProfile.VOID_SLASH;
+            case ABYSS_STRIKE -> ArenaResonanceProfile.INHERITED_SLASH;
+            case VOID_PULSE -> ArenaResonanceProfile.PHASE_ONE_ORBS;
+            case PHASE1_HEAL -> ArenaResonanceProfile.INHERITED_HEAL;
+        };
     }
 
     /** Three delayed, owner-following emerald rings fill the existing 24-tick cast. */
@@ -2037,6 +2051,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     /** Huy don danh thuong khi mot tuyet ky uu tien cao bat dau. */
     public void cancelComboAttack() {
+        if (attackTicksRemaining > 0) ArenaResonance.finish(this, resonanceFor(currentAttack), false, 0);
         if (currentAttack == AttackType.ABYSS_STRIKE && attackTicksRemaining > 0)
             ShenronPhase1ProjectileSystem.inheritedCastVisual(this, basicSlashVisualCastId,
                     STRIKE_DURATION - attackTicksRemaining, true);
@@ -3061,6 +3076,59 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     private static final EntityDataAccessor<Boolean> DATA_SCYTHE_LOCKED = SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<CompoundTag> DATA_SCYTHE_ANCHOR = SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private static final EntityDataAccessor<Float> DATA_SCYTHE_FLOOR = SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Integer> DATA_GRAB_AGE = SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Long> DATA_GRAB_SAMPLE = SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<org.joml.Vector3f> DATA_GRAB_OFFSET = SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.VECTOR3);
+    private int throatGrabPhase;
+
+    public void updateThroatGrabPose(int age) {
+        entityData.set(DATA_GRAB_AGE, age);
+        entityData.set(DATA_GRAB_SAMPLE, level().getGameTime());
+        if (age == 0) {
+            throatGrabPhase = getCombatPhase();
+            entityData.set(DATA_GRAB_OFFSET, new org.joml.Vector3f());
+        }
+    }
+
+    public double throatGrabAge(float partial) {
+        int age = entityData.get(DATA_GRAB_AGE);
+        if (age < 0) return -1;
+        long elapsed = Math.max(0, level().getGameTime() - entityData.get(DATA_GRAB_SAMPLE));
+        if (age >= com.bich.shenron.combat.ThroatGrabPose.THROW) return age + elapsed + partial;
+        return age + (level().isClientSide ? Math.min(2, elapsed) : 0) + partial;
+    }
+
+    public void setThroatGrabOffset(Vec3 offset) {
+        entityData.set(DATA_GRAB_OFFSET, offset.toVector3f());
+    }
+
+    public Vec3 throatGrabPalm(Vec3 origin, float yaw, double age) {
+        return com.bich.shenron.combat.ThroatGrabPose.palm(origin, yaw, getScale(), age);
+    }
+
+    public Vec3 throatGrabFeet(LivingEntity victim, double age) {
+        var offset = entityData.get(DATA_GRAB_OFFSET);
+        int catchAge = com.bich.shenron.combat.ThroatGrabPose.CATCH;
+        double blend = 1 - com.bich.shenron.combat.ThroatGrabPose.ease(age, catchAge, catchAge + 6);
+        return throatGrabPalm(position(), getYRot(), age)
+                .add(offset.x() * blend, offset.y() * blend
+                        - com.bich.shenron.combat.ThroatGrabPose.throatHeight(victim), offset.z() * blend);
+    }
+
+    @Override
+    protected void positionRider(Entity passenger, Entity.MoveFunction move) {
+        if (passenger instanceof LivingEntity living && entityData.get(DATA_GRAB_AGE) >= 0) {
+            Vec3 feet = throatGrabFeet(living, Math.min(com.bich.shenron.combat.ThroatGrabPose.THROW, throatGrabAge(0)));
+            move.accept(passenger, feet.x, feet.y, feet.z);
+        } else super.positionRider(passenger, move);
+    }
+
+    @Override public boolean shouldRiderSit() { return entityData.get(DATA_GRAB_AGE) < 0; }
+
+    @Override
+    public Vec3 getDismountLocationForPassenger(LivingEntity passenger) {
+        return entityData.get(DATA_GRAB_AGE) >= 0 ? passenger.position() : super.getDismountLocationForPassenger(passenger);
+    }
     public float getScytheFloor(){return entityData.get(DATA_SCYTHE_FLOOR);}
     public void setScytheFloor(float value){if(!level().isClientSide)entityData.set(DATA_SCYTHE_FLOOR,value);}
     public void setScytheStart(long value){if(!level().isClientSide)entityData.set(DATA_SCYTHE_START,value);}
@@ -4736,6 +4804,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         builder.define(DATA_SCYTHE_START, -1L);
         builder.define(DATA_SCYTHE_YAW, 0F);
         builder.define(DATA_SCYTHE_FLOOR, 0F);
+        builder.define(DATA_GRAB_AGE, -1);
+        builder.define(DATA_GRAB_SAMPLE, 0L);
+        builder.define(DATA_GRAB_OFFSET, new org.joml.Vector3f());
         builder.define(DATA_SCYTHE_GROUND, false);
         builder.define(DATA_SCYTHE_LOCKED, false);
         builder.define(DATA_SCYTHE_ANCHOR, new CompoundTag());
@@ -5437,6 +5508,17 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     }
     @Override
     public void tick() {
+        if (!level().isClientSide) {
+            double grabAge = throatGrabAge(0);
+            if (grabAge >= com.bich.shenron.combat.ThroatGrabPose.DURATION || grabAge >= 0
+                    && (!isAlive() || isCombatSuppressed() || getCombatPhase() != throatGrabPhase)) {
+                ejectPassengers();
+                updateThroatGrabPose(-1);
+            } else if (grabAge < 0 && isVehicle()) {
+                // A chunk save can retain a mob passenger. A grab never resumes from disk.
+                ejectPassengers();
+            }
+        }
         if (isCovenantSummoning()) {
             if (!level().isClientSide) {
                 var core = com.bich.shenron.world.altar.AltarEncounter.anchor();
@@ -6064,6 +6146,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         if (!this.canRestoreExactInheritedHeal()) return;
         float maximum = this.getMaxHealth();
         this.setHealthFromBossLogic(this.getHealth() + maximum * INHERITED_HEAL_RATIO);
+        ArenaResonance.impact(this, ArenaResonanceProfile.INHERITED_HEAL, position());
         if (this.isPhase1()) this.phase1HealCooldownTicks = PHASE1_HEAL_COOLDOWN;
         if (this.level() instanceof ServerLevel serverLevel) {
             serverLevel.sendParticles(new ShenronHealOptions(this.getId(), 1, 0),
@@ -7042,6 +7125,9 @@ this.bossEvent.setProgress(0.0F);
         if (!this.currentAttackImpactResolved
                 && this.attackTicksRemaining == impactTick) {
             this.currentAttackImpactResolved = true;
+            if (currentAttack == AttackType.VOID_SLASH) {
+                ArenaResonance.impact(this, ArenaResonanceProfile.VOID_SLASH, position().add(getLookAngle().scale(1.65)));
+            }
 
             if (this.currentAttackIsFinisher) {
                 performComboFinisher();
@@ -7073,6 +7159,8 @@ this.bossEvent.setProgress(0.0F);
             return;
         }
 
+        int flight = currentAttack == AttackType.ABYSS_STRIKE || currentAttack == AttackType.VOID_PULSE ? 60 : 0;
+        ArenaResonance.finish(this, resonanceFor(currentAttack), true, flight);
         if(isPhase1()){
             boolean escaped=!isValidCombatTarget(basicAttackTarget)||!hasLineOfSight(basicAttackTarget)
                     ||(currentAttack==AttackType.VOID_SLASH&&(!isWithinMeleeAttackRange(basicAttackTarget)

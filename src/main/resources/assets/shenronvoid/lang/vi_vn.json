@@ -1,6 +1,10 @@
 {
   "item.shenronvoid.shattered_void_sigil": "Ấn Hư Không Tan Vỡ",
-  "message.shenronvoid.covenant.hint": "Cầm Ấn Hư Không Tan Vỡ, nhắm vào lõi tế đàn và giữ chuột phải trong 3 giây.",
+  "message.shenronvoid.covenant.hint": "Nhấp dùng Ấn lên lõi tế đàn để đặt vào. Tay không nhấp để lấy lại hoặc giữ cúi người + dùng để nạp.",
+  "message.shenronvoid.covenant.inserted": "Đã đặt Ấn. Tay không nhấp để lấy lại hoặc giữ cúi người + dùng trong 3 giây để nạp.",
+  "message.shenronvoid.covenant.inventory_full": "Hãy chừa một ô hành trang để nhận Ấn.",
+  "message.shenronvoid.covenant.refund_pending": "Ấn sẽ được trả lại khi hành trang có ô trống.",
+  "message.shenronvoid.covenant.refunded": "Tế đàn đã trả lại Ấn của bạn.",
   "message.shenronvoid.covenant.started": "Nghi thức Khế Ước Tan Vỡ đã bắt đầu.",
   "message.shenronvoid.covenant.busy": "Tế đàn đang có nghi thức hoặc trận đấu.",
   "message.shenronvoid.covenant.blocked": "Cần dọn khoảng trống trên lõi tế đàn để Shenron xuất hiện.",
