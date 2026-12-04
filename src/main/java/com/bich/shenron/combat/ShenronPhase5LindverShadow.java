@@ -8,8 +8,6 @@ import com.bich.shenron.world.altar.AltarEncounter;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.registry.ModEntities;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -17,9 +15,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
-import java.util.UUID;
 
 /** Phase-5 skill 19: one real Lindver combatant, one committed offensive skill. */
 public final class ShenronPhase5LindverShadow {
@@ -32,10 +28,6 @@ public final class ShenronPhase5LindverShadow {
     private static final String OWNER_ACTIVE = "ShenronVoidP5ShadowActive";
     private static final int MAX_LIFETIME = 980; // Skill 12 itself takes 800 world ticks.
     private static final int MAX_WORLD_LIFETIME = MAX_LIFETIME * 3;
-    private static final DustParticleOptions PURPLE = new DustParticleOptions(
-            new Vector3f(0.52F, 0.17F, 0.90F), 1.3F);
-    private static final DustParticleOptions BLACK_SMOKE = new DustParticleOptions(
-            new Vector3f(0.055F, 0.025F, 0.09F), 1.6F);
     // The shade borrows one native attack, never a child-summoning lineage.
 
 
@@ -110,7 +102,7 @@ public final class ShenronPhase5LindverShadow {
         shade.getPersistentData().putLong(WORLD_BORN, level.getGameTime());
         shade.getPersistentData().putBoolean(STARTED, false);
         // Reuse Lindver's collision-checked target-relative teleport formation.
-        if (!LindverTacticalAI.blinkNear(level, shade, target, true)) return false;
+        if (!LindverTacticalAI.blinkNear(level, shade, target, true, false)) return false;
         // blinkNear has already verified a solid floor. Without this flag,
         // ground-only skills were excluded before the first physics tick.
         shade.setOnGround(true);
@@ -130,11 +122,11 @@ public final class ShenronPhase5LindverShadow {
                 owner.getRandom().nextInt(totalWeight));
         if (!ShenronShadowRules.isLindverAttack(selected)) return false;
         shade.getPersistentData().putInt(SELECTED, selected);
+        shade.markPhantomAppearance();
         if (!level.addFreshEntity(AltarEncounter.inherit(owner, shade))) return false;
         ArenaResonance.impact(owner, ArenaResonanceProfile.LINDVER_SHADOW, shade.position());
         state.putUUID(OWNER_ACTIVE, shade.getUUID());
         state.putLong("ShenronVoidP5ShadowActiveUntil", level.getGameTime() + MAX_WORLD_LIFETIME + 20);
-        emit(level, shade.position().add(0, 1.0D, 0), true);
         level.playSound(null, shade.blockPosition(), SoundEvents.ENDERMAN_TELEPORT,
                 SoundSource.HOSTILE, 1.0F, 0.55F);
         return true;
@@ -242,20 +234,10 @@ public final class ShenronPhase5LindverShadow {
             }
         }
         LindverCombatController.suspendLinkedBody(level, shade);
-        emit(level, shade.position().add(0, 1.0D, 0), false);
+        LindverPhantomPacket.dissolve(level, shade);
         level.playSound(null, shade.blockPosition(), SoundEvents.FIRE_EXTINGUISH,
                 SoundSource.HOSTILE, 0.75F, 0.65F);
         shade.discard();
     }
 
-    private static void emit(ServerLevel level, Vec3 at, boolean appear) {
-        level.sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y, at.z,
-                appear ? 28 : 65, 0.65D, 1.0D, 0.65D, 0.04D);
-        level.sendParticles(BLACK_SMOKE, at.x, at.y, at.z,
-                appear ? 18 : 45, 0.75D, 1.05D, 0.75D, 0.02D);
-        level.sendParticles(ParticleTypes.REVERSE_PORTAL, at.x, at.y, at.z,
-                appear ? 32 : 45, 0.7D, 1.0D, 0.7D, 0.08D);
-        level.sendParticles(PURPLE, at.x, at.y, at.z,
-                appear ? 20 : 40, 0.7D, 0.85D, 0.7D, 0.025D);
-    }
 }

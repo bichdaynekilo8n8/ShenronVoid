@@ -1,6 +1,10 @@
 package com.bich.shenron.client.event;
 
 import com.bich.shenron.ShenronMod;
+import com.bich.shenron.client.renderer.ShenronSovereignDeathRenderer;
+import com.bich.shenron.entity.ShenronDeathCinematic;
+import com.bich.shenron.world.altar.CovenantClientConfig;
+import com.bich.shenron.world.altar.ShenronMusicPacket;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -89,17 +93,24 @@ public final class ShenronDeathCameraShake {
             amplitude = Math.max(amplitude, front * heightFalloff * distanceFalloff * wave.weight());
         }
 
-        // The Phase-5 wave is derived from the actor clock, including late tracking.
-        for(var boss:level.getEntitiesOfClass(com.bich.shenron.entity.ShenronBossEntity.class,
-                new net.minecraft.world.phys.AABB(camera,camera).inflate(105),
-                b->b.isPhase5()&&b.isDeathCinematic()&&b.getDeathCinematicTicks()<40)) {
-            float age=boss.getDeathCinematicTicks()+partial;
-            double horizontal=Math.hypot(camera.x-boss.getX(),camera.z-boss.getZ());
-            double radius=4+60*age/40;
-            float front=Mth.clamp(1-(float)Math.abs(horizontal-radius)/8,0,1);
-            float height=Mth.clamp(1-(float)Math.abs(camera.y-boss.getY())/32,0,1);
-            float distance=Mth.clamp(1-(float)horizontal/80,0,1);
-            amplitude=Math.max(amplitude,front*height*distance);
+        var scene = ShenronMusicPacket.lastCovenant(level);
+        if (scene != null && !CovenantClientConfig.REDUCED.get()) {
+            float age = scene.ticks(tick) + partial;
+            var data = scene.packet().deathScene();
+            Vec3 offset = camera.subtract(data.origin());
+            double horizontal = offset.horizontalDistance();
+            double arena = ShenronSovereignDeathRenderer.radius(data.layout());
+            float height = Mth.clamp(1 - (float) Math.abs(offset.y) / 54, 0, 1);
+            float distance = Mth.clamp(1 - (float) (horizontal / (arena + 26)), 0, 1);
+            float tremble = ShenronDeathCinematic.smooth(age, 17, 40)
+                    * (1 - ShenronDeathCinematic.smooth(age, 40, 67));
+            amplitude = Math.max(amplitude, .24F * tremble * distance * height);
+            float release = (age - ShenronDeathCinematic.RELEASE)
+                    / (ShenronDeathCinematic.DISSOLVE - ShenronDeathCinematic.RELEASE);
+            if (release >= 0 && release < 1) {
+                float front = Mth.clamp(1 - (float) Math.abs(horizontal - arena * release) / 10, 0, 1);
+                amplitude = Math.max(amplitude, .52F * front * height * (.32F + .68F * distance));
+            }
         }
         if (amplitude <= 0.0F) return;
         float motion = tick + partial;

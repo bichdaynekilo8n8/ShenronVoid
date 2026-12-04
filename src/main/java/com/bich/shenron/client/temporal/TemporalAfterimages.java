@@ -4,9 +4,11 @@ import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.temporal.TemporalDominion;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayDeque;
@@ -17,7 +19,8 @@ import java.util.WeakHashMap;
 
 /** Immutable vertices captured AFTER GeckoLib has posed the real model. No ghost entities or animation replay. */
 public final class TemporalAfterimages {
-    private static final int MAX_SNAPSHOTS = 6, MAX_VERTICES = 40_000;
+    private static final int MAX_SNAPSHOTS = 5, MAX_VERTICES = 40_000;
+    private static final double RANGE_SQUARED = 58 * 58;
     private static final double LIFE = 9;
     private static final Map<ShenronBossEntity, Trail> TRAILS = new WeakHashMap<>();
     private TemporalAfterimages() { }
@@ -29,6 +32,7 @@ public final class TemporalAfterimages {
         final ArrayDeque<Snapshot> frames = new ArrayDeque<>();
         long captured = Long.MIN_VALUE;
         Vec3 position;
+        float yaw, pitch;
     }
     public static final class Capture {
         private final ShenronBossEntity boss;
@@ -75,33 +79,67 @@ public final class TemporalAfterimages {
         }
     }
     public static Capture begin(ShenronBossEntity boss, float partial, ResourceLocation texture) {
-        if (!TemporalDominion.active(boss)) { TRAILS.remove(boss); return null; }
+        if (!visible(boss)) { TRAILS.remove(boss); return null; }
         Trail trail = TRAILS.computeIfAbsent(boss, ignored -> new Trail());
         long tick = boss.level().getGameTime();
-        if (trail.captured == tick) return null;
+        if (trail.captured != Long.MIN_VALUE && tick - trail.captured < 2) return null;
+        if (trail.captured != Long.MIN_VALUE && tick - trail.captured >= LIFE) trail.frames.clear();
         trail.captured = tick;
         Vec3 at = boss.getPosition(partial);
-        if (trail.position != null && trail.position.distanceToSqr(at) < .015) return null;
+        float yaw = Mth.rotLerp(partial, boss.yBodyRotO, boss.yBodyRot);
+        float pitch = boss.getViewXRot(partial);
+        if (trail.position != null) {
+            double distance = trail.position.distanceToSqr(at);
+            if (distance > 25) trail.frames.clear();
+            if (distance < .013 && Math.abs(Mth.wrapDegrees(yaw - trail.yaw)) < 2.5F
+                    && Math.abs(pitch - trail.pitch) < 2.5F) return null;
+        }
         trail.position = at;
+        trail.yaw = yaw;
+        trail.pitch = pitch;
         return new Capture(boss, texture, tick + partial);
     }
     public static void render(ShenronBossEntity boss, float partial, MultiBufferSource buffers) {
-        if (!TemporalDominion.active(boss)) { TRAILS.remove(boss); return; }
+        if (!visible(boss)) { TRAILS.remove(boss); return; }
         Trail trail = TRAILS.get(boss);
-        if (trail == null) return;
+        if (trail == null || trail.frames.isEmpty()) return;
         double now = boss.level().getGameTime() + partial;
-        trail.frames.removeIf(frame -> now - frame.born >= LIFE);
         Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        Snapshot near = null, far = null;
         for (Snapshot frame : trail.frames) {
-            float fade = (float) Math.max(0, 1 - (now - frame.born) / LIFE);
-            int alpha = Math.round(78 * fade * fade);
-            VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucent(frame.texture));
-            for (Vertex v : frame.vertices) {
-                out.addVertex((float) (v.x - camera.x), (float) (v.y - camera.y), (float) (v.z - camera.z))
-                        .setColor(v.r, v.g, v.b, v.a * alpha / 255).setUv(v.u, v.v)
-                        .setUv1(v.overlayU, v.overlayV).setUv2(240, 240).setNormal(v.nx, v.ny, v.nz);
-            }
+            double age = now - frame.born;
+            if (age >= 3 && age < 5.5 && near == null) near = frame;
+            if (age >= 5.5 && age <= 8.99 && far == null) far = frame;
         }
+        draw(far, now, camera, buffers, false);
+        draw(near, now, camera, buffers, true);
+    }
+
+    private static void draw(Snapshot frame, double now, Vec3 camera, MultiBufferSource buffers, boolean near) {
+        if (frame == null) return;
+        double fade = Math.clamp((LIFE - (now - frame.born)) / 6, 0, 1);
+        int alpha = (int) (118 * fade);
+        VertexConsumer out = buffers.getBuffer(RenderType.entityTranslucent(frame.texture));
+        for (Vertex v : frame.vertices) {
+            out.addVertex((float) (v.x - camera.x), (float) (v.y - camera.y), (float) (v.z - camera.z))
+                    .setColor(v.r * (near ? 135 : 202) / 255, v.g * (near ? 225 : 156) / 255, v.b,
+                            v.a * alpha / 255).setUv(v.u, v.v)
+                    .setUv1(v.overlayU, v.overlayV).setUv2(240, 240).setNormal(v.nx, v.ny, v.nz);
+        }
+    }
+
+    private static boolean visible(ShenronBossEntity boss) {
+        var viewer = Minecraft.getInstance().player;
+        return viewer != null && !boss.isInvisible() && TemporalDominion.active(boss)
+                && boss.distanceToSqr(viewer) < RANGE_SQUARED;
+    }
+
+    static void prune(ClientLevel level, long now) {
+        TRAILS.entrySet().removeIf(entry -> {
+            var boss = entry.getKey();
+            return boss == null || boss.level() != level || !visible(boss)
+                    || now - entry.getValue().captured > LIFE + 1;
+        });
     }
     public static void clear() { TRAILS.clear(); }
 

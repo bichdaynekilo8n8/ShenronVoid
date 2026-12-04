@@ -1,6 +1,7 @@
 
 package com.bich.shenron.client.event;
 
+import com.bich.shenron.client.renderer.AltarSigilRenderer;
 import com.bich.shenron.client.renderer.ShenronBossRenderer;
 import com.bich.shenron.client.renderer.LindverRenderer;
 import com.bich.shenron.client.renderer.LindverShadeRenderer;
@@ -10,6 +11,7 @@ import com.bich.shenron.client.renderer.LindverHomingOrbRenderer;
 import com.bich.shenron.client.renderer.LindverEnderDragonShadowRenderer;
 import com.bich.shenron.client.renderer.ShenronGiantSwordRenderer;
 import com.bich.shenron.client.renderer.Sandstorm_Renderer;
+import com.bich.shenron.client.renderer.WardenMinionRenderer;
 import com.bich.shenron.client.particle.SandStormParticle;
 import com.bich.shenron.client.particle.StormParticle;
 import com.bich.shenron.client.particle.VoidSlashSwingParticle;
@@ -45,6 +47,8 @@ public class ModClientEvents {
                 ShenronBossRenderer::new
         );
         event.registerEntityRenderer(ModEntities.LINDVER.get(), LindverRenderer::new);
+        event.registerEntityRenderer(ModEntities.SHENRON_SUMMONING_CAGE.get(), AltarSigilRenderer::new);
+        event.registerEntityRenderer(ModEntities.WARDEN_MINION.get(), WardenMinionRenderer::new);
         event.registerEntityRenderer(ModEntities.LINDVER_SHADE.get(), LindverShadeRenderer::new);
         event.registerEntityRenderer(ModEntities.LINDVER_MAGIC_SWORD.get(), LindverMagicSwordRenderer::new);
         event.registerEntityRenderer(ModEntities.LINDVER_FALLING_SWORD.get(), LindverFallingSwordRenderer::new);

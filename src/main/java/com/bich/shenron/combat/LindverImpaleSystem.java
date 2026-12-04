@@ -25,11 +25,9 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import org.joml.Vector3f;
 
-import java.util.UUID;
 
 /**
  * Lindver Skill 11 (200 AI weight): collision-checked rush, ONE physical
@@ -44,7 +42,6 @@ public final class LindverImpaleSystem {
     public static final double RUSH_TICKS = 8.0D;
     private static final int HOLD_WORLD_TICKS = 60;
     private static final int TRAUMA_WORLD_TICKS = 160;
-    private static final int HOLD_DAMAGE_AT = 30;
     private static final double MAX_RUSH = 17.0D;
     private static final double MIN_RUSH = 4.0D;
     private static final double RUSH_END_DISTANCE = 2.6D;

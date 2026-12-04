@@ -134,7 +134,7 @@ public final class CelestialTerrain extends SavedData {
                 var section=chunk.getSections()[sectionIndex];
                 int sx=cp.getMinBlockX(),sy=level.getMinBuildHeight()+sectionIndex*16,sz=cp.getMinBlockZ();
                 // Arena sections can contain protected and recoverable blocks in the same palette.
-                boolean altarSection=altarChunk&&AltarReconstruction.mayContainBlueprintInSection(sy);
+                boolean altarSection=altarChunk&&AltarReconstruction.mayContainBlueprintInSection(level,cp.x,cp.z,sy);
                 if(local==0){
                     if(section.hasOnlyAir()||minDistance(job.center,sx,sy,sz,sx+15,sy+15,sz+15)>65536
                             ||job.arena&&(footprint==null||!footprint.overlapsSection(sy)||!altarSection)){cursor+=4096;continue;}

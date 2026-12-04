@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ClipContext;
@@ -44,7 +45,7 @@ public final class Sandstorm_Renderer extends EntityRenderer<ShenronSilverTornad
 
     private record Band(int arms, double speed, double twist, double base, double flare,
                         double width, double opacity, int tint) {}
-    private record Footprint(long tick, Vec3[] edges) {}
+    private record Footprint(long tick, Vec3 base, Vec3[] edges) {}
     private final Map<ShenronSilverTornadoEntity, Footprint> footprints = new WeakHashMap<>();
 
     public Sandstorm_Renderer(EntityRendererProvider.Context context) {
@@ -97,10 +98,10 @@ public final class Sandstorm_Renderer extends EntityRenderer<ShenronSilverTornad
             double phase = seed + age * 0.29 - a * 11;
             for (int i = 0; i < sides; i++) {
                 double theta = i * Math.TAU / sides, next = (i + 1.0) * Math.TAU / sides;
-                Vec3 p = polar(ra * (0.92 + 0.08 * Math.sin(theta * 3 + phase)), 0.07 + a * height, theta);
-                Vec3 q = polar(ra * (0.92 + 0.08 * Math.sin(next * 3 + phase)), 0.07 + a * height, next);
-                Vec3 r = polar(rb * (0.92 + 0.08 * Math.sin(next * 3 + phase - 11.0 / levels)), 0.07 + b * height, next);
-                Vec3 s = polar(rb * (0.92 + 0.08 * Math.sin(theta * 3 + phase - 11.0 / levels)), 0.07 + b * height, theta);
+                Vec3 p = polar(ra * (0.92 + 0.08 * Math.sin(theta * 3 + phase)), a * height, theta);
+                Vec3 q = polar(ra * (0.92 + 0.08 * Math.sin(next * 3 + phase)), a * height, next);
+                Vec3 r = polar(rb * (0.92 + 0.08 * Math.sin(next * 3 + phase - 11.0 / levels)), b * height, next);
+                Vec3 s = polar(rb * (0.92 + 0.08 * Math.sin(theta * 3 + phase - 11.0 / levels)), b * height, theta);
                 quad(out, stack, p, q, r, s, low, low, high, high);
             }
         }
@@ -178,11 +179,11 @@ public final class Sandstorm_Renderer extends EntityRenderer<ShenronSilverTornad
 
     private Footprint footprint(ShenronSilverTornadoEntity tornado) {
         long now = tornado.level().getGameTime();
+        Vec3 center = tornado.position();
         Footprint cached = footprints.get(tornado);
-        if (cached != null && Math.floorDiv(now + tornado.getId(), 20)
+        if (cached != null && cached.base().equals(center) && Math.floorDiv(now + tornado.getId(), 20)
                 == Math.floorDiv(cached.tick() + tornado.getId(), 20)) return cached;
         Vec3[] edges = new Vec3[EDGE_STEPS * 4];
-        Vec3 center = tornado.position();
         for (int i = 0; i < edges.length; i++) {
             double r = TORNADO_HALF_WIDTH;
             double u = 2 * r * (i % EDGE_STEPS) / EDGE_STEPS - r;
@@ -196,10 +197,10 @@ public final class Sandstorm_Renderer extends EntityRenderer<ShenronSilverTornad
             if (!tornado.level().hasChunkAt(BlockPos.containing(at))) continue;
             var floor = tornado.level().clip(new ClipContext(at.add(0, 2, 0),
                     at.add(0, -TORNADO_BELOW_BASE - 0.05, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, tornado));
-            double y = floor.getType() == HitResult.Type.BLOCK ? floor.getLocation().y - center.y : 0;
-            edges[i] = new Vec3(edge.x, y + 0.035, edge.z);
+            if (floor.getType() == HitResult.Type.BLOCK && floor.getDirection() == Direction.UP && !floor.isInside())
+                edges[i] = new Vec3(edge.x, floor.getLocation().y - center.y + 0.035, edge.z);
         }
-        Footprint updated = new Footprint(now, edges);
+        Footprint updated = new Footprint(now, center, edges);
         footprints.put(tornado, updated);
         return updated;
     }

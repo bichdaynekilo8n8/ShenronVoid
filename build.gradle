@@ -1,8 +1,74 @@
+import java.nio.file.Files
+import java.nio.file.Path
+import javax.inject.Inject
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+
 plugins {
     id 'java-library'
     id 'maven-publish'
     id 'net.neoforged.moddev' version '2.0.148'
     id 'idea'
+}
+
+abstract class ClientLaunchSnapshot implements BuildService<BuildServiceParameters.None>, AutoCloseable {
+    private Path directory
+
+    @Inject
+    protected abstract FileSystemOperations getFileOperations()
+
+    Map<File, File> copyOutputs(Set<File> outputs) {
+        Path snapshot = Files.createTempDirectory('shenronvoid-client-')
+        directory = snapshot
+        def copies = [:]
+        outputs.eachWithIndex { File output, int index ->
+            File copy = Files.createDirectory(snapshot.resolve("output-${index}")).toFile()
+            if (output.isDirectory()) {
+                fileOperations.copy { spec ->
+                    spec.from(output)
+                    spec.into(copy)
+                }
+            }
+            copies[output.absoluteFile] = copy
+        }
+        return copies
+    }
+
+    @Override
+    void close() {
+        File snapshot = directory?.toFile()
+        if (snapshot != null) fileOperations.delete { spec -> spec.delete(snapshot) }
+    }
+}
+
+def clientLaunchSnapshot = gradle.sharedServices.registerIfAbsent('shenronClientLaunch', ClientLaunchSnapshot) {}
+def clientModOutputs = files(sourceSets.main.output)
+tasks.withType(JavaExec).configureEach {
+    if (name != 'runClient') return
+    usesService(clientLaunchSnapshot)
+    dependsOn(tasks.named('classes'))
+    def originalClasspath = files(classpathProvider.from.toList())
+    // The dev loader will supply these through MOD_CLASSES, including generated resources.
+    classpathProvider.setFrom(originalClasspath.minus(clientModOutputs))
+    if (environmentProperty.get().containsKey('MOD_CLASSES')) {
+        environmentProperty.set(environmentProperty.get().findAll { key, value -> key != 'MOD_CLASSES' })
+    }
+
+    // NeoForge loads classes lazily. A build during a play session must not replace its classes or resources.
+    doFirst { task ->
+        def copies = clientLaunchSnapshot.get().copyOutputs(clientModOutputs.files)
+        def replaceOutput = { File path -> copies.getOrDefault(path.absoluteFile, path) }
+
+        def prefix = '-Dfml.modFolders='
+        def folders = task.jvmArgumentProviders.collectMany { it.asArguments().toList() }
+                .find { it.startsWith(prefix) }.substring(prefix.length())
+        def snapshotFolders = folders.split(java.util.regex.Pattern.quote(File.pathSeparator)).collect { entry ->
+            int split = entry.indexOf('%%') + 2
+            return entry.substring(0, split) + replaceOutput(new File(entry.substring(split))).absolutePath
+        }.join(File.pathSeparator)
+        // MOD_CLASSES takes precedence over the ModDevGradle system property in the NeoForge dev loader.
+        task.environment('MOD_CLASSES', snapshotFolders)
+    }
 }
 
 tasks.named('wrapper', Wrapper).configure {
@@ -28,12 +94,33 @@ sourceSets.main.resources {
 
 repositories {
     mavenCentral()
+    exclusiveContent {
+        forRepository { maven { url = uri('https://maven.theillusivec4.top/') } }
+        filter { includeGroup('top.theillusivec4.curios') }
+    }
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeModule('maven.modrinth', 'ha1mEyJS') }
+    }
     maven {
         name = 'GeckoLib'
         url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'
 
         content {
             includeGroup("software.bernie.geckolib")
+        }
+    }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'LowDragMC'
+                url = 'https://maven.firstdark.dev/snapshots'
+            }
+        }
+        filter {
+            includeGroup('com.lowdragmc.ldlib2')
+            includeGroup('com.lowdragmc.photon')
+            includeGroup('com.lowdragmc.kilagraph')
         }
     }
 }
@@ -125,7 +212,18 @@ configurations {
 }
 
 dependencies {
+    implementation 'maven.modrinth:ha1mEyJS:yjxtkvnD' // Player Animation Library 1.1.6, NeoForge 1.21.1
     implementation "software.bernie.geckolib:geckolib-neoforge-${minecraft_version}:${geckolib_version}"
+    def curios = "top.theillusivec4.curios:curios-neoforge:${curios_version}+${minecraft_version}"
+    compileOnly "${curios}:api"
+    runtimeOnly curios
+    implementation "com.lowdragmc.ldlib2:ldlib2-neoforge-${minecraft_version}:${ldlib2_version}:all"
+    def photon = "com.lowdragmc.photon:photon-neoforge-${minecraft_version}:${photon_version}:all"
+    compileOnly photon
+    // Use -PwithPhoton=false to exercise the optional dependency fallback.
+    if (providers.gradleProperty('withPhoton').map { it.toBoolean() }.getOrElse(true)) {
+        localRuntime photon
+    }
     testImplementation platform("org.junit:junit-bom:5.11.4")
     testImplementation "org.junit.jupiter:junit-jupiter"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"
@@ -147,6 +245,9 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             minecraft_version      : minecraft_version,
             minecraft_version_range: minecraft_version_range,
             neo_version            : neo_version,
+            ldlib2_version         : ldlib2_version,
+            photon_version         : photon_version,
+            curios_version         : curios_version,
             loader_version_range   : loader_version_range,
             mod_id                 : mod_id,
             mod_name               : mod_name,

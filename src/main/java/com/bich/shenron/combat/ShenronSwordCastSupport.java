@@ -1,8 +1,8 @@
 package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.world.altar.AltarEncounter;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
@@ -63,6 +63,14 @@ public final class ShenronSwordCastSupport {
         Vec3 point = contact.point();
         double floor = surface(level, point.x, point.z, point.y + .1, 1);
         return Double.isFinite(floor) && Math.abs(floor - point.y) < .04;
+    }
+    public static EarthshatterSource.GroundImpact resolveImpact(ServerLevel level, ShenronBossEntity owner,
+            Vec3 anchor, Vec3 forward, double multiplier, Contact contact, EarthshatterWave.Profile profile) {
+        impact(level, owner, anchor, forward, multiplier);
+        boolean grounded = hasGroundContact(level, contact);
+        ShenronSwordEffects.earthshatterImpact(level, contact.point(), grounded, profile);
+        return grounded ? new EarthshatterSource.GroundImpact(contact.point(), level.getGameTime(),
+                owner.getCombatPhase(), AltarEncounter.layout(owner)) : null;
     }
     /** One scan, one sector, one three-component transaction per victim. */
     public static void impact(ServerLevel level,ShenronBossEntity owner,Vec3 anchor,Vec3 forward,double multiplier) {

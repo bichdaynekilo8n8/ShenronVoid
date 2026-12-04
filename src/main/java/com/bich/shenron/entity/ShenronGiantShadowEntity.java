@@ -3,27 +3,25 @@ package com.bich.shenron.entity;
 import com.bich.shenron.world.altar.ArenaResonance;
 import com.bich.shenron.world.altar.ArenaResonanceProfile;
 
+import com.bich.shenron.combat.EarthshatterRiders;
+import com.bich.shenron.combat.EarthshatterSource;
+import com.bich.shenron.combat.EarthshatterSurface;
+import com.bich.shenron.combat.EarthshatterWave;
 import com.bich.shenron.combat.ShenronSwordCastSupport;
 import com.bich.shenron.combat.ShenronSwordRules;
 import com.bich.shenron.combat.ShenronSwordEffects;
 import com.bich.shenron.combat.ShenronPhase5GiantShadow;
 import com.bich.shenron.combat.ShenronShadowRules;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -32,7 +30,8 @@ import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 /** Skill 20: fixed feet, native sword animation, one attributed cleave, then dissolve. */
-public final class ShenronGiantShadowEntity extends Entity implements GeoEntity, com.bich.shenron.temporal.TemporalClockOwner {
+public final class ShenronGiantShadowEntity extends Entity implements GeoEntity, EarthshatterSource,
+        com.bich.shenron.temporal.TemporalClockOwner {
     private static final EntityDataAccessor<Long> DATA_TEMPORAL_OFFSET=SynchedEntityData.defineId(
             ShenronGiantShadowEntity.class,EntityDataSerializers.LONG);
     @Override public long temporalOffset() { return entityData.get(DATA_TEMPORAL_OFFSET); }
@@ -42,11 +41,15 @@ public final class ShenronGiantShadowEntity extends Entity implements GeoEntity,
             ShenronGiantShadowEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Float> FLOOR = SynchedEntityData.defineId(
             ShenronGiantShadowEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Integer> CASTER = SynchedEntityData.defineId(
+            ShenronGiantShadowEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<CompoundTag> GROUND_IMPACT = SynchedEntityData.defineId(
+            ShenronGiantShadowEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private ShenronSwordCastSupport.Contact contact;
+    private EarthshatterSurface earthshatterSurface;
     public float floorPixels() { return entityData.get(FLOOR); }
     private static final RawAnimation CLEAVE = RawAnimation.begin()
             .thenPlayAndHold("animation.shenron.giant_sword");
-    private static final DustParticleOptions WARNING = new DustParticleOptions(new Vector3f(.62F, .34F, .96F), 2.0F);
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private ShenronBossEntity caster;
     private LivingEntity victim;
@@ -63,6 +66,7 @@ public final class ShenronGiantShadowEntity extends Entity implements GeoEntity,
 
     public void initialize(ShenronBossEntity owner, LivingEntity target) {
         caster = owner;
+        entityData.set(CASTER, owner.getId());
         victim = target;
         anchor = ShenronSwordCastSupport.groundedAnchor((ServerLevel)level(),owner.position());
         setPos(anchor.x, anchor.y, anchor.z);
@@ -75,10 +79,20 @@ public final class ShenronGiantShadowEntity extends Entity implements GeoEntity,
         return Math.max(0, com.bich.shenron.temporal.TemporalEntityTime.time(this) - entityData.get(BORN)) + partial;
     }
     public float opacity(float partial) { return ShenronShadowRules.opacity(elapsed(partial)); }
+    @Override public int getCasterId() { return entityData.get(CASTER); }
+    @Override public GroundImpact groundImpact() { return GroundImpact.read(entityData.get(GROUND_IMPACT)); }
+    @Override public EarthshatterWave.Profile earthshatterProfile() { return EarthshatterWave.Profile.SOVEREIGN; }
+
+    @Override public EarthshatterSurface earthshatterSurface(GroundImpact impact, ShenronBossEntity owner) {
+        if (earthshatterSurface == null) earthshatterSurface = captureEarthshatter(impact, owner);
+        return earthshatterSurface;
+    }
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
-        builder.define(DATA_TEMPORAL_OFFSET,0L); builder.define(BORN, 0L); builder.define(FLOOR,0F); }
+        builder.define(DATA_TEMPORAL_OFFSET,0L); builder.define(BORN, 0L); builder.define(FLOOR,0F);
+        builder.define(CASTER, -1); builder.define(GROUND_IMPACT, new CompoundTag());
+    }
 
     private void aimAtTarget() {
         Vec3 delta = victim.position().add(victim.getDeltaMovement().scale(2.0D)).subtract(anchor);
@@ -95,13 +109,17 @@ public final class ShenronGiantShadowEntity extends Entity implements GeoEntity,
         super.tick();
         setDeltaMovement(Vec3.ZERO);
         if (!(level() instanceof ServerLevel level)) return;
+        int age = (int) elapsed(0);
+        if (impacted && age >= ShenronShadowRules.END_TICK) {
+            finishAftermath();
+            return;
+        }
         if (caster == null || caster.isRemoved() || !caster.isAlive() || caster.level() != level
                 || !caster.canUseFullPhase5Skills() || caster.isAwakening()
                 || caster.isDeathCharging() || caster.isDeathCinematic() || caster.isDeathLanding()
                 || !ShenronPhase5GiantShadow.ownsActive(caster, this)) {
             dissolve(); return;
         }
-        int age = (int) elapsed(0);
         if (age < ShenronShadowRules.IMPACT_TICK && !caster.isValidCombatTarget(victim)) {
             dissolve(); return;
         }
@@ -117,13 +135,22 @@ public final class ShenronGiantShadowEntity extends Entity implements GeoEntity,
         if(!impacted && age>=ShenronSwordRules.IMPACT) {
             impacted=true;
             ArenaResonance.impact(caster, ArenaResonanceProfile.GIANT_SHADOW, contact.point());
-            ShenronSwordCastSupport.impact(level,caster,anchor,facing,ShenronShadowRules.MULTIPLIER);
-            ShenronSwordEffects.impact(level,anchor,facing,ShenronShadowRules.GIANT_SCALE,
-                    ShenronShadowRules.MULTIPLIER,contact);
+            var ground = ShenronSwordCastSupport.resolveImpact(level, caster, anchor, facing,
+                    ShenronShadowRules.MULTIPLIER, contact, earthshatterProfile());
+            if (ground != null) {
+                entityData.set(GROUND_IMPACT, ground.write());
+                EarthshatterRiders.start(level, this);
+            }
         }
         if(age>=ShenronSwordRules.IMPACT) ShenronSwordEffects.dissolve(level,anchor,facing,
                 ShenronShadowRules.GIANT_SCALE,age,floorPixels());
-        if(age>=ShenronShadowRules.END_TICK)dissolve();
+        if (age >= ShenronShadowRules.END_TICK) finishAftermath();
+    }
+
+    private void finishAftermath() {
+        // Release on the existing cast deadline. Only the synchronized floor wave can outlive the pose.
+        if (caster != null) ShenronPhase5GiantShadow.release(caster, this);
+        if (earthshatterOwner(groundImpact()) == null) discard();
     }
 
     private void dissolve() {

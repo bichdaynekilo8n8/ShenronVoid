@@ -30,12 +30,14 @@ public final class ShenronSovereignCoreLayer extends GeoRenderLayer<ShenronBossE
         if(com.bich.shenron.client.renderer.ShenronSovereignDeathRenderer.active(boss)
                 &&com.bich.shenron.combat.ShenronPhase5Rules.armorOrder(bone.getName())>=0){
             float t=com.bich.shenron.client.animation.ShenronSovereignDeathPose.time(boss,partial);
-            glint=.6F*com.bich.shenron.combat.ShenronPhase5Rules.between(t,15,80)
-                    *com.bich.shenron.client.animation.ShenronSovereignDeathPose.alpha(bone.getName(),t,bone.getPivotY());
+            float progress=com.bich.shenron.client.animation.ShenronSovereignDeathPose.progress(boss,t);
+            glint=(.32F*com.bich.shenron.entity.ShenronDeathCinematic.smooth(t,15,80)
+                    +.27F*com.bich.shenron.entity.ShenronDeathCinematic.smooth(t,440,515))
+                    *com.bich.shenron.client.animation.ShenronSovereignDeathPose.alpha(bone.getName(),progress,bone.getPivotY());
             var mc=net.minecraft.client.Minecraft.getInstance();
             if(mc.options.particles().get().getId()==2
                     ||boss.distanceToSqr(mc.gameRenderer.getMainCamera().getPosition())>48*48)glint=0;
-            if(bone.getName().equals("void_armor_crown")&&t>=260&&t<320){
+            if(bone.getName().equals("void_armor_crown")&&t>=30&&t<90){
                 stack.pushPose();try{
                     RenderUtil.translateToPivotPoint(stack,bone);
                     deferred.enqueue(stack,pose->com.bich.shenron.client.renderer.ShenronSovereignDeathRenderer.crown(pose,buffers,t));

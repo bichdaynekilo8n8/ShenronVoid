@@ -8,7 +8,6 @@ import com.bich.shenron.combat.LindverMidSkillSupport;
 import com.bich.shenron.combat.LindverMidSkillRules;
 import com.bich.shenron.combat.LindverTacticalAI;
 import com.bich.shenron.registry.ModEntities;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;

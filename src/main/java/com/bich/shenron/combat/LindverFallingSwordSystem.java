@@ -6,7 +6,6 @@ import com.bich.shenron.world.altar.ArenaResonanceProfile;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverFallingSwordEntity;
 import com.bich.shenron.entity.LindverWeaponDefinition;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;

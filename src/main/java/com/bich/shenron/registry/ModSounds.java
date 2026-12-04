@@ -71,6 +71,9 @@ public final class ModSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> SOVEREIGN_RELEASE = ritual("sovereign_release");
     public static final DeferredHolder<SoundEvent, SoundEvent> NO_OXYGEN = ritual("no_oxygen");
     public static final DeferredHolder<SoundEvent, SoundEvent> SUMMONING_MUSIC = ritual("summoning_music");
+    public static final DeferredHolder<SoundEvent, SoundEvent> ICEBURST_GAS_REFILL =
+            SOUND_EVENTS.register("iceburst_gas_refill", () -> SoundEvent.createVariableRangeEvent(
+                    ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, "iceburst_gas_refill")));
 
     private static DeferredHolder<SoundEvent, SoundEvent> ritual(String name) {
         return SOUND_EVENTS.register(name, () -> SoundEvent.createVariableRangeEvent(

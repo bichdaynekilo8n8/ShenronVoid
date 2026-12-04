@@ -70,10 +70,10 @@ public final class Phase123TacticalPolicyTest {
                 "original magic pulse");
         check(ShenronPhase3HazardRules.BLACK_HOLE_VOID_PER_TICK == 1.0D,
                 "original void pulse");
-        check(Math.abs(ShenronPhase3HazardRules.explosionDamage(1, 40, 3)
+        check(Math.abs(ShenronPhase3HazardRules.explosionDamage(40, 3)
                 - (10 + 80) * 2.2D) < 1.0E-8, "phase3 detonation formula");
-        check(ShenronPhase3HazardRules.explosionDamage(Double.NaN, 20, 2) == 0.0D,
-                "reject invalid growth");
+        check(ShenronPhase3HazardRules.explosionDamage(Double.NaN, 2) == 0.0D,
+                "reject invalid accumulated damage");
         System.out.println("Phase 1-3 tactical policy: PASS (" + checks + " checks)");
     }
 }

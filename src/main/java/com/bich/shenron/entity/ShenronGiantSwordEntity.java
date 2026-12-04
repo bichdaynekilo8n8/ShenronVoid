@@ -4,15 +4,14 @@ import com.bich.shenron.world.altar.ArenaResonance;
 import com.bich.shenron.world.altar.ArenaResonanceProfile;
 
 import com.bich.shenron.combat.EarthshatterRiders;
+import com.bich.shenron.combat.EarthshatterSource;
 import com.bich.shenron.combat.EarthshatterSurface;
-import com.bich.shenron.combat.EarthshatterWave;
 import com.bich.shenron.world.altar.AltarEncounter;
 
 import com.bich.shenron.combat.ShenronSwordCastSupport;
 import com.bich.shenron.combat.ShenronSwordEffects;
 import com.bich.shenron.combat.ShenronSwordRules;
 import com.bich.shenron.registry.ModEntities;
-import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -30,7 +29,7 @@ import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 /** Authoritative cast clock/contact; the sole mesh is attached to the real hand grip. */
-public final class ShenronGiantSwordEntity extends Entity implements GeoEntity {
+public final class ShenronGiantSwordEntity extends Entity implements GeoEntity, EarthshatterSource {
     public static final int CAST_TICKS=200, SWING_TICKS=20, AFTERMATH_TICKS=32;
     public static final double MODEL_BLADE_LENGTH=ShenronSwordRules.REACH_PIXELS/16;
     private static final EntityDataAccessor<Integer> CASTER=SynchedEntityData.defineId(ShenronGiantSwordEntity.class,EntityDataSerializers.INT);
@@ -44,7 +43,6 @@ public final class ShenronGiantSwordEntity extends Entity implements GeoEntity {
     private static final EntityDataAccessor<Boolean> IMPACTED=SynchedEntityData.defineId(ShenronGiantSwordEntity.class,EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<CompoundTag> GROUND_IMPACT = SynchedEntityData.defineId(
             ShenronGiantSwordEntity.class, EntityDataSerializers.COMPOUND_TAG);
-    public record GroundImpact(Vec3 point, long tick, int phase) { }
     private final AnimatableInstanceCache cache=GeckoLibUtil.createInstanceCache(this);
     private ShenronBossEntity caster;
     private Vec3 initial=Vec3.ZERO,anchor=Vec3.ZERO,forward=new Vec3(0,0,1);
@@ -104,27 +102,11 @@ public final class ShenronGiantSwordEntity extends Entity implements GeoEntity {
     public boolean isLocked() { return poseTime(0)>=ShenronSwordRules.LOCK; }
     public boolean isImpacted() { return entityData.get(IMPACTED); }
     public GroundImpact groundImpact() {
-        var data = entityData.get(GROUND_IMPACT);
-        return data.isEmpty() ? null : new GroundImpact(
-                new Vec3(data.getDouble("X"), data.getDouble("Y"), data.getDouble("Z")),
-                data.getLong("Tick"), data.getInt("Phase"));
-    }
-
-    public double earthshatterAge(GroundImpact impact, float partial) {
-        // The sword lifetime can advance faster in Temporal Dominion.
-        return Math.max(level().getGameTime() - impact.tick() + partial, elapsed(partial) - ShenronSwordRules.IMPACT);
-    }
-
-    public ShenronBossEntity earthshatterOwner(GroundImpact impact) {
-        if (impact == null || isRemoved() || earthshatterAge(impact, 0) > EarthshatterWave.DURATION
-                || !level().hasChunkAt(BlockPos.containing(impact.point()))) return null;
-        return level().getEntity(getCasterId()) instanceof ShenronBossEntity boss
-                && boss.isAlive() && !boss.isCombatSuppressed() && boss.getCombatPhase() == impact.phase() ? boss : null;
+        return GroundImpact.read(entityData.get(GROUND_IMPACT));
     }
 
     public EarthshatterSurface earthshatterSurface(GroundImpact impact, ShenronBossEntity owner) {
-        if (earthshatterSurface == null) earthshatterSurface = EarthshatterSurface.capture(level(), impact.point(),
-                pos -> AltarEncounter.affectsAt(owner, level(), pos.getX() + .5, pos.getY(), pos.getZ() + .5));
+        if (earthshatterSurface == null) earthshatterSurface = captureEarthshatter(impact, owner);
         return earthshatterSurface;
     }
     public int getAftermathAge() { return Math.max(0,(int)elapsed(0)-ShenronSwordRules.IMPACT); }
@@ -170,19 +152,11 @@ public final class ShenronGiantSwordEntity extends Entity implements GeoEntity {
             entityData.set(IMPACTED,true); // Latch before callbacks, never a second damage scan.
             com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(caster,"GIANT_SWORD");
             ArenaResonance.impact(caster, ArenaResonanceProfile.GIANT_SWORD, contact.point());
-            ShenronSwordCastSupport.impact(level,caster,at,forward,1);
-            boolean grounded = ShenronSwordCastSupport.hasGroundContact(level, contact);
-            if (grounded) {
-                var data = new CompoundTag();
-                data.putDouble("X", contact.point().x);
-                data.putDouble("Y", contact.point().y);
-                data.putDouble("Z", contact.point().z);
-                data.putLong("Tick", level.getGameTime());
-                data.putInt("Phase", caster.getCombatPhase());
-                entityData.set(GROUND_IMPACT, data);
+            var ground = ShenronSwordCastSupport.resolveImpact(level, caster, at, forward, 1, contact, earthshatterProfile());
+            if (ground != null) {
+                entityData.set(GROUND_IMPACT, ground.write());
                 EarthshatterRiders.start(level, this);
             }
-            ShenronSwordEffects.earthshatterImpact(level, contact.point(), grounded);
         }
         if(age>=ShenronSwordRules.IMPACT)ShenronSwordEffects.dissolve(level,at,forward,scale,age,floorPixels());
         return true;

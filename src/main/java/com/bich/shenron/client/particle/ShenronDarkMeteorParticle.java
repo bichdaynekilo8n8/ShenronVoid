@@ -1,5 +1,6 @@
 package com.bich.shenron.client.particle;
 
+import com.bich.shenron.client.renderer.PhotonCombatVfx;
 import com.bich.shenron.particle.DarkMeteorOptions;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
@@ -12,21 +13,27 @@ import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+
+import java.lang.ref.WeakReference;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
- * Original three-part DARK_METEOR visual: locked 2.8-block warning, descending
- * obsidian/amber energy core with trail, and a single radial impact bloom.
- * Each stage is one networked particle, with all mesh geometry client-side.
- * No collision, block destruction, or damage is performed by this renderer.
+ * Three DarkMeteor stages. Skill 26 supplies a server deadline and uses the storm mesh.
  */
 public final class ShenronDarkMeteorParticle extends TextureSheetParticle {
-    private static final int LAST_SPRITE = 4;
+    private static final int LAST_SPRITE = 5;
     private static final float TWO_PI = (float) (Math.PI * 2.0D);
     private final SpriteSet sprites;
     private final int stage;
     private final int slot;
     private final float radius;
     private final float twist;
+    private final DarkMeteorMesh storm;
+    private long impactTick;
+    private Runnable onRemove;
 
     private ShenronDarkMeteorParticle(ClientLevel level, double x, double y, double z,
                                       SpriteSet sprites, DarkMeteorOptions options) {
@@ -36,11 +43,14 @@ public final class ShenronDarkMeteorParticle extends TextureSheetParticle {
                 DarkMeteorOptions.IMPACT);
         this.slot = Mth.clamp(options.slot(), 0, 2);
         this.radius = Mth.clamp(options.radius(), 0.5F, 6.0F);
-        this.twist = random.nextFloat() * TWO_PI;
+        this.impactTick = options.impactTick();
+        long seed = Double.doubleToLongBits(x) ^ Long.rotateLeft(Double.doubleToLongBits(z), 23);
+        this.twist = impactTick < 0 ? random.nextFloat() * TWO_PI : (seed & 1023) * TWO_PI / 1024F;
+        this.storm = impactTick < 0 ? null : new DarkMeteorMesh(level, x, y, z, radius, stage);
         this.lifetime = switch (stage) {
             case DarkMeteorOptions.WARNING -> 28 + 7 * slot;
             case DarkMeteorOptions.FALLING -> 8;
-            default -> 15;
+            default -> storm == null ? 15 : 20;
         };
         this.gravity = 0.0F;
         this.friction = 1.0F;
@@ -54,20 +64,38 @@ public final class ShenronDarkMeteorParticle extends TextureSheetParticle {
         xo = x;
         yo = y;
         zo = z;
-        if (age++ >= lifetime) remove();
+        if (storm != null && stage != DarkMeteorOptions.IMPACT) {
+            if (level.getGameTime() > impactTick + 12) remove();
+        } else if (age++ >= lifetime) remove();
+    }
+
+    @Override
+    public void remove() {
+        super.remove();
+        if (onRemove != null) {
+            onRemove.run();
+            onRemove = null;
+        }
     }
 
     @Override
     public void render(VertexConsumer buffer, Camera camera, float partialTick) {
-        float time = age + partialTick;
+        float time = storm != null && stage != DarkMeteorOptions.IMPACT
+                ? Mth.clamp(lifetime - (impactTick - level.getGameTime()) + partialTick, 0, lifetime)
+                : age + partialTick;
         float t = Mth.clamp(time / lifetime, 0.0F, 1.0F);
-        if (t >= 1.0F) return;
+        if (t >= 1.0F && (storm == null || stage == DarkMeteorOptions.IMPACT)) return;
 
         Vec3 view = camera.getPosition();
         float cx = (float) (Mth.lerp(partialTick, xo, x) - view.x());
         float cy = (float) (Mth.lerp(partialTick, yo, y) - view.y());
         float cz = (float) (Mth.lerp(partialTick, zo, z) - view.z());
         float angle = twist + time * 0.065F;
+        if (storm != null) {
+            TextureAtlasSprite solid = sprites.get(LAST_SPRITE, LAST_SPRITE);
+            storm.render(buffer, solid, sprites.get(1, LAST_SPRITE), stage, cx, cy, cz, time, t, twist);
+            return;
+        }
 
         if (stage == DarkMeteorOptions.WARNING) {
             warning(buffer, cx, cy, cz, angle, time, t);
@@ -254,8 +282,10 @@ public final class ShenronDarkMeteorParticle extends TextureSheetParticle {
         double cy = Mth.lerp(partialTick, yo, y);
         double cz = Mth.lerp(partialTick, zo, z);
         double range = radius + 1.1D;
-        double top = stage == DarkMeteorOptions.FALLING ? 18.0D : 4.0D;
-        return new AABB(cx - range, cy - 0.8D, cz - range,
+        if (storm != null) range = Math.max(range, stage == DarkMeteorOptions.IMPACT ? radius * 1.4 : 3);
+        double top = stage == DarkMeteorOptions.FALLING ? 24.0D : storm != null ? radius + 2.0 : 4.0D;
+        double bottom = storm == null ? 0.8 : stage == DarkMeteorOptions.IMPACT ? radius * 1.4 : 3.2;
+        return new AABB(cx - range, cy - bottom, cz - range,
                 cx + range, cy + top, cz + range);
     }
 
@@ -265,6 +295,8 @@ public final class ShenronDarkMeteorParticle extends TextureSheetParticle {
     }
 
     public static final class Factory implements ParticleProvider<DarkMeteorOptions> {
+        private record Stage(Vec3 point, int phase) {}
+        private final Map<ClientLevel, Map<Stage, WeakReference<ShenronDarkMeteorParticle>>> scheduled = new WeakHashMap<>();
         private final SpriteSet sprites;
 
         public Factory(SpriteSet sprites) {
@@ -275,6 +307,37 @@ public final class ShenronDarkMeteorParticle extends TextureSheetParticle {
         public Particle createParticle(DarkMeteorOptions options, ClientLevel level,
                                        double x, double y, double z,
                                        double vx, double vy, double vz) {
+            if (options.impactTick() >= 0) {
+                var particles = scheduled.computeIfAbsent(level, ignored -> new HashMap<>());
+                particles.values().removeIf(reference -> {
+                    var particle = reference.get();
+                    return particle == null || !particle.isAlive();
+                });
+                Vec3 point = new Vec3(x, y, z);
+                if (options.stage() == DarkMeteorOptions.IMPACT) {
+                    for (int stage = DarkMeteorOptions.WARNING; stage <= DarkMeteorOptions.FALLING; stage++) {
+                        var reference = particles.remove(new Stage(point, stage));
+                        var particle = reference == null ? null : reference.get();
+                        if (particle != null) particle.remove();
+                    }
+                } else {
+                    Stage key = new Stage(point, options.stage());
+                    var reference = particles.get(key);
+                    var particle = reference == null ? null : reference.get();
+                    if (particle != null) {
+                        particle.impactTick = Math.max(particle.impactTick, options.impactTick());
+                        return null;
+                    }
+                    particle = new ShenronDarkMeteorParticle(level, x, y, z, sprites, options);
+                    var tracked = new WeakReference<>(particle);
+                    particles.put(key, tracked);
+                    particle.onRemove = () -> particles.remove(key, tracked);
+                    return particle;
+                }
+            } else if (options.stage() == DarkMeteorOptions.IMPACT) {
+                PhotonCombatVfx.play(PhotonCombatVfx.Cue.METEOR,
+                        net.minecraft.core.BlockPos.containing(x, y, z), level.getGameTime(), new Vec3(x, y, z), null);
+            }
             return new ShenronDarkMeteorParticle(level, x, y, z, sprites, options);
         }
     }

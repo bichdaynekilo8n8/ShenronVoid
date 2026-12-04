@@ -11,7 +11,6 @@ import com.bich.shenron.combat.ShenronCombatDamage;
 import com.bich.shenron.combat.VoidCelestialJudgment;
 import com.bich.shenron.combat.ShenronThrowCollisionHandler;
 import com.bich.shenron.combat.ShenronStunHandler;
-import com.bich.shenron.combat.ShenronSilverAfterglow;
 import com.bich.shenron.combat.ShenronPhase3SkillSystem;
 import com.bich.shenron.combat.Phase3BeamPacket;
 import com.bich.shenron.particle.VoidTeleportOptions;
@@ -21,7 +20,8 @@ import com.bich.shenron.particle.CounterBurstOptions;
 import com.bich.shenron.particle.VoidGraspOptions;
 import com.bich.shenron.particle.ThroatGrabOptions;
 import com.bich.shenron.combat.ThroatGrabPose;
-import com.bich.shenron.particle.AreaCurseOptions;
+import com.bich.shenron.combat.AreaCurseRules;
+import com.bich.shenron.combat.AreaCurseVisualPacket;
 import com.bich.shenron.particle.Phase3CloneOptions;
 import com.bich.shenron.registry.ModEntities;
 import com.bich.shenron.registry.ModParticles;
@@ -84,12 +84,6 @@ public class ShenronPhase2CombatGoal extends Goal {
             new WeakHashMap<>();
     private static final Map<ShenronBossEntity, java.lang.ref.WeakReference<ShenronPhase2CombatGoal>> ACTIVE_GOALS =
             new WeakHashMap<>();
-    private static final int GIANT_SWORD_CAST_TICKS = 200; // 10 giay
-    private static final int GIANT_SWORD_DIRECTION_LOCK_TICK = 20; // khoa huong 1 giay
-    private static final int GIANT_SWORD_IMPACT_TICK = 1;
-    private static final double GIANT_SWORD_RANGE = 30.0D;
-    private static final double GIANT_SWORD_VERTICAL_RANGE = 30.0D;
-    private static final double GIANT_SWORD_HALF_ANGLE_DEGREES = 18.0D;
     // 5.5s: blink, catch, ascend, compress ten times, then throw.
     private static final int GRAB_DRAIN_FIRST_TICK = 110;
     private static final int GRAB_DRAIN_LAST_TICK = 20;
@@ -203,6 +197,7 @@ public class ShenronPhase2CombatGoal extends Goal {
     private int remainingTicks;
     private int inheritedVisualCastId;
     private int beamVisualCastId;
+    private UUID areaCurseVisual;
     private int antiCheeseTicks;
 
     private Skill lastSkill;
@@ -1228,9 +1223,10 @@ public class ShenronPhase2CombatGoal extends Goal {
                     TEMPORAL_DOMAIN, TEMPORAL_DOMINION, RADIAL_SLASH, ABSOLUTE_COMMAND,
                     ABSOLUTE_ANNIHILATION, ABYSS_NOVA, VOID_GRASP, COUNTER_BURST,
                     SHADOW_CLONES, PHASE3_CLONES, WARDEN_SUMMON -> boss.position();
+            case BLACK_HOLE -> target == null ? boss.position() : ShenronPhase3SkillSystem.blackHoleCenter(target);
             default -> target == null ? boss.position() : target.position();
         };
-        if (skill != Skill.PHASE3_BEAM)
+        if (skill != Skill.PHASE3_BEAM && skill != Skill.AREA_CURSE)
             ArenaResonance.begin(boss, ArenaResonanceProfile.shenron(skill.name()), focus);
         if(castCoverage!=null)castCoverage.begin(skill.name());
         if(skill==Skill.TEMPORAL_DOMINION||skill==Skill.SHIELD_RESTORATION||skill==Skill.ABSOLUTE_COMMAND)
@@ -1359,9 +1355,8 @@ public class ShenronPhase2CombatGoal extends Goal {
             boss.setPhase3AimPoint(null);
             if(skill==Skill.AIR_SLASH_BARRAGE||skill==Skill.PHASE3_BEAM)commitPhase3Aim(skill);
             if(skill==Skill.BLACK_HOLE&&target!=null){
-                Vec3 escape=ShenronPhase3SkillSystem.prepareEscape(boss,target,true);
-                if(escape==null){rejectActivation(skill,"NO_SAFE_ESCAPE_LANE");return;}
-                boss.setPhase3AimPoint(target.position().add(escape.scale(-ShenronTacticalRules.Phase3.BLACK_HOLE_OFFSET)).add(0,target.getBbHeight()*.45,0));
+                if(ShenronPhase3SkillSystem.prepareEscape(boss,target,true)==null){rejectActivation(skill,"NO_SAFE_ESCAPE_LANE");return;}
+                boss.setPhase3AimPoint(ShenronPhase3SkillSystem.blackHoleCenter(target));
             }
         }
         if(boss.isPhase1()&&skill==Skill.VOID_TELEPORT&&!com.bich.shenron.command.ForceSkillTest.active(boss)){
@@ -1468,8 +1463,9 @@ public class ShenronPhase2CombatGoal extends Goal {
             }
         }
         if (skill == Skill.GIANT_ARROW) giantArrowInterrupted = false;
-        if (skill == Skill.REFLECT_SHIELD&&!phase3AI()) {
-            ShenronPhase3SkillSystem.startReflection(boss, 60);
+        if (skill == Skill.REFLECT_SHIELD) {
+            if (phase3AI()) ShenronPhase3SkillSystem.warnReflection(boss, ShenronTacticalRules.Phase3.REFLECT_TELEGRAPH);
+            else ShenronPhase3SkillSystem.startReflection(boss, 60);
         }
         if (skill == Skill.THROAT_GRAB) {
             grabbedVictim = target;
@@ -1632,19 +1628,19 @@ public class ShenronPhase2CombatGoal extends Goal {
         if(phase3AI()){
             if(activeSkill==Skill.GIANT_ARROW&&remainingTicks==20
                     ||activeSkill==Skill.VOID_ORB&&remainingTicks==12)commitPhase3Aim(activeSkill);
+            if (activeSkill == Skill.BLACK_HOLE && remainingTicks >= 15 && boss.isValidCombatTarget(target)) {
+                Vec3 focus = ShenronPhase3SkillSystem.blackHoleCenter(target);
+                boss.setPhase3AimPoint(focus);
+                ArenaResonance.aim(boss, ArenaResonanceProfile.BLACK_HOLE, focus);
+            }
             Vec3 aim=boss.getPhase3AimPoint();
             if(aim!=null){
                 float yaw=(float)Math.toDegrees(Math.atan2(-(aim.x-boss.getX()),aim.z-boss.getZ()));
                 boss.setYRot(Mth.approachDegrees(boss.getYRot(),yaw,(float)ShenronPhase1TacticalRules.TURN_RATE));
                 boss.setYHeadRot(boss.getYRot());boss.setYBodyRot(boss.getYRot());
                 boss.getLookControl().setLookAt(aim.x,aim.y,aim.z,18,18);
-                if(remainingTicks%3==0&&activeSkill==Skill.GIANT_ARROW&&remainingTicks>10){
-                    Vec3 origin=boss.getEyePosition(),delta=aim.subtract(origin);
-                    for(int i=1;i<=8;i++){
-                        Vec3 p=origin.add(delta.scale(i/8D));
-                        serverLevel.sendParticles(ParticleTypes.END_ROD,p.x,p.y,p.z,1,0,0,0,0);
-                    }
-                }
+                if(remainingTicks%3==0&&activeSkill==Skill.GIANT_ARROW&&remainingTicks>10)
+                    ShenronPhase3SkillSystem.warnGiantArrow(serverLevel,boss,aim);
                 if(activeSkill==Skill.BLACK_HOLE&&remainingTicks>15&&remainingTicks%5==0)
                     spawnSilverRing(serverLevel,aim.add(0,-target.getBbHeight()*.45,0),4,20);
             }
@@ -1690,6 +1686,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                 && activeSkill != Skill.THROAT_GRAB
                 && activeSkill != Skill.PHASE3_CLONES
                 && activeSkill != Skill.TORNADO_FIELD
+                && activeSkill != Skill.AREA_CURSE
                 && activeSkill != Skill.INJURY_PUNCH
                 && activeSkill != Skill.ABSOLUTE_ANNIHILATION
                 && activeSkill != Skill.THUNDERSTORM
@@ -1853,9 +1850,6 @@ public class ShenronPhase2CombatGoal extends Goal {
             case REFLECT_SHIELD -> {
                 if(phase3AI()&&remainingTicks==Skill.REFLECT_SHIELD.duration-ShenronTacticalRules.Phase3.REFLECT_TELEGRAPH)
                     ShenronPhase3SkillSystem.startReflection(boss,60);
-                if (remainingTicks % 4 == 0) {
-                    spawnSilverRing(serverLevel, boss.position(), 2.3D, 20);
-                }
             }
             case PHASE3_BEAM -> {
                 if (remainingTicks <= Phase3BeamPacket.FIRE_TICKS) {
@@ -1871,13 +1865,13 @@ public class ShenronPhase2CombatGoal extends Goal {
             }
             case VOID_ORB -> {
                 if (remainingTicks % 4 == 0) {
-                    serverLevel.sendParticles(ParticleTypes.PORTAL,
-                            boss.getX(), boss.getEyeY(), boss.getZ(),
-                            7, 0.55D, 0.45D, 0.55D, 0.015D);
+                    ShenronPhase3SkillSystem.chargeVoidOrb(boss, target,
+                            (Skill.VOID_ORB.duration - remainingTicks) / (double) (Skill.VOID_ORB.duration - 1));
                 }
                 if (remainingTicks == 1) {
                     int before=ShenronPhase3SkillSystem.tacticalZones(boss);
                     ShenronPhase3SkillSystem.launchVoidOrb(boss, target);
+                    ShenronPhase3SkillSystem.cancelVoidOrbCharge(boss);
                     comboLanded=confirmCoverage(activeSkill,ShenronPhase3SkillSystem.tacticalZones(boss)>before);
                 }
             }
@@ -1909,17 +1903,22 @@ public class ShenronPhase2CombatGoal extends Goal {
                 }
             }
             case AREA_CURSE -> {
-                // One persistent, server-synchronized ground sigil grows to its
-                // 15-block radius as the 12-tick windup progresses. Rendering is
-                // client-only; the original rectangular curse scan is unchanged.
-                if (remainingTicks == 28) {
-                    serverLevel.sendParticles(new AreaCurseOptions(boss.getId(), 0, 15.0F),
-                            boss.getX(), boss.getY() + 0.07D, boss.getZ(),
-                            1, 0.0D, 0.0D, 0.0D, 0.0D);
+                if (remainingTicks <= AreaCurseRules.CHARGE_REMAINING
+                        && remainingTicks > AreaCurseRules.IMPACT_REMAINING) {
+                    if (areaCurseVisual == null) {
+                        areaCurseVisual = UUID.randomUUID();
+                        playSound(SoundEvents.AMETHYST_BLOCK_CHIME);
+                    }
+                    AreaCurseVisualPacket.send(serverLevel, boss, areaCurseVisual, boss.position(),
+                            AreaCurseRules.CHARGE_REMAINING - remainingTicks);
                 }
-                if (remainingTicks == 16) {
+                if (remainingTicks == AreaCurseRules.IMPACT_REMAINING) {
+                    Vec3 center = boss.position();
+                    UUID cast = areaCurseVisual == null ? UUID.randomUUID() : areaCurseVisual;
+                    areaCurseVisual = null;
+                    AreaCurseVisualPacket.send(serverLevel, boss, cast, center, AreaCurseVisualPacket.IMPACT);
                     confirmCoverage(activeSkill,true);
-                    inflictAreaCurse(serverLevel);
+                    inflictAreaCurse(serverLevel, center);
                     if(phase3AI())comboLanded=boss.isValidCombatTarget(target)&&ShenronStunHandler.isStunned(target);
                     if (!phase3AI()&&tacticalAI() && boss.isPhase3() && boss.isValidCombatTarget(target)
                             && ShenronTacticalRules.suitable("AREA_CURSE", situation(target))
@@ -2116,6 +2115,12 @@ public class ShenronPhase2CombatGoal extends Goal {
 
     @Override
     public void stop() {
+        if (activeSkill == Skill.VOID_ORB) ShenronPhase3SkillSystem.cancelVoidOrbCharge(boss);
+        if (areaCurseVisual != null) {
+            if (boss.level() instanceof ServerLevel level)
+                AreaCurseVisualPacket.send(level, boss, areaCurseVisual, boss.position(), AreaCurseVisualPacket.CANCELLED);
+            areaCurseVisual = null;
+        }
         if (judgment != null) {
             judgment.stop();
             judgment = null;
@@ -2125,6 +2130,9 @@ public class ShenronPhase2CombatGoal extends Goal {
                     boss, inheritedVisualCastId, Skill.INHERITED_SLASH.duration - remainingTicks, true);
         if (activeSkill == Skill.PHASE3_BEAM && remainingTicks > 0)
             ShenronPhase3SkillSystem.cancelBeam(boss, beamVisualCastId);
+        if (activeSkill == Skill.REFLECT_SHIELD
+                && remainingTicks > Skill.REFLECT_SHIELD.duration - ShenronTacticalRules.Phase3.REFLECT_TELEGRAPH)
+            ShenronPhase3SkillSystem.stopReflectionWarning(boss);
         if(remainingTicks>0)com.bich.shenron.combat.ShenronPhase5Thunderstorm.clear(boss);
         boss.setPhase3AimPoint(null);
         if(boss.usesTacticalController())boss.setPhase2CommittedAim(null);
@@ -2217,7 +2225,10 @@ public class ShenronPhase2CombatGoal extends Goal {
             boss.stopTriggeredAnim("attack_controller", null);
             if (interruptedSword) boss.setPhase2GlobalSkillCooldown(16);
         }
-        if (activeSkill == Skill.INJURY_PUNCH) boss.stopTriggeredAnim("attack_controller", null);
+        if (activeSkill == Skill.INJURY_PUNCH) {
+            com.bich.shenron.combat.ShenronPhase5InjuryPunch.cancel(boss);
+            boss.stopTriggeredAnim("attack_controller", null);
+        }
         releaseGrabVictim();
         activeSkill = null;
         castCoverage = null;
@@ -3031,9 +3042,8 @@ public class ShenronPhase2CombatGoal extends Goal {
                 ? new Vec3(0.0D, 0.0D, 1.0D) : direction.normalize();
     }
 
-    private void inflictAreaCurse(ServerLevel level) {
-        AABB area = new AABB(boss.getX()-15.0D,boss.getY()-15.0D,boss.getZ()-15.0D,
-                boss.getX()+15.0D,boss.getY()+boss.getBbHeight()+15.0D,boss.getZ()+15.0D);
+    private void inflictAreaCurse(ServerLevel level, Vec3 center) {
+        AABB area = AreaCurseRules.bounds(center, boss.getBbHeight());
         for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, area,
                 boss::isValidCombatTarget)) {
             AltarEffects.apply(boss, victim, new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN,
@@ -3049,13 +3059,6 @@ public class ShenronPhase2CombatGoal extends Goal {
                     Math.max(0.35D, victim.getBbHeight() * 0.27D),
                     Math.max(0.25D, victim.getBbWidth() * 0.35D), 0.01D);
         }
-        // Visual shockwave radiates from the same position as the box scan.
-        // Client particle has no collision or damage logic.
-        level.sendParticles(new AreaCurseOptions(boss.getId(), 1, 15.0F),
-                boss.getX(), boss.getY() + 0.07D, boss.getZ(),
-                1, 0.0D, 0.0D, 0.0D, 0.0D);
-        level.sendParticles(SILVER_SKILL_DUST, boss.getX(), boss.getY() + 0.9D,
-                boss.getZ(), 22, 1.5D, 1.2D, 1.5D, 0.016D);
         playSound(SoundEvents.BEACON_ACTIVATE);
     }
 

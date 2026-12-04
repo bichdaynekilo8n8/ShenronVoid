@@ -7,6 +7,7 @@ import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.particle.DarkMeteorOptions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -126,12 +127,16 @@ public final class ShenronPhase5MeteorShower {
                     meteors.remove();
                 } else if (!meteor.clock.advance(boss, meteor.point)) {
                     meteor.impactAt++;
+                    if ((now & 3) == 0) {
+                        visual(level, meteor.point, DarkMeteorOptions.WARNING, meteor.impactAt);
+                        if (meteor.falling) visual(level, meteor.point, DarkMeteorOptions.FALLING, meteor.impactAt);
+                    }
                 } else if (now >= meteor.impactAt) {
                     impact(level, boss, meteor.point);
                     meteors.remove();
                 } else if (!meteor.falling && now >= meteor.impactAt - FALL_TICKS) {
                     meteor.falling = true;
-                    visual(level, meteor.point, DarkMeteorOptions.FALLING);
+                    visual(level, meteor.point, DarkMeteorOptions.FALLING, meteor.impactAt);
                 }
             }
         }
@@ -148,20 +153,21 @@ public final class ShenronPhase5MeteorShower {
         if (y <= level.getMinBuildHeight() || y >= level.getMaxBuildHeight() - 13) return;
         Vec3 point = new Vec3(x, y + 0.02D, z);
         shower.pending.add(new Meteor(point, now + WARNING_TICKS));
-        visual(level, point, DarkMeteorOptions.WARNING);
+        visual(level, point, DarkMeteorOptions.WARNING, now + WARNING_TICKS);
     }
 
-    private static void visual(ServerLevel level, Vec3 point, int stage) {
-        // One compact packet per stage; the existing client mesh animates core, trail and shockwave.
-        level.sendParticles(new DarkMeteorOptions(stage, 0, RADIUS),
-                point.x, point.y, point.z, 1, 0, 0, 0, 0);
+    private static void visual(ServerLevel level, Vec3 point, int stage, long impactTick) {
+        var packet = new ClientboundLevelParticlesPacket(new DarkMeteorOptions(stage, 0, RADIUS, impactTick), true,
+                point.x, point.y, point.z, 0, 0, 0, 0, 1);
+        for (var player : level.players()) {
+            // The standard 32-block audience still sees combat telegraphs on Minimal.
+            if (player.blockPosition().closerToCenterThan(point, 32)) player.connection.send(packet);
+        }
     }
 
     private static void impact(ServerLevel level, ShenronBossEntity boss, Vec3 point) {
         ArenaResonance.impact(boss, ArenaResonanceProfile.METEOR_SHOWER, point);
-        visual(level, point, DarkMeteorOptions.IMPACT);
-        level.sendParticles(ParticleTypes.EXPLOSION, point.x, point.y + 0.6D, point.z,
-                2, 0.7D, 0.4D, 0.7D, 0);
+        visual(level, point, DarkMeteorOptions.IMPACT, level.getGameTime());
         level.sendParticles(ParticleTypes.LARGE_SMOKE, point.x, point.y + 0.4D, point.z,
                 8, 1.0D, 0.3D, 1.0D, 0.06D);
         level.playSound(null, point.x, point.y, point.z, SoundEvents.GENERIC_EXPLODE.value(),

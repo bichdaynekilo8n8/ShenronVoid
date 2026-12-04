@@ -106,5 +106,62 @@
         "stream": false
       }
     ]
+  },
+  "iceburst_gas_refill": {
+    "subtitle": "subtitles.shenronvoid.iceburst_gas_refill",
+    "sounds": [
+      "shenronvoid:iceburst_gas_refill"
+    ]
+  },
+  "gas_boost": {
+    "sounds": [
+      {
+        "name": "shenronvoid:gas_boost",
+        "stream": true
+      }
+    ]
+  },
+  "hook_shoot_1": {
+    "sounds": [
+      "shenronvoid:hook_shoot_1"
+    ]
+  },
+  "hook_shoot_2": {
+    "sounds": [
+      "shenronvoid:hook_shoot_2"
+    ]
+  },
+  "hook_shoot_apg": {
+    "sounds": [
+      "shenronvoid:hook_shoot_apg"
+    ]
+  },
+  "hook_impact": {
+    "sounds": [
+      "shenronvoid:hook_impact"
+    ]
+  },
+  "hook_retract": {
+    "sounds": [
+      "shenronvoid:odm_reeling"
+    ]
+  },
+  "odm_flight": {
+    "sounds": [
+      {
+        "name": "shenronvoid:odm_flight",
+        "stream": true
+      }
+    ]
+  },
+  "odm_reeling": {
+    "sounds": [
+      "shenronvoid:odm_reeling"
+    ]
+  },
+  "bladeswing": {
+    "sounds": [
+      "shenronvoid:bladeswing"
+    ]
   }
 }

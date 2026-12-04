@@ -36,10 +36,11 @@ public final class ShenronMod {
             CREATIVE_TABS.register("shenron", () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup.shenronvoid"))
                     .withTabsBefore(CreativeModeTabs.COMBAT)
-                    .icon(() -> ModItems.SHENRON_SPAWN_EGG.get().getDefaultInstance())
+                    .icon(() -> ModItems.CREATIVE_TAB_ICON.get().getDefaultInstance())
                     .displayItems((parameters, output) -> {
                         output.accept(ModItems.SHENRON_SPAWN_EGG.get());
                         output.accept(ModItems.SHATTERED_VOID_SIGIL.get());
+                        com.bich.shenron.odm.OdmItems.addCreativeItems(output);
                     })
                     .build());
 
@@ -52,9 +53,14 @@ public final class ShenronMod {
                 com.bich.shenron.world.altar.CovenantClientConfig.SPEC, "shenronvoid-covenant-client.toml");
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,
                 com.bich.shenron.world.NoOxygenConfig.SPEC, "shenronvoid-no-oxygen-server.toml");
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,
+                com.bich.shenron.odm.ODMConfig.SPEC, "shenronvoid-odm-server.toml");
         com.bich.shenron.world.shattered.ShatteredWorldFeatures.register(modEventBus);
         ModEntities.ENTITY_TYPES.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
+        com.bich.shenron.world.fracture.RelicComponents.COMPONENTS.register(modEventBus);
+        modEventBus.addListener(com.bich.shenron.world.fracture.FracturePacket::register);
+        com.bich.shenron.odm.OdmItems.register(modEventBus);
         ModSounds.SOUND_EVENTS.register(modEventBus);
         ModParticles.PARTICLES.register(modEventBus);
         ModMobEffects.MOB_EFFECTS.register(modEventBus);
@@ -65,19 +71,35 @@ public final class ShenronMod {
         modEventBus.addListener(CelestialPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.BlackHoleVisualPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.Phase3BeamPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.AirSlashBarragePacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.GiantArrowPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.RadialSlashPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.ReflectShieldPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.AbsorptionPunishPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.VoidStrikePacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.VoidBulletPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.VoidOrbPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.InjuryPunchPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.InjuryMarkPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.LindverPhantomPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.AreaCurseVisualPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.VoidCelestialJudgmentPacket::register);
         modEventBus.addListener(com.bich.shenron.world.city.MosslornAtmospherePacket::register);
         modEventBus.addListener(com.bich.shenron.world.VerticalLoopResumePacket::register);
         modEventBus.addListener(com.bich.shenron.combat.CelestialImpactPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.LindverAirSlashPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.LindverShadowChainPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.LindverDragonVolleyPacket::register);
         modEventBus.addListener(AbsoluteCommandPacket::register);
         modEventBus.addListener(RealityInversionPacket::register);
         modEventBus.addListener(TemporalDomainPacket::register);
         modEventBus.addListener(LindverHudPackets::register);
         modEventBus.addListener(com.bich.shenron.combat.SilverAwakeningReceipt::register);
         modEventBus.addListener(com.bich.shenron.world.altar.CovenantPacket::register);
+        modEventBus.addListener(com.bich.shenron.world.altar.ShenronMusicPacket::register);
         modEventBus.addListener(com.bich.shenron.world.altar.AltarSigilPacket::register);
         modEventBus.addListener(com.bich.shenron.world.altar.ArenaResonancePacket::register);
+        modEventBus.addListener(com.bich.shenron.odm.ODMNetworking::register);
     }
 
     private void addCreative(BuildCreativeModeTabContentsEvent event) {

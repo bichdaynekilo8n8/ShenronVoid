@@ -24,7 +24,7 @@ public final class ForceSkillTest {
     private static final Map<UUID, Session> SESSIONS = new HashMap<>();
     private static final Map<UUID, LindverSession> LINDVER = new HashMap<>();
     private record LindverSession(LindverEntity boss, CompoundTag saved, LivingEntity oldTarget, Husk dummy,
-                                  CommandSourceStack source, long expires) { }
+                                  CommandSourceStack source, long expires, boolean waitForDragonVolley) { }
     private static final Set<UUID> STARTING = new HashSet<>();
     private record Session(ShenronBossEntity boss, CompoundTag saved, LivingEntity oldTarget,
                            Husk dummy, ShenronPhase2CombatGoal goal,
@@ -172,7 +172,7 @@ public final class ForceSkillTest {
             boss.setNoAi(true);
             ShenronStunHandler.release(boss);
             LINDVER.put(boss.getUUID(), new LindverSession(boss, saved, previousTarget, dummy, source,
-                    source.getLevel().getGameTime() + (skill == 1 ? 240 : 3600)));
+                    source.getLevel().getGameTime() + (skill == 1 ? 240 : 3600), skill == 3));
             if (!LindverCombatController.forceSkillForCommand(source.getLevel(), boss, target, skill))
                 throw new IllegalStateException("Lindver skill " + skill + " did not start");
             return true;
@@ -213,9 +213,12 @@ public final class ForceSkillTest {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         for (LindverSession session : List.copyOf(LINDVER.values())) {
             if (session.boss.level() != level) continue;
+            boolean dragonVolleyActive = session.waitForDragonVolley
+                    && com.bich.shenron.combat.LindverDragonVolleySystem.hasPendingEffects(session.boss);
             if (session.boss.isRemoved() || !session.boss.isAlive() || level.getGameTime() >= session.expires
                     || (!LindverCombatController.hasActiveAttack(session.boss)
-                        && !LindverPowerBuffSystem.isActive(session.boss))) finishLindver(session.boss.getUUID());
+                        && !LindverPowerBuffSystem.isActive(session.boss) && !dragonVolleyActive))
+                finishLindver(session.boss.getUUID());
         }
         for (Session session : List.copyOf(SESSIONS.values())) {
             if (session.boss.level() != level) continue;

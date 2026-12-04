@@ -1,6 +1,7 @@
 package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.entity.ShenronGiantShadowEntity;
 import com.bich.shenron.entity.ShenronGiantSwordEntity;
 import com.bich.shenron.entity.ai.*;
 import com.bich.shenron.registry.ModEntities;
@@ -59,6 +60,86 @@ public final class Phase2GameTests {
         catch(ReflectiveOperationException ex){throw new AssertionError(ex);}
     }
 
+    @GameTest(template = "empty", timeoutTicks = 290, batch = "giant_shadow_earthshatter")
+    public static void giantShadowSharesGroundedSwordImpact(GameTestHelper test) {
+        var level = test.getLevel();
+        BlockPos base = test.absolutePos(new BlockPos(1515, 100, 3));
+        Vec3 anchor = Vec3.atBottomCenterOf(base);
+        Vec3 forward = new Vec3(0, 0, 1);
+        Vec3 tip = ShenronSwordCastSupport.worldPoint(anchor, forward, ShenronShadowRules.GIANT_SCALE,
+                ShenronSwordPose.sample(ShenronSwordRules.IMPACT, 0).contactTip());
+        BlockPos floor = BlockPos.containing(tip.x, anchor.y, tip.z);
+        platform(test, base, 30);
+        platform(test, floor, 26);
+        var caster = ModEntities.SHENRON.get().create(level);
+        caster.configurePhaseForCommand(5, null);
+        caster.setPos(anchor);
+        caster.setNoAi(true);
+        caster.setNoGravity(true);
+        level.addFreshEntity(caster);
+        var enemy = pig(test, anchor.add(0, 0, 20), true);
+        var ally = pig(test, anchor.add(.5, 0, 22), false);
+        var team = level.getScoreboard().addPlayerTeam("shadow_probe");
+        level.getScoreboard().addPlayerToTeam(caster.getScoreboardName(), team);
+        level.getScoreboard().addPlayerToTeam(ally.getScoreboardName(), team);
+        caster.setTarget(enemy);
+        BlockPos chestPos = floor.offset(4, -1, 4);
+        level.setBlockAndUpdate(chestPos, Blocks.CHEST.defaultBlockState());
+        var chest = (net.minecraft.world.level.block.entity.ChestBlockEntity) level.getBlockEntity(chestPos);
+        chest.setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND, 3));
+        test.assertTrue(ShenronPhase5GiantShadow.summon(level, caster, enemy), "The original Giant Shadow cast spawns");
+        var shadow = level.getEntitiesOfClass(ShenronGiantShadowEntity.class, caster.getBoundingBox().inflate(8),
+                entity -> entity.isOwnedBy(caster)).getFirst();
+        long started = level.getGameTime();
+        var state = new Object() {
+            EarthshatterSource.GroundImpact impact;
+            EarthshatterSurface.Tile outer;
+            double damage, peak;
+            boolean afterLease;
+        };
+        test.onEachTick(() -> {
+            var impact = shadow.groundImpact();
+            if (impact != null && state.impact == null) {
+                state.impact = impact;
+                test.assertTrue(impact.tick() == level.getGameTime(), "Ground receipt and damage share a server tick");
+                test.assertTrue(impact.point().distanceToSqr(new Vec3(tip.x, anchor.y, tip.z)) < .002,
+                        "Ground receipt agrees with the enlarged native blade tip");
+                state.damage = enemy.getPersistentData().getDouble("ShenronImmortalTotalDamage");
+                double budget = (1000 + enemy.getMaxHealth() + caster.getMaxHealth())
+                        * ShenronShadowRules.MULTIPLIER * 3;
+                test.assertTrue(Math.abs(state.damage - budget) < budget * .001,
+                        "One native three-component budget is applied at the existing scale");
+                var surface = shadow.earthshatterSurface(impact, caster);
+                state.outer = surface.tile(floor.getX() + 20, floor.getZ());
+                test.assertTrue(state.outer != null && surface.tile(chestPos.getX(), chestPos.getZ()) == null,
+                        "Expanded radius reaches twenty blocks and excludes block entities");
+            }
+            if (state.impact != null && !shadow.isRemoved()) {
+                test.assertTrue(state.impact.equals(impact), "Only one confirmed ground impact per shadow");
+                double age = shadow.earthshatterAge(impact, 0);
+                state.peak = Math.max(state.peak, state.outer.lift(age));
+                if (shadow.elapsed(0) >= ShenronShadowRules.END_TICK && age < EarthshatterWave.DURATION)
+                    state.afterLease |= !ShenronPhase5GiantShadow.ownsActive(caster, shadow);
+            }
+            if (level.getGameTime() - started >= 260) {
+                test.assertTrue(state.impact != null && state.peak > .45 && state.afterLease && shadow.isRemoved(),
+                        "The wider surface rises, settles and disappears after the original cast lease");
+                test.assertTrue(state.outer.lift(EarthshatterWave.DURATION) == 0
+                                && level.getBlockState(state.outer.pos()) == state.outer.state()
+                                && level.getBlockEntity(chestPos) == chest && chest.getItem(0).getCount() == 3,
+                        "Original floor and container data are preserved");
+                test.assertTrue(enemy.getPersistentData().getDouble("ShenronImmortalTotalDamage") == state.damage
+                                && ally.getHealth() == 10000,
+                        "The terrain wave neither repeats damage nor harms allies");
+                level.getScoreboard().removePlayerTeam(team);
+                caster.discard();
+                enemy.discard();
+                ally.discard();
+                test.succeed();
+            }
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void giantSwordEarthshatter(GameTestHelper test) throws ReflectiveOperationException {
         BlockPos at = test.absolutePos(new BlockPos(1203, 100, 3));
@@ -83,7 +164,7 @@ public final class Phase2GameTests {
         var state = new Object() {
             int age;
             BlockPos removedFloor;
-            ShenronGiantSwordEntity.GroundImpact impact;
+            EarthshatterSource.GroundImpact impact;
             boolean releasedWithoutFloor;
             float healthAfterHit;
             List<FakePlayer> players = List.of();

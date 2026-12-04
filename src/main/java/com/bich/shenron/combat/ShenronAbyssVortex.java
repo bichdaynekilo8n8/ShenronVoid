@@ -11,7 +11,6 @@ import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ShenronAbyssVortexEntity;
 import com.bich.shenron.registry.ModEntities;
 import com.bich.shenron.registry.ModMobEffects;
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;

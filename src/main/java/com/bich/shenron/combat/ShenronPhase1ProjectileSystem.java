@@ -5,11 +5,9 @@ import com.bich.shenron.world.altar.ArenaResonanceProfile;
 
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.particle.AbyssSlashOptions;
-import com.bich.shenron.particle.VoidPulseOptions;
 import com.bich.shenron.registry.ModParticles;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -21,7 +19,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -42,7 +39,7 @@ public final class ShenronPhase1ProjectileSystem {
             ShenronBossEntity owner = entry.getKey();
             if (owner.level() != event.getLevel()) continue;
             if (!owner.isAlive() || owner.isRemoved() || owner.isCombatSuppressed()) {
-                entry.getValue().clear(); ACTIVE.remove(owner); continue;
+                entry.getValue().clear(owner); ACTIVE.remove(owner); continue;
             }
             entry.getValue().tickWorld(owner);
             if (entry.getValue().shots.isEmpty()) ACTIVE.remove(owner);
@@ -50,15 +47,16 @@ public final class ShenronPhase1ProjectileSystem {
     }
     @net.neoforged.bus.api.SubscribeEvent
     public static void ownerLeft(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent event) {
-        if (event.getEntity() instanceof ShenronBossEntity owner && !event.getLevel().isClientSide) ACTIVE.remove(owner);
+        if (event.getEntity() instanceof ShenronBossEntity owner && !event.getLevel().isClientSide) {
+            var system = ACTIVE.remove(owner);
+            if (system != null) system.clear(owner);
+        }
     }
 
     private static final int MAX_ACTIVE_PROJECTILES = 32;
     private static final int MAX_FLIGHT_TICKS = 38;
     private static final double SLASH_SPEED = 3.0D;
     private static final float STONE_HARDNESS = 1.5F;
-    private static final DustParticleOptions PULSE_CYAN_DUST =
-            new DustParticleOptions(new Vector3f(0.17F, 0.84F, 1.0F), 0.95F);
     private final List<Shot> shots = new ArrayList<>();
     private int nextVisualId;
     /** Existing virtual bolts participate in the Phase-3 formation pressure budget. */
@@ -94,11 +92,12 @@ public final class ShenronPhase1ProjectileSystem {
     private static final class Shot {
         private final com.bich.shenron.temporal.TemporalWorkClock clock = new com.bich.shenron.temporal.TemporalWorkClock();
         private Vec3 position;
-        private Vec3 velocity;
+        private final Vec3 velocity;
         private final boolean slash;
         private final float roll;
         private boolean inherited;
         private int ownerId, visualId;
+        private long lastBulletSync;
         private final Set<UUID> hitEntities = new HashSet<>();
         private int ticksLeft = MAX_FLIGHT_TICKS;
 
@@ -110,7 +109,11 @@ public final class ShenronPhase1ProjectileSystem {
         }
     }
 
-    public void clear() {
+    public void clear(ShenronBossEntity owner) {
+        if (owner.level() instanceof ServerLevel level) {
+            for (Shot shot : shots)
+                if (!shot.slash) emitBullet(level, shot, shot.position, shot.position, VoidBulletPacket.Stage.END, null);
+        }
         shots.clear();
     }
 
@@ -141,6 +144,7 @@ public final class ShenronPhase1ProjectileSystem {
         if (!(boss.level() instanceof ServerLevel level)
                 || (!boss.isPhase1() && !boss.isPhase2()) || boss.isCombatSuppressed()
                 || target == null || !target.isAlive() || boss.isAlliedTo(target)
+                || (!slash && !boss.isValidCombatTarget(target))
                 || (target instanceof Player player && (player.isCreative() || player.isSpectator()))
                 || shots.size() >= MAX_ACTIVE_PROJECTILES) {
             return false;
@@ -184,6 +188,8 @@ public final class ShenronPhase1ProjectileSystem {
             // Draw the release frame too; otherwise the first visible mesh is
             // already three blocks away from the caster's hands.
             emitAbyssSlashVisual(level, shot, origin, false);
+        } else {
+            emitBullet(level, shot, origin, origin, VoidBulletPacket.Stage.FLIGHT, null);
         }
         if (playSound) {
             level.playSound(null, boss.getX(), boss.getY(), boss.getZ(),
@@ -198,7 +204,7 @@ public final class ShenronPhase1ProjectileSystem {
     private void tickWorld(ShenronBossEntity boss) {
         if (!(boss.level() instanceof ServerLevel level)) return;
         if ((!boss.isPhase1() && !boss.isPhase2()) || boss.isCombatSuppressed()) {
-            shots.clear();
+            clear(boss);
             return;
         }
 
@@ -206,9 +212,14 @@ public final class ShenronPhase1ProjectileSystem {
         // transition the caster's phase and call clear() before it returns.
         for (Shot shot : List.copyOf(shots)) {
             if (!shots.contains(shot)) continue;
-            if (!shot.clock.advance(boss, shot.position)) continue;
+            if (!shot.clock.advance(boss, shot.position)) {
+                if (!shot.slash && level.getGameTime() - shot.lastBulletSync >= VoidBulletPacket.IDLE_SYNC)
+                    emitBullet(level, shot, shot.position, shot.position, VoidBulletPacket.Stage.FLIGHT, null);
+                continue;
+            }
             if (--shot.ticksLeft <= 0) {
                 if (shot.inherited) emitInherited(level, shot, shot.position, AbyssSlashOptions.INHERITED_END, MAX_FLIGHT_TICKS);
+                if (!shot.slash) emitBullet(level, shot, shot.position, shot.position, VoidBulletPacket.Stage.END, null);
                 shots.remove(shot);
                 continue;
             }
@@ -223,14 +234,15 @@ public final class ShenronPhase1ProjectileSystem {
             Vec3 end = next;
             Vec3 traceStart = from;
             boolean blocked = false;
+            Direction face = null;
             for (int blockCheck = 0; blockCheck < 5; blockCheck++) {
-                HitResult blockHit = level.clip(new ClipContext(traceStart, next,
+                BlockHitResult blockHit = level.clip(new ClipContext(traceStart, next,
                         ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
                 if (blockHit.getType() != HitResult.Type.BLOCK) break;
                 end = blockHit.getLocation();
                 blocked = true;
-                if (shot.slash && blockHit instanceof BlockHitResult blockResult
-                        && tryBreakSoftBlock(level, boss, blockResult)) {
+                if (!shot.slash) face = blockHit.getDirection();
+                if (shot.slash && tryBreakSoftBlock(level, boss, blockHit)) {
                     blocked = false;
                     traceStart = end.add(shot.velocity.normalize().scale(0.05D));
                     end = next;
@@ -238,7 +250,7 @@ public final class ShenronPhase1ProjectileSystem {
                 }
                 break;
             }
-            double radius = shot.slash ? 1.10D : 0.40D;
+            double radius = shot.slash ? 1.10D : VoidBulletPacket.RADIUS;
             if (!shots.contains(shot)) return;
 
             AABB corridor = new AABB(from, end).inflate(radius);
@@ -247,6 +259,7 @@ public final class ShenronPhase1ProjectileSystem {
                     entity -> entity.isAlive() && entity != boss
                             && com.bich.shenron.world.altar.AltarEncounter.affects(boss, entity)
                             && !boss.isAlliedTo(entity)
+                            && (shot.slash || !entity.isAlliedTo(boss))
                             && !(entity instanceof Player player
                             && (player.isCreative() || player.isSpectator())));
             victims.sort(Comparator.comparingDouble(victim -> from.distanceToSqr(victim.position())));
@@ -260,36 +273,34 @@ public final class ShenronPhase1ProjectileSystem {
                 Vec3 center = victim.getBoundingBox().getCenter();
                 if (level.clip(new ClipContext(contact, center, ClipContext.Block.COLLIDER,
                         ClipContext.Fluid.NONE, boss)).getType() == HitResult.Type.BLOCK) continue;
-                boolean landed = shot.slash
-                        ? ShenronCombatDamage.hitPhase1Mixed(
-                        boss, victim, 12.0D, 0.10D, 12.0D, 0.05D)
-                        : ShenronCombatDamage.hitPhase1Magic(boss, victim, 4.0D, 0.02D);
+                if (!shot.slash) {
+                    // Consume the bullet before hurt() callbacks can clear other shots.
+                    shots.remove(shot);
+                    emitBullet(level, shot, from, contact, VoidBulletPacket.Stage.IMPACT, null);
+                    ShenronCombatDamage.hitVoidBullet(boss, victim);
+                    ArenaResonance.impact(boss, ArenaResonanceProfile.PHASE_ONE_ORBS, contact);
+                    removeShot = true;
+                    break;
+                }
+                boolean landed = ShenronCombatDamage.hitPhase1Mixed(boss, victim, 12.0D, 0.10D, 12.0D, 0.05D);
                 if (!shots.contains(shot)) return;
-                ArenaResonance.impact(boss, shot.slash ? ArenaResonanceProfile.INHERITED_SLASH
-                        : ArenaResonanceProfile.PHASE_ONE_ORBS, contact);
-                if (shot.slash) shot.hitEntities.add(victim.getUUID());
-                if (landed) boss.markSilverAfterglow(victim,
-                        shot.slash ? 48 : 36, shot.slash ? 0.8F : 0.6F);
+                ArenaResonance.impact(boss, ArenaResonanceProfile.INHERITED_SLASH, contact);
+                shot.hitEntities.add(victim.getUUID());
+                if (landed) boss.markSilverAfterglow(victim, 48, 0.8F);
                 if (shot.inherited) {
                     if (landed) emitInherited(level, shot, center, AbyssSlashOptions.INHERITED_HIT, victim.getId());
-                } else if (shot.slash) {
+                } else {
                     level.sendParticles(ModParticles.ABYSS_SHARD.get(),
                             victim.getX(), victim.getY() + victim.getBbHeight() * 0.5D,
                             victim.getZ(), 8, 0.32D, 0.38D, 0.32D, 0.09D);
                     level.sendParticles(ModParticles.ABYSS_SPARK.get(),
                             victim.getX(), victim.getY() + victim.getBbHeight() * 0.5D,
                             victim.getZ(), 4, 0.24D, 0.24D, 0.24D, 0.07D);
-                } else {
-                    level.sendParticles(PULSE_CYAN_DUST,
-                            victim.getX(), victim.getY() + victim.getBbHeight() * 0.5D,
-                            victim.getZ(), 5, 0.4D, 0.4D, 0.4D, 0.08D);
-                    level.sendParticles(ParticleTypes.END_ROD,
-                            victim.getX(), victim.getY() + victim.getBbHeight() * 0.5D,
-                            victim.getZ(), 1, 0.25D, 0.25D, 0.25D, 0.02D);
                 }
-                if (!shot.slash) { removeShot = true; break; }
             }
             if (removeShot) {
+                if (!shot.slash && shots.contains(shot))
+                    emitBullet(level, shot, end, end, VoidBulletPacket.Stage.END, null);
                 shots.remove(shot);
                 continue;
             }
@@ -297,7 +308,8 @@ public final class ShenronPhase1ProjectileSystem {
             if (shot.slash) {
                 emitAbyssSlashVisual(level, shot, end, blocked);
             } else {
-                emitVoidPulseVisual(level, shot, end, blocked);
+                emitBullet(level, shot, from, end,
+                        blocked ? VoidBulletPacket.Stage.IMPACT : VoidBulletPacket.Stage.FLIGHT, face);
             }
 
             if (blocked) {
@@ -308,29 +320,11 @@ public final class ShenronPhase1ProjectileSystem {
         }
     }
 
-    /** A lightweight client mesh follows the exact server-tested bolt path. */
-    private static void emitVoidPulseVisual(ServerLevel level, Shot shot,
-                                            Vec3 position, boolean blocked) {
-        Vec3 direction = shot.velocity;
-        double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
-        float yaw = (float) Math.toDegrees(Math.atan2(direction.x, direction.z));
-        float pitch = (float) -Math.toDegrees(Math.atan2(direction.y, horizontal));
-        level.sendParticles(new VoidPulseOptions(yaw, pitch),
-                position.x, position.y, position.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-
-        // Cyan trail with one vanilla END_ROD glint for the original sparkle.
-        level.sendParticles(PULSE_CYAN_DUST,
-                position.x, position.y, position.z, 2,
-                0.10D, 0.10D, 0.10D, 0.0D);
-        level.sendParticles(ParticleTypes.END_ROD,
-                position.x, position.y, position.z, 1,
-                0.06D, 0.06D, 0.06D, 0.0D);
-        if (blocked) {
-            // Do not reuse gold ABYSS_SPARK on a cyan VOID_PULSE impact.
-            level.sendParticles(PULSE_CYAN_DUST,
-                    position.x, position.y, position.z, 5,
-                    0.12D, 0.12D, 0.12D, 0.045D);
-        }
+    private static void emitBullet(ServerLevel level, Shot shot, Vec3 from, Vec3 to,
+                                   VoidBulletPacket.Stage stage, Direction face) {
+        shot.lastBulletSync = level.getGameTime();
+        new VoidBulletPacket(level.dimension().location(), shot.ownerId, shot.visualId,
+                MAX_FLIGHT_TICKS - shot.ticksLeft, stage, from, to, shot.velocity, face).send(level);
     }
 
     /** Render-only layers follow the same direction as the server collision ray. */

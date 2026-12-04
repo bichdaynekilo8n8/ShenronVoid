@@ -26,7 +26,7 @@ shadow_rules = source("combat/ShenronShadowRules.java")
 
 assert re.search(r'case "LINDVER_SHADOW"\s*->\s*880', rules)
 assert "LINDVER_SHADOW(40, 270" in goal
-assert '"lindver_shadow"' in commands
+assert "ForceSkillTest.start(source, boss, name)" in commands
 # Phase 5 continues adding skills: the cooldown array must cover the enum,
 # not retain the 24-skill snapshot from when the shadow was first introduced.
 count = re.search(r"PHASE2_SKILL_COUNT\s*=\s*(\d+)", boss)
@@ -55,7 +55,8 @@ assert "shade.discard()" in shadow
 assert "builder.define(DATA_PHASE5_SHADOW, false)" in lindver
 assert "tag.putBoolean(\"ShenronVoidP5LindverShadow\"" in lindver
 assert "DATA_PHASE5_SHADOW, tag.getBoolean" in lindver
-assert "isPhaseFiveShadow()" in render and "ShadowOpacity.half" in render
+assert "LindverPhantomRenderer.applies(entity)" in render
+assert "entity.isPhaseFiveShadow() && !abyssalPhantom" in render and "ShadowOpacity.translucent" in render
 assert "ShenronPhase5LindverShadow.tick" in combat
 assert "if (!lindver.isPhaseFiveShadow()) updateSoloBossBar" in combat
 assert "!lindver.isPhaseFiveShadow() && (lindver.tickCount % 20)" in combat

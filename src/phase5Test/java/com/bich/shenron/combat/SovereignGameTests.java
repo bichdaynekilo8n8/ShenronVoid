@@ -2,11 +2,13 @@ package com.bich.shenron.combat;
 
 import com.bich.shenron.command.CommandImmortality;
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.entity.WardenMinionEntity;
 import com.bich.shenron.entity.ai.ShenronPhase2CombatGoal;
 import com.bich.shenron.registry.ModEntities;
 import com.bich.shenron.temporal.TemporalDominion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.*;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.Blocks;
@@ -46,8 +48,30 @@ public final class SovereignGameTests {
             }
             var b=boss(h,at,true);actors.add(b);b.setTarget(first);
             h.assertTrue(ShenronPhase5Mirror.supportTarget(b,first)==second,"support selects a different online opponent");
-            h.assertTrue(ShenronWardenSummon.summon(b),"all eight native Wardens spawn on safe floors");
+            h.assertTrue(ShenronWardenSummon.summon(b),"Skill 31 summons a group on safe floors");
             var wardens=level.getEntitiesOfClass(net.minecraft.world.entity.monster.warden.Warden.class,b.getBoundingBox().inflate(32),ShenronWardenSummon::marked);actors.addAll(wardens);
+            h.assertTrue(wardens.size()==8 && wardens.stream().allMatch(w -> w instanceof WardenMinionEntity
+                            && w.hasPose(Pose.EMERGING) && w.getMaxHealth()==1_000_000F
+                            && w.getAttributeValue(Attributes.ATTACK_DAMAGE)==1_000D),
+                    "all eight use the new entity type with the original summon stats and emergence");
+            var firstMinion=wardens.getFirst();
+            var natural=EntityType.WARDEN.create(level);
+            h.assertTrue(!ShenronWardenSummon.marked(natural) && natural.getMaxHealth()==500F
+                            && natural.canTargetEntity(first) && !natural.canTargetEntity(firstMinion),
+                    "vanilla Wardens keep their attributes and target rules");
+            var nativeDimensions=natural.getType().getDimensions();
+            var minionDimensions=firstMinion.getType().getDimensions();
+            h.assertTrue(nativeDimensions.width()==minionDimensions.width() && nativeDimensions.height()==minionDimensions.height()
+                            && nativeDimensions.attachments().get(EntityAttachment.WARDEN_CHEST,0,0)
+                            .equals(minionDimensions.attachments().get(EntityAttachment.WARDEN_CHEST,0,0))
+                            && natural.getLootTable().equals(firstMinion.getLootTable()),
+                    "minions inherit vanilla Warden dimensions, sonic origin and loot");
+            var restored=ModEntities.WARDEN_MINION.get().create(level);
+            restored.load(firstMinion.saveWithoutId(new CompoundTag()));
+            h.assertTrue(ShenronWardenSummon.marked(restored) && b.isAlliedTo(restored)
+                            && restored.getPersistentData().getLong("ShenronWardenExpiresAt")
+                            == firstMinion.getPersistentData().getLong("ShenronWardenExpiresAt"),
+                    "minion ownership and expiration survive saving and loading");
             int a=0,c=0;
             for(var w:wardens){var target=w.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.ATTACK_TARGET).orElse(null);if(target==first)a++;if(target==second)c++;}
             h.assertTrue(a==4&&c==4,"Wardens split pressure across two players: "+a+"/"+c);

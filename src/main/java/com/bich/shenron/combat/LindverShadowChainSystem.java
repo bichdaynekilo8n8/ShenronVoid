@@ -28,7 +28,12 @@ import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import org.joml.Vector3f;
 
 import java.util.HashSet;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
+
+import static com.bich.shenron.combat.LindverShadowChainPacket.Cue;
+import static com.bich.shenron.combat.LindverShadowChainPacket.Ray;
 
 /**
  * Lindver Skill 4, 100 AI weight: a server-authoritative five-beat phantom chain.
@@ -69,8 +74,6 @@ public final class LindverShadowChainSystem {
     // They begin 1.2 blocks from the center and travel the remaining 22.8.
     private static final double BLADE_SPEED = 2.85D;
     private static final double BLADE_WIDTH = 0.65D;
-    private static final DustParticleOptions SHADE =
-            new DustParticleOptions(new Vector3f(0.35F, 0.09F, 0.57F), 1.6F);
     private static final DustParticleOptions EDGE =
             new DustParticleOptions(new Vector3f(0.83F, 0.68F, 1.0F), 1.1F);
 
@@ -107,7 +110,10 @@ public final class LindverShadowChainSystem {
         caster.setCombatAnimationActive(true);
         caster.setEarlySkillPose(LindverEarlySkillRules.POSE_SHADOW_CHAIN);
         LindverRageSystem.onSkillCast(caster);
-        portal(level, caster.position().add(0.0D, 1.1D, 0.0D), false);
+        Vec3 front = Vec3.directionFromRotation(0, caster.getYRot());
+        Vec3 palm = caster.position().add(-front.z * .34, caster.getBbHeight() * .58, front.x * .34)
+                .add(front.scale(.38));
+        LindverShadowChainPacket.send(level, caster, data.getInt(SEQUENCE), Cue.SUMMON, 0, palm, List.of());
         level.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
                 SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 1.2F, 0.65F);
         return true;
@@ -173,23 +179,24 @@ public final class LindverShadowChainSystem {
         Vec3 front = new Vec3(-Math.sin(yaw), 0.0D, Math.cos(yaw));
         Vec3 right = new Vec3(front.z, 0.0D, -front.x);
         ListTag lines = new ListTag();
+        List<Ray> paths = new ArrayList<>(4);
         if (stage == 1) {
-            addDash(level, caster, target, lines, origin.add(front.scale(8.0D)),
+            addDash(level, caster, target, lines, paths, origin.add(front.scale(8.0D)),
                     origin.subtract(front.scale(7.0D)), false, stage);
         } else if (stage == 2) {
-            addDash(level, caster, target, lines, origin.subtract(front.scale(4.0D)),
+            addDash(level, caster, target, lines, paths, origin.subtract(front.scale(4.0D)),
                     origin.add(front.scale(6.0D)), false, stage);
         } else if (stage == 3) {
             for (int side : new int[] {-1, 1}) {
                 Vec3 along = right.scale(side);
-                addDash(level, caster, target, lines, origin.add(along.scale(8.0D)),
+                addDash(level, caster, target, lines, paths, origin.add(along.scale(8.0D)),
                         origin.subtract(along.scale(7.0D)), true, stage);
             }
         } else if (stage == 4) {
             for (int f : new int[] {-1, 1}) {
                 for (int s : new int[] {-1, 1}) {
                     Vec3 diagonal = front.scale(f).add(right.scale(s)).normalize();
-                    addDash(level, caster, target, lines, origin.add(diagonal.scale(8.0D)),
+                    addDash(level, caster, target, lines, paths, origin.add(diagonal.scale(8.0D)),
                             origin.subtract(diagonal.scale(7.0D)), true, stage);
                 }
             }
@@ -197,7 +204,7 @@ public final class LindverShadowChainSystem {
             // Prefer a dramatic high dive; in a lower chamber use the tallest
             // collision-free start rather than materializing inside the roof.
             for (double height : new double[] {10.0D, 7.0D, 5.0D, 3.0D}) {
-                addDash(level, caster, target, lines,
+                addDash(level, caster, target, lines, paths,
                         origin.add(0.0D, height, 0.0D),
                         origin.add(0.0D, 0.2D, 0.0D), false, stage);
                 if (!lines.isEmpty()) break;
@@ -205,6 +212,7 @@ public final class LindverShadowChainSystem {
         }
         data.put(LINES, lines);
         if (!lines.isEmpty()) {
+            LindverShadowChainPacket.send(level, caster, data.getInt(SEQUENCE), Cue.DASH, stage, origin, paths);
             if (stage == 5) {
                 level.playSound(null, target.getX(), target.getY(), target.getZ(),
                         SoundEvents.TRIDENT_THUNDER.value(),
@@ -218,7 +226,7 @@ public final class LindverShadowChainSystem {
     }
 
     private static void addDash(ServerLevel level, LindverEntity caster,
-                                LivingEntity target, ListTag lines,
+                                LivingEntity target, ListTag lines, List<Ray> paths,
                                 Vec3 from, Vec3 to, boolean shadow, int stage) {
         // A silhouette must not spawn inside blocks or attack through a wall.
         if (!LindverEarlySkillLifecycle.loaded(level, from, to, 1.0D)) return;
@@ -253,13 +261,17 @@ public final class LindverShadowChainSystem {
         line.putDouble(IY, impactFeet.y + target.getBbHeight() * 0.48D);
         line.putDouble(IZ, impactFeet.z);
         lines.add(line);
-        portal(level, rayFrom, shadow);
+        Vec3 locked = impactFeet.add(0, target.getBbHeight() * .48, 0);
+        HitResult cover = level.clip(new ClipContext(rayFrom, locked,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster));
+        paths.add(new Ray(rayFrom, cover.getType() == HitResult.Type.MISS ? locked : cover.getLocation(), visual.getId()));
     }
 
     private static void damageStage(ServerLevel level, LindverEntity caster,
                                     LivingEntity target, int stage) {
         CompoundTag data = caster.getPersistentData();
         ListTag lines = data.getList(LINES, Tag.TAG_COMPOUND);
+        Ray contact = null;
         if(!lines.isEmpty()) {
             CompoundTag first = lines.getCompound(0);
             ArenaResonance.impact(caster, ArenaResonanceProfile.LINDVER_SHADOW_CHAIN,
@@ -294,10 +306,11 @@ public final class LindverShadowChainSystem {
             if (!dealSpellHit(caster, target,
                     caster.damageSources().mobAttack(caster), hit)) continue;
             rewardFirstHit(caster, data, data.getInt(SEQUENCE));
-            Vec3 hitAt = target.getBoundingBox().getCenter();
-            level.sendParticles(stage == 5 ? ParticleTypes.EXPLOSION : ParticleTypes.CRIT,
-                    hitAt.x, hitAt.y, hitAt.z, stage == 5 ? 9 : 20,
-                    0.48D, 0.68D, 0.48D, 0.10D);
+            if (contact == null) {
+                AABB body = target.getBoundingBox();
+                contact = new Ray(new Vec3(body.minX, body.minY, body.minZ),
+                        new Vec3(body.maxX, body.maxY, body.maxZ), 0);
+            }
             if (stage == 5) {
                 Vec3 push = target.position().subtract(caster.position());
                 Vec3 horizontal = new Vec3(push.x, 0.0D, push.z);
@@ -310,6 +323,15 @@ public final class LindverShadowChainSystem {
                 target.hurtMarked = true;
             }
         }
+        if (!lines.isEmpty() && data.getBoolean(ACTIVE)) {
+            LindverShadowChainPacket.send(level, caster, data.getInt(SEQUENCE), Cue.RESOLVE, stage,
+                    target.position(), contact == null ? List.of() : List.of(contact));
+            if (contact != null) {
+                Vec3 center = contact.from().lerp(contact.to(), .5);
+                level.playSound(null, center.x, center.y, center.z,
+                        SoundEvents.CHAIN_PLACE, SoundSource.HOSTILE, .58F, .73F + stage * .05F);
+            }
+        }
         data.remove(LINES);
     }
 
@@ -317,6 +339,8 @@ public final class LindverShadowChainSystem {
     public static void finish(ServerLevel level, LindverEntity caster, LivingEntity target) {
         CompoundTag data = caster.getPersistentData();
         if (!data.getBoolean(ACTIVE)) return;
+        LindverShadowChainPacket.send(level, caster, data.getInt(SEQUENCE), Cue.END, 0,
+                caster.position().add(0, 1.1, 0), List.of());
         caster.setInvisible(data.getBoolean(OLD_INVISIBLE));
         caster.setCustomNameVisible(data.getBoolean(OLD_NAME_VISIBLE));
         data.remove(ACTIVE);
@@ -325,8 +349,6 @@ public final class LindverShadowChainSystem {
         data.remove(OLD_NAME_VISIBLE);
         data.remove(LINES);
         removeVisuals(level, caster);
-        if (caster.isAlive() && !caster.isRemoved())
-            portal(level, caster.position().add(0.0D, 1.1D, 0.0D), false);
         if (LindverTacticalAI.isEnemy(level, caster, target))
             LindverTacticalAI.blinkNear(level, caster, target, true);
     }
@@ -349,13 +371,6 @@ public final class LindverShadowChainSystem {
                     && shade.isChainOwnedBy(caster)) shade.discard();
         }
         caster.getPersistentData().remove(VISUALS);
-    }
-
-    private static void portal(ServerLevel level, Vec3 at, boolean shadow) {
-        level.sendParticles(ParticleTypes.REVERSE_PORTAL, at.x, at.y, at.z,
-                shadow ? 20 : 28, 0.5D, 0.8D, 0.5D, 0.08D);
-        level.sendParticles(SHADE, at.x, at.y, at.z,
-                shadow ? 12 : 18, 0.4D, 0.7D, 0.4D, 0.01D);
     }
 
     /** Eight separate radial slashes, each flying up to 24 blocks from impact. */
@@ -382,9 +397,9 @@ public final class LindverShadowChainSystem {
         }
         caster.getPersistentData().put(BLADES, blades);
         level.sendParticles(ParticleTypes.EXPLOSION,
-                center.x, center.y, center.z, 10, 1.0D, 0.7D, 1.0D, 0.04D);
+                center.x, center.y, center.z, 3, 1.0D, 0.7D, 1.0D, 0.04D);
         level.sendParticles(EDGE, center.x, center.y, center.z,
-                56, 1.0D, 0.8D, 1.0D, 0.1D);
+                14, 1.0D, 0.8D, 1.0D, 0.1D);
         level.playSound(null, center.x, center.y, center.z,
                 SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.HOSTILE, 1.8F, 0.68F);
     }
@@ -405,6 +420,7 @@ public final class LindverShadowChainSystem {
         }
         ListTag saved = data.getList(BLADES, Tag.TAG_COMPOUND);
         ListTag next = new ListTag();
+        List<Ray> segments = new ArrayList<>(BLADE_COUNT);
         for (int i = 0; i < saved.size(); i++) {
             CompoundTag blade = saved.getCompound(i);
             int age = blade.getInt(AGE);
@@ -449,15 +465,7 @@ public final class LindverShadowChainSystem {
                             spot.x, spot.y, spot.z, 18, 0.4D, 0.45D, 0.4D, 0.08D);
                 }
             }
-            for (int sample = 1; sample <= 3; sample++) {
-                Vec3 point = from.lerp(stop, sample / 3.0D);
-                level.sendParticles(ParticleTypes.SWEEP_ATTACK,
-                        point.x, point.y, point.z, 1,
-                        0.12D, 0.13D, 0.12D, 0.0D);
-                level.sendParticles(sample % 2 == 0 ? SHADE : EDGE,
-                        point.x, point.y, point.z, 3,
-                        0.22D, 0.23D, 0.22D, 0.0D);
-            }
+            segments.add(new Ray(from, stop, 0));
             if (wall.getType() != HitResult.Type.MISS) continue;
             blade.putDouble(X, to.x);
             blade.putDouble(Y, to.y);
@@ -467,6 +475,8 @@ public final class LindverShadowChainSystem {
             if (age + 1 < BLADE_TICKS && traveled + step < 24.0D - 0.0001D)
                 next.add(blade);
         }
+        if (!segments.isEmpty()) LindverShadowChainPacket.send(level, caster, data.getInt(SEQUENCE),
+                Cue.BLADES, 5, segments.getFirst().from(), segments);
         if (next.isEmpty()) data.remove(BLADES);
         else data.put(BLADES, next);
     }

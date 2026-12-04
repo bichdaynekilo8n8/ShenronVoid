@@ -15,6 +15,8 @@ public final class ModDamageTypes {
     public static final ResourceKey<DamageType> SHENRON_VOID = ResourceKey.create(
             Registries.DAMAGE_TYPE,
             ResourceLocation.fromNamespaceAndPath("shenronvoid", "shenron_void"));
+    public static final ResourceKey<DamageType> BLACK_HOLE_BLAST = ResourceKey.create(
+            Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath("shenronvoid", "black_hole_blast"));
     public static final ResourceKey<DamageType> NO_OXYGEN = ResourceKey.create(
             Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath("shenronvoid", "no_oxygen"));
 

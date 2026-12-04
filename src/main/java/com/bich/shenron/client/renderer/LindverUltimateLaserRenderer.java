@@ -36,6 +36,10 @@ public final class LindverUltimateLaserRenderer {
         if (length <= 0) return;
         double time = age + partialTick;
         boolean fire = entity.getUltimateLaserPhase() == 2;
+        if (fire && LindverUltimateLaserRules.pulse(age)) {
+            PhotonCombatVfx.play(PhotonCombatVfx.Cue.LINDVER_BEAM, entity.getUUID(),
+                    entity.getUltimateLaserStart() + age, entity.getPosition(partialTick).add(origin), forward);
+        }
         // The last pulse lands at tick 150. Release the beam over the final
         // eight visual ticks; never shrink the locked warning/hit envelope.
         float fade = fire ? ShenronVisualBudget.envelope(

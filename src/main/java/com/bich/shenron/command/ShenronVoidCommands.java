@@ -35,7 +35,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.StringJoiner;
 import java.util.UUID;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
@@ -90,15 +89,13 @@ public final class ShenronVoidCommands {
 
         root.executes(context -> help(context.getSource()));
         root.then(Commands.literal("help").executes(context -> help(context.getSource())));
-        root.then(Commands.literal("lindver").executes(ShenronVoidCommands::summonLindver));
         addImmortalCommands(root);
         root.then(Commands.literal("summon")
                 .then(Commands.literal("shenron").executes(ShenronVoidCommands::summonShenron))
                 .then(Commands.literal("lindver").executes(ShenronVoidCommands::summonLindver)));
         root.then(Commands.literal("ritual")
                 .then(Commands.literal("start").executes(context -> startCovenant(context.getSource())))
-                .then(Commands.literal("cancel").executes(context -> cancelCovenant(context.getSource())))
-                .then(Commands.literal("reset").executes(context -> cancelCovenant(context.getSource()))));
+                .then(Commands.literal("cancel").executes(context -> cancelCovenant(context.getSource()))));
 
         root.then(Commands.literal("boss")
                 .then(Commands.literal("info")
@@ -203,7 +200,7 @@ public final class ShenronVoidCommands {
     }
 
     private static int help(CommandSourceStack source) {
-        source.sendSuccess(() -> Component.literal("/sv summon shenron|lindver; /sv ritual start|cancel|reset; /sv lindver; /sv phase <1-5> [boss]; "
+        source.sendSuccess(() -> Component.literal("/sv summon shenron|lindver; /sv ritual start|cancel; /sv phase <1-5> [boss]; "
                 + "/sv boss info|reset|despawn [boss]; /sv skill <1-36|name> [boss]; "
                 + "/sv skill shenron <ID|name> [boss]; /sv skill lindver <1-14> [boss]; /sv skill list; "
                 + "/sv skill cooldown reset [boss]; /sv immortal [lindver|player] on|off [entity]; "

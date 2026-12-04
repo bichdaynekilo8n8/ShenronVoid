@@ -1,6 +1,7 @@
 package com.bich.shenron.mixin;
 
 import com.bich.shenron.combat.ShenronWardenSummon;
+import com.bich.shenron.entity.WardenMinionEntity;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.warden.Warden;
@@ -27,7 +28,11 @@ public abstract class ShenronSummonedWardenMixin implements com.bich.shenron.com
     @Inject(method="canTargetEntity",at=@At("HEAD"),cancellable=true)
     private void shenron$players(Entity target,CallbackInfoReturnable<Boolean> cir){
         Warden self=(Warden)(Object)this;
-        if(ShenronWardenSummon.marked(self)&&!ShenronWardenSummon.eligible(self,target))cir.setReturnValue(false);
+        // Vanilla excludes its own registry type; the minion must inherit that exclusion.
+        if(target instanceof WardenMinionEntity
+                || ShenronWardenSummon.marked(self) && !ShenronWardenSummon.eligible(self,target)) {
+            cir.setReturnValue(false);
+        }
     }
     @Inject(method="setAttackTarget",at=@At("HEAD"),cancellable=true)
     private void shenron$noRetaliation(LivingEntity target,CallbackInfo ci){

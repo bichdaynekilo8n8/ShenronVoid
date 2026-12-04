@@ -4,7 +4,6 @@ import com.bich.shenron.client.renderer.ShenronVfxGeometry;
 import com.bich.shenron.combat.AbyssalAwakeningRules;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.mojang.blaze3d.vertex.*;
-import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.*;

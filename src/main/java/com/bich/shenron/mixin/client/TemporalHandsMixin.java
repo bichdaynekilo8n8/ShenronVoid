@@ -1,6 +1,5 @@
 package com.bich.shenron.mixin.client;
 
-import com.bich.shenron.temporal.TemporalClock;
 import com.bich.shenron.temporal.TemporalDominion;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ItemInHandRenderer;

@@ -45,7 +45,8 @@ public final class CommandGameTests {
         var source = level.getServer().createCommandSourceStack().withLevel(level)
                 .withPosition(net.minecraft.world.phys.Vec3.atCenterOf(at)).withPermission(2);
         var dispatcher = level.getServer().getCommands().getDispatcher();
-        for (String command : new String[]{"sv help", "sv summon shenron", "sv summon lindver", "sv lindver",
+        for (String command : new String[]{"sv help", "sv summon shenron", "sv summon lindver",
+                "sv ritual start", "sv ritual cancel",
                 "sv boss info", "sv boss reset", "sv boss despawn", "sv phase 1", "sv phase 5 @e[limit=1]",
                 "sv skill 33", "sv skill shenron void_slash", "sv skill list", "sv skill cooldown reset",
                 "sv skill lindver 14", "sv ai target @p", "sv ai weights", "sv ai analyze 5", "sv rage set 100",
@@ -55,6 +56,9 @@ public final class CommandGameTests {
             var parsed = dispatcher.parse(command, source);
             helper.assertTrue(parsed.getExceptions().isEmpty() && !parsed.getReader().canRead(), "syntax: " + command);
         }
+        var root = dispatcher.getRoot().getChild("sv");
+        helper.assertTrue(root.getChild("lindver") == null && root.getChild("ritual").getChild("reset") == null,
+                "duplicate summon and ritual commands are absent");
         var boss = ModEntities.SHENRON.get().create(level);
         boss.moveTo(at.getX(), at.getY(), at.getZ(), 0, 0);
         level.addFreshEntity(boss);

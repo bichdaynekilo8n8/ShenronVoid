@@ -1,13 +1,37 @@
 package com.bich.shenron.entity;
 
+import com.bich.shenron.ShenronMod;
 import com.bich.shenron.registry.ModSounds;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
+
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 /** Sparse, one-shot server audio cues. The synchronized actor clock owns all client geometry. */
+@EventBusSubscriber(modid = ShenronMod.MODID)
 public final class ShenronDeathCinematic {
+    public static final int TREMBLE = 80, SWORD = 200, ECHOES = 300, FAREWELL = 420;
+    public static final int SILENCE = 540, LAST_HEARTBEAT = 558, RELEASE = 570, DISSOLVE = 605, END = 700;
+    public static final int AFTERGLOW = 28;
+    public static final int BATTLE_FADE = 64;
+    public static final int XP_WAVES = 20, XP_INTERVAL = 5;
+    public static final int EXPERIENCE = 10_000_000;
+
     private ShenronDeathCinematic() { }
     private static void cue(ServerLevel level, ShenronBossEntity boss, SoundEvent sound, float volume, float pitch) {
         level.playSound(null,boss.getX(),boss.getY()+1.2,boss.getZ(),sound,SoundSource.HOSTILE,volume,pitch);
@@ -52,6 +76,100 @@ public final class ShenronDeathCinematic {
         if (wave == 0) {
             level.sendParticles(ParticleTypes.FLASH, x, y, z,
                     2, 0.0D, 0.0D, 0.0D, 0.0D);
+        }
+    }
+
+    public static float smooth(float tick, int from, int to) {
+        float x = Math.clamp((tick - from) / (to - from), 0, 1);
+        return x * x * (3 - 2 * x);
+    }
+
+    public static float storm(float tick) {
+        return smooth(tick, TREMBLE, SWORD) * (1 - smooth(tick, RELEASE, DISSOLVE + 35));
+    }
+
+    public static float rift(float tick) {
+        return smooth(tick, 140, SWORD + 14) * (1 - smooth(tick, END - 20, END + AFTERGLOW));
+    }
+
+    public static double rise(float tick) {
+        return 7 * smooth(tick, 455, SILENCE);
+    }
+
+    public static int rewardTick(int wave) {
+        return DISSOLVE + wave * XP_INTERVAL;
+    }
+
+    public static float dissolve(float tick, int experiencePaid) {
+        float time = Math.clamp((tick - DISSOLVE) / (END - DISSOLVE), 0, 1);
+        return Math.min(time, experiencePaid / (float) EXPERIENCE);
+    }
+
+    /** Keep rejected XP after the actor leaves. A later payout cannot spawn another orb. */
+    static void deferExperience(ServerLevel level, UUID boss, UUID killer, Vec3 origin, int amount) {
+        var data = level.getDataStorage().computeIfAbsent(DeferredExperience.FACTORY, DeferredExperience.NAME);
+        if (data.pending.putIfAbsent(boss, new Claim(killer, origin, amount)) == null) data.setDirty();
+    }
+
+    @SubscribeEvent
+    public static void settleExperience(LevelTickEvent.Post event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || level.getGameTime() % 20 != 0) return;
+        var data = level.getDataStorage().get(DeferredExperience.FACTORY, DeferredExperience.NAME);
+        if (data == null || data.pending.isEmpty()) return;
+        var iterator = data.pending.entrySet().iterator();
+        while (iterator.hasNext()) {
+            var entry = iterator.next();
+            if (level.getEntity(entry.getKey()) instanceof ShenronBossEntity boss && !boss.isRemoved()) continue;
+            Claim claim = entry.getValue();
+            ServerPlayer recipient = claim.killer != null
+                    ? level.getServer().getPlayerList().getPlayer(claim.killer)
+                    : level.players().stream().filter(p -> p.isAlive() && !p.isSpectator())
+                            .filter(p -> p.distanceToSqr(claim.origin) <= 96 * 96)
+                            .min(Comparator.comparingDouble(p -> p.distanceToSqr(claim.origin))).orElse(null);
+            if (recipient == null || !recipient.isAlive() || recipient.isSpectator()) continue;
+            recipient.giveExperiencePoints(claim.amount);
+            iterator.remove();
+            data.setDirty();
+        }
+    }
+
+    private record Claim(UUID killer, Vec3 origin, int amount) { }
+
+    private static final class DeferredExperience extends SavedData {
+        private static final String NAME = "shenronvoid_deferred_death_experience";
+        private static final Factory<DeferredExperience> FACTORY = new Factory<>(
+                DeferredExperience::new, DeferredExperience::load);
+        private final Map<UUID, Claim> pending = new HashMap<>();
+
+        private static DeferredExperience load(CompoundTag tag, HolderLookup.Provider registries) {
+            var data = new DeferredExperience();
+            var entries = tag.getList("Claims", Tag.TAG_COMPOUND);
+            for (int i = 0; i < entries.size(); i++) {
+                var entry = entries.getCompound(i);
+                if (entry.hasUUID("Boss") && entry.getInt("XP") > 0) {
+                    var point = new Vec3(entry.getDouble("X"), entry.getDouble("Y"), entry.getDouble("Z"));
+                    data.pending.put(entry.getUUID("Boss"), new Claim(entry.hasUUID("Killer") ? entry.getUUID("Killer") : null,
+                            point, Math.min(EXPERIENCE, entry.getInt("XP"))));
+                }
+            }
+            return data;
+        }
+
+        @Override
+        public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+            var entries = new ListTag();
+            pending.forEach((boss, claim) -> {
+                var entry = new CompoundTag();
+                entry.putUUID("Boss", boss);
+                if (claim.killer != null) entry.putUUID("Killer", claim.killer);
+                entry.putDouble("X", claim.origin.x);
+                entry.putDouble("Y", claim.origin.y);
+                entry.putDouble("Z", claim.origin.z);
+                entry.putInt("XP", claim.amount);
+                entries.add(entry);
+            });
+            tag.put("Claims", entries);
+            return tag;
         }
     }
 }

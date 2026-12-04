@@ -11,7 +11,6 @@ import com.bich.shenron.combat.LindverTacticalAI;
 import com.bich.shenron.combat.LindverMidSkillSupport;
 import com.bich.shenron.combat.LindverLateSkillRules;
 import com.bich.shenron.registry.ModEntities;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -30,7 +29,6 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 

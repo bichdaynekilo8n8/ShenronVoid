@@ -39,37 +39,21 @@ public final class ShenronSwordEffects {
             if(Double.isFinite(y))level.sendParticles(SILVER,x,y+.08,z,1,.08,.02,.08,0);
         }
     }
-    public static void impact(ServerLevel level,Vec3 anchor,Vec3 facing,double scale,double multiplier,
-                               ShenronSwordCastSupport.Contact contact) {
-        Vec3 point=contact.point();
-        boolean grounded=ShenronSwordCastSupport.hasGroundContact(level, contact);
-        level.sendParticles(ModParticles.SHENRON_SWORD_IMPACT.get(),point.x,point.y+.08,point.z,
-                grounded?5:1,Math.min(3,scale*.45),.12,Math.min(3,scale*.45),.02);
-        if(grounded)level.sendParticles(ParticleTypes.EXPLOSION,point.x,point.y+.2,point.z,5,
-                Math.min(5,scale*.6),.3,Math.min(5,scale*.6),0);
-        // Ground wave fans out in the same forward sector, with no secondary damage entity.
-        double yaw=Math.atan2(facing.z,facing.x);
-        for(int step=1;step<=24;step++)for(int lane=-1;lane<=1;lane++) {
-            double a=yaw+Math.toRadians(lane*ShenronSwordRules.HALF_ANGLE);
-            double d=ShenronSwordRules.RANGE*multiplier*step/24;
-            double x=anchor.x+Math.cos(a)*d,z=anchor.z+Math.sin(a)*d;
-            double y=ShenronSwordCastSupport.surface(level,x,z,anchor.y+3,24);
-            if(Double.isFinite(y))level.sendParticles(ParticleTypes.CLOUD,x,y+.15,z,2,.3,.15,.3,.06);
-        }
-        level.playSound(null,BlockPos.containing(point),SoundEvents.GENERIC_EXPLODE.value(),
-                SoundSource.HOSTILE,multiplier>1?4F:2F,.5F);
-    }
-    public static void earthshatterImpact(ServerLevel level, Vec3 point, boolean grounded) {
+    public static void earthshatterImpact(ServerLevel level, Vec3 point, boolean grounded, EarthshatterWave.Profile profile) {
+        boolean giant = profile == EarthshatterWave.Profile.SOVEREIGN;
+        double spread = giant ? 2.15 : 1;
         level.sendParticles(ModParticles.SHENRON_SWORD_IMPACT.get(), point.x, point.y + .1, point.z,
-                grounded ? 2 : 1, .32, .12, .32, .015);
+                grounded ? (giant ? 5 : 2) : 1, .32 * spread, .12, .32 * spread, .015);
         if (!grounded) return;
         var floor = BlockPos.containing(point.add(0, -.05, 0));
         var state = level.getBlockState(floor);
         if (!state.isAir()) level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, state),
-                point.x, point.y + .18, point.z, 24, .66, .24, .66, .14);
-        level.sendParticles(ParticleTypes.POOF, point.x, point.y + .25, point.z, 16, .65, .22, .65, .08);
-        level.sendParticles(ParticleTypes.REVERSE_PORTAL, point.x, point.y + .45, point.z, 10, .46, .32, .46, .13);
-        level.playSound(null, floor, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, 2F, .5F);
+                point.x, point.y + .18, point.z, giant ? 44 : 24, .66 * spread, .24, .66 * spread, .14);
+        level.sendParticles(ParticleTypes.POOF, point.x, point.y + .25, point.z,
+                giant ? 24 : 16, .65 * spread, .22, .65 * spread, .08);
+        level.sendParticles(ParticleTypes.REVERSE_PORTAL, point.x, point.y + .45, point.z,
+                giant ? 16 : 10, .46 * spread, .32, .46 * spread, .13);
+        level.playSound(null, floor, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE, giant ? 4F : 2F, .5F);
     }
     public static void dissolve(ServerLevel level,Vec3 anchor,Vec3 facing,double scale,int age,double floor) {
         if(age%4!=0||age>ShenronSwordRules.FADE_END)return;

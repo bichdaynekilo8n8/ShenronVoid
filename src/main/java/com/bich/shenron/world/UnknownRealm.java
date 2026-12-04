@@ -65,8 +65,8 @@ public final class UnknownRealm {
         }
     }
 
-    static BlockPos arrival(ServerLevel level) {
-        return ShatteredAltarData.get(level).layoutVersion()==VoidColosseum.VERSION?SPAWN:LEGACY_SPAWN;
+    public static BlockPos arrival(ServerLevel level) {
+        return VoidColosseum.isColosseum(ShatteredAltarData.get(level).layoutVersion()) ? SPAWN : LEGACY_SPAWN;
     }
 
     public static boolean safe(ServerLevel level, Vec3 point) {
@@ -121,7 +121,7 @@ public final class UnknownRealm {
                     :new ReturnPoint(player.level().dimension(),point,player.getYRot(),player.getXRot());
             player.getPersistentData().put(PLAYER_DATA,origin.save());return true;
         } catch(IllegalStateException failure) {
-            player.sendSystemMessage(Component.literal("Cannot enter The Unknown Realm: no safe return point."));
+            player.sendSystemMessage(Component.translatable("message.shenronvoid.realm.no_origin"));
             ShenronMod.LOGGER.error("[UnknownRealm] Cannot record return point for {}",player.getUUID(),failure);
             return false;
         }
@@ -133,15 +133,24 @@ public final class UnknownRealm {
     }
 
     public static boolean enter(ServerPlayer player) {
+        return enter(player, null);
+    }
+
+    public static boolean enter(ServerPlayer player, Vec3 gatewayLanding) {
         ServerLevel level=player.getServer().getLevel(KEY);
-        if(level==null){player.sendSystemMessage(Component.literal("The Unknown Realm is missing from the dimension registry."));return false;}
+        if(level==null){player.sendSystemMessage(Component.translatable("message.shenronvoid.realm.unavailable"));return false;}
         initialize(level);
         Vec3 spawn=nearby(level,Vec3.atBottomCenterOf(arrival(level)),8);
         if(spawn==null) {
-            player.sendSystemMessage(Component.literal("No safe arrival position is available in The Unknown Realm."));
+            player.sendSystemMessage(Component.translatable("message.shenronvoid.realm.no_arrival"));
             return false;
         }
-        return teleport(player,level,spawn,0,0);
+        ServerLevel origin = player.serverLevel();
+        ReturnPoint preferred = gatewayLanding != null && !origin.dimension().equals(KEY) && safe(origin, gatewayLanding)
+                ? new ReturnPoint(origin.dimension(), gatewayLanding, player.getYRot(), player.getXRot()) : null;
+        boolean moved = teleport(player,level,spawn,0,0);
+        if (moved && preferred != null) player.getPersistentData().put(PLAYER_DATA, preferred.save());
+        return moved;
     }
 
     public static boolean leave(ServerPlayer player) {
@@ -156,7 +165,7 @@ public final class UnknownRealm {
             if(moved)player.getPersistentData().remove(PLAYER_DATA);
             return moved;
         } catch(IllegalStateException failure) {
-            player.sendSystemMessage(Component.literal("No safe return position is available. Ask an administrator to repair the Overworld spawn."));
+            player.sendSystemMessage(Component.translatable("message.shenronvoid.realm.no_return"));
             ShenronMod.LOGGER.error("[UnknownRealm] Safe return failed for {}",player.getUUID(),failure);return false;
         }
     }

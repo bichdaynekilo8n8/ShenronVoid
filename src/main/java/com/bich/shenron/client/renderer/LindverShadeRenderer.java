@@ -9,13 +9,15 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
-import software.bernie.geckolib.renderer.GeoEntityRenderer;
 
 /** Full Lindver silhouette for the skill's two/four shadow cross-dashes. */
-public final class LindverShadeRenderer extends GeoEntityRenderer<LindverShadeEntity> {
+public final class LindverShadeRenderer extends LindverRigRenderer<LindverShadeEntity> {
+    private final ShadowChainHandLayer<LindverShadeEntity> chainHand = new ShadowChainHandLayer<>(this);
+
     public LindverShadeRenderer(EntityRendererProvider.Context context) {
         super(context, new LindverShadeGeoModel());
         this.shadowRadius = 0.0F;
+        addRenderLayer(chainHand);
     }
 
     @Override
@@ -33,6 +35,7 @@ public final class LindverShadeRenderer extends GeoEntityRenderer<LindverShadeEn
     public void render(LindverShadeEntity entity, float yaw, float partialTick,
                        PoseStack poses, MultiBufferSource buffers, int light) {
         poses.pushPose();
+        chainHand.begin(entity, partialTick, poses, !entity.isTrap());
         float scale = entity.getChainScale();
         poses.scale(scale, scale, scale);
         super.render(entity, yaw, partialTick, poses, ShadowOpacity.translucent(buffers), light);

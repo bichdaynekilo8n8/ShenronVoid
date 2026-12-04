@@ -6,6 +6,7 @@ import com.bich.shenron.world.altar.ArenaResonanceProfile;
 import com.bich.shenron.world.altar.AltarEncounter;
 
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.registry.ModEntities;
 import net.minecraft.util.Unit;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -22,7 +23,6 @@ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -31,7 +31,7 @@ import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Vanilla Wardens, explicitly marked per entity. Natural Wardens retain all vanilla behavior. */
+/** Skill 31 minions and the ownership rules shared with older saved summons. */
 @EventBusSubscriber(modid="shenronvoid")
 public final class ShenronWardenSummon {
     private static final String MARK="ShenronSummonedWarden", OWNER="ShenronWardenOwner";
@@ -67,7 +67,7 @@ public final class ShenronWardenSummon {
         List<Warden> group=new ArrayList<>(8);
         // Prepare all eight before adding any; abort rather than putting a Warden inside terrain.
         for(int slot=0;slot<8;slot++){
-            Warden w=EntityType.WARDEN.create(level);if(w==null)return false;
+            Warden w=ModEntities.WARDEN_MINION.get().create(level);if(w==null)return false;
             boolean placed=false;
             for(int attempt=0;attempt<48&&!placed;attempt++){
                 double a=slot*Math.PI/4+attempt*.37,r=6+(attempt%4)*2;

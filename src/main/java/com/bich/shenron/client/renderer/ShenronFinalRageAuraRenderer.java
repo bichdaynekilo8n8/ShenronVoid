@@ -20,6 +20,9 @@ public final class ShenronFinalRageAuraRenderer {
         if (player == null) return;
         int segments = ShenronVisualBudget.segments(boss.distanceToSqr(player));
         if (segments == 0) return;
+        long visualTick = com.bich.shenron.temporal.TemporalEntityTime.time(boss);
+        if (visualTick % 14 == 0) PhotonCombatVfx.play(PhotonCombatVfx.Cue.AURA, boss.getUUID(), visualTick,
+                boss.getPosition(partial).add(0, 0.3, 0), null);
 
         float progress = Math.max(0.0F, Math.min(1.0F, boss.getFinalRageProgress(partial)));
         double time = boss.tickCount + partial;

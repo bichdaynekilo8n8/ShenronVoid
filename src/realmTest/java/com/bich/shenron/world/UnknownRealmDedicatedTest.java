@@ -1,6 +1,7 @@
 package com.bich.shenron.world;
 
 import com.bich.shenron.ShenronMod;
+import com.bich.shenron.world.altar.ShenronMusicPacket;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
@@ -138,6 +139,7 @@ public final class UnknownRealmDedicatedTest {
             var oxygenB = player(UUID.fromString("794e090a-7128-49b3-a42b-c99d09a22710"), "OxygenBeta", server.overworld(), checkpoint.b, false);
             NoOxygenDedicatedAssertions.start(oxygenA, oxygenB);
         }
+        if (Boolean.getBoolean("shenron.musicSmoke")) UnknownRealmMusicDedicatedAssertions.start(a, b);
         reload=server.reloadResources(server.getPackRepository().getSelectedIds());step=1;
     }
 
@@ -198,12 +200,13 @@ public final class UnknownRealmDedicatedTest {
         try {
             if(step==1){
                 boolean oxygenDone = !Boolean.getBoolean("shenron.noOxygenSmoke") || NoOxygenDedicatedAssertions.advance();
+                boolean musicDone = !Boolean.getBoolean("shenron.musicSmoke") || UnknownRealmMusicDedicatedAssertions.advance();
                 if(!reload.isDone()){if(++waitTicks>2400)throw new AssertionError("resource reload timed out");return;}
                 if (Boolean.getBoolean("shenron.verticalLoopSmoke") && !verticalVerified) {
                     verticalVerified = VerticalSpaceLoopDedicatedAssertions.finished(b);
                     if (!verticalVerified) return;
                 }
-                if (!oxygenDone) return;
+                if (!oxygenDone || !musicDone) return;
                 reload.join();check(server.getLevel(UnknownRealm.KEY)!=null,"dimension remains available after real resource reload");
                 if (Boolean.getBoolean("shenron.citySmoke")) ShatteredCityDedicatedAssertions.verifyAfterReload(server.getLevel(UnknownRealm.KEY));
                 check(command(b,"svrealm info",2)==1,"commands remain registered after reload");
@@ -250,10 +253,19 @@ public final class UnknownRealmDedicatedTest {
         // server gameplay pipelines; it intentionally does not claim a client login handshake.
         var connection=new Connection(PacketFlow.SERVERBOUND);
         new EmbeddedChannel(connection);
+        if (Boolean.getBoolean("shenron.musicSmoke")) {
+            var id = ShenronMusicPacket.TYPE.id();
+            net.neoforged.neoforge.network.registration.ChannelAttributes.setPayloadSetup(connection,
+                    new net.neoforged.neoforge.network.registration.NetworkPayloadSetup(Map.of(
+                            net.minecraft.network.ConnectionProtocol.PLAY,
+                            Map.of(id, new net.neoforged.neoforge.network.registration.NetworkChannel(id,
+                                    com.bich.shenron.world.altar.ShenronMusicPacket.PROTOCOL)))));
+        }
         new ServerGamePacketListenerImpl(server,connection,player,CommonListenerCookie.createInitial(profile,false)) {
             @Override
             public void send(net.minecraft.network.protocol.Packet<?> packet, net.minecraft.network.PacketSendListener listener) {
-                if (!(packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket)) {
+                if (!(packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket custom)
+                        || custom.payload() instanceof ShenronMusicPacket) {
                     super.send(packet, listener);
                 }
             }

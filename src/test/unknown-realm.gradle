@@ -20,6 +20,7 @@ allprojects {
             def verticalLoopSmoke=project.findProperty('verticalLoopSmoke') ?: 'false'
             def noOxygenSmoke=project.findProperty('noOxygenSmoke') ?: 'false'
             def altarRepairSmoke=project.findProperty('altarRepairSmoke') ?: 'false'
+            def musicSmoke=project.findProperty('musicSmoke') ?: 'false'
             def setup=project.tasks.register('prepareUnknownRealmSmoke', Copy) {
                 from(project.file('run/mods')) { include '*attributefix*.jar','*bookshelf*.jar','*prickle*.jar' }
                 into(new File(runtime,'mods'))
@@ -40,6 +41,7 @@ allprojects {
                     systemProperty 'shenron.verticalLoopSmoke',verticalLoopSmoke
                     systemProperty 'shenron.noOxygenSmoke',noOxygenSmoke
                     systemProperty 'shenron.altarRepairSmoke',altarRepairSmoke
+                    systemProperty 'shenron.musicSmoke',musicSmoke
                     jvmArgument '-Xmx2g'
                     programArgument '--nogui'
                 }
@@ -64,6 +66,9 @@ allprojects {
                     if (altarRepairSmoke.toBoolean()
                             && !(result.contains('ALTAR_GD08_SAVED_PENDING') || result.contains('ALTAR_GD08_RESTART_PASS')))
                         throw new GradleException('GD08 altar reconstruction verification did not pass; inspect '+verificationLog)
+                    if (musicSmoke.toBoolean() && result.contains('UNKNOWN_REALM_GD02_FIRST_BOOT_PASS')
+                            && !result.contains('UNKNOWN_REALM_MUSIC_PASS'))
+                        throw new GradleException('Unknown Realm music verification did not pass; inspect '+verificationLog)
                 }
             }
         }

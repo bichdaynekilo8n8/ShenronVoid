@@ -3,10 +3,23 @@ package com.bich.shenron.combat;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ai.ShenronPhase2CombatGoal;
 import com.bich.shenron.registry.ModEntities;
+import com.bich.shenron.registry.ModMobEffects;
+import com.mojang.authlib.GameProfile;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
+import net.minecraft.network.PacketSendListener;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
+import net.minecraft.server.level.ClientInformation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -16,6 +29,11 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 /** Real NeoForge/mixin regression. Opt in with -I src/test/phase5.gradle runGameTestServer. */
 @GameTestHolder("shenronvoid")
@@ -26,6 +44,104 @@ public final class Phase5GameTests {
             var method=ShenronBossEntity.class.getDeclaredMethod("setHealthFromBossLogic",float.class);
             method.setAccessible(true);method.invoke(boss,value);
         } catch(ReflectiveOperationException ex) { throw new AssertionError(ex); }
+    }
+
+    @GameTest(template = "empty", batch = "phase5_injury")
+    @SuppressWarnings("unchecked")
+    public static void injuryPunchSendsOnlyConfirmedImpact(GameTestHelper h) throws ReflectiveOperationException {
+        var level = h.getLevel();
+        BlockPos floor = h.absolutePos(new BlockPos(18003, 100, 3));
+        Vec3 origin = Vec3.atBottomCenterOf(floor);
+        level.setChunkForced(floor.getX() >> 4, floor.getZ() >> 4, true);
+        var boss = ModEntities.SHENRON.get().create(level);
+        boss.configurePhaseForCommand(5, null);
+        boss.setPos(origin);
+        boss.setNoAi(true);
+        boss.setNoGravity(true);
+        boss.setYRot(0);
+        boss.setXRot(0);
+        level.addFreshEntity(boss);
+        var victim = EntityType.PIG.create(level);
+        victim.setNoAi(true);
+        victim.setNoGravity(true);
+        victim.getAttribute(Attributes.MAX_HEALTH).setBaseValue(10000);
+        victim.setHealth(10000);
+        victim.setPos(origin.add(0, 0, 4.7));
+        level.addFreshEntity(victim);
+
+        var profile = new GameProfile(UUID.randomUUID(), "InjuryObserver");
+        var observer = new ServerPlayer(level.getServer(), level, profile, ClientInformation.createDefault());
+        observer.setPos(origin);
+        var connection = new Connection(PacketFlow.SERVERBOUND);
+        var channel = new EmbeddedChannel(connection);
+        List<InjuryPunchPacket> cues = new ArrayList<>();
+        List<InjuryMarkPacket> marks = new ArrayList<>();
+        new ServerGamePacketListenerImpl(level.getServer(), connection, observer,
+                CommonListenerCookie.createInitial(profile, false)) {
+            @Override
+            public void send(Packet<?> packet, PacketSendListener listener) {
+                if (packet instanceof ClientboundCustomPayloadPacket custom) {
+                    if (custom.payload() instanceof InjuryPunchPacket cue) cues.add(cue);
+                    if (custom.payload() instanceof InjuryMarkPacket mark) marks.add(mark);
+                }
+            }
+        };
+        var playersField = PlayerList.class.getDeclaredField("players");
+        playersField.setAccessible(true);
+        var players = (List<ServerPlayer>) playersField.get(level.getServer().getPlayerList());
+        players.add(observer);
+        var board = level.getScoreboard();
+        var team = board.addPlayerTeam("injury_probe");
+        try {
+            int impact = ShenronInjuryRules.IMPACT_TICK;
+            ShenronPhase5InjuryPunch.tick(level, boss, victim, 0);
+            ShenronPhase5InjuryPunch.tick(level, boss, victim, impact);
+            h.assertTrue(cues.size() == 2 && cues.getFirst().cue() == InjuryPunchPacket.Cue.CHARGE
+                            && cues.getLast().cue() == InjuryPunchPacket.Cue.HIT
+                            && cues.getLast().cast().equals(cues.getFirst().cast())
+                            && cues.getLast().forward().dot(boss.getLookAngle()) > .999,
+                    "One confirmed hit carries the original direction and charge cast ID");
+            var effect = victim.getEffect(ModMobEffects.INJURY);
+            h.assertTrue(Math.abs(victim.getHealth() - 8920) < .1 && effect != null && effect.getAmplifier() == 0
+                            && effect.getDuration() == ShenronInjuryRules.EFFECT_TICKS,
+                    "Native hitbox edge damage and Injury duration are preserved");
+            InjuryMarkPacket.startTracking(new PlayerEvent.StartTracking(observer, victim));
+            h.assertTrue(marks.size() == 1 && marks.getFirst().stacks() == 1
+                            && marks.getFirst().victim().equals(victim.getUUID()),
+                    "A late observer receives the real effect stack");
+
+            victim.removeEffect(ModMobEffects.INJURY);
+            float health = victim.getHealth();
+            for (Vec3 offset : List.of(new Vec3(0, 0, 5.5), new Vec3(0, 0, -3))) {
+                victim.setPos(origin.add(offset));
+                ShenronPhase5InjuryPunch.tick(level, boss, victim, impact);
+                h.assertTrue(cues.getLast().cue() == InjuryPunchPacket.Cue.MISS, "Range and angle misses emit only a swing");
+            }
+            victim.setPos(origin.add(0, 0, 3));
+            board.addPlayerToTeam(boss.getScoreboardName(), team);
+            board.addPlayerToTeam(victim.getScoreboardName(), team);
+            ShenronPhase5InjuryPunch.tick(level, boss, victim, impact);
+            h.assertTrue(cues.getLast().cue() == InjuryPunchPacket.Cue.MISS, "Allied victim never produces an impact");
+            board.removePlayerFromTeam(victim.getScoreboardName(), team);
+            for (int y = 0; y < 3; y++)
+                level.setBlockAndUpdate(floor.offset(0, y, 2), Blocks.OBSIDIAN.defaultBlockState());
+            ShenronPhase5InjuryPunch.tick(level, boss, victim, impact);
+            h.assertTrue(cues.getLast().cue() == InjuryPunchPacket.Cue.MISS && victim.getHealth() == health
+                            && !victim.hasEffect(ModMobEffects.INJURY),
+                    "A wall blocks combat and the impact cue");
+            ShenronPhase5InjuryPunch.tick(level, boss, victim, 0);
+            ShenronPhase5InjuryPunch.cancel(boss);
+            h.assertTrue(cues.getLast().cue() == InjuryPunchPacket.Cue.CANCEL
+                            && cues.stream().filter(cue -> cue.cue() == InjuryPunchPacket.Cue.HIT).count() == 1,
+                    "Interrupted charge is cleared without generating another hit");
+        } finally {
+            board.removePlayerTeam(team);
+            players.remove(observer);
+            channel.finishAndReleaseAll();
+            boss.discard();
+            victim.discard();
+        }
+        h.succeed();
     }
 
     @GameTest(template="empty", timeoutTicks=2200)

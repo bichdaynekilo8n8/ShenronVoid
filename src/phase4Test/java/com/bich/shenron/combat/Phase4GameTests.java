@@ -266,6 +266,62 @@ public final class Phase4GameTests {
             }
         });
     }
+    @GameTest(template = "empty", batch = "shadow_chain", timeoutTicks = 150)
+    public static void shadowChainKeepsFiveHitsAndRadialDamage(GameTestHelper h) {
+        BlockPos at = h.absolutePos(new BlockPos(3730, 100, 3));
+        platform(h, at, 32);
+        h.runAfterDelay(10, () -> {
+            var level = h.getLevel();
+            Vec3 origin = Vec3.atBottomCenterOf(at);
+            Vec3 lock = origin.add(0, 0, 9);
+            var caster = body(h, origin, true);
+            caster.setNoGravity(true);
+            var focus = pig(h, lock, false);
+            var bystander = pig(h, lock.add(12, 0, 0), false);
+            var covered = pig(h, lock.add(-14, 0, 0), false);
+            var ally = pig(h, lock.add(0, 0, 12), false);
+            var far = pig(h, lock.add(26, 0, 0), false);
+            BlockPos wall = BlockPos.containing(lock.add(-10, 0, 0));
+            for (int y = 0; y < 3; y++)
+                for (int z = -1; z <= 1; z++) level.setBlock(wall.offset(0, y, z), Blocks.OBSIDIAN.defaultBlockState(), 2);
+            var scoreboard = level.getScoreboard();
+            var team = scoreboard.addPlayerTeam("shadow_chain_cast");
+            scoreboard.addPlayerToTeam(caster.getScoreboardName(), team);
+            scoreboard.addPlayerToTeam(ally.getScoreboardName(), team);
+            caster.setTarget(focus);
+            var source = level.getServer().createCommandSourceStack().withLevel(level).withPermission(2);
+            h.assertTrue(ForceSkillTest.startLindver(source, caster, 4), "Native Shadow Chain starts");
+            for (int stage = 1; stage <= 5; stage++) {
+                int spawn = LindverEarlySkillRules.stageSpawn(stage), hit = LindverEarlySkillRules.stageHit(stage);
+                focus.setPos(lock);
+                focus.setDeltaMovement(Vec3.ZERO);
+                LindverShadowChainSystem.advance(level, caster, focus, spawn - 1, spawn);
+                LindverShadowChainSystem.advance(level, caster, focus, hit - 1, hit);
+            }
+            double health = 10000;
+            health -= 28 + .02 * health;
+            health -= 50 + .12 * (10000 - health);
+            for (int i = 0; i < 2; i++) health -= 36 + .08 * health;
+            for (int i = 0; i < 4; i++) health -= 50 + .08 * health;
+            health -= 200 + .25 * (10000 - health);
+            h.assertTrue(Math.abs(focus.getHealth() - health) < .06,
+                    "Five beats keep the live physical damage budgets: " + focus.getHealth() + " vs " + health);
+            h.assertTrue(focus.getDeltaMovement().y > .75, "Thrust applies finisher launch motion");
+            focus.discard();
+            LindverShadowChainSystem.finish(level, caster, null);
+            for (int i = 0; i < 8; i++)
+                LindverShadowChainSystem.tickBlades(new net.neoforged.neoforge.event.tick.EntityTickEvent.Post(caster));
+            h.assertTrue(bystander.getHealth() == 9580 && covered.getHealth() == 10000 && far.getHealth() == 10000
+                    && ally.getHealth() == 10000, "Radial HP at open/covered/far/allied targets: "
+                            + bystander.getHealth() + "/" + covered.getHealth() + "/" + far.getHealth() + "/" + ally.getHealth());
+            h.assertTrue(!caster.isInvisible() && !LindverShadowChainSystem.hasPendingEffects(caster),
+                    "Completion restores caster and clears remaining blades");
+            for (var entity : List.of(caster, bystander, covered, ally, far)) entity.discard();
+            scoreboard.removePlayerTeam(team);
+            h.succeed();
+        });
+    }
+
     @GameTest(template="empty",timeoutTicks=350)
     public static void nativeWarningsAllowDodges(GameTestHelper h){
         BlockPos at=h.absolutePos(new BlockPos(3403,100,3));platform(h,at,40);

@@ -34,6 +34,24 @@ public final class LindverSecondaryMotionRegression {
         check(Math.abs(other.tailYaw(7))>.001,"another entity inherited hidden tail");
         m.update(Double.NaN,sample(false,false,0));m.update(0,sample(false,false,0));
         check(Float.isFinite(m.tailYaw(0)),"invalid input recovery");
-        System.out.println("PASS: secondary motion 30/144 FPS, yaw wrap, duplicate passes, teleport, timeline reset, hidden settle, entity isolation and invalid input.");
+        var turning = new LindverSecondaryMotion();
+        var straight = new LindverSecondaryMotion();
+        turning.update(0,sample(false,false,0));
+        straight.update(0,sample(false,false,0));
+        turning.update(1,sample(false,false,12));
+        straight.update(1,sample(false,false,0));
+        float baseLag = Math.abs(turning.tailYaw(0) - straight.tailYaw(0));
+        float tipLag = Math.abs(turning.tailYaw(10) - straight.tailYaw(10));
+        check(baseLag > tipLag && tipLag > 0,"tip failed to lag the base during a turn");
+        check(Math.abs(turning.wingRoll(0,1) + turning.wingRoll(0,-1)) > .01,"turn failed to bank the wings asymmetrically");
+        var landing = new LindverSecondaryMotion();
+        var ground = new LindverSecondaryMotion();
+        for (int i=0;i<100;i++) {
+            landing.update(i,false,false,false,false,i>=10 && i<=16,0,0,0,0,0);
+            ground.update(i,false,false,false,false,false,0,0,0,0,0);
+            if(i==16) check(landing.wingPitch(0)-ground.wingPitch(0) > .06,"landing did not flare the wings");
+        }
+        check(Math.abs(landing.wingPitch(0)-ground.wingPitch(0)) < 1e-6,"landing failed to settle");
+        System.out.println("PASS: frame-rate stability, turn/wing asymmetry, distal lag, landing settle, teleport, duplicate passes and instance isolation.");
     }
 }

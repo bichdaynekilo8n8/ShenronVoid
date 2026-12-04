@@ -27,9 +27,13 @@ public final class ShatteredAltarGeneration {
     @SubscribeEvent public static void loaded(ChunkEvent.Load event){
         if(event.getLevel() instanceof ServerLevel level&&level.dimension().equals(UnknownRealm.KEY)){
             ChunkPos pos=event.getChunk().getPos();
-            if(VoidColosseum.affects(pos.x,pos.z))
-                // Load fires before FULL promotion, possibly off-thread. Never touch a Level there.
-                ServerWorldTasks.enqueue(level,()->PENDING.computeIfAbsent(level,key->new LinkedHashSet<>()).add(pos.toLong()));
+            // Load fires before FULL promotion, possibly off-thread. Check the saved layout on the server thread.
+            ServerWorldTasks.enqueue(level,()->{
+                var data=ShatteredAltarData.get(level);
+                var arena=VoidColosseum.forLayout(data.layoutVersion());
+                if(data.layoutVersion()==0||arena!=null&&arena.affects(pos.x,pos.z)&&data.version(pos.x,pos.z)==0)
+                    PENDING.computeIfAbsent(level,key->new LinkedHashSet<>()).add(pos.toLong());
+            });
         }
     }
     @SubscribeEvent public static void chunkUnloaded(ChunkEvent.Unload event){
@@ -56,21 +60,23 @@ public final class ShatteredAltarGeneration {
     public static void ensureArrival(ServerLevel level){
         if(!level.dimension().equals(UnknownRealm.KEY))throw new IllegalArgumentException("Wrong dimension");
         var data=ShatteredAltarData.get(level);
-        if(data.layoutVersion()!=VoidColosseum.VERSION)return;
+        if(!VoidColosseum.isColosseum(data.layoutVersion()))return;
         for(int cx=-1;cx<=0;cx++)for(int cz=-1;cz<=0;cz++)if(data.version(cx,cz)==0)
             generate(level,level.getChunk(cx,cz));
     }
     public static int generate(ServerLevel level,LevelChunk chunk){
         ChunkPos pos=chunk.getPos();
-        if(!level.dimension().equals(UnknownRealm.KEY)||!VoidColosseum.affects(pos.x,pos.z))return 0;
-        if(level.getChunkSource().getChunkNow(pos.x,pos.z)!=chunk)throw new IllegalStateException("Altar placement requires a loaded FULL chunk");
+        if(!level.dimension().equals(UnknownRealm.KEY))return 0;
         var data=ShatteredAltarData.get(level);
-        if(data.layoutVersion()!=VoidColosseum.VERSION||data.version(pos.x,pos.z)>0)return 0;
+        var arena=VoidColosseum.forLayout(data.layoutVersion());
+        if(arena==null||!arena.affects(pos.x,pos.z)||data.version(pos.x,pos.z)>0)return 0;
+        if(!level.getServer().isSameThread()||level.getChunkSource().getChunkNow(pos.x,pos.z)!=chunk)
+            throw new IllegalStateException("Altar placement requires a loaded FULL chunk on the server thread");
         // A pristine chunk can also be a previously queued void chunk saved before placement.
         for(var section:chunk.getSections())if(!section.hasOnlyAir())return 0;
-        if(VoidColosseum.MIN_Y<level.getMinBuildHeight()||VoidColosseum.MAX_Y>=level.getMaxBuildHeight())
+        if(arena.bounds().minY<level.getMinBuildHeight()||arena.bounds().maxY>level.getMaxBuildHeight())
             throw new IllegalStateException("Colosseum exceeds the dimension height");
-        int count=VoidColosseum.blueprint().emit(pos.x,pos.z,(block,state)->{
+        int count=arena.emit(pos.x,pos.z,(block,state)->{
             if(block.getX()>>4!=pos.x||block.getZ()>>4!=pos.z)throw new IllegalStateException("Cross-chunk altar write");
             level.setBlock(block,state,18);
         });

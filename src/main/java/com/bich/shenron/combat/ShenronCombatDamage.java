@@ -1,7 +1,6 @@
 package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.ShenronBossEntity;
-import com.bich.shenron.registry.ModDamageTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -29,6 +28,39 @@ public final class ShenronCombatDamage {
     }
 
     private ShenronCombatDamage() {}
+
+    /** One Void Strike contact. Both native damage sources use the same maximum-HP snapshot. */
+    public static boolean hitVoidStrike(ShenronBossEntity boss, LivingEntity victim) {
+        if (!canUsePhaseOneDamage(boss, victim) || !boss.isValidCombatTarget(victim)) return false;
+        float component = (float) (5.0D + 0.02D * victim.getMaxHealth());
+        if (!Float.isFinite(component) || component <= 0) return false;
+        double before = (double) victim.getHealth() + victim.getAbsorptionAmount();
+        boolean hit = applyExactComponent(victim, boss.damageSources().mobAttack(boss), component);
+        if (canUsePhaseOneDamage(boss, victim) && boss.isValidCombatTarget(victim))
+            hit = applyExactComponent(victim, boss.damageSources().source(DamageTypes.MAGIC, boss), component) || hit;
+        boolean landed = hit && (victim.getHealth() + (double) victim.getAbsorptionAmount() < before
+                || com.bich.shenron.command.CommandImmortality.enabled(victim));
+        if (landed && boss.usesPhase5Tactics())
+            com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.confirmedPhase5Hit(boss, "INHERITED_SLASH", victim);
+        return landed;
+    }
+
+    public static boolean hitVoidBullet(ShenronBossEntity boss, LivingEntity victim) {
+        if (!canUsePhaseOneDamage(boss, victim) || !boss.isValidCombatTarget(victim)) return false;
+        float damage = (float) (4.0D + 0.02D * victim.getMaxHealth());
+        return Float.isFinite(damage) && damage > 0
+                && applyExactComponent(victim, boss.damageSources().source(DamageTypes.MAGIC, boss), damage);
+    }
+
+    static boolean applyExactComponent(LivingEntity victim, DamageSource source, float damage) {
+        int previous = victim.invulnerableTime;
+        victim.invulnerableTime = 0;
+        try {
+            return exactBudget(source, () -> victim.hurt(source, damage));
+        } finally {
+            victim.invulnerableTime = Math.max(previous, victim.invulnerableTime);
+        }
+    }
     /** Compatibility entry point for percentage-only damage. */
     public static boolean hitPhase1Percentages(ShenronBossEntity boss, LivingEntity victim,
                                                double physicalRatio, double magicRatio) {
@@ -213,10 +245,6 @@ public final class ShenronCombatDamage {
         if (!canHit(boss, victim) || !Double.isFinite(damageMultiplier)
                 || damageMultiplier <= 0.0D) return false;
         return ShenronSwordDamage.apply(boss, victim, damageMultiplier);
-    }
-
-    private static float finiteDamageComponent(double damage) {
-        return (float) Math.min(Math.max(0.0D, damage), Float.MAX_VALUE);
     }
 
     /** Phase 3 grab: magic damage every 0.5s; only actual lost HP is stolen. */

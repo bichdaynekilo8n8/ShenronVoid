@@ -1,5 +1,7 @@
 package com.bich.shenron.world.altar;
 
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayDeque;
@@ -29,6 +31,25 @@ class ShatteredAltarTest {
         assertEquals(VoidColosseum.VERSION,current.layoutVersion());
         assertEquals(VoidColosseum.VERSION,current.version(-1,0));
         assertEquals(0,current.version(0,0));
+    }
+
+    @Test void savedV2LayoutAndGenerationReceiptsNeverBecomeV3(){
+        var tag=new CompoundTag();
+        tag.putInt("BlueprintVersion",VoidColosseum.V2);
+        var receipts=new ListTag();
+        var entry=new CompoundTag();
+        entry.putLong("Chunk",ShatteredAltar.key(-4,3));
+        entry.putInt("Version",VoidColosseum.V2);
+        receipts.add(entry);
+        tag.put("Chunks",receipts);
+        var data=ShatteredAltarData.load(tag,null);
+        data.selectLayout(true);
+        assertEquals(VoidColosseum.V2,data.layoutVersion());
+        assertEquals(VoidColosseum.V2,data.version(-4,3));
+        assertEquals(0,data.version(-9,0));
+        assertEquals(tag, data.save(new CompoundTag(),null));
+        tag.remove("BlueprintVersion");
+        assertEquals(VoidColosseum.V2,ShatteredAltarData.load(tag,null).layoutVersion());
     }
     private static final ShatteredAltar BLUEPRINT=ShatteredAltar.blueprint();
     private static final class Built {

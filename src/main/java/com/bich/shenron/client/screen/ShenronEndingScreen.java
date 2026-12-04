@@ -21,6 +21,11 @@ import java.util.List;
  * players retain movement, inventory, mouse aim and attack input throughout.
  */
 public final class ShenronEndingScreen {
+    private static final int COVENANT_END = 160;
+    private static final Component COVENANT_TITLE = Component.translatable("cinematic.shenron.last_covenant.title").withStyle(ChatFormatting.BOLD);
+    private static final Component COVENANT_DEFEATED = Component.literal("SHENRON DEFEATED");
+    private static final Component COVENANT_SOVEREIGN = Component.literal("THE VOID SOVEREIGN HAS FALLEN");
+    private static final Component COVENANT_EPITAPH = Component.literal("Even eternity must come to an end.").withStyle(ChatFormatting.ITALIC);
     private static final int FADE_TICKS = 60;
     private static final int POEM_TICKS = 640;
     private static final int FINALE_TICKS = 100;
@@ -55,6 +60,7 @@ public final class ShenronEndingScreen {
     };
 
     private final Level originLevel;
+    private final boolean lastCovenant;
     private final Font font;
     private int width;
     private int height;
@@ -67,7 +73,12 @@ public final class ShenronEndingScreen {
     private EndingTrack music;
 
     public ShenronEndingScreen(Level originLevel) {
+        this(originLevel, false);
+    }
+
+    public ShenronEndingScreen(Level originLevel, boolean lastCovenant) {
         this.originLevel = originLevel;
+        this.lastCovenant = lastCovenant;
         this.font = Minecraft.getInstance().font;
     }
 
@@ -109,6 +120,10 @@ public final class ShenronEndingScreen {
             return false;
         }
         ++this.ageTicks;
+        if (lastCovenant) {
+            if (this.ageTicks >= COVENANT_END) stop();
+            return !this.finished;
+        }
         if (this.ageTicks == FADE_TICKS) {
             this.music = new EndingTrack();
             client.getSoundManager().play(this.music);
@@ -124,8 +139,12 @@ public final class ShenronEndingScreen {
 
     public void render(GuiGraphics graphics, float partialTick) {
         if (this.finished) return;
-        updateLayout(graphics.guiWidth(), graphics.guiHeight());
         float time = this.ageTicks + partialTick;
+        if (lastCovenant) {
+            drawLastCovenant(graphics, time);
+            return;
+        }
+        updateLayout(graphics.guiWidth(), graphics.guiHeight());
         float darkness = time < FADE_TICKS
                 ? Mth.clamp(time / FADE_TICKS, 0.0F, 1.0F)
                 : time >= REVEAL_START
@@ -146,6 +165,36 @@ public final class ShenronEndingScreen {
             drawFinale(graphics, time - FINALE_START);
         }
         if (time < BLACK_START) drawSkipHint(graphics);
+    }
+
+    private void drawLastCovenant(GuiGraphics graphics, float time) {
+        this.width = graphics.guiWidth();
+        this.height = graphics.guiHeight();
+        int cx = this.width / 2;
+        int cy = this.height / 2;
+        float fadeOut = 1 - (float) Mth.smoothstep(Mth.clamp((time - 126) / 34, 0, 1));
+        float fadeIn = (float) Mth.smoothstep(Mth.clamp(time / 23, 0, 1));
+        int shade = (int) (228 * fadeIn * fadeOut);
+        graphics.fill(0, 0, this.width, this.height, shade << 24 | 0x03060D);
+        int alpha = (int) (255 * fadeIn * fadeOut);
+        if (alpha < 5) return;
+        int span = Math.min(140, cx - 12);
+        int silver = alpha << 24 | 0xD3DBFF;
+        graphics.fill(cx - span, cy - 39, cx - 9, cy - 38, silver);
+        graphics.fill(cx + 9, cy - 39, cx + span, cy - 38, silver);
+        graphics.fill(cx - 1, cy - 40, cx + 2, cy - 37, silver);
+        float scale = Math.min(1.45F, (this.width - 20F) / this.font.width(COVENANT_TITLE));
+        graphics.pose().pushPose();
+        try {
+            graphics.pose().translate(cx, cy - 25, 0);
+            graphics.pose().scale(scale, scale, 1);
+            graphics.drawCenteredString(this.font, COVENANT_TITLE, 0, 0, alpha << 24 | SILVER);
+        } finally {
+            graphics.pose().popPose();
+        }
+        graphics.drawCenteredString(this.font, COVENANT_DEFEATED, cx, cy + 1, silver);
+        graphics.drawCenteredString(this.font, COVENANT_SOVEREIGN, cx, cy + 17, silver);
+        graphics.drawCenteredString(this.font, COVENANT_EPITAPH, cx, cy + 41, alpha << 24 | QUIET);
     }
 
     private void drawPoem(GuiGraphics graphics, float elapsed) {

@@ -10,6 +10,12 @@ public final class ShenronMusicRules {
         return phase == 4 ? 4 : phase == 5 ? 5 : 1;
     }
 
+    public static int audiblePhase(int phase, boolean beforeInvocationHandoff, boolean beforeRebirthHandoff) {
+        if (beforeInvocationHandoff) return 3;
+        if (beforeRebirthHandoff) return 4;
+        return phase;
+    }
+
     public static boolean shouldRestart(boolean sameBoss, boolean sameTrack,
                                         boolean stopped, boolean active, int elapsed) {
         // A streamed sound can report stopped or temporarily inactive during

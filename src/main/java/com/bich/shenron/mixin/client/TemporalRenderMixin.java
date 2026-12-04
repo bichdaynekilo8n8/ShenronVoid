@@ -1,6 +1,5 @@
 package com.bich.shenron.mixin.client;
 
-import com.bich.shenron.temporal.TemporalClock;
 import com.bich.shenron.temporal.TemporalDominion;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;

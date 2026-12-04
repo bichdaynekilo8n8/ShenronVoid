@@ -69,12 +69,14 @@ public final class ShatteredAltarData extends SavedData {
                         socket.hasUUID("Activator") ? socket.getUUID("Activator") : null, socket.getFloat("Yaw"));
             }
         }
+        int inferredLayout=0;
         var list=tag.getList("Chunks",Tag.TAG_COMPOUND);for(int i=0;i<list.size();i++){var entry=list.getCompound(i);
             int version=entry.getInt("Version");
             if(version>0)result.versions.put(entry.getLong("Chunk"),version);
-            if(version==ShatteredAltar.VERSION)result.layoutVersion=ShatteredAltar.VERSION;
-            else if(result.layoutVersion==0&&version>0)result.layoutVersion=version;
-        }return result;}
+            if(version>0&&(inferredLayout==0||version<inferredLayout))inferredLayout=version;
+        }
+        if(result.layoutVersion==0)result.layoutVersion=inferredLayout;
+        return result;}
     @Override public CompoundTag save(CompoundTag tag,HolderLookup.Provider registries){
         tag.putInt("BlueprintVersion",layoutVersion);
         if(encounter!=null&&encounterPosition!=null){

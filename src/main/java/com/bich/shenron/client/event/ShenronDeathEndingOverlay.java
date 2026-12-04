@@ -2,9 +2,13 @@ package com.bich.shenron.client.event;
 
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.client.screen.ShenronEndingScreen;
+import com.bich.shenron.client.renderer.ShenronSovereignDeathRenderer;
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.world.altar.AltarEncounter;
+import com.bich.shenron.world.altar.ShenronMusicPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
@@ -17,7 +21,13 @@ import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
+
+import static com.bich.shenron.entity.ShenronDeathCinematic.FAREWELL;
+import static com.bich.shenron.entity.ShenronDeathCinematic.AFTERGLOW;
+import static com.bich.shenron.entity.ShenronDeathCinematic.SILENCE;
+import static com.bich.shenron.entity.ShenronDeathCinematic.smooth;
 
 /**
  * Runs the ending as a non-blocking HUD overlay. Opening a Screen captures
@@ -33,10 +43,15 @@ public final class ShenronDeathEndingOverlay {
     // and fall before the credits replace the world view.
     private static final int OVERLAY_DELAY_TICKS = 100;
     private static final double WATCH_RANGE = 96.0D;
+    private static final List<Component> FAREWELL_LINES = List.of(
+            Component.translatable("cinematic.shenron.last_covenant.farewell.first"),
+            Component.translatable("cinematic.shenron.last_covenant.farewell.second"));
 
     private static Level trackedLevel;
     private static UUID lastShownBoss;
     private static UUID pendingBoss;
+    private static ShenronMusicPacket pendingCovenant;
+    private static long covenantEndingAt;
     private static int pendingTicks;
     private static ShenronEndingScreen currentEnding;
 
@@ -52,6 +67,7 @@ public final class ShenronDeathEndingOverlay {
             trackedLevel = null;
             lastShownBoss = null;
             pendingBoss = null;
+            pendingCovenant = null;
             return;
         }
 
@@ -60,6 +76,21 @@ public final class ShenronDeathEndingOverlay {
             trackedLevel = minecraft.level;
             lastShownBoss = null;
             pendingBoss = null;
+            pendingCovenant = null;
+        }
+        ShenronMusicPacket completed = ShenronMusicPacket.consumeDeathEnding(minecraft.level);
+        if (completed != null && !completed.bossId().equals(lastShownBoss)
+                && watchesScene(minecraft, completed.deathScene())) {
+            pendingCovenant = completed;
+            covenantEndingAt = minecraft.level.getGameTime() + AFTERGLOW;
+        }
+        if (pendingCovenant != null && minecraft.level.getGameTime() >= covenantEndingAt) {
+            stopEnding();
+            lastShownBoss = pendingCovenant.bossId();
+            pendingCovenant = null;
+            pendingBoss = null;
+            currentEnding = new ShenronEndingScreen(minecraft.level, true);
+            return;
         }
         if (currentEnding != null) {
             if (!currentEnding.tick()) currentEnding = null;
@@ -80,6 +111,7 @@ public final class ShenronDeathEndingOverlay {
                         minecraft.player.getBoundingBox().inflate(WATCH_RANGE),
                         boss -> !boss.isShadowClone()
                                 && boss.isDeathCinematic()
+                                && !boss.isLastCovenant()
                                 && boss.getDeathCinematicTicks() >= OVERLAY_ARM_TICK)
                 .stream()
                 .min(Comparator.comparingDouble(boss -> boss.distanceToSqr(minecraft.player)))
@@ -114,6 +146,26 @@ public final class ShenronDeathEndingOverlay {
             currentEnding.render(event.getGuiGraphics(),
                     event.getPartialTick().getGameTimeDeltaPartialTick(false));
         } else if (minecraft.level != null && minecraft.player != null) {
+            var scene = ShenronMusicPacket.lastCovenant(minecraft.level);
+            if (scene != null && watchesScene(minecraft, scene.packet().deathScene())) {
+                float ticks = scene.ticks(minecraft.level.getGameTime())
+                        + event.getPartialTick().getGameTimeDeltaPartialTick(false);
+                int alpha = Math.round(255 * smooth(ticks, FAREWELL + 2, FAREWELL + 17)
+                        * (1 - smooth(ticks, SILENCE - 23, SILENCE - 6)));
+                if (alpha > 4) {
+                    GuiGraphics graphics = event.getGuiGraphics();
+                    int y = graphics.guiHeight() * 3 / 4;
+                    int width = Math.min(380, graphics.guiWidth() - 24);
+                    for (Component verse : FAREWELL_LINES) {
+                        for (var line : minecraft.font.split(verse, width)) {
+                            graphics.drawCenteredString(minecraft.font, line, graphics.guiWidth() / 2, y,
+                                    alpha << 24 | 0xE8E6FF);
+                            y += minecraft.font.lineHeight + 4;
+                        }
+                    }
+                }
+                return;
+            }
             // The dragon rays finish at death tick 400. Add a quick white
             // flash for nearby players, without using an input-capturing Screen.
             ShenronBossEntity boss = minecraft.level.getEntitiesOfClass(
@@ -136,6 +188,12 @@ public final class ShenronDeathEndingOverlay {
                         (alpha << 24) | 0xF8FCFF);
             }
         }
+    }
+
+    private static boolean watchesScene(Minecraft client, ShenronMusicPacket.DeathScene scene) {
+        var center = scene.layout() == 0 ? scene.origin() : AltarEncounter.anchor();
+        double reach = Math.max(WATCH_RANGE, ShenronSovereignDeathRenderer.radius(scene.layout()) + 16);
+        return client.player.distanceToSqr(center) <= reach * reach;
     }
 
     @SubscribeEvent

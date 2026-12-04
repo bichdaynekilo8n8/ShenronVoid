@@ -58,20 +58,21 @@ class LindverCombatRulesTest {
     }
 
     @Test
-    void blackHoleDetonationCountsActualDrainTwicePerComponent() {
+    void blackHoleDetonationAddsTwiceTheActualDrainToTheBaseDamage() {
+        assertEquals(10.0D, ShenronPhase3HazardRules.explosionDamage(0, 0), 1.0E-9D);
         assertEquals(90.0D,
-                ShenronPhase3HazardRules.explosionDamage(1,40,0), 1.0E-9D);
+                ShenronPhase3HazardRules.explosionDamage(40, 0), 1.0E-9D);
         assertEquals(0.0D,
-                ShenronPhase3HazardRules.explosionDamage(Double.NaN,40,0), 1.0E-9D);
+                ShenronPhase3HazardRules.explosionDamage(Double.NaN, 0), 1.0E-9D);
     }
 
     @Test
     void blackHoleCountsEachCapturedObjectWithoutAnUnspecifiedCap() {
         assertEquals(90.0D,
-                ShenronPhase3HazardRules.explosionDamage(1,40,-1), 1.0E-9D);
+                ShenronPhase3HazardRules.explosionDamage(40, -1), 1.0E-9D);
         assertEquals(198.0D,
-                ShenronPhase3HazardRules.explosionDamage(1,40,3), 1.0E-9D);
+                ShenronPhase3HazardRules.explosionDamage(40, 3), 1.0E-9D);
         assertEquals(36090.0D,
-                ShenronPhase3HazardRules.explosionDamage(1,40,1000), 1.0E-9D);
+                ShenronPhase3HazardRules.explosionDamage(40, 1000), 1.0E-9D);
     }
 }

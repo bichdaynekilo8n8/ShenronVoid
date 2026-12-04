@@ -1,55 +1,109 @@
 package com.bich.shenron.combat;
 
-import com.bich.shenron.world.altar.ArenaResonance;
-import com.bich.shenron.world.altar.ArenaResonanceProfile;
-
+import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.ShenronBossEntity;
-import net.minecraft.core.particles.ParticleTypes;
+import com.bich.shenron.world.altar.AltarEncounter;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
-/** Cast-local effects; the existing Goal owns timing/cancellation. No extra ticking entity or task. */
+import java.util.Map;
+import java.util.UUID;
+import java.util.WeakHashMap;
+
+/** Skill 18 owns its own visual timeline. Combat remains on the Goal's existing work ticks. */
+@EventBusSubscriber(modid = ShenronMod.MODID)
 public final class ShenronPhase5InjuryPunch {
+    private static final Map<ShenronBossEntity, Charge> CHARGES = new WeakHashMap<>();
+    private record Charge(UUID cast, int elapsed, Vec3 fist, Vec3 forward, long tick) {
+        void send(ServerLevel level, ShenronBossEntity boss, InjuryPunchPacket.Cue cue) {
+            InjuryPunchPacket.send(level, boss, cast, cue, elapsed, fist, forward, Vec3.ZERO);
+        }
+    }
+
     private ShenronPhase5InjuryPunch() { }
+
     public static void tick(ServerLevel level, ShenronBossEntity boss, LivingEntity target, int elapsed) {
         if (!boss.canUseFullPhase5Skills() || boss.isAwakening() || !boss.isAlive()) return;
-        if (elapsed < ShenronInjuryRules.CHARGE_TICKS) {
-            pull(level, boss);
-            if (elapsed % 5 == 0)
-                level.sendParticles(ParticleTypes.REVERSE_PORTAL, boss.getX(), boss.getY() + 1.2,
-                        boss.getZ(), 6, .65, .55, .65, .035);
-            if (elapsed % 20 == 0)
-                level.playSound(null, boss.blockPosition(), SoundEvents.WARDEN_HEARTBEAT,
-                        SoundSource.HOSTILE, 1.2F, .65F + elapsed * .005F);
+        if (elapsed < ShenronInjuryRules.CHARGE_TICKS) pull(level, boss);
+        if (elapsed < ShenronInjuryRules.IMPACT_TICK) {
+            if (elapsed % 4 == 0 || elapsed >= ShenronInjuryRules.CHARGE_TICKS)
+                charge(level, boss, elapsed);
+            return;
         }
         if (elapsed != ShenronInjuryRules.IMPACT_TICK) return;
         com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(boss,"INJURY_PUNCH");
         Vec3 forward = boss.getLookAngle();
-        Vec3 attackOrigin=boss.position().add(0,1.25,0);
-        ArenaResonance.impact(boss, ArenaResonanceProfile.INJURY_PUNCH, boss.position().add(forward.scale(2)));
+        Vec3 attackOrigin = boss.position().add(0, 1.25, 0);
         Vec3 fist = attackOrigin.add(forward.scale(1.2));
-        level.sendParticles(ParticleTypes.SWEEP_ATTACK, fist.x, fist.y, fist.z,
-                1, 0, 0, 0, 0);
-        level.playSound(null, boss.blockPosition(), SoundEvents.PLAYER_ATTACK_STRONG,
-                SoundSource.HOSTILE, 1.8F, .65F);
+        var charge = CHARGES.remove(boss);
+        UUID cast = charge == null ? UUID.randomUUID() : charge.cast;
+        var bounds = target == null ? null : target.getBoundingBox();
         // A single physical hit. Existing Injury can amplify it; the newly earned stack follows the hit.
-        if (target != null && ShenronPhase5AbsoluteAnnihilation.distanceSquaredToBox(
-                        attackOrigin,target.getBoundingBox()) <= ShenronInjuryRules.REACH * ShenronInjuryRules.REACH
-                && (!boss.usesPhase5Tactics()||forward.dot(target.getBoundingBox().getCenter().subtract(attackOrigin).normalize())>=Math.cos(Math.toRadians(55)))
-                && level.clip(new net.minecraft.world.level.ClipContext(attackOrigin,target.getBoundingBox().getCenter(),
-                        net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,boss))
-                        .getType()==net.minecraft.world.phys.HitResult.Type.MISS
-                && ShenronCombatDamage.hitInjuryPunch(boss, target)) {
+        boolean hit = bounds != null && ShenronPhase5AbsoluteAnnihilation.distanceSquaredToBox(
+                        attackOrigin, bounds) <= ShenronInjuryRules.REACH * ShenronInjuryRules.REACH
+                && (!boss.usesPhase5Tactics() || forward.dot(bounds.getCenter().subtract(attackOrigin).normalize())
+                        >= Math.cos(ShenronInjuryRules.HIT_HALF_ANGLE))
+                && level.clip(new ClipContext(attackOrigin, bounds.getCenter(), ClipContext.Block.COLLIDER,
+                        ClipContext.Fluid.NONE, boss)).getType() == HitResult.Type.MISS
+                && ShenronCombatDamage.hitInjuryPunch(boss, target);
+        if (hit) {
             com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.confirmedPhase5Hit(boss,"INJURY_PUNCH",target);
             ShenronInjuryEffect.apply(boss, target, ShenronInjuryRules.EFFECT_TICKS);
-            level.sendParticles(ParticleTypes.CRIT, target.getX(), target.getY() + target.getBbHeight() * .6,
-                    target.getZ(), 12, .3, .3, .3, .06);
+            Vec3 contact = new Vec3(Math.clamp(fist.x, bounds.minX, bounds.maxX),
+                    Math.clamp(fist.y, bounds.minY, bounds.maxY), Math.clamp(fist.z, bounds.minZ, bounds.maxZ));
+            InjuryPunchPacket.send(level, boss, cast, InjuryPunchPacket.Cue.HIT, elapsed, fist, forward, contact);
+        } else {
+            InjuryPunchPacket.send(level, boss, cast, InjuryPunchPacket.Cue.MISS, elapsed, fist, forward, Vec3.ZERO);
         }
+    }
+
+    private static void charge(ServerLevel level, ShenronBossEntity boss, int elapsed) {
+        var previous = CHARGES.get(boss);
+        UUID cast = previous == null || elapsed < previous.elapsed ? UUID.randomUUID() : previous.cast;
+        Vec3 forward = boss.getLookAngle();
+        var charge = new Charge(cast, elapsed, boss.position().add(0, 1.25, 0).add(forward.scale(1.2)),
+                forward, level.getGameTime());
+        CHARGES.put(boss, charge);
+        charge.send(level, boss, InjuryPunchPacket.Cue.CHARGE);
+    }
+
+    public static void cancel(ShenronBossEntity boss) {
+        var charge = CHARGES.remove(boss);
+        if (charge != null && boss.level() instanceof ServerLevel level)
+            charge.send(level, boss, InjuryPunchPacket.Cue.CANCEL);
+    }
+
+    @SubscribeEvent
+    public static void heartbeat(LevelTickEvent.Post event) {
+        if (!(event.getLevel() instanceof ServerLevel level)
+                || level.getGameTime() % InjuryPunchPacket.IDLE_SYNC != 0) return;
+        var iterator = CHARGES.entrySet().iterator();
+        while (iterator.hasNext()) {
+            var entry = iterator.next();
+            var boss = entry.getKey();
+            if (boss.level() != level) continue;
+            var charge = entry.getValue();
+            if (!boss.isAlive() || boss.isRemoved() || boss.isAwakening() || !boss.canUseFullPhase5Skills()) {
+                charge.send(level, boss, InjuryPunchPacket.Cue.CANCEL);
+                iterator.remove();
+            } else if (level.getGameTime() - charge.tick >= InjuryPunchPacket.IDLE_SYNC) {
+                charge.send(level, boss, InjuryPunchPacket.Cue.CHARGE);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void leave(EntityLeaveLevelEvent event) {
+        if (!event.getLevel().isClientSide && event.getEntity() instanceof ShenronBossEntity boss) cancel(boss);
     }
 
     private static void pull(ServerLevel level, ShenronBossEntity boss) {
@@ -58,7 +112,7 @@ public final class ShenronPhase5InjuryPunch {
         // Living mobs, dropped items and projectiles are all movable entities; the caster/allies are excluded.
         for (Entity entity : level.getEntities(boss, boss.getBoundingBox().inflate(radius),
                 e -> !e.isRemoved() && !e.isSpectator() && !e.isPassenger() && !boss.isAlliedTo(e)
-                        && com.bich.shenron.world.altar.AltarEncounter.affects(boss, e))) {
+                        && AltarEncounter.affects(boss, e))) {
             if (entity instanceof Player p && (p.isCreative() || p.isSpectator())) continue;
             if (boss.distanceToSqr(entity) > radius * radius || !boss.hasLineOfSight(entity)) continue;
             Vec3 delta = center.subtract(entity.position());

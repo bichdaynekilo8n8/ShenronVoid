@@ -6,14 +6,17 @@ import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ShenronGiantSwordEntity;
 import com.bich.shenron.entity.ShenronGiantShadowEntity;
 import com.bich.shenron.entity.ShenronSilverTornadoEntity;
+import com.bich.shenron.entity.ShenronSummoningCageEntity;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverShadeEntity;
 import com.bich.shenron.entity.LindverMagicSwordEntity;
 import com.bich.shenron.entity.LindverFallingSwordEntity;
 import com.bich.shenron.entity.LindverHomingOrbEntity;
 import com.bich.shenron.entity.LindverEnderDragonShadowEntity;
+import com.bich.shenron.entity.WardenMinionEntity;
 
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.EntityAttachment;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -27,6 +30,12 @@ public class ModEntities {
                     BuiltInRegistries.ENTITY_TYPE,
                     ShenronMod.MODID
             );
+
+    public static final Supplier<EntityType<ShenronSummoningCageEntity>> SHENRON_SUMMONING_CAGE =
+            ENTITY_TYPES.register("shenron_summoning_cage", () -> EntityType.Builder
+                    .of(ShenronSummoningCageEntity::new, MobCategory.MISC)
+                    .sized(ShenronSummoningCageEntity.WIDTH, ShenronSummoningCageEntity.HEIGHT)
+                    .fireImmune().clientTrackingRange(5).build("shenron_summoning_cage"));
 
     public static final Supplier<EntityType<ShenronBossEntity>> SHENRON =
             ENTITY_TYPES.register(
@@ -48,6 +57,16 @@ public class ModEntities {
                     .clientTrackingRange(10)
                     .updateInterval(1)
                     .build("lindver"));
+
+    public static final Supplier<EntityType<WardenMinionEntity>> WARDEN_MINION =
+            ENTITY_TYPES.register("warden_minion", () -> EntityType.Builder
+                    .of(WardenMinionEntity::new, MobCategory.MONSTER)
+                    .sized(0.9F, 2.9F)
+                    .passengerAttachments(3.15F)
+                    .attach(EntityAttachment.WARDEN_CHEST, 0, 1.6F, 0)
+                    .clientTrackingRange(16)
+                    .fireImmune()
+                    .build("warden_minion"));
 
     /** Visual-only, non-saved Lindver copies for Skill 4 (no independent AI). */
     public static final Supplier<EntityType<LindverShadeEntity>> LINDVER_SHADE =

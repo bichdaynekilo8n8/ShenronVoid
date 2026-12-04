@@ -9,6 +9,7 @@ public final class ShenronInjuryRules {
     public static final int MAX_STACKS = 10;
     public static final double PULL_RADIUS = 16;
     public static final double REACH = 4.5;
+    public static final double HIT_HALF_ANGLE = Math.toRadians(55);
     private ShenronInjuryRules() { }
     public static int nextAmplifier(int previous) {
         return previous < 0 ? 0 : Math.min(MAX_STACKS - 1, Math.min(MAX_STACKS - 1, previous) + 1);

@@ -73,7 +73,16 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     private static final EntityDataAccessor<Boolean> DATA_PHASE5_ULTIMATE_SHADOW =
             SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.BOOLEAN);
 
+    private static final EntityDataAccessor<Long> DATA_PHANTOM_BORN =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.LONG);
+
     public boolean isPhaseFiveUltimateShadow() { return entityData.get(DATA_PHASE5_ULTIMATE_SHADOW); }
+
+    public long getPhantomBorn() { return entityData.get(DATA_PHANTOM_BORN); }
+
+    public void markPhantomAppearance() {
+        if (!level().isClientSide) entityData.set(DATA_PHANTOM_BORN, level().getGameTime());
+    }
 
     public void setPhaseFiveUltimateShadow(boolean shadow) {
         if (!level().isClientSide) entityData.set(DATA_PHASE5_ULTIMATE_SHADOW, shadow);
@@ -941,6 +950,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         super.defineSynchedData(builder);
         builder.define(DATA_PHASE5_SHADOW, false);
         builder.define(DATA_PHASE5_ULTIMATE_SHADOW, false);
+        builder.define(DATA_PHANTOM_BORN, -1L);
         builder.define(DATA_BOSS_MAX_HEALTH, 0.0F);
         builder.define(DATA_ACCELERATION_PERCENT, 0);
         builder.define(DATA_COMBAT_ANIMATING, false);

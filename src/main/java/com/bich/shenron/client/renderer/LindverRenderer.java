@@ -5,24 +5,28 @@ import com.bich.shenron.combat.LindverEarlySkillRules;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverWeaponDefinition;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
-import software.bernie.geckolib.renderer.GeoEntityRenderer;
 import software.bernie.geckolib.util.Color;
 
 /** Render only Lindver as the winged Ender-themed figure, never vanilla Wardens. */
-public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
+public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
     @Override public boolean shouldShowName(LindverEntity entity){return !entity.isLinkedMaterializing()&&!entity.isPhaseFourFarewell()&&super.shouldShowName(entity);}
     private final com.bich.shenron.client.renderer.layer.DeferredBoneRender invocationDeferred=new com.bich.shenron.client.renderer.layer.DeferredBoneRender();
     private final com.bich.shenron.client.renderer.layer.InvocationAnchorLayer<LindverEntity> invocationAnchors;
+    private final ShadowChainHandLayer<LindverEntity> chainHand = new ShadowChainHandLayer<>(this);
+    private final LindverPhantomLayer phantom = new LindverPhantomLayer(this, invocationDeferred);
     public LindverRenderer(EntityRendererProvider.Context context) {
         super(context, new LindverGeoModel());
         this.shadowRadius = 0.8F;
         invocationAnchors=new com.bich.shenron.client.renderer.layer.InvocationAnchorLayer<>(this,invocationDeferred);this.addRenderLayer(invocationAnchors);
         this.addRenderLayer(new com.bich.shenron.client.renderer.layer.LindverFarewellLayer(this));
+        addRenderLayer(chainHand);
+        addRenderLayer(phantom);
     }
 
     @Override
@@ -56,6 +60,8 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
 
     @Override
     public Color getRenderColor(LindverEntity entity, float partialTick, int packedLight) {
+        if (LindverPhantomRenderer.applies(entity))
+            return Color.ofRGBA(120, 84, 164, (int) (247 * LindverPhantomRenderer.appearance(entity, partialTick)));
         if (entity.isPhaseFiveShadow()) return Color.ofRGBA(255, 255, 255, 255);
         if (entity.isPhaseFourFarewell()) {
             float opacity = com.bich.shenron.combat.ShenronPhase5Rules.farewellOpacity(
@@ -80,7 +86,8 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
             MultiBufferSource buffers,
             int packedLight
     ) {
-        if (entity.isPhaseFiveShadow()) buffers = ShadowOpacity.translucent(buffers);
+        boolean abyssalPhantom = LindverPhantomRenderer.applies(entity);
+        if (entity.isPhaseFiveShadow() && !abyssalPhantom) buffers = ShadowOpacity.translucent(buffers);
         float progress = entity.getSummonProgress(partialTick);
 
         progress = progress * progress * (3.0F - 2.0F * progress);
@@ -91,8 +98,11 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
 
         invocationDeferred.beginFrame();invocationAnchors.begin(entity,partialTick,poseStack);
         this.shadowRadius=entity.isLinkedMaterializing()?.8F*progress:.8F;
+        if (abyssalPhantom) this.shadowRadius *= (float) (.55 * LindverPhantomRenderer.appearance(entity, partialTick));
         if(entity.isPhaseFourFarewell())this.shadowRadius*=com.bich.shenron.combat.ShenronPhase5Rules.farewellOpacity(entity.getFarewellTicks()+partialTick);
         poseStack.pushPose();
+        phantom.begin(entity, partialTick, poseStack);
+        chainHand.begin(entity, partialTick, poseStack, entity.getEarlySkillPose() == LindverEarlySkillRules.POSE_SHADOW_CHAIN);
 
         poseStack.scale(scale, scale, scale);
 
@@ -106,12 +116,19 @@ public final class LindverRenderer extends GeoEntityRenderer<LindverEntity> {
                 partialTick,
                 poseStack,
                 buffers,
-                entity.isSummoning()||entity.isPhaseFourFarewell() ? 0xF000F0 : packedLight
+                entity.isSummoning()||entity.isPhaseFourFarewell() ? 0xF000F0
+                        : abyssalPhantom ? LightTexture.pack(Math.max(7, LightTexture.block(packedLight)),
+                        LightTexture.sky(packedLight)) : packedLight
         );
-
+        phantom.finish();
         } catch(RuntimeException|Error error){invocationDeferred.discard();throw error;}
         finally{poseStack.popPose();}
         invocationDeferred.flush();
+        if (entity.isSummoning() || abyssalPhantom) {
+            long visualTick = com.bich.shenron.temporal.TemporalEntityTime.time(entity);
+            if (visualTick % 14 == 0) PhotonCombatVfx.play(PhotonCombatVfx.Cue.AURA, entity.getUUID(), visualTick,
+                    entity.getPosition(partialTick).add(0, 0.45, 0), null);
+        }
         if (entity.getEarlySkillPose() == LindverEarlySkillRules.POSE_AIR_SLASH) {
             var weapon = getGeoModel().getAnimationProcessor()
                     .getBone(LindverWeaponDefinition.ROOT_BONE);

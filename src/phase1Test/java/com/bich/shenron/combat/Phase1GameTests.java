@@ -73,11 +73,15 @@ public final class Phase1GameTests {
         try{var f=ShenronBossEntity.class.getDeclaredField("phase1Context");f.setAccessible(true);return f.get(b);}
         catch(ReflectiveOperationException ex){throw new AssertionError(ex);}
     }
-    @SuppressWarnings({"unchecked","rawtypes"})
     private static void slash(ShenronBossEntity b){
+        slash(b, false);
+    }
+
+    @SuppressWarnings({"unchecked","rawtypes"})
+    private static void slash(ShenronBossEntity b, boolean finisher){
         try{Class type=Class.forName(ShenronBossEntity.class.getName()+"$AttackType");
             var m=ShenronBossEntity.class.getDeclaredMethod("startAttack",type,boolean.class);m.setAccessible(true);
-            m.invoke(b,Enum.valueOf(type,"VOID_SLASH"),false);
+            m.invoke(b,Enum.valueOf(type,"VOID_SLASH"),finisher);
         }catch(ReflectiveOperationException ex){throw new AssertionError(ex);}
     }
     private static ShenronBossEntity boss(GameTestHelper h,Vec3 pos,boolean noAi){
@@ -95,6 +99,99 @@ public final class Phase1GameTests {
         for(int x=(at.getX()-radius)>>4;x<=(at.getX()+radius)>>4;x++)
             for(int z=(at.getZ()-radius)>>4;z<=(at.getZ()+radius)>>4;z++)h.getLevel().setChunkForced(x,z,true);
     }
+    @GameTest(template = "empty", batch = "void_strike", timeoutTicks = 50)
+    public static void voidStrikeBudgetAndCover(GameTestHelper h) throws ReflectiveOperationException {
+        var level = h.getLevel();
+        level.getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+        BlockPos at = h.absolutePos(new BlockPos(103, 100, 3));
+        platform(h, at, 23);
+        var attackers = new ArrayList<ShenronBossEntity>();
+        var victims = new ArrayList<Pig>();
+        for (int i = 0; i < 5; i++) {
+            Vec3 from = Vec3.atBottomCenterOf(at.offset((i - 2) * 8, 0, 0));
+            var attacker = boss(h, from, true);
+            attacker.setYRot(0);
+            var victim = pig(h, from.add(0, 0, i == 2 ? 1.6 : 1.1));
+            victim.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200);
+            victim.setHealth(100);
+            if (i == 1) victim.getAttribute(Attributes.ARMOR).setBaseValue(20);
+            attacker.setTarget(victim);
+            h.assertTrue(attacker.isWithinMeleeAttackRange(victim), "Fixture starts within melee range: " + i);
+            slash(attacker, i == 4);
+            attackers.add(attacker);
+            victims.add(victim);
+        }
+        var scoreboard = level.getScoreboard();
+        var team = scoreboard.addPlayerTeam("void_strike_allies");
+        // Step the native attack clock directly so the fixture is independent of chunk ticket warmup.
+        var tick = ShenronBossEntity.class.getDeclaredMethod("tickBasicCombat");
+        tick.setAccessible(true);
+        for (int step = 0; step < 3; step++) for (var attacker : attackers) tick.invoke(attacker);
+        h.assertTrue(victims.stream().allMatch(victim -> victim.getHealth() == 100), "Windup applies no damage");
+        var covered = attackers.get(2);
+        BlockPos wall = BlockPos.containing(covered.position().add(0, 0, 1));
+        for (int y = 0; y < 3; y++) level.setBlock(wall.above(y), Blocks.GLASS_PANE.defaultBlockState(), 2);
+        scoreboard.addPlayerToTeam(attackers.get(3).getScoreboardName(), team);
+        scoreboard.addPlayerToTeam(victims.get(3).getScoreboardName(), team);
+        for (int step = 3; step < 16; step++) for (var attacker : attackers) tick.invoke(attacker);
+        h.assertTrue(Math.abs(victims.get(0).getHealth() - 82) < .001,
+                "One physical 9 and one magic 9 from MaxHP 200, HP=" + victims.get(0).getHealth());
+        h.assertTrue(victims.get(1).getHealth() > 82 && victims.get(1).getHealth() < 91,
+                "Armor reduces the physical component while the magic component bypasses it");
+        h.assertTrue(victims.get(2).getHealth() == 100, "Wall intercepts the melee contact");
+        h.assertTrue(victims.get(3).getHealth() == 100, "An ally never receives either component");
+        h.assertTrue(Math.abs(victims.get(4).getHealth() - 82) < .001, "A Void Slash finisher uses the same budget once");
+        victims.forEach(Entity::discard);
+        attackers.forEach(Entity::discard);
+        scoreboard.removePlayerTeam(team);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "void_bullet")
+    public static void voidBulletStopsAndUsesExactMagic(GameTestHelper h) throws ReflectiveOperationException {
+        var level = h.getLevel();
+        BlockPos at = h.absolutePos(new BlockPos(210, 100, 3));
+        platform(h, at, 20);
+        var tick = ShenronPhase1ProjectileSystem.class.getDeclaredMethod("tickWorld", ShenronBossEntity.class);
+        tick.setAccessible(true);
+        var scoreboard = level.getScoreboard();
+        var team = scoreboard.addPlayerTeam("void_bullet_allies");
+        for (int probe = 0; probe < 3; probe++) {
+            var start = Vec3.atBottomCenterOf(at.offset((probe - 1) * 8, 0, 0));
+            var caster = boss(h, start, true);
+            var near = pig(h, start.add(0, 0, 4));
+            var far = pig(h, start.add(0, 0, 7));
+            for (var victim : List.of(near, far)) {
+                victim.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200);
+                victim.getAttribute(Attributes.ARMOR).setBaseValue(20);
+                victim.setHealth(100);
+            }
+            if (probe == 1) {
+                scoreboard.addPlayerToTeam(caster.getScoreboardName(), team);
+                scoreboard.addPlayerToTeam(near.getScoreboardName(), team);
+            }
+            if (probe == 2) {
+                BlockPos wall = BlockPos.containing(start.add(0, 0, 3));
+                for (int y = 0; y < 3; y++) level.setBlock(wall.above(y), Blocks.OBSIDIAN.defaultBlockState(), 2);
+            }
+            var projectiles = new ShenronPhase1ProjectileSystem();
+            h.assertTrue(projectiles.launch(caster, far, false), "The native ranged attack launches");
+            for (int step = 0; step < 12; step++) tick.invoke(projectiles, caster);
+            h.assertTrue(Math.abs(near.getHealth() - (probe == 0 ? 92 : 100)) < .001,
+                    "Nearest target takes exactly 8 magic through armor, unless allied or covered: " + near.getHealth());
+            h.assertTrue(Math.abs(far.getHealth() - (probe == 1 ? 92 : 100)) < .001,
+                    "Shot stops on the first eligible target or block: " + far.getHealth());
+            h.assertTrue(ShenronPhase1ProjectileSystem.formationProjectileCount(caster) == 0,
+                    "Terminal contact removes the shot");
+            projectiles.clear(caster);
+            caster.discard();
+            near.discard();
+            far.discard();
+        }
+        scoreboard.removePlayerTeam(team);
+        h.succeed();
+    }
+
     @GameTest(template="empty",timeoutTicks=1000)
     public static void phase1AimAndCombat(GameTestHelper h){
         var level=h.getLevel();level.getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL,true);

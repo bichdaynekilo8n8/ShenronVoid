@@ -535,6 +535,11 @@ public final class LindverTacticalAI {
     /** Combat/skill blink retains its original LOS and attack spacing rules. */
     public static boolean blinkNear(ServerLevel level, LindverEntity boss,
                                     LivingEntity target, boolean attackBlink) {
+        return blinkNear(level, boss, target, attackBlink, true);
+    }
+
+    static boolean blinkNear(ServerLevel level, LindverEntity boss, LivingEntity target,
+                             boolean attackBlink, boolean showBlink) {
         if (!isEnemy(level, boss, target) || !boss.isAlive()
                 || (boss.isSummoning() && !com.bich.shenron.command.ForceSkillTest.active(boss)) || ShenronStunHandler.isStunned(boss)) return false;
         Vec3 look = target.getLookAngle();
@@ -573,7 +578,7 @@ public final class LindverTacticalAI {
                         ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
                 if (wall.getType() != HitResult.Type.MISS) continue;
 
-                level.sendParticles(ParticleTypes.PORTAL, boss.getX(),
+                if (showBlink) level.sendParticles(ParticleTypes.PORTAL, boss.getX(),
                         boss.getY() + 1.0D, boss.getZ(),
                         attackBlink ? 20 : 16, 0.45D, 0.75D, 0.45D, 0.08D);
                 boss.getNavigation().stop();
@@ -582,9 +587,9 @@ public final class LindverTacticalAI {
                 boss.setZza(0.0F);
                 boss.setXxa(0.0F);
                 boss.fallDistance = 0.0F;
-                level.sendParticles(ParticleTypes.PORTAL, x, y + 1.0D, z,
+                if (showBlink) level.sendParticles(ParticleTypes.PORTAL, x, y + 1.0D, z,
                         attackBlink ? 26 : 18, 0.4D, 0.8D, 0.4D, 0.09D);
-                if (attackBlink) {
+                if (showBlink && attackBlink) {
                     level.playSound(null, x, y, z, SoundEvents.ENDERMAN_TELEPORT,
                             SoundSource.HOSTILE, 0.85F, 1.2F);
                 }

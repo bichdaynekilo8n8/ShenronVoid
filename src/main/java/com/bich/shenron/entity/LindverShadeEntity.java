@@ -12,7 +12,6 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
@@ -58,7 +57,6 @@ public final class LindverShadeEntity extends Entity implements GeoEntity, com.b
     private Vec3 finish = Vec3.ZERO;
     private Vec3 impact = Vec3.ZERO;
     private int lifetime = 1;
-    private int elapsed;
     private int trapCast;
 
 
@@ -168,23 +166,12 @@ public final class LindverShadeEntity extends Entity implements GeoEntity, com.b
             return;
         }
         this.entityData.set(PLAYBACK_SPEED, (float) caster.getAccelerationMultiplier());
-        elapsed++;
         double t = LindverEarlySkillRules.dashProgress(clock, spawn,
                 LindverEarlySkillRules.stageHit(stage), end);
         Vec3 point = t <= 0.5D ? start.lerp(impact, t * 2.0D)
                 : impact.lerp(finish, (t - 0.5D) * 2.0D);
         setPos(point.x, point.y, point.z);
-        if (isShadow() && elapsed % 2 == 0 && level() instanceof ServerLevel server)
-            server.sendParticles(net.minecraft.core.particles.ParticleTypes.REVERSE_PORTAL,
-                    point.x, point.y + 1.1D, point.z,
-                    7, 0.35D, 0.65D, 0.35D, 0.03D);
-        if (clock >= end) {
-            if (level() instanceof ServerLevel server)
-                server.sendParticles(net.minecraft.core.particles.ParticleTypes.REVERSE_PORTAL,
-                        point.x, point.y + 1.0D, point.z,
-                        isShadow() ? 14 : 20, 0.35D, 0.7D, 0.35D, 0.05D);
-            discard();
-        }
+        if (clock >= end) discard();
     }
 
     @Override
