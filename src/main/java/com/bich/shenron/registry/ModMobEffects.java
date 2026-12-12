@@ -26,4 +26,19 @@ public final class ModMobEffects {
             MOB_EFFECTS.register("no_oxygen", NoOxygenEffect::new);
 
     private ModMobEffects() { }
+    public static final DeferredHolder<MobEffect, MobEffect> HEAVENLY_PRESSURE =
+            MOB_EFFECTS.register("heavenly_pressure", () -> new MobEffect(
+                    net.minecraft.world.effect.MobEffectCategory.HARMFUL,0xb895dc) {}
+                    .addAttributeModifier(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED,
+                            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("shenronvoid","pressure"),
+                            -.45,net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+    public static final DeferredHolder<MobEffect, MobEffect> HEAVENLY_IMPACT =
+            MOB_EFFECTS.register("heavenly_impact", () -> new MobEffect(
+                    net.minecraft.world.effect.MobEffectCategory.HARMFUL,0xe7bc73) {}
+                    .addAttributeModifier(net.neoforged.neoforge.common.NeoForgeMod.CREATIVE_FLIGHT,
+                            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("shenronvoid","grounded"),
+                            -1,net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL)
+                    .addAttributeModifier(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED,
+                            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("shenronvoid","impact_slow"),
+                            -.45,net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 }

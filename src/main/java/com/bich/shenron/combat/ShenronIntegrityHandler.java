@@ -23,7 +23,7 @@ public final class ShenronIntegrityHandler {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onOutgoingDamage(LivingIncomingDamageEvent event) {
         if (event.getSource().getEntity() instanceof ShenronBossEntity boss
-                && (boss.isCombatSuppressed()
+                && (boss.isCombatSuppressed() && !(event.getSource() instanceof HeavenlyPunishment.BeamDamage)
                 || boss.isRemoved() || !boss.isAlive() || boss == event.getEntity()
                 || boss.isAlliedTo(event.getEntity()) || event.getEntity().isAlliedTo(boss))) {
             event.setCanceled(true);
@@ -33,7 +33,7 @@ public final class ShenronIntegrityHandler {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onOutgoingHealthDamage(net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Pre event) {
         if (event.getSource().getEntity() instanceof ShenronBossEntity boss
-                && (boss.isCombatSuppressed()
+                && (boss.isCombatSuppressed() && !(event.getSource() instanceof HeavenlyPunishment.BeamDamage)
                 || boss.isRemoved() || !boss.isAlive() || boss == event.getEntity()
                 || boss.isAlliedTo(event.getEntity()) || event.getEntity().isAlliedTo(boss))) {
             event.setNewDamage(0.0F);
@@ -43,7 +43,7 @@ public final class ShenronIntegrityHandler {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onInvulnerabilityCheck(EntityInvulnerabilityCheckEvent event) {
         if (event.getEntity() instanceof ShenronBossEntity boss
-                && (boss.isFinalRage() || boss.isPhase4()
+                && (boss.punishmentActive() || boss.isFinalRage() || boss.isPhase4()
                 || (boss.isAwakening() && !event.getSource().is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL))
                 || boss.isDeathCharging() || boss.isDeathLanding() || boss.isDeathCinematic()
                 || boss.isPhase5Mirror() || boss.isAnnihilationCharging()

@@ -1,5 +1,6 @@
 package com.bich.shenron.client.temporal;
 
+import com.bich.shenron.client.renderer.CinematicRenderPipeline;
 import com.bich.shenron.temporal.TemporalDomain;
 import com.bich.shenron.temporal.TemporalDomainClock;
 import com.bich.shenron.temporal.TemporalDominion;
@@ -113,7 +114,7 @@ public final class TemporalDomainRenderer {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || SCENES.isEmpty()) return;
+        if (!CinematicRenderPipeline.translucent(event) || SCENES.isEmpty()) return;
         Minecraft game = Minecraft.getInstance();
         if (level == null || game.level != level) return;
         double now = level.getGameTime() + event.getPartialTick().getGameTimeDeltaPartialTick(false);

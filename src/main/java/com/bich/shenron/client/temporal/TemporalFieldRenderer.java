@@ -1,5 +1,6 @@
 package com.bich.shenron.client.temporal;
 
+import com.bich.shenron.client.renderer.CinematicRenderPipeline;
 import com.bich.shenron.client.renderer.ShenronVisualBudget;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.temporal.TemporalClock;
@@ -111,7 +112,7 @@ public final class TemporalFieldRenderer {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL || FIELDS.isEmpty()
+        if (!CinematicRenderPipeline.translucent(event) || FIELDS.isEmpty()
                 || level == null || Minecraft.getInstance().level != level) return;
         long tick = level.getGameTime();
         float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);

@@ -236,7 +236,7 @@ public final class Sandstorm_Renderer extends EntityRenderer<ShenronSilverTornad
     }
 
     private static void vertex(VertexConsumer out, PoseStack.Pose pose, Vec3 point, int dye) {
-        out.addVertex(pose, (float) point.x, (float) point.y, (float) point.z).setColor(dye);
+        ShenronVfxGeometry.surface(out.addVertex(pose, (float) point.x, (float) point.y, (float) point.z).setColor(dye));
     }
 
     @Override

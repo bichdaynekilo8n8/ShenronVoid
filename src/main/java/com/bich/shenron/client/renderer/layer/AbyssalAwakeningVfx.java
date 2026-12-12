@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer.layer;
 
+import com.bich.shenron.client.renderer.ShaderPackState;
 import com.bich.shenron.client.renderer.ShenronVfxGeometry;
 import com.bich.shenron.combat.AbyssalAwakeningRules;
 import com.bich.shenron.entity.ShenronBossEntity;
@@ -76,6 +77,7 @@ public final class AbyssalAwakeningVfx extends GeoRenderLayer<ShenronBossEntity>
     }
     public void begin(ShenronBossEntity b,float partial,PoseStack stack,MultiBufferSource buffers){
         frame=null;Observed observed=DETAILS.get(b.getUUID());
+        if (ShaderPackState.shadowPass()) return;
         if(!b.isPhase3Awakening()||observed==null||observed.boss!=b)return;
         Frame captured=new Frame(b,partial,stack,observed);frame=captured;
         deferred.enqueue(stack,pose->draw(b,captured,pose,buffers));

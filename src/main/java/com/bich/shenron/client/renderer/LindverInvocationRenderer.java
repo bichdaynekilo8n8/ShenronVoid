@@ -58,7 +58,7 @@ public final class LindverInvocationRenderer {
         }
     }
     @SubscribeEvent public static void draw(RenderLevelStageEvent event){
-        if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_PARTICLES)return;
+        if(!CinematicRenderPipeline.translucent(event))return;
         var mc=Minecraft.getInstance();if(mc.level==null||mc.player==null)return;
         float partial=event.getPartialTick().getGameTimeDeltaPartialTick(false);
         Vec3 camera=event.getCamera().getPosition();var stack=event.getPoseStack();var buffers=mc.renderBuffers().bufferSource();boolean drew=false;

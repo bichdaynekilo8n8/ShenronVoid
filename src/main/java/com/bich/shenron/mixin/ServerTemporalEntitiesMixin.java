@@ -21,6 +21,7 @@ public abstract class ServerTemporalEntitiesMixin {
     @Inject(method = "tickNonPassenger", at = @At("HEAD"), cancellable = true)
     private void shenron$clock(Entity entity, CallbackInfo ci) {
         if (shenron$substep) return;
+        if (entity instanceof ShenronBossEntity caster && caster.punishmentActive()) return;
         if (TemporalDominion.skip(entity)) {
             if(entity instanceof ShenronBossEntity boss)boss.advanceCinematicTimeline(true);
             com.bich.shenron.temporal.TemporalEntityTime.skipped(entity);
@@ -60,7 +61,7 @@ public abstract class ServerTemporalEntitiesMixin {
     private void shenron$activationRemainder(Entity entity, CallbackInfo ci) {
         // The instant buff may start inside Goal.start(), after this tick's HEAD.
         if (shenron$substep || !(entity instanceof ShenronBossEntity boss)
-                || !TemporalDominion.accelerated(boss)) return;
+                || boss.punishmentActive() || !TemporalDominion.accelerated(boss)) return;
         double x=entity.xo, y=entity.yo, z=entity.zo;
         float yaw=entity.yRotO, pitch=entity.xRotO, body=boss.yBodyRotO, head=boss.yHeadRotO;
         shenron$substep=true;

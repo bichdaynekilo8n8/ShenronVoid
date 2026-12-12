@@ -1,29 +1,43 @@
 package com.bich.shenron.client.renderer;
 
 import com.mojang.blaze3d.vertex.*;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.phys.Vec3;
 
 /** Shared existing ring/line/bolt geometry. Silver uses an explicit depth-tested material. */
-public final class ShenronVfxGeometry extends RenderType {
-    private ShenronVfxGeometry(){super("shenron_vfx",DefaultVertexFormat.POSITION_COLOR,VertexFormat.Mode.TRIANGLES,
-            1536,false,true,()->{},()->{});}
-    public static final RenderType SILVER = create("shenron_silver",DefaultVertexFormat.POSITION_COLOR,
-            VertexFormat.Mode.TRIANGLES,1536,false,true,CompositeState.builder()
-                    .setShaderState(RENDERTYPE_LIGHTNING_SHADER).setTransparencyState(TRANSLUCENT_TRANSPARENCY)
-                    .setCullState(NO_CULL).setDepthTestState(LEQUAL_DEPTH_TEST).setWriteMaskState(COLOR_WRITE)
-                    .createCompositeState(false));
+public final class ShenronVfxGeometry {
+    private ShenronVfxGeometry() { }
+
+    public static final RenderType SILVER = CinematicRenderPipeline.mesh("shenron_silver",
+            CinematicRenderPipeline.WHITE, VertexFormat.Mode.TRIANGLES, true, false);
+
+    public static void surface(VertexConsumer vertex) {
+        vertex.setUv(.5F, .5F).setOverlay(OverlayTexture.NO_OVERLAY)
+                .setLight(LightTexture.FULL_BRIGHT).setNormal(0, 1, 0);
+    }
+
+    private static void face(VertexConsumer out, PoseStack.Pose pose, Vec3 point, Vec3 normal, int color) {
+        out.addVertex(pose, (float) point.x, (float) point.y, (float) point.z).setColor(color)
+                .setUv(.5F, .5F).setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT)
+                .setNormal(pose, (float) normal.x, (float) normal.y, (float) normal.z);
+    }
     public static void ring(VertexConsumer out,PoseStack stack,double radius,double width,
                               int segments,double rotation,int color) {
-        if(radius<=.001 || (color>>>24)==0)return;
-        for(int i=0;i<segments;i++) {
-            double a=rotation+i*Math.PI*2/segments,b=rotation+(i+1)*Math.PI*2/segments;
-            Vec3 p=new Vec3(Math.cos(a)*(radius-width),0,Math.sin(a)*(radius-width));
-            Vec3 q=new Vec3(Math.cos(a)*(radius+width),0,Math.sin(a)*(radius+width));
-            Vec3 r=new Vec3(Math.cos(b)*(radius-width),0,Math.sin(b)*(radius-width));
-            Vec3 s=new Vec3(Math.cos(b)*(radius+width),0,Math.sin(b)*(radius+width));
-            tri(out,stack,p,q,r,color);tri(out,stack,q,s,r,color);
-            tri(out,stack,r,q,p,color);tri(out,stack,r,s,q,color);
+        if (radius <= .001 || segments < 3 || (color >>> 24) == 0) return;
+        double inner = radius - width, outer = radius + width;
+        Vec3 previousInner = new Vec3(Math.cos(rotation) * inner, 0, Math.sin(rotation) * inner);
+        Vec3 previousOuter = new Vec3(Math.cos(rotation) * outer, 0, Math.sin(rotation) * outer);
+        for (int i = 1; i <= segments; i++) {
+            double angle = rotation + i * Math.TAU / segments;
+            double x = Math.cos(angle), z = Math.sin(angle);
+            Vec3 nextInner = new Vec3(x * inner, 0, z * inner);
+            Vec3 nextOuter = new Vec3(x * outer, 0, z * outer);
+            tri(out, stack, previousInner, previousOuter, nextInner, color);
+            tri(out, stack, previousOuter, nextOuter, nextInner, color);
+            previousInner = nextInner;
+            previousOuter = nextOuter;
         }
     }
     public static void bolt(VertexConsumer out,PoseStack stack,Vec3 a,Vec3 b,long seed,
@@ -43,13 +57,13 @@ public final class ShenronVfxGeometry extends RenderType {
                 .normalize().scale(width);
         tri(out,stack,a.add(side),a.subtract(side),b.add(side),color);
         tri(out,stack,a.subtract(side),b.subtract(side),b.add(side),color);
-        tri(out,stack,b.add(side),a.subtract(side),a.add(side),color);
-        tri(out,stack,b.add(side),b.subtract(side),a.subtract(side),color);
     }
     public static void tri(VertexConsumer out,PoseStack stack,Vec3 a,Vec3 b,Vec3 c,int color) {
-        out.addVertex(stack.last(),(float)a.x,(float)a.y,(float)a.z).setColor(color);
-        out.addVertex(stack.last(),(float)b.x,(float)b.y,(float)b.z).setColor(color);
-        out.addVertex(stack.last(),(float)c.x,(float)c.y,(float)c.z).setColor(color);
+        var pose = stack.last();
+        var normal = b.subtract(a).cross(c.subtract(a)).normalize();
+        face(out, pose, a, normal, color);
+        face(out, pose, b, normal, color);
+        face(out, pose, c, normal, color);
     }
     public static void shortBolt(VertexConsumer out,PoseStack stack,Vec3 a,Vec3 b,long seed,double width,double jitter,int color){
         // Keep onset/segment differences after conversion to double (UUID longs exceed 2^53).

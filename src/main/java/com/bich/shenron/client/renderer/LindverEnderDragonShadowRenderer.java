@@ -30,7 +30,7 @@ public final class LindverEnderDragonShadowRenderer extends EntityRenderer<Lindv
     public void render(LindverEnderDragonShadowEntity shadow, float yaw, float partialTick,
                        PoseStack poses, MultiBufferSource buffers, int packedLight) {
         float opacity = Math.min(1F, shadow.getOpacity(partialTick) / .56F) * ShadowOpacity.MULTIPLIER;
-        if (opacity <= 0.0F) return;
+        if (opacity <= 0.0F || ShaderPackState.shadowPass()) return;
         poses.pushPose();
         // The baked model faces -Z; these rotations align it with the server's fixed flight vector.
         poses.mulPose(Axis.YP.rotationDegrees(180.0F - shadow.getYRot()));
@@ -41,10 +41,10 @@ public final class LindverEnderDragonShadowRenderer extends EntityRenderer<Lindv
         float age = shadow.getVisualAge(partialTick);
         int alpha = (int) (opacity * 255.0F);
         model.render(poses, buffers.getBuffer(RenderType.entityTranslucent(DRAGON)),
-                LightTexture.FULL_BRIGHT, (alpha << 24) | 0x9A42E8, age);
+                packedLight, (alpha << 24) | 0x7D6B91, age);
         // Use a translucent emissive pass so eyes fade with the body instead of remaining opaque.
         model.render(poses, buffers.getBuffer(RenderType.entityTranslucentEmissive(EYES)),
-                LightTexture.FULL_BRIGHT, (alpha << 24) | 0xD79AFF, age);
+                LightTexture.FULL_BRIGHT, ((int)(alpha * CinematicMaterials.emission()) << 24) | 0xBCA8D3, age);
         poses.popPose();
     }
 

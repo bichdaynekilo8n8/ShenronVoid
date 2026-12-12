@@ -1,5 +1,7 @@
 package com.bich.shenron.client.renderer.layer;
 
+import com.bich.shenron.client.renderer.ShaderPackState;
+import com.bich.shenron.client.renderer.CinematicRenderPipeline;
 import com.bich.shenron.client.renderer.ShenronVfxGeometry;
 import com.bich.shenron.combat.SilverAwakeningReceipt;
 import com.bich.shenron.combat.SilverAwakeningRules;
@@ -7,7 +9,7 @@ import com.bich.shenron.entity.ShenronBossEntity;
 import com.mojang.blaze3d.vertex.*;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import com.bich.shenron.client.renderer.CinematicMaterials;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.*;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
@@ -34,7 +36,7 @@ import static com.bich.shenron.combat.SilverAwakeningRules.*;
 @EventBusSubscriber(modid="shenronvoid",value=Dist.CLIENT)
 public final class SilverAwakeningVfx extends GeoRenderLayer<ShenronBossEntity> {
     private static final class Observed {
-        final ShenronBossEntity boss;final float since;final Vec3 ground;boolean sight;
+        final ShenronBossEntity boss;final float since;final Vec3 ground;
         Observed(ShenronBossEntity boss,float since,Vec3 ground){this.boss=boss;this.since=since;this.ground=ground;}
     }
     private static final Map<UUID,Observed> DETAILS=new LinkedHashMap<>();
@@ -74,9 +76,6 @@ public final class SilverAwakeningVfx extends GeoRenderLayer<ShenronBossEntity> 
                 var hit=mc.level.clip(new ClipContext(from,from.add(0,-4.25,0),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,b));
                 DETAILS.put(b.getUUID(),new Observed(b,b.getCinematicTicks(0),hit.getType()==HitResult.Type.MISS?null:hit.getLocation()));
             }
-            float t=b.getCinematicTicks(0);
-            // Optional GUI flash is occluded too; sample visibility on the client tick, never each render frame.
-            DETAILS.get(b.getUUID()).sight=t>=160&&t<194&&b.distanceToSqr(mc.player)<=32*32&&mc.player.hasLineOfSight(b);
         }
         DETAILS.keySet().removeIf(id->!nearest.contains(id));
         SilverAwakeningReceipt.tails(mc.level); // Bounded expiry, including while the boss is culled.
@@ -90,6 +89,7 @@ public final class SilverAwakeningVfx extends GeoRenderLayer<ShenronBossEntity> 
 
     public void begin(ShenronBossEntity boss,float partial,PoseStack stack,MultiBufferSource buffers){
         frame=null;var mc=Minecraft.getInstance();
+        if (ShaderPackState.shadowPass()) return;
         if(!boss.isSilverAwakening()||!DETAILS.containsKey(boss.getUUID())||mc.player==null)return;
         int q=quality(mc,boss.distanceToSqr(mc.gameRenderer.getMainCamera().getPosition()));if(q<0)return;
         Frame captured=new Frame(boss,partial,stack,q);frame=captured;
@@ -132,7 +132,8 @@ public final class SilverAwakeningVfx extends GeoRenderLayer<ShenronBossEntity> 
             }finally{stack.popPose();}
         }
         if(f.quality>0){
-            int ribbons=f.quality==2?2:1,n=f.quality==2?16:8;
+            var eye=Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().subtract(boss.position());
+            int ribbons=f.quality==2 && !CinematicMaterials.reduced()?2:1,n=f.quality==2?16:8;
             for(int i=0;i<ribbons;i++){
                 double sign=i==0?1:-1,alpha=.5*envelope(t,40,48,176,188);if(alpha<=0)continue;
                 Vec3 h=i==0?f.right:f.left;
@@ -145,9 +146,13 @@ public final class SilverAwakeningVfx extends GeoRenderLayer<ShenronBossEntity> 
                 for(int j=1;j<=n;j++){
                     double u=j/(double)n,v=1-u;
                     Vec3 p=h.scale(v*v*v).add(control.scale(3*v*v*u)).add(outside.scale(3*v*u*u)).add(destination.scale(u*u*u));
-                    line(out,stack,last,p,s*(.022-.012*smooth((t-160)/16)),color(alpha,SILVER));last=p;
+                    double width=s*(.095-.045*smooth((t-160)/16));
+                    int dye=color(alpha*CinematicMaterials.emission()*Math.sin(Math.PI*u),SILVER);
+                    CinematicMaterials.energyTrail(stack,last,p,eye,width,width,(float)(u-1D/n-t*.014),(float)(u-t*.014),dye,dye);
+                    last=p;
                 }
             }
+            CinematicMaterials.flushTrails();
             for(int onset:BOLTS){
                 double age=t-onset;if(age<0||age>=2)continue;
                 int count=f.quality==2?3:1;
@@ -174,16 +179,8 @@ public final class SilverAwakeningVfx extends GeoRenderLayer<ShenronBossEntity> 
             }
         }
     }
-    public static void flash(GuiGraphics graphics,float partial){
-        var mc=Minecraft.getInstance();if(mc.level==null||mc.player==null||mc.screen!=null||mc.options.hideGui)return;
-        double alpha=0;
-        for(var observed:DETAILS.values())if(observed.sight&&observed.boss.distanceToSqr(mc.player)<=32*32
-                && quality(mc,observed.boss.distanceToSqr(mc.player))==2)
-            alpha=Math.max(alpha,SilverAwakeningRules.flash(observed.boss.getCinematicTicks(partial)));
-        if(alpha>0)graphics.fill(0,0,graphics.guiWidth(),graphics.guiHeight(),color(alpha,WHITE));
-    }
     @SubscribeEvent public static void tails(RenderLevelStageEvent event){
-        if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_PARTICLES)return;
+        if(!CinematicRenderPipeline.translucent(event))return;
         var mc=Minecraft.getInstance();if(mc.level==null||mc.player==null)return;
         double now=mc.level.getGameTime()+event.getPartialTick().getGameTimeDeltaPartialTick(false);
         Vec3 camera=event.getCamera().getPosition();var buffers=mc.renderBuffers().bufferSource();boolean drew=false;

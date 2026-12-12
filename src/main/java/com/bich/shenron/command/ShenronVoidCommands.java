@@ -48,8 +48,8 @@ public final class ShenronVoidCommands {
                     "void_teleport", "abyss_nova", "void_grasp", "dark_meteor",
                     "counter_burst", "shadow_clones"),
             java.util.stream.Stream.concat(
-                    java.util.Arrays.stream(com.bich.shenron.combat.ShenronPhase5Rules.commandNames()),
-                    java.util.stream.IntStream.rangeClosed(1, 36).filter(id -> id != 4)
+                    java.util.Arrays.stream(numberedTestSkills()),
+                    java.util.stream.IntStream.rangeClosed(1, numberedTestSkills().length).filter(id -> id != 4)
                             .mapToObj(Integer::toString)))
             .filter(name -> !name.isEmpty()).distinct().toArray(String[]::new);
     private static final Map<UUID, AnalysisSession> ANALYSES = new HashMap<>();
@@ -201,7 +201,7 @@ public final class ShenronVoidCommands {
 
     private static int help(CommandSourceStack source) {
         source.sendSuccess(() -> Component.literal("/sv summon shenron|lindver; /sv ritual start|cancel; /sv phase <1-5> [boss]; "
-                + "/sv boss info|reset|despawn [boss]; /sv skill <1-36|name> [boss]; "
+                + "/sv boss info|reset|despawn [boss]; /sv skill <1-37|name> [boss]; "
                 + "/sv skill shenron <ID|name> [boss]; /sv skill lindver <1-14> [boss]; /sv skill list; "
                 + "/sv skill cooldown reset [boss]; /sv immortal [lindver|player] on|off [entity]; "
                 + "/sv immortal status [entity]; /sv ai target|weights|analyze; /sv rage set <0-100>; "
@@ -417,11 +417,12 @@ public final class ShenronVoidCommands {
         if (name.matches("[0-9]+")) {
             int id;
             try { id = Integer.parseInt(name); }
-            catch (NumberFormatException invalid) { return fail(source, "Skill ID must be 1-36."); }
-            name = com.bich.shenron.combat.ShenronPhase5Rules.commandForId(id);
-            if (name == null) return fail(source, id == 4
+            catch (NumberFormatException invalid) { return fail(source, "Skill ID must be 1-37."); }
+            String[] names = numberedTestSkills();
+            name = id > 0 && id <= names.length ? names[id - 1] : "";
+            if (name.isEmpty()) return fail(source, id == 4
                     ? "Skill 4 is not implemented in the numbered registry; no skill was cast."
-                    : "Skill ID must be 1-36.");
+                    : "Skill ID must be 1-37.");
         }
         ShenronBossEntity boss = resolveShenron(source, explicit);
         if (boss == null && explicit != null) return fail(source, "Selected entity is not Shenron.");
@@ -436,8 +437,15 @@ public final class ShenronVoidCommands {
         return success(source, "Started force-test " + name.toUpperCase(Locale.ROOT) + " on " + boss.getUUID());
     }
 
+    private static String[] numberedTestSkills() {
+        String[] combat = com.bich.shenron.combat.ShenronPhase5Rules.commandNames();
+        String[] tests = java.util.Arrays.copyOf(combat, combat.length + 1);
+        tests[combat.length] = "heavenly_punishment";
+        return tests;
+    }
+
     private static int phaseFiveSkillList(CommandSourceStack source) {
-        String[] names = com.bich.shenron.combat.ShenronPhase5Rules.commandNames();
+        String[] names = numberedTestSkills();
         source.sendSuccess(() -> Component.literal("/sv skill <ID> [boss] ? force-test registry"), false);
         for (int i = 0; i < names.length; i++) {
             String row = (i + 1) + ": " + (names[i].isEmpty() ? "UNIMPLEMENTED" : names[i])

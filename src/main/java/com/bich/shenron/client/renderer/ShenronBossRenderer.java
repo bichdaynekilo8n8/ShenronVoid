@@ -39,6 +39,8 @@ public class ShenronBossRenderer
     @Override
     public boolean shouldRender(ShenronBossEntity entity, Frustum frustum,
                                 double cameraX, double cameraY, double cameraZ) {
+        if (entity.punishmentActive()) return frustum.isVisible(entity.getBoundingBox().inflate(
+                com.bich.shenron.combat.HeavenlyPunishment.RADIUS.get(), 128, com.bich.shenron.combat.HeavenlyPunishment.RADIUS.get()));
         if (entity.isCovenantSummoning())
             return CovenantTimeline.visibleFrom(entity.altarLayout(), new Vec3(cameraX, cameraY, cameraZ))
                     && frustum.isVisible(entity.getBoundingBox().expandTowards(0, CovenantTimeline.PORTAL_HEIGHT, 0)
@@ -193,20 +195,13 @@ public class ShenronBossRenderer
     @Override
     public void render(ShenronBossEntity entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
+        if (entity.punishmentActive()) HeavenlyPunishmentRenderer.render(entity,partialTick,poseStack,buffers);
         if (entity.isPhase4() && !entity.isPhaseFourSummoning()) return;
         this.deathPartial=partialTick;
         this.deathModelInverse.set(poseStack.last().pose()).invert();
         this.shadowRadius=entity.isCovenantSummoning()||entity.isPhaseFourSummoning()||entity.isDeathCinematic()?0:ordinaryShadowRadius;
         if (entity.isShadowClone()) buffers = ShadowOpacity.translucent(buffers);
 
-        // A boss defeated in the dark End can otherwise look completely black
-        // after we turn off the bright armor. Full-bright affects lighting,
-        // not the actual skin colors or transparent portions of the texture.
-        int bodyLight = entity.isDeathCharging() || entity.isDeathCinematic()
-                || entity.isPhaseFourSummoning() || entity.isPhaseFiveAwakening()
-                || entity.isFinalRage() || (entity.isCovenantSummoning() && entity.covenantAge(partialTick) < CovenantTimeline.RESTORE)
-                || (entity.isShadowClone() && !entity.isPhase5Mirror())
-                ? 0xF000F0 : packedLight;
         com.bich.shenron.client.temporal.TemporalAfterimages.render(entity, partialTick, buffers);
         var capture = com.bich.shenron.client.temporal.TemporalAfterimages.begin(entity, partialTick,
                 getTextureLocation(entity));
@@ -231,7 +226,7 @@ public class ShenronBossRenderer
         }
         try {
             if (!entity.isPhaseFiveAwakening() || entity.getPhaseFiveAwakeningTicks() >= 60)
-                super.render(entity, entityYaw, partialTick, poseStack, bodyBuffers, bodyLight);
+                super.render(entity, entityYaw, partialTick, poseStack, bodyBuffers, packedLight);
             if (capture != null) capture.finish();
         } catch (RuntimeException | Error exception) {
             deferredBoneRender.discard();
@@ -240,6 +235,10 @@ public class ShenronBossRenderer
             clippingCovenant = false;
         }
         // Only now may extra bone geometry switch RenderTypes and close batches.
+        if (ShaderPackState.shadowPass()) {
+            deferredBoneRender.discard();
+            return;
+        }
         deferredBoneRender.flush();
         ShenronFinalRageAuraRenderer.render(entity, partialTick, poseStack, buffers);
         ShenronSovereignRenderer.render(entity, partialTick, poseStack, buffers);

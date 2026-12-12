@@ -5,11 +5,10 @@ import com.bich.shenron.entity.LindverEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-/** Bounded client geometry; no server particle lines, textures, entity spawning or GL state leaks. */
+/** Textured energy within the existing, exact attack telegraph. */
 public final class LindverUltimateLaserRenderer {
     private LindverUltimateLaserRenderer() { }
     public static AABB bounds(LindverEntity entity) {
@@ -24,7 +23,7 @@ public final class LindverUltimateLaserRenderer {
     }
     public static void render(LindverEntity entity, float partialTick,
                                PoseStack stack, MultiBufferSource buffers) {
-        if (!entity.isAlive() || entity.getUltimateLaserPhase() == 0) return;
+        if (!entity.isAlive() || entity.getUltimateLaserPhase() == 0 || ShaderPackState.shadowPass()) return;
         long age = com.bich.shenron.temporal.TemporalEntityTime.time(entity) - entity.getUltimateLaserStart();
         // Also retire stale visuals if a removal packet is delayed.
         if (age < 0 || age >= LindverUltimateLaserRules.TOTAL_TICKS) return;
@@ -45,7 +44,7 @@ public final class LindverUltimateLaserRenderer {
         float fade = fire ? ShenronVisualBudget.envelope(
                 time - LindverUltimateLaserRules.CHARGE_TICKS,
                 LindverUltimateLaserRules.FIRE_TICKS, 0, 8) : 1.0F;
-        VertexConsumer out = buffers.getBuffer(RenderType.dragonRays());
+        VertexConsumer out = buffers.getBuffer(ShenronVfxGeometry.SILVER);
         double radius = LindverUltimateLaserRules.RADIUS;
         // The OUTER four-sided prism is the exact server hit volume, including flat end caps.
         tube(out, stack, origin, forward, side, up, length, radius, 4,
@@ -59,10 +58,14 @@ public final class LindverUltimateLaserRenderer {
                     faded(0xA0FF486B, fade), Math.PI/4);
         }
         if (fire) {
-            tube(out, stack, origin, forward, side, up, length, radius*.72, 12,
-                    faded(0xBCAE52FF, fade), 0);
-            tube(out, stack, origin, forward, side, up, length, radius*.36, 12,
-                    faded(0xEEFFF0FF, fade), 0);
+            stack.pushPose();
+            try {
+                stack.translate(origin.x, origin.y, origin.z);
+                Phase3BeamMesh.visualBeam(stack, Phase3BeamMesh.Basis.from(forward), length, radius * .9,
+                        time, CinematicMaterials.reduced() ? 8 : 12, fade, 0x9f859c, 0xeee1c6);
+            } finally {
+                stack.popPose();
+            }
         } else {
             double charge = Math.min(1, time / LindverUltimateLaserRules.CHARGE_TICKS);
             tube(out, stack, origin, forward, side, up, .75, .12 + .58*charge,
@@ -89,8 +92,8 @@ public final class LindverUltimateLaserRenderer {
         }
     }
     private static void triangle(VertexConsumer out, PoseStack stack, Vec3 a, Vec3 b, Vec3 c, int color) {
-        out.addVertex(stack.last(), (float)a.x,(float)a.y,(float)a.z).setColor(color);
-        out.addVertex(stack.last(), (float)b.x,(float)b.y,(float)b.z).setColor(color);
-        out.addVertex(stack.last(), (float)c.x,(float)c.y,(float)c.z).setColor(color);
+        ShenronVfxGeometry.surface(out.addVertex(stack.last(), (float)a.x,(float)a.y,(float)a.z).setColor(color));
+        ShenronVfxGeometry.surface(out.addVertex(stack.last(), (float)b.x,(float)b.y,(float)b.z).setColor(color));
+        ShenronVfxGeometry.surface(out.addVertex(stack.last(), (float)c.x,(float)c.y,(float)c.z).setColor(color));
     }
 }

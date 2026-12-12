@@ -5,7 +5,6 @@ import com.bich.shenron.combat.LindverEarlySkillRules;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverWeaponDefinition;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -116,13 +115,15 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
                 partialTick,
                 poseStack,
                 buffers,
-                entity.isSummoning()||entity.isPhaseFourFarewell() ? 0xF000F0
-                        : abyssalPhantom ? LightTexture.pack(Math.max(7, LightTexture.block(packedLight)),
-                        LightTexture.sky(packedLight)) : packedLight
+                packedLight
         );
         phantom.finish();
         } catch(RuntimeException|Error error){invocationDeferred.discard();throw error;}
         finally{poseStack.popPose();}
+        if (ShaderPackState.shadowPass()) {
+            invocationDeferred.discard();
+            return;
+        }
         invocationDeferred.flush();
         if (entity.isSummoning() || abyssalPhantom) {
             long visualTick = com.bich.shenron.temporal.TemporalEntityTime.time(entity);

@@ -56,6 +56,7 @@ public final class ShenronPhase1ProjectileSystem {
     private static final int MAX_ACTIVE_PROJECTILES = 32;
     private static final int MAX_FLIGHT_TICKS = 38;
     private static final double SLASH_SPEED = 3.0D;
+    private static final double BULLET_SPEED = 1.65D;
     private static final float STONE_HARDNESS = 1.5F;
     private final List<Shot> shots = new ArrayList<>();
     private int nextVisualId;
@@ -118,7 +119,26 @@ public final class ShenronPhase1ProjectileSystem {
     }
 
     public boolean launch(ShenronBossEntity boss, LivingEntity target, boolean slash) {
-        return launchInternal(boss, target, slash, Vec3.ZERO, true, 0.0D, 0.0F);
+        return launchInternal(boss, target, slash, 0, true, 0);
+    }
+
+    private static Vec3 bulletOrigin(ShenronBossEntity boss) {
+        return boss.getEyePosition().add(0.0D, -0.30D, 0.0D);
+    }
+
+    public static Vec3 predictBulletAim(ShenronBossEntity boss, LivingEntity target, int releaseDelay) {
+        Vec3 motion = target.getKnownMovement();
+        double motionSquared = motion.lengthSqr();
+        if (!Double.isFinite(motionSquared)) motion = Vec3.ZERO;
+        else if (motionSquared > 0.65D * 0.65D) motion = motion.normalize().scale(0.65D);
+
+        Vec3 atRelease = target.getBoundingBox().getCenter().add(motion.scale(releaseDelay));
+        Vec3 offset = atRelease.subtract(bulletOrigin(boss));
+        // Solve |offset + motion * t| = BULLET_SPEED * t for the future intercept.
+        double speedGap = BULLET_SPEED * BULLET_SPEED - motion.lengthSqr();
+        double along = offset.dot(motion);
+        double intercept = (along + Math.sqrt(along * along + speedGap * offset.lengthSqr())) / speedGap;
+        return atRelease.add(motion.scale(Math.min(MAX_FLIGHT_TICKS - 1, intercept)));
     }
 
     public int launchSlashVolley(ShenronBossEntity boss, LivingEntity target, int requestedCount) {
@@ -126,21 +146,15 @@ public final class ShenronPhase1ProjectileSystem {
         int launched = 0;
         for (int i = 0; i < count; i++) {
             double slot = i - (count - 1) * 0.5D;
-            Vec3 spread = new Vec3(
-                    (boss.getRandom().nextDouble() - 0.5D) * 1.25D,
-                    (boss.getRandom().nextDouble() - 0.5D) * 0.80D,
-                    (boss.getRandom().nextDouble() - 0.5D) * 1.25D);
             float roll = (float) (slot * 9.0D
                     + (boss.getRandom().nextDouble() - 0.5D) * 14.0D);
-            if (launchInternal(boss, target, true, spread, i == 0,
-                    slot * 0.36D, roll)) launched++;
+            if (launchInternal(boss, target, true, slot / count, i == 0, roll)) launched++;
         }
         return launched;
     }
 
     private boolean launchInternal(ShenronBossEntity boss, LivingEntity target,
-                                   boolean slash, Vec3 aimOffset, boolean playSound,
-                                   double lateralOffset, float roll) {
+                                   boolean slash, double spread, boolean playSound, float roll) {
         if (!(boss.level() instanceof ServerLevel level)
                 || (!boss.isPhase1() && !boss.isPhase2()) || boss.isCombatSuppressed()
                 || target == null || !target.isAlive() || boss.isAlliedTo(target)
@@ -150,25 +164,26 @@ public final class ShenronPhase1ProjectileSystem {
             return false;
         }
 
-        Vec3 origin = boss.getEyePosition().add(0.0D, -0.30D, 0.0D);
-        Vec3 targetVelocity = target.getDeltaMovement();
-        if (targetVelocity.lengthSqr() > 0.65D * 0.65D)
-            targetVelocity = targetVelocity.normalize().scale(0.65D);
-        double speed = slash ? SLASH_SPEED : 1.65D;
-        double leadTicks = Math.min(5.0D, boss.distanceTo(target) / speed);
+        Vec3 torso = bulletOrigin(boss);
+        Vec3 origin = slash ? slashHand(boss.position(), boss.yBodyRot, boss.getScale()) : torso;
         Vec3 committed=boss.usesTacticalController()?boss.getPhase2CommittedAim():boss.getPhase1CommittedAim();
-        Vec3 predicted = (committed==null?target.getEyePosition().add(targetVelocity.scale(leadTicks)):committed).add(aimOffset);
-        // Release the blade just ahead of the torso, with a small sideways fan.
-        // All 1-6 blades remain independently aimed instead of visually stacking.
-        Vec3 initialAim = predicted.subtract(origin);
-        if (initialAim.lengthSqr() < 0.0001D) return false;
+        Vec3 predicted = committed;
         if (slash) {
-            Vec3 forward = initialAim.normalize();
-            Vec3 right = new Vec3(forward.z, 0.0D, -forward.x);
-            right = right.lengthSqr() > 0.0001D ? right.normalize() : new Vec3(1.0D, 0.0D, 0.0D);
-            origin = origin.add(forward.scale(0.75D)).add(right.scale(lateralOffset));
+            if (predicted == null) {
+                Vec3 targetVelocity = target.getDeltaMovement();
+                if (targetVelocity.lengthSqr() > 0.65D * 0.65D)
+                    targetVelocity = targetVelocity.normalize().scale(0.65D);
+                double leadTicks = Math.min(5.0D, boss.distanceTo(target) / SLASH_SPEED);
+                predicted = target.getEyePosition().add(targetVelocity.scale(leadTicks));
+            }
+            predicted = predicted.add(0, target.getBbHeight() * .55 - target.getEyeHeight(), 0);
+            Vec3 delta = predicted.subtract(origin);
+            Vec3 across = new Vec3(-delta.z, 0, delta.x).normalize();
+            predicted = predicted.add(across.scale(spread * Math.min(1.5, target.getBbWidth())));
+        } else if (predicted == null) {
+            predicted = predictBulletAim(boss, target, 0);
         }
-        if (level.clip(new ClipContext(boss.getEyePosition().add(0, -0.30D, 0), origin,
+        if (level.clip(new ClipContext(torso, origin,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss)).getType()
                 == HitResult.Type.BLOCK) return false;
         Vec3 direction = predicted.subtract(origin);
@@ -176,7 +191,7 @@ public final class ShenronPhase1ProjectileSystem {
 
         // This projectile never re-targets after launch. Keeping a LivingEntity
         // reference served no purpose and could pin an unloaded level in RAM.
-        Shot shot = new Shot(origin, direction.normalize().scale(speed), slash, roll);
+        Shot shot = new Shot(origin, direction.normalize().scale(slash ? SLASH_SPEED : BULLET_SPEED), slash, roll);
         // Skill 01's original Phase-1 cast and inherited casts share this launcher.
         // Selecting the mesh by phase left autonomous Phase-1 attacks on the old gold VFX.
         shot.inherited = slash;
@@ -250,38 +265,27 @@ public final class ShenronPhase1ProjectileSystem {
                 }
                 break;
             }
-            double radius = shot.slash ? 1.10D : VoidBulletPacket.RADIUS;
             if (!shots.contains(shot)) return;
+            if (!shot.slash) {
+                resolveBulletStep(level, boss, shot, from, end, boundary, blocked, face);
+                continue;
+            }
 
+            double radius = 1.10D;
             AABB corridor = new AABB(from, end).inflate(radius);
             List<LivingEntity> victims = level.getEntitiesOfClass(
                     LivingEntity.class, corridor,
                     entity -> entity.isAlive() && entity != boss
                             && com.bich.shenron.world.altar.AltarEncounter.affects(boss, entity)
                             && !boss.isAlliedTo(entity)
-                            && (shot.slash || !entity.isAlliedTo(boss))
                             && !(entity instanceof Player player
                             && (player.isCreative() || player.isSpectator())));
             victims.sort(Comparator.comparingDouble(victim -> from.distanceToSqr(victim.position())));
-            boolean removeShot = boundary;
             for (LivingEntity victim : victims) {
-                if (shot.slash && shot.hitEntities.contains(victim.getUUID())) continue;
-                AABB hitBox = victim.getBoundingBox().inflate(radius);
-                if (!hitBox.contains(from) && hitBox.clip(from, end).isEmpty()) continue;
-                // Inflated collision boxes must not extend damage through cover.
-                Vec3 contact = hitBox.contains(from) ? from : hitBox.clip(from, end).orElse(end);
+                if (shot.hitEntities.contains(victim.getUUID())) continue;
+                Vec3 contact = visibleContact(level, boss, victim, from, end, radius);
+                if (contact == null) continue;
                 Vec3 center = victim.getBoundingBox().getCenter();
-                if (level.clip(new ClipContext(contact, center, ClipContext.Block.COLLIDER,
-                        ClipContext.Fluid.NONE, boss)).getType() == HitResult.Type.BLOCK) continue;
-                if (!shot.slash) {
-                    // Consume the bullet before hurt() callbacks can clear other shots.
-                    shots.remove(shot);
-                    emitBullet(level, shot, from, contact, VoidBulletPacket.Stage.IMPACT, null);
-                    ShenronCombatDamage.hitVoidBullet(boss, victim);
-                    ArenaResonance.impact(boss, ArenaResonanceProfile.PHASE_ONE_ORBS, contact);
-                    removeShot = true;
-                    break;
-                }
                 boolean landed = ShenronCombatDamage.hitPhase1Mixed(boss, victim, 12.0D, 0.10D, 12.0D, 0.05D);
                 if (!shots.contains(shot)) return;
                 ArenaResonance.impact(boss, ArenaResonanceProfile.INHERITED_SLASH, contact);
@@ -298,26 +302,64 @@ public final class ShenronPhase1ProjectileSystem {
                             victim.getZ(), 4, 0.24D, 0.24D, 0.24D, 0.07D);
                 }
             }
-            if (removeShot) {
-                if (!shot.slash && shots.contains(shot))
-                    emitBullet(level, shot, end, end, VoidBulletPacket.Stage.END, null);
+            if (boundary) {
                 shots.remove(shot);
                 continue;
             }
 
-            if (shot.slash) {
-                emitAbyssSlashVisual(level, shot, end, blocked);
-            } else {
-                emitBullet(level, shot, from, end,
-                        blocked ? VoidBulletPacket.Stage.IMPACT : VoidBulletPacket.Stage.FLIGHT, face);
-            }
-
+            emitAbyssSlashVisual(level, shot, end, blocked);
             if (blocked) {
-                ArenaResonance.impact(boss, shot.slash ? ArenaResonanceProfile.INHERITED_SLASH
-                        : ArenaResonanceProfile.PHASE_ONE_ORBS, end);
+                ArenaResonance.impact(boss, ArenaResonanceProfile.INHERITED_SLASH, end);
                 shots.remove(shot);
             } else shot.position = next;
         }
+    }
+
+    private void resolveBulletStep(ServerLevel level, ShenronBossEntity boss, Shot shot, Vec3 from, Vec3 end,
+                                   boolean boundary, boolean blocked, Direction face) {
+        double radius = VoidBulletPacket.RADIUS;
+        AABB corridor = new AABB(from, end).inflate(radius);
+        LivingEntity victim = null;
+        Vec3 firstContact = end;
+        double nearest = blocked || boundary ? from.distanceToSqr(end) : Double.POSITIVE_INFINITY;
+        for (LivingEntity candidate : level.getEntitiesOfClass(LivingEntity.class, corridor, boss::isValidCombatTarget)) {
+            Vec3 contact = visibleContact(level, boss, candidate, from, end, radius);
+            if (contact == null) continue;
+            double distance = from.distanceToSqr(contact);
+            if (distance >= nearest) continue;
+            nearest = distance;
+            firstContact = contact;
+            victim = candidate;
+        }
+
+        if (victim != null) {
+            // Consume the bullet before hurt() callbacks can clear other shots.
+            shots.remove(shot);
+            emitBullet(level, shot, from, firstContact, VoidBulletPacket.Stage.IMPACT, null);
+            ShenronCombatDamage.hitVoidBullet(boss, victim);
+            ArenaResonance.impact(boss, ArenaResonanceProfile.PHASE_ONE_ORBS, firstContact);
+        } else if (boundary) {
+            emitBullet(level, shot, end, end, VoidBulletPacket.Stage.END, null);
+            shots.remove(shot);
+        } else if (blocked) {
+            emitBullet(level, shot, from, end, VoidBulletPacket.Stage.IMPACT, face);
+            ArenaResonance.impact(boss, ArenaResonanceProfile.PHASE_ONE_ORBS, end);
+            shots.remove(shot);
+        } else {
+            emitBullet(level, shot, from, end, VoidBulletPacket.Stage.FLIGHT, null);
+            shot.position = end;
+        }
+    }
+
+    private static Vec3 visibleContact(ServerLevel level, ShenronBossEntity boss, LivingEntity victim,
+                                       Vec3 from, Vec3 end, double radius) {
+        AABB hitBox = victim.getBoundingBox().inflate(radius);
+        Vec3 contact = hitBox.contains(from) ? from : hitBox.clip(from, end).orElse(null);
+        if (contact == null) return null;
+        // Inflated collision boxes must not extend damage through cover.
+        return level.clip(new ClipContext(contact, victim.getBoundingBox().getCenter(),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss)).getType() == HitResult.Type.BLOCK
+                ? null : contact;
     }
 
     private static void emitBullet(ServerLevel level, Shot shot, Vec3 from, Vec3 to,
@@ -378,6 +420,10 @@ public final class ShenronPhase1ProjectileSystem {
         float hardness = state.getDestroySpeed(level, pos);
         return !state.isAir() && hardness >= 0.0F && hardness < STONE_HARDNESS
                 && level.destroyBlock(pos, false, boss);
+    }
+
+    public static Vec3 slashHand(Vec3 feet, float bodyYaw, float scale) {
+        return feet.add(new Vec3(-.45, 1.56, .70).scale(scale).yRot((float)-Math.toRadians(bodyYaw)));
     }
 
     private static void emitInherited(ServerLevel level, Shot shot, Vec3 position, int stage, int step) {

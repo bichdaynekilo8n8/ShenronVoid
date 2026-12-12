@@ -17,7 +17,10 @@ public class ShenronModClient {
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT,
                 com.bich.shenron.client.event.UnknownRealmAtmosphereConfig.SPEC, "shenronvoid-realm-atmosphere-client.toml");
         modEventBus.addListener(com.bich.shenron.client.event.UnknownRealmEffects::register);
+        modEventBus.addListener(com.bich.shenron.client.renderer.CinematicRenderPipeline::registerReload);
         modEventBus.addListener(ModClientEvents::registerRenderers);
+        modEventBus.addListener(com.bich.shenron.client.renderer.GuardianModels::addLayers);
+        modEventBus.addListener(com.bich.shenron.client.renderer.GuardianModels::registerReload);
         modEventBus.addListener(ModClientEvents::registerParticles);
         modEventBus.addListener(ShenronModClient::onClientSetup);
         modEventBus.addListener(com.bich.shenron.client.renderer.layer.SilverAwakeningVfx::reloadListeners);

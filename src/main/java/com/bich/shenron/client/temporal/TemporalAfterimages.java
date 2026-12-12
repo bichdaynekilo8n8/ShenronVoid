@@ -1,5 +1,6 @@
 package com.bich.shenron.client.temporal;
 
+import com.bich.shenron.client.renderer.ShaderPackState;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.temporal.TemporalDominion;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -79,6 +80,7 @@ public final class TemporalAfterimages {
         }
     }
     public static Capture begin(ShenronBossEntity boss, float partial, ResourceLocation texture) {
+        if (ShaderPackState.shadowPass()) return null;
         if (!visible(boss)) { TRAILS.remove(boss); return null; }
         Trail trail = TRAILS.computeIfAbsent(boss, ignored -> new Trail());
         long tick = boss.level().getGameTime();
@@ -100,6 +102,7 @@ public final class TemporalAfterimages {
         return new Capture(boss, texture, tick + partial);
     }
     public static void render(ShenronBossEntity boss, float partial, MultiBufferSource buffers) {
+        if (ShaderPackState.shadowPass()) return;
         if (!visible(boss)) { TRAILS.remove(boss); return; }
         Trail trail = TRAILS.get(boss);
         if (trail == null || trail.frames.isEmpty()) return;

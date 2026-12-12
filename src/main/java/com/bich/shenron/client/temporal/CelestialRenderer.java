@@ -1,5 +1,7 @@
 package com.bich.shenron.client.temporal;
 
+import com.bich.shenron.client.renderer.CinematicRenderPipeline;
+import com.bich.shenron.client.renderer.ShaderPackState;
 import com.bich.shenron.combat.CelestialAnnihilation;
 import com.bich.shenron.combat.CelestialRules;
 import com.bich.shenron.client.renderer.ShenronVfxGeometry;
@@ -79,7 +81,7 @@ public final class CelestialRenderer {
         }
     }
     @SubscribeEvent public static void render(RenderLevelStageEvent e){
-        if(e.getStage()!=RenderLevelStageEvent.Stage.AFTER_PARTICLES)return;
+        if(!CinematicRenderPipeline.translucent(e))return;
         var mc=Minecraft.getInstance();if(mc.level==null)return;
         double now=mc.level.getGameTime()+e.getPartialTick().getGameTimeDeltaPartialTick(false);
         Vec3 camera=e.getCamera().getPosition();var buffers=mc.renderBuffers().bufferSource();
@@ -87,20 +89,24 @@ public final class CelestialRenderer {
         if(scenes.isEmpty())return;
         scenes.sort(Comparator.comparingDouble(s->camera.distanceToSqr(Vec3.atCenterOf(s.center()))));
         int drawn=0;
+        boolean vanilla = ShaderPackState.backend() == ShaderPackState.Backend.VANILLA;
         float fogStart=RenderSystem.getShaderFogStart(),fogEnd=RenderSystem.getShaderFogEnd();
-        var projection=new org.joml.Matrix4f(RenderSystem.getProjectionMatrix());
+        var projection=new org.joml.Matrix4f(e.getProjectionMatrix());
         var sorting=RenderSystem.getVertexSorting();
-        var skyProjection=new org.joml.Matrix4f(projection);
-        float near=skyProjection.perspectiveNear(),far=1600;
-        skyProjection.m22(-(far+near)/(far-near)).m32(-2*far*near/(far-near));
-        var skyFrustum=new Frustum(e.getModelViewMatrix(),skyProjection);
+        var sceneProjection=new org.joml.Matrix4f(projection);
+        if (vanilla) {
+            float near=sceneProjection.perspectiveNear(),far=1600;
+            sceneProjection.m22(-(far+near)/(far-near)).m32(-2*far*near/(far-near));
+        }
+        var skyFrustum=new Frustum(e.getModelViewMatrix(),sceneProjection);
         skyFrustum.prepare(camera.x,camera.y,camera.z);
         buffers.endBatch(ShenronVfxGeometry.SILVER);
         try{
-        // Sky-sized effects must remain visible beyond the terrain's short fog
-        // distance. Restore both uniforms after these batches; other skills/world keep their fog.
-        RenderSystem.setShaderFogStart(900);RenderSystem.setShaderFogEnd(1500);
-        RenderSystem.setProjectionMatrix(skyProjection,sorting);
+        if (vanilla) {
+            RenderSystem.setShaderFogStart(900);
+            RenderSystem.setShaderFogEnd(1500);
+            RenderSystem.setProjectionMatrix(sceneProjection,sorting);
+        }
         for(var scene:scenes){
             double age=now-scene.start();if(age<0||age>=END)continue;
             Vec3 center=Vec3.atCenterOf(scene.center());
@@ -144,8 +150,11 @@ public final class CelestialRenderer {
         }
         if(drawn>0){buffers.endBatch(PORTAL_TYPE);buffers.endBatch(ROCK_TYPE);buffers.endBatch(PLANET_TYPE);buffers.endBatch(ShenronVfxGeometry.SILVER);}
         }finally{
-            RenderSystem.setShaderFogStart(fogStart);RenderSystem.setShaderFogEnd(fogEnd);
-            RenderSystem.setProjectionMatrix(projection,sorting);
+            if (vanilla) {
+                RenderSystem.setShaderFogStart(fogStart);
+                RenderSystem.setShaderFogEnd(fogEnd);
+                RenderSystem.setProjectionMatrix(projection,sorting);
+            }
         }
     }
     private static void charge(VertexConsumer out,PoseStack stack,double age){
@@ -256,7 +265,7 @@ public final class CelestialRenderer {
     private static void shellVertex(VertexConsumer out,PoseStack stack,Sphere mesh,int index,double radius,double alpha,int rgb,Vec3 view,int cloud){
         Vec3 n=mesh.normal[index];double mask=cloud==1?smooth((mesh.cloud[index]-.5)*3)
                 :.06+Math.pow(1-Math.abs(n.dot(view)),3);
-        out.addVertex(stack.last(),(float)(n.x*radius),(float)(n.y*radius),(float)(n.z*radius)).setColor(color(alpha*mask,rgb));
+        ShenronVfxGeometry.surface(out.addVertex(stack.last(),(float)(n.x*radius),(float)(n.y*radius),(float)(n.z*radius)).setColor(color(alpha*mask,rgb)));
     }
     private static void fractures(VertexConsumer out,PoseStack stack,double age){
         double spread=progress(age,160,420),fade=planetFade(age);

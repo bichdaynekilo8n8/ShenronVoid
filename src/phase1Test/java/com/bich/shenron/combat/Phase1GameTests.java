@@ -192,6 +192,69 @@ public final class Phase1GameTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty", batch = "void_bullet", timeoutTicks = 70)
+    public static void voidPulseLeadsSteadyTargetButAllowsDodge(GameTestHelper h) {
+        BlockPos at = h.absolutePos(new BlockPos(260, 100, 3));
+        platform(h, at, 30);
+        var left = Vec3.atBottomCenterOf(at).add(-8, 0, 0);
+        var right = left.add(16, 0, 0);
+        var first = boss(h, left, true);
+        var second = boss(h, right, true);
+        var runner = pig(h, left.add(0, 0, 18));
+        var dodger = pig(h, right.add(0, 0, 18));
+        first.setTarget(runner);
+        second.setTarget(dodger);
+        h.assertTrue(first.forceSkillForCommand("void_pulse") && second.forceSkillForCommand("void_pulse"),
+                "Void Pulse starts through the native basic-attack path");
+
+        h.onEachTick(() -> {
+            long tick = h.getTick();
+            double step = .24;
+            runner.setPos(left.add(tick * step, 0, 18));
+            runner.setDeltaMovement(step, 0, 0);
+            double dodgeX = tick <= 16 ? tick * step : (32 - tick) * step;
+            dodger.setPos(right.add(dodgeX, 0, 18));
+            dodger.setDeltaMovement(tick <= 16 ? step : -step, 0, 0);
+        });
+        h.runAfterDelay(10, () -> h.assertTrue(ShenronPhase1ProjectileSystem.formationProjectileCount(first) == 0,
+                "No projectile leaves before the animation release"));
+        h.runAfterDelay(40, () -> {
+            h.assertTrue(Math.abs(runner.getHealth() - 9796) < .001,
+                    "Steady lateral target takes one magic hit: " + runner.getHealth());
+            h.assertTrue(dodger.getHealth() == 10000, "Changing direction after aim lock dodges the shot");
+            for (Entity entity : List.of(first, second, runner, dodger)) entity.discard();
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "void_bullet")
+    public static void voidBulletHitsFirstBoundingBox(GameTestHelper h) throws ReflectiveOperationException {
+        BlockPos at = h.absolutePos(new BlockPos(320, 100, 3));
+        platform(h, at, 10);
+        Vec3 origin = Vec3.atBottomCenterOf(at);
+        var caster = boss(h, origin, true);
+        var pig = pig(h, origin.add(0, 0, 4.8));
+        var sniffer = EntityType.SNIFFER.create(h.getLevel());
+        sniffer.setNoAi(true);
+        sniffer.setNoGravity(true);
+        sniffer.setPos(origin.add(0, 0, 5.1));
+        h.assertTrue(h.getLevel().addFreshEntity(sniffer) && caster.isValidCombatTarget(sniffer),
+                "Both colliders are valid targets in the same world");
+        float snifferHealth = sniffer.getHealth();
+        var projectiles = new ShenronPhase1ProjectileSystem();
+        h.assertTrue(projectiles.launch(caster, pig, false), "The native ranged attack launches");
+        var tick = ShenronPhase1ProjectileSystem.class.getDeclaredMethod("tickWorld", ShenronBossEntity.class);
+        tick.setAccessible(true);
+        for (int step = 0; step < 8; step++) tick.invoke(projectiles, caster);
+        h.assertTrue(sniffer.getHealth() < snifferHealth && pig.getHealth() == 10000,
+                "The larger hitbox intercepts first even though its entity origin is farther away: sniffer "
+                        + sniffer.getHealth() + "/" + snifferHealth + " width=" + sniffer.getBbWidth()
+                        + ", pig " + pig.getHealth() + " width=" + pig.getBbWidth());
+        projectiles.clear(caster);
+        for (Entity entity : List.of(caster, pig, sniffer)) entity.discard();
+        h.succeed();
+    }
+
     @GameTest(template="empty",timeoutTicks=1000)
     public static void phase1AimAndCombat(GameTestHelper h){
         var level=h.getLevel();level.getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL,true);

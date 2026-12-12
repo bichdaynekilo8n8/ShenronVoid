@@ -73,6 +73,11 @@ public final class ForceSkillTest {
         if (!source.hasPermission(2)) return false;
         if(boss==null||!boss.isAlive()||boss.isRemoved()||boss.isCovenantSummoning()||boss.isDeathCharging()
                 ||boss.isDeathLanding()||boss.isDeathCinematic())return false;
+        if (boss.punishmentActive() || ("heavenly_punishment".equalsIgnoreCase(name)
+                && (boss.isShadowClone() || boss.isFinalRage()))) {
+            source.sendFailure(Component.literal("Test requires an available original Shenron."));
+            return false;
+        }
         if("CELESTIAL_ANNIHILATION".equalsIgnoreCase(name)&&boss.isShadowClone()) {
             source.sendFailure(Component.literal("Celestial Annihilation requires the original Shenron."));return false;
         }
@@ -114,6 +119,10 @@ public final class ForceSkillTest {
                     source.getLevel().getGameTime() + 13000,
                     source.getLevel().getGameTime() + effectLifetime(name),name.toUpperCase(Locale.ROOT));
             SESSIONS.put(boss.getUUID(), session);
+            if ("heavenly_punishment".equalsIgnoreCase(name)) {
+                boss.beginHeavenlyPunishmentTest();
+                return true;
+            }
             if (!boss.beginBasicCommandTest(name) && !goal.beginCommandTest(name, target)) throw new IllegalStateException("Skill implementation did not start: " + name);
             return true;
         } catch (RuntimeException failure) {
@@ -226,7 +235,8 @@ public final class ForceSkillTest {
                 if (session.boss.isRemoved() || !session.boss.isAlive()
                         || level.getGameTime() >= session.expires
                         || (!session.goal.commandTestRunning() && !session.boss.isComboAttackActive()
-                            && (session.skill.equals("ORBITAL_SHIELDS") ? !session.boss.hasOrbitalShields()
+                            && (session.skill.equals("HEAVENLY_PUNISHMENT") ? !session.boss.punishmentActive()
+                                : session.skill.equals("ORBITAL_SHIELDS") ? !session.boss.hasOrbitalShields()
                                 : level.getGameTime() >= session.keepUntil))) {
                     finish(session.boss.getUUID()); continue;
                 }

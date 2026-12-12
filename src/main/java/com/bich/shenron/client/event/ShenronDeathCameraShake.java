@@ -114,7 +114,8 @@ public final class ShenronDeathCameraShake {
         }
         if (amplitude <= 0.0F) return;
         float motion = tick + partial;
-        float strength = .38F * amplitude;
+        if (!CovenantClientConfig.REALITY_SHAKE.get()) return;
+        float strength = .38F * amplitude * net.minecraft.client.Minecraft.getInstance().options.screenEffectScale().get().floatValue();
         event.setPitch(event.getPitch() + Mth.sin(motion * 2.7F) * strength * 0.65F);
         event.setYaw(event.getYaw() + Mth.cos(motion * 2.1F + 0.4F) * strength * 0.38F);
         event.setRoll(event.getRoll() + Mth.sin(motion * 2.35F + 0.9F) * strength * 0.72F);

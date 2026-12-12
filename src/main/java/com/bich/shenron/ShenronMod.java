@@ -45,6 +45,8 @@ public final class ShenronMod {
                     .build());
 
     public ShenronMod(IEventBus modEventBus, net.neoforged.fml.ModContainer container) {
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,
+                com.bich.shenron.combat.HeavenlyPunishment.SPEC, "shenronvoid-heavenly-punishment.toml");
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT,
                 com.bich.shenron.combat.CelestialImpactConfig.SPEC, "shenronvoid-celestial-impact-client.toml");
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT,
@@ -59,6 +61,9 @@ public final class ShenronMod {
         ModEntities.ENTITY_TYPES.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
         com.bich.shenron.world.fracture.RelicComponents.COMPONENTS.register(modEventBus);
+        com.bich.shenron.world.fracture.GuardianAppearance.register(modEventBus);
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,
+                com.bich.shenron.world.fracture.GuardianCombatConfig.SPEC, "shenronvoid-guardians-server.toml");
         modEventBus.addListener(com.bich.shenron.world.fracture.FracturePacket::register);
         com.bich.shenron.odm.OdmItems.register(modEventBus);
         ModSounds.SOUND_EVENTS.register(modEventBus);

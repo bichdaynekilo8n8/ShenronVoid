@@ -83,11 +83,9 @@ public final class ShenronAwakeningClientEvents {
 
     @SubscribeEvent
     public static void onOverlay(net.neoforged.neoforge.client.event.RenderGuiEvent.Post event) {
-        com.bich.shenron.client.renderer.layer.SilverAwakeningVfx.flash(event.getGuiGraphics(),
-                event.getPartialTick().getGameTimeDeltaPartialTick(false));
         ShenronBossEntity boss=getRitualBoss();
         Minecraft mc=Minecraft.getInstance();
-        if(boss==null || mc.screen!=null || mc.options.hideGui)return;
+        if(boss==null || mc.screen!=null || mc.options.hideGui || com.bich.shenron.client.renderer.CinematicMaterials.reduced())return;
         float t=boss.getCinematicTicks(event.getPartialTick().getGameTimeDeltaPartialTick(false));
         float envelope=com.bich.shenron.combat.ShenronPhase5Rules.between(t,0,24)
                 *(1-com.bich.shenron.combat.ShenronPhase5Rules.between(t,386,400));
@@ -95,11 +93,6 @@ public final class ShenronAwakeningClientEvents {
         int bars=Math.round((float)(g.guiHeight()*.045F*envelope*environmentWeight(boss)));
         g.fill(0,0,g.guiWidth(),bars,0xB0000000);
         g.fill(0,g.guiHeight()-bars,g.guiWidth(),g.guiHeight(),0xB0000000);
-        if(t>=380 && t<388) {
-            float flash=(1-com.bich.shenron.combat.ShenronPhase5Rules.between(t,381,388));
-            int opacity=Math.round((float)(90*flash*environmentWeight(boss)));
-            g.fill(0,0,g.guiWidth(),g.guiHeight(),(opacity<<24)|0xEAE6FF);
-        }
     }
 
     public static double environmentWeight(ShenronBossEntity boss){

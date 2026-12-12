@@ -23,3 +23,25 @@ Additional Resources:
 ==========
 Community Documentation: https://docs.neoforged.net/  
 NeoForged Discord: https://discord.neoforged.net/
+
+## Unknown Realm shader packs
+
+Shenron Void uses the same camera-centred sky meshes with or without Iris. A
+pack that replaces the background during deferred rendering needs a dimension
+profile to preserve those meshes. The adapter tool creates a separate pack
+for Iris 1.8 on Minecraft 1.21.1.
+
+```powershell
+python tools/build_unknown_realm_shaderpack.py "<shaderpacks>/<original-pack>.zip" --output "<shaderpacks>"
+```
+
+Select the generated `+ShenronVoid.zip` file in Iris. The tool accepts
+Complementary Reimagined r5.9, Complementary Unbound r5.8.1, and BSL v10.1.5.
+It adds a `shenron_realm` profile with its own sky, deferred and composite
+passes. Existing packs and Iris settings stay in place.
+
+With an unadapted pack, the buffered sky uses the pack's entity material.
+The pack still controls procedural clouds, fog, and any later sky replacement.
+The opposite-boundary terrain and object preview uses vanilla chunk buffers.
+On Sodium or Iris, the client reports the seam fallback and the server keeps
+the normal vertical wrap.

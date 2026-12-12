@@ -24,6 +24,9 @@
     "AltarExplosionMixin",
     "AltarPlayerBreakMixin",
     "FractureDragonMixin",
+    "FractureDragonFightMixin",
+    "FractureWitherAccess",
+    "GuardianWitherSkullMixin",
     "RelicHopperMixin",
     "RelicMenuMixin",
     "TemporalBlockEntitiesMixin",
@@ -44,6 +47,12 @@
     "ODMHurtVelocityMixin"
   ],
   "client": [
+    "client.GuardianDispatcherMixin",
+    "client.GuardianDragonRendererMixin",
+    "client.GuardianDragonWingMorphMixin",
+    "client.GuardianVanillaMorphMixin",
+    "client.GuardianWardenGlowMorphMixin",
+    "client.GuardianWardenEventsMixin",
     "client.VerticalSeamLevelRendererMixin",
     "client.VerticalSeamViewAreaAccess",
     "client.VerticalSeamShaderMixin",
