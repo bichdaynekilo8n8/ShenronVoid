@@ -1,6 +1,7 @@
 package com.bich.shenron.client.temporal;
 
 import com.bich.shenron.client.renderer.ShaderPackState;
+import com.bich.shenron.client.renderer.Phase5MirrorRenderer;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.temporal.TemporalDominion;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -28,7 +29,7 @@ public final class TemporalAfterimages {
     private record Vertex(double x, double y, double z, int r, int g, int b, int a,
                           float u, float v, int overlayU, int overlayV, int lightU, int lightV,
                           float nx, float ny, float nz) { }
-    private record Snapshot(double born, ResourceLocation texture, List<Vertex> vertices) { }
+    private record Snapshot(double born, ResourceLocation texture, List<Vertex> vertices, Vec3 origin) { }
     private static final class Trail {
         final ArrayDeque<Snapshot> frames = new ArrayDeque<>();
         long captured = Long.MIN_VALUE;
@@ -39,13 +40,14 @@ public final class TemporalAfterimages {
         private final ShenronBossEntity boss;
         private final ResourceLocation texture;
         private final double now;
+        private final Vec3 origin;
         private final List<Vertex> vertices = new ArrayList<>();
         private MultiBufferSource sink;
         private RenderType skinType;
         private Vec3 camera;
         private Recorder recorder;
-        private Capture(ShenronBossEntity boss, ResourceLocation texture, double now) {
-            this.boss = boss; this.texture = texture; this.now = now;
+        private Capture(ShenronBossEntity boss, ResourceLocation texture, double now, Vec3 origin) {
+            this.boss = boss; this.texture = texture; this.now = now; this.origin = origin;
         }
         public MultiBufferSource buffers(MultiBufferSource target, RenderType mainType) {
             sink = target;
@@ -75,16 +77,20 @@ public final class TemporalAfterimages {
             Trail trail = TRAILS.computeIfAbsent(boss, ignored -> new Trail());
             // Limit cached ghosts, never the real body's geometry.
             trail.frames.addFirst(new Snapshot(now, texture,
-                    List.copyOf(vertices.subList(0, Math.min(vertices.size(), MAX_VERTICES)))));
-            while (trail.frames.size() > MAX_SNAPSHOTS) trail.frames.removeLast();
+                    List.copyOf(vertices.subList(0, Math.min(vertices.size(), MAX_VERTICES))), origin));
+            int limit = boss.isPhase5Mirror() ? 3 : MAX_SNAPSHOTS;
+            while (trail.frames.size() > limit) trail.frames.removeLast();
         }
     }
     public static Capture begin(ShenronBossEntity boss, float partial, ResourceLocation texture) {
         if (ShaderPackState.shadowPass()) return null;
         if (!visible(boss)) { TRAILS.remove(boss); return null; }
+        boolean mirror = boss.isPhase5Mirror();
+        if (mirror && !TRAILS.containsKey(boss)
+                && TRAILS.keySet().stream().filter(ShenronBossEntity::isPhase5Mirror).count() >= 6) return null;
         Trail trail = TRAILS.computeIfAbsent(boss, ignored -> new Trail());
         long tick = boss.level().getGameTime();
-        if (trail.captured != Long.MIN_VALUE && tick - trail.captured < 2) return null;
+        if (trail.captured != Long.MIN_VALUE && tick - trail.captured < (mirror ? 3 : 2)) return null;
         if (trail.captured != Long.MIN_VALUE && tick - trail.captured >= LIFE) trail.frames.clear();
         trail.captured = tick;
         Vec3 at = boss.getPosition(partial);
@@ -93,13 +99,13 @@ public final class TemporalAfterimages {
         if (trail.position != null) {
             double distance = trail.position.distanceToSqr(at);
             if (distance > 25) trail.frames.clear();
-            if (distance < .013 && Math.abs(Mth.wrapDegrees(yaw - trail.yaw)) < 2.5F
+            if (!mirror && distance < .013 && Math.abs(Mth.wrapDegrees(yaw - trail.yaw)) < 2.5F
                     && Math.abs(pitch - trail.pitch) < 2.5F) return null;
         }
         trail.position = at;
         trail.yaw = yaw;
         trail.pitch = pitch;
-        return new Capture(boss, texture, tick + partial);
+        return new Capture(boss, texture, tick + partial, at);
     }
     public static void render(ShenronBossEntity boss, float partial, MultiBufferSource buffers) {
         if (ShaderPackState.shadowPass()) return;
@@ -108,6 +114,10 @@ public final class TemporalAfterimages {
         if (trail == null || trail.frames.isEmpty()) return;
         double now = boss.level().getGameTime() + partial;
         Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        if (boss.isPhase5Mirror()) {
+            renderMirror(boss, partial, trail, now, camera, buffers);
+            return;
+        }
         Snapshot near = null, far = null;
         for (Snapshot frame : trail.frames) {
             double age = now - frame.born;
@@ -116,6 +126,51 @@ public final class TemporalAfterimages {
         }
         draw(far, now, camera, buffers, false);
         draw(near, now, camera, buffers, true);
+    }
+
+    private static void renderMirror(ShenronBossEntity mirror, float partial, Trail trail, double now,
+                                     Vec3 camera, MultiBufferSource buffers) {
+        Vec3 current = mirror.getPosition(partial);
+        var latest = trail.frames.getFirst();
+        if (now - latest.born < 7 && current.distanceToSqr(latest.origin) < 25) {
+            Vec3 right = Phase5MirrorRenderer.paneRight(current, camera);
+            Vec3 normal = new Vec3(right.z, 0, -right.x);
+            double scale = mirror.getScale();
+            Vec3 pane = Phase5MirrorRenderer.paneBase(current, right, scale).subtract(camera);
+            VertexConsumer out = buffers.getBuffer(Phase5MirrorRenderer.echoMaterial(latest.texture));
+            double limit = .56 * scale;
+            for (Vertex vertex : latest.vertices) {
+                double dx = vertex.x - latest.origin.x, dz = vertex.z - latest.origin.z;
+                double localHeight = (vertex.y - latest.origin.y) / scale;
+                double ripple = Math.sin(localHeight * 8 - now * .38);
+                double h = -(dx * right.x + dz * right.z) * .58 + ripple * .032 * scale;
+                double across = Math.clamp(h, -limit, limit);
+                double height = Math.clamp((localHeight * .56 + .11) * scale, .045, 1.43 * scale);
+                double depth = .025 + .07 * (dx * normal.x + dz * normal.z);
+                int alpha = (int) (vertex.a * (.64 + .09 * ripple) * Math.clamp(1.8 - Math.abs(h) / limit, 0, 1));
+                echoVertex(out, vertex, pane.x + right.x * across + normal.x * depth,
+                        pane.y + height, pane.z + right.z * across + normal.z * depth, alpha, 167, 180);
+            }
+        }
+        for (var frames = trail.frames.descendingIterator(); frames.hasNext();) {
+            Snapshot frame = frames.next();
+            double age = now - frame.born;
+            double travel = current.distanceToSqr(frame.origin);
+            if (age < 2.5 || age >= LIFE || travel < .09 || travel > 25) continue;
+            VertexConsumer out = buffers.getBuffer(Phase5MirrorRenderer.echoMaterial(frame.texture));
+            double fade = .36 * (1 - age / LIFE);
+            for (Vertex vertex : frame.vertices)
+                echoVertex(out, vertex, vertex.x - camera.x, vertex.y - camera.y, vertex.z - camera.z,
+                        (int) (vertex.a * fade), 187, 132);
+        }
+    }
+
+    private static void echoVertex(VertexConsumer out, Vertex vertex, double x, double y, double z,
+                                   int alpha, int red, int green) {
+        out.addVertex((float) x, (float) y, (float) z)
+                .setColor(vertex.r * red / 255, vertex.g * green / 255, vertex.b, alpha)
+                .setUv(vertex.u, vertex.v).setUv1(vertex.overlayU, vertex.overlayV).setUv2(240, 240)
+                .setNormal(vertex.nx, vertex.ny, vertex.nz);
     }
 
     private static void draw(Snapshot frame, double now, Vec3 camera, MultiBufferSource buffers, boolean near) {
@@ -133,8 +188,9 @@ public final class TemporalAfterimages {
 
     private static boolean visible(ShenronBossEntity boss) {
         var viewer = Minecraft.getInstance().player;
-        return viewer != null && !boss.isInvisible() && TemporalDominion.active(boss)
-                && boss.distanceToSqr(viewer) < RANGE_SQUARED;
+        if (viewer == null || boss.isInvisible()) return false;
+        if (boss.isPhase5Mirror()) return boss.isAlive() && !boss.isRemoved() && boss.distanceToSqr(viewer) < 38 * 38;
+        return TemporalDominion.active(boss) && boss.distanceToSqr(viewer) < RANGE_SQUARED;
     }
 
     static void prune(ClientLevel level, long now) {

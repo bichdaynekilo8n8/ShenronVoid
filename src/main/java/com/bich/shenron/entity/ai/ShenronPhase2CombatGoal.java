@@ -1,5 +1,8 @@
 package com.bich.shenron.entity.ai;
 
+import com.bich.shenron.combat.Phase5MirrorVisualPacket;
+import com.bich.shenron.combat.ShieldRestorationVisualPacket;
+
 import com.bich.shenron.world.altar.ArenaResonance;
 import com.bich.shenron.world.altar.ArenaResonanceProfile;
 
@@ -135,7 +138,8 @@ public class ShenronPhase2CombatGoal extends Goal {
         WARDEN_SUMMON(40, 1200, "shadow_clones"),
         ABYSS_SCYTHE(148, 240, "abyss_scythe"),
         CELESTIAL_ANNIHILATION(600, 12000, "celestial_annihilation"),
-        ABSOLUTE_COMMAND(100, 700, "absolute_command"),
+        ABSOLUTE_COMMAND(com.bich.shenron.combat.AbsoluteCommandRules.CAST_TICKS,
+                com.bich.shenron.combat.AbsoluteCommandRules.COOLDOWN_TICKS, "absolute_command"),
         ABYSS_VORTEX(40, 1400, "abyss_vortex"),
         REALITY_INVERSION(40, 360, "reality_inversion");
 
@@ -197,6 +201,8 @@ public class ShenronPhase2CombatGoal extends Goal {
     private int remainingTicks;
     private int inheritedVisualCastId;
     private int beamVisualCastId;
+    private long mirrorVisualCast = Long.MIN_VALUE;
+    private ShieldRestorationVisualPacket.Cast shieldRestorationVisual;
     private UUID areaCurseVisual;
     private int antiCheeseTicks;
 
@@ -1226,7 +1232,7 @@ public class ShenronPhase2CombatGoal extends Goal {
             case BLACK_HOLE -> target == null ? boss.position() : ShenronPhase3SkillSystem.blackHoleCenter(target);
             default -> target == null ? boss.position() : target.position();
         };
-        if (skill != Skill.PHASE3_BEAM && skill != Skill.AREA_CURSE)
+        if (skill != Skill.PHASE3_BEAM && skill != Skill.AREA_CURSE && skill != Skill.ABSOLUTE_COMMAND)
             ArenaResonance.begin(boss, ArenaResonanceProfile.shenron(skill.name()), focus);
         if(castCoverage!=null)castCoverage.begin(skill.name());
         if(skill==Skill.TEMPORAL_DOMINION||skill==Skill.SHIELD_RESTORATION||skill==Skill.ABSOLUTE_COMMAND)
@@ -1412,14 +1418,18 @@ public class ShenronPhase2CombatGoal extends Goal {
         if (skill == Skill.PHASE3_BEAM) beamVisualCastId = boss.tickCount;
         boss.setCombatPlaybackRate(boss.isFinalRage()?com.bich.shenron.combat.RealityRules.ragePlayback(skill.name()):1F);
 
-        int cooldown = calculateDynamicCooldown(skill, synergyFinisher);
-        boss.setPhase2SkillCooldown(skill.ordinal(), cooldown);
+        if (skill != Skill.ABSOLUTE_COMMAND)
+            boss.setPhase2SkillCooldown(skill.ordinal(), calculateDynamicCooldown(skill, synergyFinisher));
         // Also persist a recovery window from cast start. If the chunk unloads
         // mid-animation, the fresh Goal cannot immediately choose another skill.
         boss.setPhase2GlobalSkillCooldown(boss.isPhase5() ? 0 : castDuration + 1);
 
         boss.getNavigation().stop();
-        if (!phase2Judgment) boss.triggerAnim("attack_controller", skill.triggerName);
+        if (!phase2Judgment && skill != Skill.ABSOLUTE_COMMAND) boss.triggerAnim("attack_controller", skill.triggerName);
+        if (skill == Skill.PHASE5_MIRROR) {
+            mirrorVisualCast = boss.level().getGameTime();
+            Phase5MirrorVisualPacket.emit(boss, Phase5MirrorVisualPacket.Stage.CAST, mirrorVisualCast);
+        }
         if (skill == Skill.ABSOLUTE_ANNIHILATION && boss.level() instanceof ServerLevel level){
             com.bich.shenron.combat.ShenronPhase5AbsoluteAnnihilation.begin(level, boss);
             if(!boss.isAnnihilationCharging()){stop();return;}
@@ -1432,7 +1442,12 @@ public class ShenronPhase2CombatGoal extends Goal {
         }
         if (skill == Skill.ABYSS_SCYTHE) com.bich.shenron.combat.ShenronScythe.begin(boss);
         if (skill == Skill.TEMPORAL_DOMAIN && !com.bich.shenron.temporal.TemporalDomain.beginCharge(boss)) {stop();return;}
-        if (skill == Skill.SHIELD_RESTORATION&&!boss.castPhase5ShieldRestoration()) {stop();return;}
+        if (skill == Skill.SHIELD_RESTORATION) {
+            float before = boss.getShield();
+            if (!boss.castPhase5ShieldRestoration()) {stop();return;}
+            shieldRestorationVisual = ShieldRestorationVisualPacket.Cast.credited(castDuration, before, boss);
+            shieldRestorationVisual.send(boss, ShieldRestorationVisualPacket.Stage.ASSEMBLE, 0);
+        }
         if(phase23AI())boss.getCombatBrain().started(skill.name(),boss.tickCount);
         rememberCast(skill);
 
@@ -1722,8 +1737,10 @@ public class ShenronPhase2CombatGoal extends Goal {
             }
 
             case PHASE5_MIRROR -> {
-                if (remainingTicks == 16)
+                if (remainingTicks == 16) {
+                    closeMirrorVisual();
                     comboLanded=confirmCoverage(activeSkill,com.bich.shenron.combat.ShenronPhase5Mirror.summon(serverLevel, boss, target));
+                }
             }
 
             case LINDVER_SHADOW -> {
@@ -1764,13 +1781,6 @@ public class ShenronPhase2CombatGoal extends Goal {
             case RANDOM_TELEPORT -> {
                 if (remainingTicks == 20)
                     comboLanded=confirmCoverage(activeSkill,com.bich.shenron.combat.ShenronPhase5RandomTeleport.cast(boss, target));
-            }
-            case SHIELD_RESTORATION -> {
-                if (remainingTicks % 4 == 0) {
-                    serverLevel.sendParticles(ParticleTypes.ENCHANT,
-                            boss.getX(), boss.getY() + 1.3D, boss.getZ(),
-                            8, 0.65D, 0.8D, 0.65D, 0.04D);
-                }
             }
             case INHERITED_HEAL -> {
                 if (remainingTicks < Skill.INHERITED_HEAL.duration
@@ -2037,6 +2047,15 @@ public class ShenronPhase2CombatGoal extends Goal {
         }
 
         remainingTicks--;
+        if (activeSkill == Skill.SHIELD_RESTORATION && shieldRestorationVisual != null) {
+            int step = shieldRestorationVisual.duration() - remainingTicks;
+            if (remainingTicks <= 0) {
+                shieldRestorationVisual.send(boss, ShieldRestorationVisualPacket.Stage.COMPLETE, step);
+                shieldRestorationVisual = null;
+            } else if (step % 3 == 0) {
+                shieldRestorationVisual.send(boss, ShieldRestorationVisualPacket.Stage.ASSEMBLE, step);
+            }
+        }
 
         if (remainingTicks <= 0 && !com.bich.shenron.command.ForceSkillTest.active(boss)
                 && !boss.usesPhase5Tactics()
@@ -2115,6 +2134,11 @@ public class ShenronPhase2CombatGoal extends Goal {
 
     @Override
     public void stop() {
+        if (shieldRestorationVisual != null) {
+            shieldRestorationVisual.send(boss, ShieldRestorationVisualPacket.Stage.CANCEL,
+                    Math.max(0, shieldRestorationVisual.duration() - remainingTicks));
+            shieldRestorationVisual = null;
+        }
         if (activeSkill == Skill.VOID_ORB) ShenronPhase3SkillSystem.cancelVoidOrbCharge(boss);
         if (areaCurseVisual != null) {
             if (boss.level() instanceof ServerLevel level)
@@ -2130,6 +2154,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                     boss, inheritedVisualCastId, Skill.INHERITED_SLASH.duration - remainingTicks, true);
         if (activeSkill == Skill.PHASE3_BEAM && remainingTicks > 0)
             ShenronPhase3SkillSystem.cancelBeam(boss, beamVisualCastId);
+        if (activeSkill == Skill.PHASE5_MIRROR) closeMirrorVisual();
         if (activeSkill == Skill.REFLECT_SHIELD
                 && remainingTicks > Skill.REFLECT_SHIELD.duration - ShenronTacticalRules.Phase3.REFLECT_TELEGRAPH)
             ShenronPhase3SkillSystem.stopReflectionWarning(boss);
@@ -2261,6 +2286,12 @@ public class ShenronPhase2CombatGoal extends Goal {
             boss.phase1TeleportFinished(completed&&slashAfterTeleport,phase1EscapeCast);
         else if (slashAfterTeleport&&!phase23AI()) boss.queueTacticalSlash(completedTarget);
         phase1EscapeCast=false;
+    }
+
+    private void closeMirrorVisual() {
+        if (mirrorVisualCast == Long.MIN_VALUE) return;
+        Phase5MirrorVisualPacket.emit(boss, Phase5MirrorVisualPacket.Stage.CANCEL, mirrorVisualCast);
+        mirrorVisualCast = Long.MIN_VALUE;
     }
 
     private void performCounterBurst(ServerLevel level) {

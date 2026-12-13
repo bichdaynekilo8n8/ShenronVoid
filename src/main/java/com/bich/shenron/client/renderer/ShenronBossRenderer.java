@@ -135,10 +135,8 @@ public class ShenronBossRenderer
     public Color getRenderColor(ShenronBossEntity entity, float partialTick, int packedLight) {
         if (entity.isCovenantSummoning()) return Color.ofRGBA(255, 255, 255,
                 (int) Math.round(255 * CovenantTimeline.materialization(entity.covenantAge(partialTick))));
-        // Ordinary clones need their arrival/dissolve tint below. Only the
-        // Phase-5 mirror intentionally retains the full-strength silhouette.
-        if (entity.isShadowClone() && entity.isPhase5Mirror())
-            return Color.ofRGBA(255, 255, 255, 255);
+        if (entity.isPhase5Mirror()) return Color.ofRGBA(218, 224, 255,
+                Math.round(208 * Phase5MirrorRenderer.materialization(entity, partialTick)));
         if (entity.isFinalRage()) return Color.ofRGBA(255, 155, 190, 255);
         if (entity.isPhaseFiveAwakening()) {
             float opacity = com.bich.shenron.combat.ShenronPhase5Rules.materializationOpacity(
@@ -200,6 +198,7 @@ public class ShenronBossRenderer
         this.deathPartial=partialTick;
         this.deathModelInverse.set(poseStack.last().pose()).invert();
         this.shadowRadius=entity.isCovenantSummoning()||entity.isPhaseFourSummoning()||entity.isDeathCinematic()?0:ordinaryShadowRadius;
+        if (entity.isPhase5Mirror()) Phase5MirrorRenderer.collect(entity);
         if (entity.isShadowClone()) buffers = ShadowOpacity.translucent(buffers);
 
         com.bich.shenron.client.temporal.TemporalAfterimages.render(entity, partialTick, buffers);

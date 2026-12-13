@@ -30,6 +30,16 @@ public final class ForceSkillTest {
                            Husk dummy, ShenronPhase2CombatGoal goal,
                            CommandSourceStack source, long expires, long keepUntil, String skill) { }
     private ForceSkillTest() { }
+    private static boolean voidPulse(String name) {
+        return "VOID_PULSE".equalsIgnoreCase(name) || "PULSE".equalsIgnoreCase(name);
+    }
+
+    public static void projectileFailed(ShenronBossEntity boss, String attack) {
+        Session session = SESSIONS.get(boss.getUUID());
+        if (session != null) session.source.sendFailure(Component.literal(
+                attack + " could not launch in Phase " + (boss.isPhase1() ? 1 : boss.getCombatPhase())
+                        + ". See the debug log for the cause."));
+    }
     public static boolean active(Entity entity) {
         return entity != null && !entity.level().isClientSide
                 && (STARTING.contains(entity.getUUID()) || SESSIONS.containsKey(entity.getUUID()) || LINDVER.containsKey(entity.getUUID()));
@@ -81,6 +91,10 @@ public final class ForceSkillTest {
         if("CELESTIAL_ANNIHILATION".equalsIgnoreCase(name)&&boss.isShadowClone()) {
             source.sendFailure(Component.literal("Celestial Annihilation requires the original Shenron."));return false;
         }
+        if (voidPulse(name) && boss.isPhase4()) {
+            source.sendFailure(Component.literal("Void Pulse is available in Phases 1, 2, 3 and 5."));
+            return false;
+        }
         // Test preparation resets phase/AI/HP flags. During Rage, queue an ordinary
         // cast through the live combat goal instead of replacing the fatal-hit lifecycle.
         if (boss.isFinalRage()) return boss.forceSkillForCommand(name);
@@ -113,7 +127,7 @@ public final class ForceSkillTest {
                 target = dummy;
             }
             boolean phase2Judgment = "SKY_LASERS".equalsIgnoreCase(name) && boss.getCombatPhase() == 2;
-            boss.prepareCommandSkillTest(target, phase2Judgment);
+            boss.prepareCommandSkillTest(target, phase2Judgment || voidPulse(name));
             ShenronPhase2CombatGoal goal = ShenronPhase2CombatGoal.commandGoal(boss);
             session = new Session(boss, saved, oldTarget, dummy, goal, source,
                     source.getLevel().getGameTime() + 13000,
@@ -148,7 +162,7 @@ public final class ForceSkillTest {
             case "BLACK_HOLE", "GIANT_SHADOW" -> 260;
             case "REALITY_INVERSION" -> 180;
             case "VOID_ORB" -> 160;
-            case "INHERITED_SLASH", "ABYSS_STRIKE", "VOID_PULSE", "AIR_SLASH_BARRAGE",
+            case "INHERITED_SLASH", "ABYSS_STRIKE", "VOID_PULSE", "PULSE", "AIR_SLASH_BARRAGE",
                  "GIANT_ARROW", "RADIAL_SLASH" -> 220;
             default -> 0;
         };

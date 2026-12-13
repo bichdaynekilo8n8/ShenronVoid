@@ -57,7 +57,8 @@ public final class ShenronSovereignP0Regression {
                 "independent sibling skills allowed");
 
         check(AbsoluteCommandRules.COMMAND_COUNT == 10, "all ten absolute commands");
-        check(AbsoluteCommandRules.CAST_TICKS == 100, "100-tick compliance window");
+        check(AbsoluteCommandRules.ENFORCEMENT_TICKS == 100 && AbsoluteCommandRules.CAST_TICKS == 180,
+                "100-tick enforcement within the 180-tick cast");
         check(AbsoluteCommandRules.PENALTY_TICKS == 600, "600-tick restoration lease");
         check(AbsoluteCommandRules.inside(64, -64), "128-by-128 footprint boundary");
         check(!AbsoluteCommandRules.inside(64.01, 0), "outside command footprint");

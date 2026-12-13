@@ -83,6 +83,10 @@ public final class ShenronMod {
         modEventBus.addListener(com.bich.shenron.combat.AbsorptionPunishPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.VoidStrikePacket::register);
         modEventBus.addListener(com.bich.shenron.combat.VoidBulletPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.ThunderstormVisualPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.Phase5MirrorVisualPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.ShieldRestorationVisualPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.WardenSummonVisualPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.VoidOrbPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.InjuryPunchPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.InjuryMarkPacket::register);
@@ -96,6 +100,7 @@ public final class ShenronMod {
         modEventBus.addListener(com.bich.shenron.combat.LindverShadowChainPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.LindverDragonVolleyPacket::register);
         modEventBus.addListener(AbsoluteCommandPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.AbsoluteCommandVisualPacket::register);
         modEventBus.addListener(RealityInversionPacket::register);
         modEventBus.addListener(TemporalDomainPacket::register);
         modEventBus.addListener(LindverHudPackets::register);

@@ -3,7 +3,9 @@ package com.bich.shenron.mixin;
 import com.bich.shenron.combat.ShenronWardenSummon;
 import com.bich.shenron.entity.WardenMinionEntity;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.AnimationState;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.monster.warden.Warden;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -23,6 +25,12 @@ public abstract class ShenronSummonedWardenMixin implements com.bich.shenron.com
     @Inject(method="readAdditionalSaveData",at=@At("TAIL"))
     private void shenron$load(net.minecraft.nbt.CompoundTag tag,CallbackInfo ci){
         shenron$setSummoned(((Warden)(Object)this).getPersistentData().getBoolean("ShenronSummonedWarden"));
+    }
+
+    @Inject(method="clientDiggingParticles",at=@At("HEAD"),cancellable=true)
+    private void shenron$portalParticles(AnimationState animation, CallbackInfo ci) {
+        Warden self = (Warden)(Object)this;
+        if (self instanceof WardenMinionEntity && self.hasPose(Pose.EMERGING) && shenron$isSummoned()) ci.cancel();
     }
 
     @Inject(method="canTargetEntity",at=@At("HEAD"),cancellable=true)

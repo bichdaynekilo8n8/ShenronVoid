@@ -39,6 +39,8 @@
     "ODMTravelMixin",
     "ODMTorpedoDimensionsMixin",
     "ODMServerMovementMixin",
+    "AbsoluteCommandImpulseMixin",
+    "AbsoluteCommandVelocityMixin",
     "ODMResourceInventoryMixin",
     "ODMResourceMenuMixin",
     "ODMResourceSlotMixin",

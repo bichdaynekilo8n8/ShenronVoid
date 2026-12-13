@@ -1,18 +1,16 @@
 package com.bich.shenron.combat;
 
-import com.bich.shenron.world.altar.ArenaResonance;
-import com.bich.shenron.world.altar.ArenaResonanceProfile;
-
 import com.bich.shenron.world.altar.AltarEncounter;
 
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.entity.WardenMinionEntity;
 import com.bich.shenron.registry.ModEntities;
 import net.minecraft.util.Unit;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -26,7 +24,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +36,7 @@ import java.util.List;
 public final class ShenronWardenSummon {
     private static final String MARK="ShenronSummonedWarden", OWNER="ShenronWardenOwner";
     private static final String EXPIRES="ShenronWardenExpiresAt", GROUP_UNTIL="ShenronWardenGroupUntil";
+    public static final int EMERGENCE_TICKS = 134;
     public static final int GROUP_LIFETIME_TICKS = 1200;
     private ShenronWardenSummon(){ }
     public static boolean canSummon(ShenronBossEntity boss){
@@ -64,10 +65,10 @@ public final class ShenronWardenSummon {
     }
     public static boolean summon(ShenronBossEntity boss){
         if(!(boss.level() instanceof ServerLevel level)||!canSummon(boss))return false;
-        List<Warden> group=new ArrayList<>(8);
+        List<WardenMinionEntity> group=new ArrayList<>(8);
         // Prepare all eight before adding any; abort rather than putting a Warden inside terrain.
         for(int slot=0;slot<8;slot++){
-            Warden w=ModEntities.WARDEN_MINION.get().create(level);if(w==null)return false;
+            WardenMinionEntity w=ModEntities.WARDEN_MINION.get().create(level);if(w==null)return false;
             boolean placed=false;
             for(int attempt=0;attempt<48&&!placed;attempt++){
                 double a=slot*Math.PI/4+attempt*.37,r=6+(attempt%4)*2;
@@ -88,7 +89,7 @@ public final class ShenronWardenSummon {
             }
             if(!placed)return false;
             w.getPersistentData().putBoolean(MARK,true);
-            ((ShenronWardenAccess)w).shenron$setSummoned(true);
+            ((ShenronWardenAccess)(Warden)w).shenron$setSummoned(true);
             w.getPersistentData().putUUID(OWNER,boss.getUUID());
             w.getPersistentData().putInt("ShenronSovereignRole",slot);
             w.getPersistentData().putLong(EXPIRES,level.getGameTime()+GROUP_LIFETIME_TICKS);
@@ -103,14 +104,12 @@ public final class ShenronWardenSummon {
         List<Warden> added=new ArrayList<>(8);
         for(Warden w:group){if(!level.addFreshEntity(AltarEncounter.inherit(boss, w))){for(Warden previous:added)previous.discard();return false;}added.add(w);}
         boss.getPersistentData().putLong(GROUP_UNTIL,level.getGameTime()+GROUP_LIFETIME_TICKS);
-        for(Warden w:group){
-            ArenaResonance.clusterImpact(boss, ArenaResonanceProfile.WARDEN_SUMMON, w.position());
+        for(WardenMinionEntity w:group){
             Player target=nearest(level,w);
             if(target!=null){w.increaseAngerAt(target,150,false);w.setAttackTarget(target);}
             w.setPose(Pose.EMERGING);
-            w.getBrain().setMemoryWithExpiry(MemoryModuleType.IS_EMERGING,Unit.INSTANCE,134L);
-            level.sendParticles(ParticleTypes.SOUL,w.getX(),w.getY()+1,w.getZ(),24,.7,1,.7,.045);
-            level.sendParticles(ParticleTypes.REVERSE_PORTAL,w.getX(),w.getY()+1,w.getZ(),24,.8,1,.8,.06);
+            w.getBrain().setMemoryWithExpiry(MemoryModuleType.IS_EMERGING,Unit.INSTANCE,EMERGENCE_TICKS);
+            w.openSummoningPortal(level);
         }
         level.playSound(null,boss.blockPosition(),SoundEvents.WARDEN_EMERGE,SoundSource.HOSTILE,2F,.8F);
         return true;
@@ -133,6 +132,7 @@ public final class ShenronWardenSummon {
         Entity found=data.hasUUID(OWNER)?level.getEntity(data.getUUID(OWNER)):null;
         if(!(found instanceof ShenronBossEntity owner)||!TemporalValid(owner)
                 ||level.getGameTime()>=data.getLong(EXPIRES)){
+            if (!w.isRemoved()) WardenSummonVisualPacket.publish(level, w, WardenSummonVisualPacket.Stage.DISSOLVE, w.position());
             w.discard();
             return;
         }
@@ -144,6 +144,19 @@ public final class ShenronWardenSummon {
         w.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
         Player next=nearest(level,w);
         if(next!=null){w.increaseAngerAt(next,150,false);w.setAttackTarget(next);}
+    }
+
+    @SubscribeEvent
+    public static void killed(EntityLeaveLevelEvent event) {
+        if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof Warden w
+                && w.getRemovalReason() == Entity.RemovalReason.KILLED && marked(w))
+            WardenSummonVisualPacket.publish(level, w, WardenSummonVisualPacket.Stage.DISSOLVE, w.position());
+    }
+
+    @SubscribeEvent
+    public static void startTracking(PlayerEvent.StartTracking event) {
+        if (event.getEntity() instanceof ServerPlayer player && event.getTarget() instanceof WardenMinionEntity w)
+            w.sendSummoningPortal(player);
     }
     @SubscribeEvent(priority=EventPriority.HIGHEST)
     public static void damage(LivingIncomingDamageEvent event){

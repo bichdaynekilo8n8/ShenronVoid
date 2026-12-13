@@ -38,21 +38,27 @@ public final class Phase1GameTests {
         }
         var fighter=boss(h,Vec3.atBottomCenterOf(at),true);fighter.setYRot(0);fighter.setTarget(a);
         h.assertTrue(fighter.isValidCombatTarget(a)&&fighter.isValidCombatTarget(b),"two online player identities are valid");
-        slash(fighter);
-        h.runAfterDelay(4,()->fighter.setTarget(b));
-        h.runAfterDelay(12,()->{
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(fighter.tickCount > 0, "Forced test chunk is ticking"))
+        .thenExecute(() -> {
+            slash(fighter);
+            h.assertTrue(fighter.isBasicAttackMovementLocked(), "Fixture commits to the first target");
+        })
+        .thenExecuteAfter(4, () -> fighter.setTarget(b))
+        .thenExecuteAfter(8, () -> {
             h.assertTrue(!fighter.isBasicAttackMovementLocked()&&fighter.getPhase1CommittedAim()==null,
-                    "target swap interrupts committed attack without redirecting it to another player");
+                    "target swap interrupts committed attack without redirecting it to another player"
+                            + " (boss tick=" + fighter.tickCount + ", current target=" + fighter.getTarget()
+                            + ", committed aim=" + fighter.getPhase1CommittedAim() + ")");
             h.assertTrue(fighter.getTarget()==b,"new player target accepted");
             online.remove(a.getUUID());fighter.setTarget(a);
             h.assertTrue(!fighter.isValidCombatTarget(a),"disconnected player instance invalidated");
-        });
-        h.runAfterDelay(35,()->{
+        })
+        .thenExecuteAfter(23, () -> {
             h.assertTrue(fighter.getTarget()!=a,"AI releases disconnected player");
             fighter.discard();online.remove(a.getUUID());online.remove(b.getUUID());
             level.removePlayerImmediately(a,Entity.RemovalReason.DISCARDED);level.removePlayerImmediately(b,Entity.RemovalReason.DISCARDED);
-            System.out.println("PHASE1_MULTIPLAYER_PASS online=2 targetSwap=true disconnect=true");h.succeed();
-        });
+            System.out.println("PHASE1_MULTIPLAYER_PASS online=2 targetSwap=true disconnect=true");
+        }).thenSucceed();
     }
     private static void hp(ShenronBossEntity b,float hp){
         try{var m=ShenronBossEntity.class.getDeclaredMethod("setHealthFromBossLogic",float.class);m.setAccessible(true);m.invoke(b,hp);}
@@ -218,6 +224,8 @@ public final class Phase1GameTests {
         });
         h.runAfterDelay(10, () -> h.assertTrue(ShenronPhase1ProjectileSystem.formationProjectileCount(first) == 0,
                 "No projectile leaves before the animation release"));
+        h.runAfterDelay(16, () -> h.assertTrue(ShenronPhase1ProjectileSystem.formationProjectileCount(first) == 1,
+                "Moving-target cast releases a single bullet"));
         h.runAfterDelay(40, () -> {
             h.assertTrue(Math.abs(runner.getHealth() - 9796) < .001,
                     "Steady lateral target takes one magic hit: " + runner.getHealth());
@@ -253,6 +261,175 @@ public final class Phase1GameTests {
         projectiles.clear(caster);
         for (Entity entity : List.of(caster, pig, sniffer)) entity.discard();
         h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "void_bullet", timeoutTicks = 80)
+    public static void projectileFinishersInEveryCombatPhase(GameTestHelper h) throws ReflectiveOperationException {
+        var level = h.getLevel();
+        BlockPos at = h.absolutePos(new BlockPos(380, 100, 3));
+        platform(h, at, 33);
+        Class<?> attackType = Class.forName(ShenronBossEntity.class.getName() + "$AttackType");
+        var start = ShenronBossEntity.class.getDeclaredMethod("startAttack", attackType, boolean.class);
+        start.setAccessible(true);
+        List<ShenronBossEntity> casters = new ArrayList<>();
+        List<Pig> targets = new ArrayList<>();
+        int[] phases = {1, 2, 3, 5};
+        for (int i = 0; i < phases.length; i++) {
+            int phase = phases[i];
+            for (int variant = 0; variant < 4; variant++) {
+                Vec3 origin = Vec3.atBottomCenterOf(at).add(variant * 14 - 21, 0, i * 15 - 24);
+                // Each row shoots along Z, with targets clear of the next lane.
+                var target = pig(h, origin.add(0, 0, 10));
+                target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200);
+                target.setHealth(200);
+                var caster = ModEntities.SHENRON.get().create(level);
+                caster.setPos(origin);
+                h.assertTrue(caster.configurePhaseForCommand(phase, target), "Fixture enters Phase " + phase);
+                caster.getAttribute(Attributes.SCALE).setBaseValue(1 + i * .25);
+                caster.setYRot(0);
+                caster.yBodyRot = 0;
+                caster.setNoAi(true);
+                caster.setNoGravity(true);
+                level.addFreshEntity(caster);
+                if (variant == 0) {
+                    h.assertTrue(com.bich.shenron.command.ForceSkillTest.start(
+                            level.getServer().createCommandSourceStack().withLevel(level).withPermission(4),
+                            caster, "VOID_PULSE"), "Force-test starts in Phase " + phase);
+                    h.assertTrue((caster.isPhase1() ? 1 : caster.getCombatPhase()) == phase,
+                            "Force-test preserves Phase " + phase);
+                } else {
+                    String name = variant == 1 ? "VOID_PULSE" : "ABYSS_STRIKE";
+                    Object attack = Arrays.stream(attackType.getEnumConstants())
+                            .filter(value -> value.toString().equals(name)).findFirst().orElseThrow();
+                    start.invoke(caster, attack, variant % 2 == 1);
+                }
+                casters.add(caster);
+                targets.add(target);
+            }
+        }
+        h.runAfterDelay(12, () -> {
+            for (var target : targets) h.assertTrue(target.getHealth() == 200, "No damage before release");
+        });
+        h.runAfterDelay(15, () -> {
+            for (int i = 0; i < casters.size(); i++) {
+                h.assertTrue(ShenronPhase1ProjectileSystem.formationProjectileCount(casters.get(i)) > 0,
+                        "Projectile in flight: Phase " + phases[i / 4] + ", variant " + i % 4);
+                h.assertTrue(targets.get(i).getHealth() == 200, "No direct damage at the release frame");
+            }
+        });
+        h.runAfterDelay(58, () -> {
+            for (int i = 0; i < casters.size(); i++) {
+                var caster = casters.get(i);
+                var target = targets.get(i);
+                float hp = target.getHealth();
+                if (i % 4 < 2) h.assertTrue(Math.abs(hp - 192) < .001, "Pulse hits exactly once: " + hp);
+                else h.assertTrue(hp < 200, "Abyss Strike hits after release: " + hp);
+                h.assertTrue(ShenronPhase1ProjectileSystem.formationProjectileCount(caster) == 0,
+                        "Projectile lifetime ends");
+                com.bich.shenron.command.ForceSkillTest.finish(caster.getUUID());
+                caster.discard();
+                target.discard();
+            }
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "void_bullet_network", timeoutTicks = 60)
+    public static void voidBulletSynchronizesTwoObservers(GameTestHelper h) throws ReflectiveOperationException {
+        var level = h.getLevel();
+        BlockPos at = h.absolutePos(new BlockPos(420, 100, 3));
+        platform(h, at, 12);
+        Vec3 origin = Vec3.atBottomCenterOf(at);
+        var caster = boss(h, origin, true);
+        var target = pig(h, origin.add(0, 0, 8));
+        var clock = ModEntities.SHENRON.get().create(level);
+        clock.setPos(origin.add(0, 0, -6));
+        clock.configurePhaseForCommand(5, null);
+        clock.setNoAi(true);
+        level.addFreshEntity(clock);
+        h.assertTrue(com.bich.shenron.temporal.TemporalDominion.begin(clock), "Temporal field starts");
+        List<BulletReceipt> firstPackets = new ArrayList<>();
+        List<BulletReceipt> secondPackets = new ArrayList<>();
+        var field = net.minecraft.server.players.PlayerList.class.getDeclaredField("players");
+        field.setAccessible(true);
+        @SuppressWarnings("unchecked") var online = (List<net.minecraft.server.level.ServerPlayer>)
+                field.get(level.getServer().getPlayerList());
+        var first = bulletObserver(h, "PulseObserverA", origin.add(-6, 0, 0), firstPackets);
+        var second = bulletObserver(h, "PulseObserverB", origin.add(6, 0, 0), secondPackets);
+        online.add(first);
+        online.add(second);
+        caster.setTarget(target);
+        h.assertTrue(caster.forceSkillForCommand("VOID_PULSE"), "Native projectile cast starts with two viewers");
+        h.runAfterDelay(52, () -> {
+            var firstShot = firstPackets.stream().filter(receipt -> receipt.packet().owner() == caster.getId()).toList();
+            var secondShot = secondPackets.stream().filter(receipt -> receipt.packet().owner() == caster.getId()).toList();
+            try {
+                h.assertTrue(firstShot.equals(secondShot) && firstShot.size() >= 3,
+                        "Both viewers receive identical flight and impact segments: " + firstShot.size()
+                                + " / " + secondShot.size());
+                h.assertTrue(firstShot.getFirst().packet().age() == 0
+                                && firstShot.getLast().packet().stage() == VoidBulletPacket.Stage.IMPACT,
+                        "Observers receive spawn before terminal contact");
+                for (int i = 1; i < firstShot.size(); i++) {
+                    BulletReceipt current = firstShot.get(i);
+                    BulletReceipt previous = firstShot.get(i - 1);
+                    h.assertTrue(current.packet().from().equals(previous.packet().to()),
+                            "The authoritative segments join, including on impact");
+                    if (i > 1) h.assertTrue(current.tick() - previous.tick() == 2,
+                            "Temporal field advances flight segments on alternating ticks");
+                }
+            } finally {
+                caster.discard();
+                target.discard();
+                clock.discard();
+                online.remove(first);
+                online.remove(second);
+            }
+            h.succeed();
+        });
+    }
+
+    private record BulletReceipt(VoidBulletPacket packet, long tick) {}
+
+    @GameTest(template = "empty", batch = "void_bullet")
+    public static void obstructedVoidPulseCancelsAtRelease(GameTestHelper h) {
+        BlockPos at = h.absolutePos(new BlockPos(460, 100, 3));
+        platform(h, at, 12);
+        Vec3 origin = Vec3.atBottomCenterOf(at);
+        var caster = boss(h, origin, true);
+        var target = pig(h, origin.add(0, 0, 8));
+        caster.setTarget(target);
+        h.assertTrue(caster.forceSkillForCommand("VOID_PULSE"), "Clear muzzle allows windup");
+        h.runAfterDelay(8, () -> h.getLevel().setBlock(at.offset(0, 1, 1), Blocks.OBSIDIAN.defaultBlockState(), 3));
+        h.runAfterDelay(16, () -> {
+            h.assertTrue(!caster.isBasicAttackMovementLocked(), "Obstructed release cancels the remaining animation lock");
+            h.assertTrue(ShenronPhase1ProjectileSystem.formationProjectileCount(caster) == 0
+                    && target.getHealth() == 10000, "Invalid muzzle produces no projectile or direct damage");
+            caster.discard();
+            target.discard();
+            h.succeed();
+        });
+    }
+
+    private static net.minecraft.server.level.ServerPlayer bulletObserver(GameTestHelper h, String name, Vec3 position,
+                                                                         List<BulletReceipt> packets) {
+        var level = h.getLevel();
+        var profile = new com.mojang.authlib.GameProfile(UUID.randomUUID(), name);
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(profile, false);
+        var player = new net.minecraft.server.level.ServerPlayer(level.getServer(), level, profile, cookie.clientInformation());
+        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        new io.netty.channel.embedded.EmbeddedChannel(connection);
+        player.connection = new net.minecraft.server.network.ServerGamePacketListenerImpl(
+                level.getServer(), connection, player, cookie) {
+            @Override
+            public void send(net.minecraft.network.protocol.Packet<?> packet,
+                             net.minecraft.network.PacketSendListener listener) {
+                if (packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket custom
+                        && custom.payload() instanceof VoidBulletPacket bullet) packets.add(new BulletReceipt(bullet, level.getGameTime()));
+            }
+        };
+        player.setPos(position);
+        return player;
     }
 
     @GameTest(template="empty",timeoutTicks=1000)

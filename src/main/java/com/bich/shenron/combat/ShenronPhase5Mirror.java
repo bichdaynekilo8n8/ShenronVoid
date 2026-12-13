@@ -9,7 +9,6 @@ import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ai.ShenronPhase2CombatGoal;
 import com.bich.shenron.registry.ModEntities;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -79,12 +78,7 @@ public final class ShenronPhase5Mirror {
         CompoundTag state = original.getPersistentData();
         state.putUUID(ACTIVE, mirror.getUUID());
         state.putLong(UNTIL, until);
-        level.sendParticles(ParticleTypes.REVERSE_PORTAL,
-                mirror.getX(), mirror.getY() + 1.5D, mirror.getZ(),
-                68, 0.9D, 1.35D, 0.9D, 0.08D);
-        level.sendParticles(ParticleTypes.FLASH,
-                mirror.getX(), mirror.getY() + 1.3D, mirror.getZ(),
-                1, 0.0D, 0.0D, 0.0D, 0.0D);
+        Phase5MirrorVisualPacket.emit(mirror, Phase5MirrorVisualPacket.Stage.ARRIVAL, level.getGameTime());
         level.playSound(null, mirror.blockPosition(), SoundEvents.ENDERMAN_TELEPORT,
                 SoundSource.HOSTILE, 1.5F, 0.65F);
         return true;
