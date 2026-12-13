@@ -99,6 +99,12 @@ public final class ShenronMod {
         modEventBus.addListener(com.bich.shenron.combat.LindverAirSlashPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.LindverShadowChainPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.LindverDragonVolleyPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.LindverDiveSlamPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.LindverClawFrenzyPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.LindverShadowTrapPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.LindverHomingBarragePacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.LindverImpalePacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.LindverAerialAssaultPacket::register);
         modEventBus.addListener(AbsoluteCommandPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.AbsoluteCommandVisualPacket::register);
         modEventBus.addListener(RealityInversionPacket::register);

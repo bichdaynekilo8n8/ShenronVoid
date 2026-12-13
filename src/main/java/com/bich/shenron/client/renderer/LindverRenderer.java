@@ -18,6 +18,9 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
     private final com.bich.shenron.client.renderer.layer.DeferredBoneRender invocationDeferred=new com.bich.shenron.client.renderer.layer.DeferredBoneRender();
     private final com.bich.shenron.client.renderer.layer.InvocationAnchorLayer<LindverEntity> invocationAnchors;
     private final ShadowChainHandLayer<LindverEntity> chainHand = new ShadowChainHandLayer<>(this);
+    private final LindverPowerAuraLayer powerAura = new LindverPowerAuraLayer(this);
+    private final LindverClawTrailLayer clawTrail = new LindverClawTrailLayer(this);
+    private final LindverImpaleLayer impaleTrail = new LindverImpaleLayer(this);
     private final LindverPhantomLayer phantom = new LindverPhantomLayer(this, invocationDeferred);
     public LindverRenderer(EntityRendererProvider.Context context) {
         super(context, new LindverGeoModel());
@@ -26,6 +29,9 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
         this.addRenderLayer(new com.bich.shenron.client.renderer.layer.LindverFarewellLayer(this));
         addRenderLayer(chainHand);
         addRenderLayer(phantom);
+        addRenderLayer(powerAura);
+        addRenderLayer(clawTrail);
+        addRenderLayer(impaleTrail);
     }
 
     @Override
@@ -85,6 +91,7 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
             MultiBufferSource buffers,
             int packedLight
     ) {
+        LindverHomingOrbRenderer.observeCharge(entity, partialTick);
         boolean abyssalPhantom = LindverPhantomRenderer.applies(entity);
         if (entity.isPhaseFiveShadow() && !abyssalPhantom) buffers = ShadowOpacity.translucent(buffers);
         float progress = entity.getSummonProgress(partialTick);
@@ -102,6 +109,11 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
         poseStack.pushPose();
         phantom.begin(entity, partialTick, poseStack);
         chainHand.begin(entity, partialTick, poseStack, entity.getEarlySkillPose() == LindverEarlySkillRules.POSE_SHADOW_CHAIN);
+        var aura = LindverPowerAuraRenderer.visibleAura(entity);
+        boolean aerial = LindverAerialAssaultRenderer.collectWings(entity);
+        powerAura.begin(entity, poseStack, aura != null || aerial);
+        clawTrail.begin(entity, partialTick, poseStack);
+        impaleTrail.begin(entity, partialTick, poseStack);
 
         poseStack.scale(scale, scale, scale);
 
@@ -118,8 +130,13 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
                 packedLight
         );
         phantom.finish();
-        } catch(RuntimeException|Error error){invocationDeferred.discard();throw error;}
-        finally{poseStack.popPose();}
+        clawTrail.finish(partialTick);
+        } catch(RuntimeException|Error error){invocationDeferred.discard();powerAura.take();clawTrail.reset();throw error;}
+        finally{impaleTrail.reset();poseStack.popPose();}
+        var wingJoints = powerAura.take();
+        if (aura != null) LindverPowerAuraRenderer.collect(entity, aura, partialTick, wingJoints);
+        if (aerial && wingJoints != null)
+            LindverAerialAssaultRenderer.wings(entity, partialTick, aura == null ? wingJoints : wingJoints.clone());
         if (ShaderPackState.shadowPass()) {
             invocationDeferred.discard();
             return;
@@ -152,6 +169,7 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
         return (entity.getUltimateLaserPhase() != 0
                 && frustum.isVisible(LindverUltimateLaserRenderer.bounds(entity)))
                 || super.shouldRender(entity, frustum, cameraX, cameraY, cameraZ)
+                || LindverPowerAuraRenderer.waveVisible(entity, frustum, cameraX, cameraY, cameraZ)
                 || frustum.isVisible(entity.getBoundingBox().inflate(4.0D, 2.0D, 4.0D));
     }
 }

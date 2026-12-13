@@ -1363,7 +1363,6 @@ public final class LindverCombatController {
         data.putLong(MID_CAST_DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(lindver) + 76L);
         data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
         data.putInt(ATTACK_MODE_TAG, ATTACK_DIVE_SLAM);
-        ArenaResonance.begin(lindver, ArenaResonanceProfile.LINDVER_DIVE_SLAM, target.position());
         data.putDouble(ATTACK_TIME_TAG, 0.0D);
         data.putFloat(ATTACK_FACING_TAG,
                 lindver.getYRot());
@@ -1379,7 +1378,6 @@ public final class LindverCombatController {
         data.putLong(MID_CAST_DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(lindver) + 105L);
         data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
         data.putInt(ATTACK_MODE_TAG, ATTACK_CLAW_FRENZY);
-        ArenaResonance.begin(lindver, ArenaResonanceProfile.LINDVER_CLAW_FRENZY, target.position());
         data.putDouble(ATTACK_TIME_TAG, 0.0D);
         data.putFloat(ATTACK_FACING_TAG,
                 lindver.getYRot());
@@ -1412,7 +1410,6 @@ public final class LindverCombatController {
         data.putLong(LATE_CAST_DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(lindver) + 146L);
         data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
         data.putInt(ATTACK_MODE_TAG, ATTACK_HOMING_BARRAGE);
-        ArenaResonance.begin(lindver, ArenaResonanceProfile.LINDVER_HOMING_BARRAGE, target.position());
         data.putDouble(ATTACK_TIME_TAG, 0.0D);
         data.putFloat(ATTACK_FACING_TAG,
                 LindverTacticalAI.aimAt(lindver, target, 1.5D, true));
@@ -1429,7 +1426,6 @@ public final class LindverCombatController {
         data.putLong(LATE_CAST_DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(lindver) + 108L);
         data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
         data.putInt(ATTACK_MODE_TAG, ATTACK_IMPALE);
-        ArenaResonance.begin(lindver, ArenaResonanceProfile.LINDVER_IMPALE, target.position());
         data.putDouble(ATTACK_TIME_TAG, 0.0D);
         data.putFloat(ATTACK_FACING_TAG,
                 LindverTacticalAI.aimAt(lindver, target, 0.0D, false));
@@ -1446,7 +1442,6 @@ public final class LindverCombatController {
         data.putLong(LATE_CAST_DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(caster) + 840L);
         data.putUUID(ATTACK_VICTIM_TAG, target.getUUID());
         data.putInt(ATTACK_MODE_TAG, ATTACK_AERIAL_ASSAULT);
-        ArenaResonance.begin(caster, ArenaResonanceProfile.LINDVER_AERIAL_ASSAULT, target.position());
         data.putDouble(ATTACK_TIME_TAG, 0.0D);
         data.putDouble(SPEAR_CHARGE_TAG, 0.0D);
     }

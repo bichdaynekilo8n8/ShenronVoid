@@ -3,8 +3,6 @@ package com.bich.shenron.combat;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.registry.ModDamageTypes;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -15,7 +13,6 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
 /**
  * Skill 8 (AI weight 300), exclusively available below 30% effective HP:
@@ -49,11 +46,6 @@ public final class LindverClawFrenzySystem {
     private static final String LAND_Y = "ShenronVoidLindverClawLandY";
     private static final String LAND_Z = "ShenronVoidLindverClawLandZ";
     private static final String POUNCE_HEIGHT = "ShenronVoidLindverClawPounceHeight";
-
-    private static final DustParticleOptions VOID_CLAW = new DustParticleOptions(
-            new Vector3f(0.70F, 0.09F, 0.85F), 1.45F);
-    private static final DustParticleOptions CLAW_EDGE = new DustParticleOptions(
-            new Vector3f(0.95F, 0.70F, 1.0F), 1.05F);
 
     private LindverClawFrenzySystem() { }
 
@@ -144,21 +136,21 @@ public final class LindverClawFrenzySystem {
         }
         if(crossed(previous,elapsed,LUNGE_END))LindverCombatController.recordNativeRelease(caster,8);
         if (crossed(previous, elapsed, LUNGE_END))
-            clawHit(level, caster, target, 1, 10.0D, 0.0D);
+            strike(level, caster, target, 1, 10.0D, 0.0D);
 
         if (crossed(previous, elapsed, SECOND_START)) {
             caster.setClawStage(2);
             caster.setMidSkillPose(LindverMidSkillRules.CLAW_TWO);
         }
         if (crossed(previous, elapsed, SECOND_HIT))
-            clawHit(level, caster, target, 2, 8.0D, 0.0D);
+            strike(level, caster, target, 2, 8.0D, 0.0D);
 
         if (crossed(previous, elapsed, THIRD_START)) {
             caster.setClawStage(3);
             caster.setMidSkillPose(LindverMidSkillRules.CLAW_THREE);
         }
         if (crossed(previous, elapsed, THIRD_HIT))
-            clawHit(level, caster, target, 3, 12.0D, 0.0D);
+            strike(level, caster, target, 3, 12.0D, 0.0D);
 
         if (crossed(previous, elapsed, POUNCE_START)) {
             caster.setClawStage(4);
@@ -185,36 +177,34 @@ public final class LindverClawFrenzySystem {
             caster.setNoGravity(false);
             caster.fallDistance = 0.0F;
             caster.setMidSkillPose(LindverMidSkillRules.CLAW_LAND);
-            clawHit(level, caster, target, 4, 24.0D, 0.05D);
-            level.sendParticles(ParticleTypes.EXPLOSION, land.x, land.y + 0.15D,
-                    land.z, 6, 0.7D, 0.18D, 0.7D, 0.01D);
-            level.sendParticles(CLAW_EDGE, land.x, land.y + 0.28D,
-                    land.z, 53, 1.9D, 0.25D, 1.9D, 0.07D);
-            level.sendParticles(ParticleTypes.CLOUD, land.x, land.y + 0.25D,
-                    land.z, 31, 1.8D, 0.22D, 1.8D, 0.1D);
+            strike(level, caster, target, 4, 24.0D, 0.05D);
             level.playSound(null, land.x, land.y, land.z,
                     SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 1.3F, 0.85F);
         }
 
         caster.setDeltaMovement(Vec3.ZERO);
-        if (caster.tickCount % 3 == 0) emitClawAura(level, caster, elapsed);
     }
 
     private static boolean crossed(double previous, double elapsed, double threshold) {
         return LindverMidSkillRules.crossed(previous, elapsed, threshold);
     }
 
-    /** Every strike has its own real hit test and separate Void damage event. */
-    private static void clawHit(ServerLevel level, LindverEntity caster,
-                                LivingEntity target, int stage, double base,
-                                double missingHpRatio) {
-        if (!LindverTacticalAI.isEnemy(level, caster, target)) return;
+    private static void strike(ServerLevel level, LindverEntity caster, LivingEntity target, int stage,
+                               double base, double missingHpRatio) {
         double maxReach = stage == 4 ? POUNCE_REACH : CLAW_REACH;
+        Vec3 contact = clawHit(level, caster, target, stage, base, missingHpRatio, maxReach);
+        LindverClawFrenzyPacket.strike(level, caster, stage, maxReach, contact);
+    }
+
+    /** Every strike has its own real hit test and separate Void damage event. */
+    private static Vec3 clawHit(ServerLevel level, LindverEntity caster, LivingEntity target, int stage,
+                                double base, double missingHpRatio, double maxReach) {
+        if (!LindverTacticalAI.isEnemy(level, caster, target)) return null;
         Vec3 from = caster.position();
         Vec3 offset = target.position().subtract(from);
         if (offset.horizontalDistanceSqr() > maxReach * maxReach
                 || target.getBoundingBox().maxY < caster.getY() - 0.55D
-                || target.getBoundingBox().minY > caster.getY() + 3.2D) return;
+                || target.getBoundingBox().minY > caster.getY() + 3.2D) return null;
 
         if (stage < 4) {
             // Fixed facing from the initial cast. Swipe 1/2 and the thrust
@@ -224,13 +214,13 @@ public final class LindverClawFrenzySystem {
                 float yaw = caster.getYRot();
                 double rad = Math.toRadians(yaw);
                 Vec3 forward = new Vec3(-Math.sin(rad), 0.0D, Math.cos(rad));
-                if (forward.dot(flat.normalize()) < 0.22D) return;
+                if (forward.dot(flat.normalize()) < 0.22D) return null;
             }
         }
         Vec3 eye = caster.position().add(0.0D, caster.getEyeHeight() * 0.86D, 0.0D);
         if (level.clip(new ClipContext(eye, target.getBoundingBox().getCenter(),
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster))
-                .getType() != HitResult.Type.MISS) return;
+                .getType() != HitResult.Type.MISS) return null;
 
         double missing = Math.max(0.0D, target.getMaxHealth() - target.getHealth());
         float damage = (float) Math.min(Float.MAX_VALUE, base + missingHpRatio * missing);
@@ -243,38 +233,17 @@ public final class LindverClawFrenzySystem {
         } finally {
             target.invulnerableTime = Math.max(oldFrames, target.invulnerableTime);
         }
-        if (!landed) return;
+        if (!landed) return null;
         CompoundTag data = caster.getPersistentData();
         if (!data.getBoolean(REWARDED)) {
             data.putBoolean(REWARDED, true);
             LindverRageSystem.onSkillHit(caster);
         }
         Vec3 at = target.getBoundingBox().getCenter();
-        level.sendParticles(stage == 4 ? ParticleTypes.EXPLOSION : ParticleTypes.ENCHANTED_HIT,
-                at.x, at.y, at.z, stage == 4 ? 5 : 20,
-                0.4D, 0.45D, 0.4D, 0.07D);
-        level.sendParticles(VOID_CLAW, at.x, at.y, at.z,
-                22, 0.4D, 0.55D, 0.4D, 0.055D);
         level.playSound(null, at.x, at.y, at.z,
                 SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.HOSTILE,
                 1.1F, 1.12F - stage * 0.12F);
-    }
-
-    /** Visual wraps the LEFT wrist rather than hovering in front of the face. */
-    private static void emitClawAura(ServerLevel level, LindverEntity caster,
-                                     double elapsed) {
-        double rad = Math.toRadians(caster.getYRot());
-        Vec3 left = new Vec3(-Math.cos(rad), 0.0D, -Math.sin(rad));
-        Vec3 forward = new Vec3(-Math.sin(rad), 0.0D, Math.cos(rad));
-        Vec3 wrist = caster.position().add(left.scale(0.80D))
-                .add(forward.scale(0.25D)).add(0.0D, 1.6D, 0.0D);
-        double spread = elapsed >= POUNCE_START ? 0.65D : 0.44D;
-        level.sendParticles(VOID_CLAW, wrist.x, wrist.y, wrist.z,
-                8, spread, 0.40D, spread, 0.028D);
-        level.sendParticles(ParticleTypes.REVERSE_PORTAL, wrist.x, wrist.y, wrist.z,
-                3, spread, 0.34D, spread, 0.015D);
-        level.sendParticles(CLAW_EDGE, wrist.x, wrist.y, wrist.z,
-                3, spread * 0.65D, 0.30D, spread * 0.65D, 0.01D);
+        return at;
     }
 
     private static AttackPlan prepare(ServerLevel level, LindverEntity caster, LivingEntity target) {

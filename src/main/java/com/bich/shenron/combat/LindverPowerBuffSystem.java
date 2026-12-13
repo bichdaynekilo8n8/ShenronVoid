@@ -1,12 +1,8 @@
 package com.bich.shenron.combat;
 
-import com.bich.shenron.world.altar.ArenaResonance;
-import com.bich.shenron.world.altar.ArenaResonanceProfile;
-
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.LindverEntity;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
+import com.bich.shenron.temporal.TemporalEntityTime;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -15,9 +11,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
-import org.joml.Vector3f;
 
 /**
  * Lindver Skill 1: 300 AI selection points, +300% ALL outgoing damage for 10s.
@@ -33,14 +29,11 @@ public final class LindverPowerBuffSystem {
     public static final int SKILL_ONE_WEIGHT = 300;
     public static final int BUFF_DURATION_TICKS = 200;
     public static final double TOTAL_DAMAGE_MULTIPLIER = 4.0D;
+    public static final int AURA_BURST_TICK = 8, AURA_FADE_TICKS = 16;
 
     private static final String POSE_END_TAG = "ShenronVoidLindverPowerPoseUntil";
     private static final String BUFF_END_TAG = "ShenronVoidLindverPowerBuffUntil";
     private static final String BUFF_START_TAG = "ShenronVoidLindverPowerBuffStart";
-    private static final DustParticleOptions PURPLE_POWER =
-            new DustParticleOptions(new Vector3f(0.75F, 0.18F, 1.0F), 1.6F);
-    private static final DustParticleOptions GOLD_POWER =
-            new DustParticleOptions(new Vector3f(1.0F, 0.68F, 0.16F), 1.3F);
 
     private LindverPowerBuffSystem() {}
 
@@ -48,7 +41,7 @@ public final class LindverPowerBuffSystem {
         if (lindver == null || !lindver.isAlive() || lindver.isRemoved()) return false;
         CompoundTag data = lindver.getPersistentData();
         long until = data.getLong(BUFF_END_TAG);
-        long now = com.bich.shenron.temporal.TemporalEntityTime.time(lindver);
+        long now = TemporalEntityTime.time(lindver);
         return until > now && data.getLong(BUFF_START_TAG) <= now;
     }
 
@@ -64,24 +57,15 @@ public final class LindverPowerBuffSystem {
     public static boolean tryCast(ServerLevel level, LindverEntity lindver,
                                   LivingEntity target) {
         if (!com.bich.shenron.command.ForceSkillTest.active(lindver) && selectionWeight(level, lindver, target) <= 0) return false;
-        long now = com.bich.shenron.temporal.TemporalEntityTime.time(lindver);
+        long now = TemporalEntityTime.time(lindver);
         CompoundTag data = lindver.getPersistentData();
         data.putLong(BUFF_START_TAG, now);
         data.putLong(BUFF_END_TAG, now + BUFF_DURATION_TICKS);
         data.putLong(POSE_END_TAG, now + 12L);
+        lindver.setPowerAura(now, now + BUFF_DURATION_TICKS, null);
         // Upper-body-only pose: the instant buff does not cancel ground locomotion.
         lindver.setEarlySkillPose(LindverEarlySkillRules.POSE_POWER);
-        ArenaResonance.instant(lindver, ArenaResonanceProfile.LINDVER_POWER_BUFF, lindver.position());
         LindverRageSystem.onSkillCast(lindver); // Every skill cast earns +2 Rage.
-
-        double y = lindver.getY() + lindver.getBbHeight() * 0.55D;
-        level.sendParticles(PURPLE_POWER, lindver.getX(), y, lindver.getZ(),
-                42, 0.7D, 0.8D, 0.7D, 0.035D);
-        level.sendParticles(GOLD_POWER, lindver.getX(), y, lindver.getZ(),
-                24, 0.6D, 0.85D, 0.6D, 0.035D);
-        level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
-                lindver.getX(), y, lindver.getZ(), 18,
-                0.55D, 0.8D, 0.55D, 0.06D);
         level.playSound(null, lindver.getX(), lindver.getY(), lindver.getZ(),
                 SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 1.5F, 0.72F);
         return true;
@@ -107,41 +91,50 @@ public final class LindverPowerBuffSystem {
     }
 
     public static void clear(LindverEntity boss) {
-        boss.getPersistentData().remove(BUFF_START_TAG);
-        boss.getPersistentData().remove(BUFF_END_TAG);
-        boss.getPersistentData().remove(POSE_END_TAG);
+        CompoundTag data = boss.getPersistentData();
+        if (data.contains(BUFF_END_TAG) && !boss.level().isClientSide()) {
+            long start = data.getLong(BUFF_START_TAG);
+            long end = Math.min(data.getLong(BUFF_END_TAG), TemporalEntityTime.time(boss));
+            boss.setPowerAura(start, end, null);
+        }
+        data.remove(BUFF_START_TAG);
+        data.remove(BUFF_END_TAG);
+        data.remove(POSE_END_TAG);
         if (boss.getEarlySkillPose() == LindverEarlySkillRules.POSE_POWER)
             boss.setEarlySkillPose(LindverEarlySkillRules.POSE_NONE);
     }
 
-    /** Quiet, clearly visible violet-gold charge; no HUD or Rage bar added. */
+    @SubscribeEvent
+    public static void resumeVisual(EntityJoinLevelEvent event) {
+        if (event.getLevel() instanceof ServerLevel && event.getEntity() instanceof LindverEntity boss && isActive(boss)) {
+            CompoundTag data = boss.getPersistentData();
+            boss.setPowerAura(data.getLong(BUFF_START_TAG), data.getLong(BUFF_END_TAG), null);
+        }
+    }
+
     @SubscribeEvent
     public static void onLindverTick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof LindverEntity lindver)
-                || !(lindver.level() instanceof ServerLevel level)) return;
+                || !(lindver.level() instanceof ServerLevel)) return;
         CompoundTag data = lindver.getPersistentData();
         if (lindver.getEarlySkillPose() == LindverEarlySkillRules.POSE_POWER
-                && (com.bich.shenron.temporal.TemporalEntityTime.time(lindver) >= data.getLong(POSE_END_TAG)
+                && (TemporalEntityTime.time(lindver) >= data.getLong(POSE_END_TAG)
                     || !lindver.isAlive() || ShenronStunHandler.isStunned(lindver))) {
             lindver.setEarlySkillPose(LindverEarlySkillRules.POSE_NONE);
             data.remove(POSE_END_TAG);
         }
         if (!isActive(lindver)) {
             clear(lindver);
+            var aura = lindver.powerAura();
+            if (aura != null && TemporalEntityTime.time(lindver) >= aura.end() + AURA_FADE_TICKS)
+                lindver.clearPowerAura();
             return;
         }
-        if (lindver.tickCount % 5 != 0) return;
-        long age = com.bich.shenron.temporal.TemporalEntityTime.time(lindver) - lindver.getPersistentData().getLong(BUFF_START_TAG);
-        double baseY = lindver.getY() + lindver.getBbHeight() * 0.2D;
-        double radius = Math.max(0.65D, lindver.getBbWidth() * 0.85D);
-        for (int i = 0; i < 6; i++) {
-            double theta = age * 0.19D + i * Math.PI / 3.0D;
-            double x = lindver.getX() + Math.cos(theta) * radius;
-            double y = baseY + (age * 0.08D + i * 0.22D)
-                    % Math.max(0.5D, lindver.getBbHeight() * 0.75D);
-            double z = lindver.getZ() + Math.sin(theta) * radius;
-            level.sendParticles(i % 2 == 0 ? PURPLE_POWER : GOLD_POWER,
-                    x, y, z, 1, 0.05D, 0.05D, 0.05D, 0.0D);
+        long start = data.getLong(BUFF_START_TAG), age = TemporalEntityTime.time(lindver) - start;
+        if (age >= AURA_BURST_TICK && age <= AURA_BURST_TICK + 2) {
+            var aura = lindver.powerAura();
+            if (aura != null && aura.wave() == null)
+                lindver.setPowerAura(start, data.getLong(BUFF_END_TAG), lindver.position());
         }
     }
 }

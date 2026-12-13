@@ -1,12 +1,9 @@
 package com.bich.shenron.combat;
 
-import com.bich.shenron.world.altar.ArenaResonance;
-import com.bich.shenron.world.altar.ArenaResonanceProfile;
-
+import com.bich.shenron.combat.LindverAerialAssaultPacket.Frame;
+import com.bich.shenron.combat.LindverAerialAssaultPacket.Stage;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.registry.ModDamageTypes;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -17,7 +14,6 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -28,25 +24,29 @@ import java.util.UUID;
 public final class LindverAerialAssaultSystem {
     public static final int SELECTION_WEIGHT = 234;
     public static final double FINISH_TICK = 800.0D;
-    private static final DustParticleOptions AZURE = new DustParticleOptions(new Vector3f(0.18F,0.68F,1.0F),1.4F);
-    private static final DustParticleOptions PURPLE = new DustParticleOptions(new Vector3f(0.77F,0.22F,0.98F),1.65F);
+    public static final double BLAST_RADIUS = 2.35D;
+    private static final double ORB_SPEED = 1.42D;
     private static final Map<UUID,Flight> FLIGHTS = new HashMap<>();
     private LindverAerialAssaultSystem() {}
     private static final class Flight {
         final LindverEntity caster;
         final ServerLevel level;
         final long start;
+        final UUID visualId = UUID.randomUUID();
+        final ArrayList<Frame> cues = new ArrayList<>();
+        int nextOrb;
         long lastTick=Long.MIN_VALUE, shotPoseUntil;
         int ticks, dashTicks, blockedTicks;
         double maneuverTime, nextAction=38.0D, phase;
-        boolean scored, rageRewarded, landingAttempted;
+        boolean scored, rageRewarded, landingAttempted, landedVisual;
         Vec3 dashDestination=Vec3.ZERO, velocity=Vec3.ZERO, landing;
         final ArrayList<Orb> orbs=new ArrayList<>();
         Flight(LindverEntity caster,ServerLevel level) { this.caster=caster;this.level=level;this.start=com.bich.shenron.temporal.TemporalEntityTime.time(caster); }
     }
     private static final class Orb {
+        final int id;
         Vec3 pos; final Vec3 heading; int ticks;
-        Orb(Vec3 pos,Vec3 heading) { this.pos=pos;this.heading=heading; }
+        Orb(int id,Vec3 pos,Vec3 heading) { this.id=id;this.pos=pos;this.heading=heading; }
     }
     public static boolean isActive(LindverEntity caster) {
         if(caster==null)return false;
@@ -137,6 +137,11 @@ public final class LindverAerialAssaultSystem {
         float head=(float)Math.toDegrees(Math.atan2(-hx,hz));
         caster.setYHeadRot(caster.yBodyRot+Mth.clamp(Mth.wrapDegrees(head-caster.yBodyRot),-65,65));
         caster.setNoGravity(!(landing&&f.landing!=null&&caster.position().distanceToSqr(f.landing)<0.04D));
+        if (landing && !caster.isNoGravity() && !f.landedVisual) {
+            f.landedVisual = true;
+            Vec3 feet = caster.position();
+            f.cues.add(new Frame(0, Stage.LAND, feet, feet, new Vec3(0, 1, 0), 0, null));
+        }
         if(!landing||caster.isNoGravity())caster.setOnGround(false);
         caster.setDeltaMovement(Vec3.ZERO);caster.fallDistance=0;caster.getNavigation().stop();
         caster.setLateSkillPose(landing?LindverLateSkillRules.AERIAL_LAND:dashing?LindverLateSkillRules.AERIAL_DASH:
@@ -149,7 +154,7 @@ public final class LindverAerialAssaultSystem {
                 float damage=(float)Math.min(Float.MAX_VALUE,24.0D+target.getMaxHealth()*0.06D);
                 if(LindverCombatController.dealAttributedPhysicalDamage(caster,target,damage)) {
                     reward(caster,f);
-                    level.sendParticles(ParticleTypes.CRIT,center.x,center.y,center.z,28,.65,.65,.65,.16);
+                    f.cues.add(new Frame(-f.ticks - 1, Stage.DASH_HIT, from, center, actual.normalize(), 0, null));
                 }
             }
         }
@@ -163,7 +168,9 @@ public final class LindverAerialAssaultSystem {
                 Vec3 origin=caster.position().add(0,caster.getBbHeight()*.6D,0),aim=center.subtract(origin);
                 if(aim.lengthSqr()>1e-6D) {
                     caster.setLateSkillPose(LindverLateSkillRules.AERIAL_SHOT);
-                    f.orbs.add(new Orb(origin,aim.normalize()));f.shotPoseUntil=now+8;
+                    Orb orb = new Orb(++f.nextOrb, origin, aim.normalize());
+                    f.orbs.add(orb);f.shotPoseUntil=now+8;
+                    f.cues.add(new Frame(orb.id, Stage.LAUNCH, origin, origin, orb.heading, 0, null));
                     float shotYaw=(float)Math.toDegrees(Math.atan2(-aim.x,aim.z));
                     float yaw=Mth.approachDegrees(caster.getYRot(),shotYaw,(float)Math.min(42,18*acceleration));
                     caster.setYRot(yaw);caster.setYBodyRot(yaw);caster.setYHeadRot(yaw);
@@ -172,11 +179,7 @@ public final class LindverAerialAssaultSystem {
             }
         }
         tickOrbs(level,caster,f);
-        if(f.ticks%4==0) {
-            Vec3 p=caster.position().add(0,1,0);
-            level.sendParticles(PURPLE,p.x,p.y,p.z,6,.55,.4,.55,.03);
-            level.sendParticles(ParticleTypes.CLOUD,p.x,p.y,p.z,2,.3,.25,.3,.03);
-        }
+        LindverAerialAssaultPacket.publish(level, caster, f.visualId, f.cues);
     }
     private static Vec3 findLanding(ServerLevel level,LindverEntity caster) {
         for(double radius:new double[]{0,3,6})for(int i=0;i<(radius==0?1:8);i++) {
@@ -197,9 +200,13 @@ public final class LindverAerialAssaultSystem {
         Iterator<Orb> iterator=f.orbs.iterator();
         while(iterator.hasNext()) {
             if(!caster.isAlive()||caster.isRemoved()||!isActive(caster))return;
-            Orb orb=iterator.next();Vec3 start=orb.pos,end=start.add(orb.heading.scale(1.42D));
-            if(++orb.ticks>58||!LindverMidSkillSupport.loaded(level,new AABB(start,end).inflate(2.35D))) { iterator.remove();continue; }
-            HitResult wall=level.clip(new ClipContext(start,end,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,caster));
+            Orb orb=iterator.next();Vec3 start=orb.pos,end=start.add(orb.heading.scale(ORB_SPEED));
+            if(++orb.ticks>58||!LindverMidSkillSupport.loaded(level,new AABB(start,end).inflate(BLAST_RADIUS))) {
+                f.cues.add(new Frame(orb.id, Stage.CANCEL, start, start, orb.heading, 0, null));
+                iterator.remove();
+                continue;
+            }
+            var wall=level.clip(new ClipContext(start,end,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,caster));
             Vec3 stop=wall.getType()==HitResult.Type.MISS?end:wall.getLocation(),contact=null;
             double nearest=start.distanceToSqr(stop)+1e-6D;
             for(LivingEntity victim:level.getEntitiesOfClass(LivingEntity.class,new AABB(start,stop).inflate(.8D),
@@ -211,25 +218,27 @@ public final class LindverAerialAssaultSystem {
                 }
             }
             Vec3 visible=contact==null?stop:contact;
-            if(orb.ticks%2==0) {
-                level.sendParticles(AZURE,visible.x,visible.y,visible.z,5,.22,.22,.22,.035);
-                level.sendParticles(ParticleTypes.END_ROD,visible.x,visible.y,visible.z,2,.12,.12,.12,.015);
-            }
             if(contact!=null||wall.getType()!=HitResult.Type.MISS) {
-                explode(level,caster,f,visible.subtract(orb.heading.scale(.02D)));iterator.remove();
-            } else orb.pos=end;
+                Vec3 center = visible.subtract(orb.heading.scale(.02D));
+                f.cues.add(new Frame(orb.id, Stage.IMPACT, start, center, orb.heading,
+                        (float) ((orb.ticks - 1) * ORB_SPEED + start.distanceTo(visible)),
+                        contact == null ? wall.getDirection() : null));
+                iterator.remove();
+                explode(level,caster,f,center);
+            } else {
+                orb.pos=end;
+                if (orb.ticks == 1 || orb.ticks % 3 == 0)
+                    f.cues.add(new Frame(orb.id, Stage.FLIGHT, start, end, orb.heading, (float) (orb.ticks * ORB_SPEED), null));
+            }
         }
     }
     private static void explode(ServerLevel level,LindverEntity caster,Flight f,Vec3 center) {
-        ArenaResonance.impact(caster, ArenaResonanceProfile.LINDVER_AERIAL_ASSAULT, center);
-        level.sendParticles(ParticleTypes.EXPLOSION,center.x,center.y,center.z,3,.48,.48,.48,.03);
-        level.sendParticles(PURPLE,center.x,center.y,center.z,38,1.2,1.2,1.2,.06);
         level.playSound(null,center.x,center.y,center.z,SoundEvents.GENERIC_EXPLODE,SoundSource.HOSTILE,.85F,1.45F);
-        for(LivingEntity victim:level.getEntitiesOfClass(LivingEntity.class,new AABB(center,center).inflate(2.35D),
+        for(LivingEntity victim:level.getEntitiesOfClass(LivingEntity.class,new AABB(center,center).inflate(BLAST_RADIUS),
                 entity->LindverTacticalAI.isEnemy(level,caster,entity))) {
             AABB b=victim.getBoundingBox();
             Vec3 closest=new Vec3(Mth.clamp(center.x,b.minX,b.maxX),Mth.clamp(center.y,b.minY,b.maxY),Mth.clamp(center.z,b.minZ,b.maxZ));
-            if(closest.distanceToSqr(center)>2.35D*2.35D||!clearRay(level,caster,center,b.getCenter()))continue;
+            if(closest.distanceToSqr(center)>BLAST_RADIUS*BLAST_RADIUS||!clearRay(level,caster,center,b.getCenter()))continue;
             float magic=(float)Math.min(Float.MAX_VALUE,36.0D+victim.getMaxHealth()*0.02D);
             int frames=victim.invulnerableTime;boolean hit;
             try {
@@ -249,6 +258,9 @@ public final class LindverAerialAssaultSystem {
         boolean own=f!=null&&f.caster==caster;
         if(!own&&LindverCombatController.getCurrentSkillId(caster)!=12)return;
         if(own){FLIGHTS.remove(caster.getUUID());
+            for (Orb orb : f.orbs)
+                f.cues.add(new Frame(orb.id, Stage.CANCEL, orb.pos, orb.pos, orb.heading, 0, null));
+            LindverAerialAssaultPacket.publish(f.level, caster, f.visualId, f.cues);
             LindverCombatController.recordNativeOutcome(caster,12,caster.isAlive()&&!ShenronStunHandler.isStunned(caster)
                     &&com.bich.shenron.temporal.TemporalEntityTime.time(caster)-f.start>=LindverLateSkillRules.AERIAL_WORLD_TICKS);}
         caster.setDeltaMovement(Vec3.ZERO);caster.setNoGravity(false);caster.fallDistance=0;

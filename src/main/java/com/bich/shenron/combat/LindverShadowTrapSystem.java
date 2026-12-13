@@ -1,16 +1,11 @@
 package com.bich.shenron.combat;
 
-import com.bich.shenron.world.altar.ArenaResonance;
-import com.bich.shenron.world.altar.ArenaResonanceProfile;
-
 import com.bich.shenron.world.altar.AltarEffects;
 
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverShadeEntity;
 import com.bich.shenron.registry.ModDamageTypes;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -24,7 +19,8 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
+
+import java.util.ArrayList;
 
 /**
  * Skill 9, AI weight 900: an evasive, collision-checked backward dash that
@@ -38,8 +34,8 @@ public final class LindverShadowTrapSystem {
     public static final int TRAP_DURATION_TICKS = 120;
 
     private static final double DASH_TICKS = 7.0D;
-    private static final double TRIGGER_RADIUS = 1.05D;
-    private static final double BLAST_RADIUS = 3.0D;
+    public static final double TRIGGER_HALF_WIDTH = 1.05D;
+    public static final double BLAST_RADIUS = 3.0D;
     private static final int EFFECT_TICKS = 60;
     private static final int EFFECT_AMPLIFIER = 9; // display level 10
     private static final String TRAP_UUID = "ShenronVoidLindverShadowTrapUUID";
@@ -53,13 +49,6 @@ public final class LindverShadowTrapSystem {
     private static final String TO_X = "ShenronVoidLindverShadowTrapToX";
     private static final String TO_Y = "ShenronVoidLindverShadowTrapToY";
     private static final String TO_Z = "ShenronVoidLindverShadowTrapToZ";
-
-    private static final DustParticleOptions DARK_VIOLET = new DustParticleOptions(
-            new Vector3f(0.30F, 0.08F, 0.55F), 1.45F);
-    private static final DustParticleOptions LILAC = new DustParticleOptions(
-            new Vector3f(0.82F, 0.61F, 1.0F), 1.1F);
-    private static final DustParticleOptions WARNING = new DustParticleOptions(
-            new Vector3f(0.96F, 0.17F, 0.33F), 1.25F);
 
     private LindverShadowTrapSystem() { }
 
@@ -102,12 +91,9 @@ public final class LindverShadowTrapSystem {
         caster.setCombatAnimationActive(true);
         caster.setNoGravity(true);
         caster.setLateSkillPose(LindverLateSkillRules.TRAP_STEP);
-        ArenaResonance.instant(caster, ArenaResonanceProfile.LINDVER_SHADOW_TRAP, from);
         LindverRageSystem.onSkillCast(caster);
         level.playSound(null, from.x, from.y, from.z,
                 SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 1.2F, 0.7F);
-        level.sendParticles(DARK_VIOLET, from.x, from.y + 1.1D, from.z,
-                46, 0.65D, 0.85D, 0.65D, 0.08D);
         return true;
     }
 
@@ -134,14 +120,6 @@ public final class LindverShadowTrapSystem {
         if (elapsed >= DASH_TICKS) caster.setNoGravity(false);
         caster.fallDistance = 0.0F;
         caster.setDeltaMovement(Vec3.ZERO);
-        if (caster.tickCount % 3 == 0 && elapsed < DASH_TICKS) {
-            Vec3 center = caster.position().add(0.0D, 1.2D, 0.0D);
-            level.sendParticles(ParticleTypes.REVERSE_PORTAL,
-                    center.x, center.y, center.z, 20,
-                    0.43D, 0.62D, 0.43D, 0.06D);
-            level.sendParticles(LILAC, center.x, center.y, center.z,
-                    12, 0.35D, 0.51D, 0.35D, 0.015D);
-        }
     }
 
     /** Called by the trap visual once per world tick, never from the AI clock. */
@@ -154,20 +132,9 @@ public final class LindverShadowTrapSystem {
                 || !LindverMidSkillSupport.loaded(level, shade.getBoundingBox().inflate(BLAST_RADIUS))) {
             shade.discard(); return;
         }
-        if (age % 4 == 0) {
-            level.sendParticles(DARK_VIOLET, center.x, center.y + 1.28D, center.z,
-                    10, 0.45D, 0.92D, 0.45D, 0.02D);
-            level.sendParticles(ParticleTypes.REVERSE_PORTAL,
-                    center.x, center.y + 1.0D, center.z,
-                    7, 0.42D, 0.85D, 0.42D, 0.013D);
-        }
-        if (age >= TRAP_DURATION_TICKS - 20 && age % 4 == 0)
-            level.sendParticles(WARNING, center.x, center.y + 0.5D, center.z,
-                    13, 0.85D, 0.23D, 0.85D, 0.02D);
-
-        AABB touch = new AABB(center.x - TRIGGER_RADIUS, center.y - 0.2D,
-                center.z - TRIGGER_RADIUS, center.x + TRIGGER_RADIUS,
-                center.y + 2.85D, center.z + TRIGGER_RADIUS);
+        AABB touch = new AABB(center.x - TRIGGER_HALF_WIDTH, center.y - 0.2D,
+                center.z - TRIGGER_HALF_WIDTH, center.x + TRIGGER_HALF_WIDTH,
+                center.y + 2.85D, center.z + TRIGGER_HALF_WIDTH);
         boolean touched = !level.getEntitiesOfClass(LivingEntity.class, touch,
                 entity -> LindverTacticalAI.isEnemy(level, caster, entity)
                         && entity.getBoundingBox().intersects(touch)
@@ -177,25 +144,19 @@ public final class LindverShadowTrapSystem {
             // Discard before applying attributed damage: a death/mark event
             // cannot reenter this entity's tick and detonate a second time.
             shade.discard();
-            detonate(level, caster, center, shade.getTrapCast());
+            detonate(level, caster, shade, center, touched);
         }
     }
 
     private static void detonate(ServerLevel level, LindverEntity caster,
-                                 Vec3 center, int cast) {
-        level.sendParticles(ParticleTypes.EXPLOSION,
-                center.x, center.y + 1.0D, center.z,
-                7, 0.95D, 0.68D, 0.95D, 0.04D);
-        level.sendParticles(DARK_VIOLET, center.x, center.y + 1.0D, center.z,
-                66, 1.45D, 1.15D, 1.45D, 0.1D);
-        level.sendParticles(LILAC, center.x, center.y + 0.75D, center.z,
-                49, 1.55D, 0.65D, 1.55D, 0.085D);
+                                 LindverShadeEntity shade, Vec3 center, boolean touched) {
         level.playSound(null, center.x, center.y, center.z,
                 SoundEvents.WITHER_SHOOT, SoundSource.HOSTILE, 1.45F, 0.73F);
 
         AABB area = new AABB(center.x - BLAST_RADIUS, center.y - 1.0D,
                 center.z - BLAST_RADIUS, center.x + BLAST_RADIUS,
                 center.y + 4.0D, center.z + BLAST_RADIUS);
+        var locked = new ArrayList<LindverShadowTrapPacket.Lock>();
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, area,
                 entity -> LindverTacticalAI.isEnemy(level, caster, entity))) {
             Vec3 offset = target.getBoundingBox().getCenter()
@@ -216,12 +177,16 @@ public final class LindverShadowTrapSystem {
                     EFFECT_TICKS, EFFECT_AMPLIFIER));
             AltarEffects.apply(caster, target, new MobEffectInstance(MobEffects.BLINDNESS,
                     EFFECT_TICKS, EFFECT_AMPLIFIER));
-            if (LindverCombatController.dealAttributedDamage(caster, target,
-                    caster.damageSources().source(ModDamageTypes.SHENRON_VOID, caster), 8.0F)) {
-                rewardHit(caster, cast);
+            boolean damaged = LindverCombatController.dealAttributedDamage(caster, target,
+                    caster.damageSources().source(ModDamageTypes.SHENRON_VOID, caster), 8.0F);
+            if (damaged) {
+                rewardHit(caster, shade.getTrapCast());
                 LindverTacticalAI.trapHit(caster,target);
             }else if(ShenronStunHandler.isStunned(target))LindverTacticalAI.trapHit(caster,target);
+            if (locked.size() < LindverShadowTrapPacket.MAX_LOCKS && target.isAlive() && ShenronStunHandler.isStunned(target))
+                locked.add(new LindverShadowTrapPacket.Lock(target.getId(), target.getUUID()));
         }
+        LindverShadowTrapPacket.detonate(level, shade, center, touched, locked);
     }
 
     private static void rewardHit(LindverEntity caster, int cast) {

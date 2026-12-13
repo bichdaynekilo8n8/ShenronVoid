@@ -66,6 +66,32 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     @Override public long temporalOffset() { return entityData.get(DATA_TEMPORAL_OFFSET); }
     @Override public void temporalOffset(long value) { entityData.set(DATA_TEMPORAL_OFFSET,value); }
 
+    private static final EntityDataAccessor<CompoundTag> DATA_POWER_AURA =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.COMPOUND_TAG);
+
+    public record PowerAura(long start, long end, Vec3 wave) { }
+
+    public PowerAura powerAura() {
+        CompoundTag tag = entityData.get(DATA_POWER_AURA);
+        if (!tag.contains("Start")) return null;
+        Vec3 wave = tag.contains("WaveX") ? new Vec3(tag.getDouble("WaveX"), tag.getDouble("WaveY"), tag.getDouble("WaveZ")) : null;
+        return new PowerAura(tag.getLong("Start"), tag.getLong("End"), wave);
+    }
+
+    public void setPowerAura(long start, long end, Vec3 wave) {
+        CompoundTag tag = new CompoundTag();
+        tag.putLong("Start", start);
+        tag.putLong("End", end);
+        if (wave != null) {
+            tag.putDouble("WaveX", wave.x);
+            tag.putDouble("WaveY", wave.y);
+            tag.putDouble("WaveZ", wave.z);
+        }
+        entityData.set(DATA_POWER_AURA, tag);
+    }
+
+    public void clearPowerAura() { entityData.set(DATA_POWER_AURA, new CompoundTag()); }
+
     /** Synced render flag; skill 19 uses the same rig, AI and combat state as Lindver. */
     private static final EntityDataAccessor<Boolean> DATA_PHASE5_SHADOW =
             SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.BOOLEAN);
@@ -948,6 +974,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(DATA_TEMPORAL_OFFSET,0L);
         super.defineSynchedData(builder);
+        builder.define(DATA_POWER_AURA, new CompoundTag());
         builder.define(DATA_PHASE5_SHADOW, false);
         builder.define(DATA_PHASE5_ULTIMATE_SHADOW, false);
         builder.define(DATA_PHANTOM_BORN, -1L);

@@ -34,6 +34,7 @@ public final class LindverShadeRenderer extends LindverRigRenderer<LindverShadeE
     @Override
     public void render(LindverShadeEntity entity, float yaw, float partialTick,
                        PoseStack poses, MultiBufferSource buffers, int light) {
+        if (entity.isTrap()) LindverShadowTrapRenderer.observe(entity);
         poses.pushPose();
         chainHand.begin(entity, partialTick, poses, !entity.isTrap());
         float scale = entity.getChainScale();

@@ -1,23 +1,21 @@
 package com.bich.shenron.entity;
 
-import com.bich.shenron.world.altar.ArenaResonance;
-import com.bich.shenron.world.altar.ArenaResonanceProfile;
-
 import com.bich.shenron.world.altar.AltarEncounter;
 
 import com.bich.shenron.combat.LindverCombatController;
 import com.bich.shenron.combat.LindverHomingBarrageSystem;
+import com.bich.shenron.combat.LindverHomingBarragePacket;
+import com.bich.shenron.combat.LindverHomingBarragePacket.Stage;
 import com.bich.shenron.combat.LindverTacticalAI;
 import com.bich.shenron.combat.LindverMidSkillSupport;
 import com.bich.shenron.combat.LindverLateSkillRules;
 import com.bich.shenron.registry.ModEntities;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -25,33 +23,33 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
 import java.util.List;
 import java.util.UUID;
 
 /**
  * A separate, no-save, server-authoritative homing orb. Every orb is a real
- * independently colliding projectile; its luminous appearance is particles,
- * so no missing texture/model or client-side hit calculation is possible.
+ * independently colliding projectile. Only tracked snapshots drive the client mesh and trail.
  */
 public final class LindverHomingOrbEntity extends Entity {
     private static final double SPEED = 1.38D;
     private static final double HIT_RADIUS = 0.46D;
     private static final double MAX_DISTANCE = 65.0D;
     private static final int MAX_LIFETIME = 76;
-    private static final DustParticleOptions CORE = new DustParticleOptions(
-            new Vector3f(0.88F, 0.50F, 1.0F), 1.5F);
-    private static final DustParticleOptions AURA = new DustParticleOptions(
-            new Vector3f(0.19F, 0.60F, 0.98F), 1.0F);
+    private static final int MAX_TRAIL_POINTS = 7;
 
     private LindverEntity caster;
     private UUID targetId;
     private Vec3 direction = Vec3.ZERO;
     private int cast;
     private double traveled;
+    private Vec3 pendingPosition;
+    private float pendingYaw, pendingPitch;
+    private Vec3[] trail;
+    private int trailHead, trailSize;
 
     public LindverHomingOrbEntity(EntityType<? extends LindverHomingOrbEntity> type,
                                   Level level) {
@@ -77,6 +75,7 @@ public final class LindverHomingOrbEntity extends Entity {
         orb.targetId = target.getUUID();
         orb.direction = initialDirection.normalize();
         orb.cast = cast;
+        orb.updateFlightRotation();
         orb.setPos(position.x, position.y, position.z);
         if (!level.addFreshEntity(AltarEncounter.inherit(owner, orb))) return false;
         LindverHomingBarrageSystem.trackOrb(owner, orb);
@@ -89,22 +88,51 @@ public final class LindverHomingOrbEntity extends Entity {
     protected void defineSynchedData(SynchedEntityData.Builder builder) { }
 
     @Override
+    public void lerpTo(double x, double y, double z, float yaw, float pitch, int steps) {
+        if (!level().isClientSide) {
+            super.lerpTo(x, y, z, yaw, pitch, steps);
+            return;
+        }
+        // The tracker sends one snapshot per tick. Let getPosition(partial) interpolate
+        // from the previous tick rather than snapping as base Entity#lerpTo does.
+        pendingPosition = new Vec3(x, y, z);
+        pendingYaw = yaw;
+        pendingPitch = pitch;
+    }
+
+    private void advanceClientSnapshot() {
+        if (pendingPosition == null) return;
+        Vec3 previous = position();
+        double jump = previous.distanceToSqr(pendingPosition);
+        if (jump > 64) {
+            trailSize = 0;
+            setPos(pendingPosition);
+            setOldPosAndRot();
+        } else if (jump > 1e-6) {
+            if (trail == null) trail = new Vec3[MAX_TRAIL_POINTS];
+            trailHead = (trailHead + MAX_TRAIL_POINTS - 1) % MAX_TRAIL_POINTS;
+            trail[trailHead] = previous;
+            trailSize = Math.min(trailSize + 1, MAX_TRAIL_POINTS);
+            setPos(pendingPosition);
+        }
+        setYRot(pendingYaw);
+        setXRot(pendingPitch);
+        pendingPosition = null;
+    }
+
+    public Vec3 visualDirection(float partial) {
+        return Vec3.directionFromRotation(Mth.lerp(partial, xRotO, getXRot()), Mth.rotLerp(partial, yRotO, getYRot()));
+    }
+
+    public int trailSize() { return trailSize; }
+
+    public Vec3 trailPoint(int index) { return trail[(trailHead + index) % MAX_TRAIL_POINTS]; }
+
+    @Override
     public void tick() {
         super.tick();
         if (level().isClientSide) {
-            // The client renders a three-layer glowing orb plus moving tail;
-            // server position and hit detection remain authoritative.
-            for (int i = 0; i < 3; i++) {
-                double theta = (tickCount * 0.56D + i * Math.PI * 2.0D / 3.0D);
-                double radius = i % 2 == 0 ? 0.20D : 0.32D;
-                level().addParticle(i % 2 == 0 ? CORE : AURA,
-                        getX() + Math.cos(theta) * radius,
-                        getY() + Math.sin(theta * 0.9D) * 0.18D,
-                        getZ() + Math.sin(theta) * radius,
-                        0.0D, 0.0D, 0.0D);
-            }
-            if (tickCount % 2 == 0) level().addParticle(ParticleTypes.END_ROD,
-                    getX(), getY(), getZ(), 0.0D, 0.0D, 0.0D);
+            advanceClientSnapshot();
             return;
         }
         if (!(level() instanceof ServerLevel server) || caster == null
@@ -141,7 +169,7 @@ public final class LindverHomingOrbEntity extends Entity {
             discard();
             return;
         }
-        HitResult wall = server.clip(new ClipContext(from, desiredEnd,
+        BlockHitResult wall = server.clip(new ClipContext(from, desiredEnd,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
         Vec3 end = wall.getType() == HitResult.Type.MISS ? desiredEnd : wall.getLocation();
         AABB sweep = new AABB(from, end).inflate(HIT_RADIUS + 0.6D);
@@ -164,12 +192,19 @@ public final class LindverHomingOrbEntity extends Entity {
             return;
         }
         if (wall.getType() != HitResult.Type.MISS) {
-            burst(server, end, false);
             discard();
+            LindverHomingBarragePacket.emit(server, this, Stage.BLOCK, end, Vec3.atLowerCornerOf(wall.getDirection().getNormal()), 0);
+            impactSound(server, end);
             return;
         }
         traveled += from.distanceTo(desiredEnd);
+        updateFlightRotation();
         setPos(desiredEnd.x, desiredEnd.y, desiredEnd.z);
+    }
+
+    private void updateFlightRotation() {
+        setYRot((float) Math.toDegrees(Math.atan2(-direction.x, direction.z)));
+        setXRot((float) -Math.toDegrees(Math.atan2(direction.y, direction.horizontalDistance())));
     }
 
     private void impact(ServerLevel server, LivingEntity victim, Vec3 point) {
@@ -188,15 +223,11 @@ public final class LindverHomingOrbEntity extends Entity {
             victim.invulnerableTime = Math.max(oldIFrames, victim.invulnerableTime);
         }
         if (hit) LindverHomingBarrageSystem.onOrbHit(caster, cast);
-        ArenaResonance.impact(caster, ArenaResonanceProfile.LINDVER_HOMING_BARRAGE, victim.position());
-        burst(server, victim.getBoundingBox().getCenter(), hit);
+        LindverHomingBarragePacket.emit(server, this, Stage.TARGET, point, direction, hit ? 1 : 0);
+        impactSound(server, victim.getBoundingBox().getCenter());
     }
 
-    private static void burst(ServerLevel server, Vec3 where, boolean hit) {
-        server.sendParticles(CORE, where.x, where.y, where.z,
-                hit ? 18 : 10, 0.35D, 0.35D, 0.35D, 0.07D);
-        server.sendParticles(ParticleTypes.ENCHANTED_HIT, where.x, where.y, where.z,
-                hit ? 12 : 6, 0.35D, 0.35D, 0.35D, 0.06D);
+    private static void impactSound(ServerLevel server, Vec3 where) {
         server.playSound(null, where.x, where.y, where.z,
                 SoundEvents.AMETHYST_BLOCK_HIT, SoundSource.HOSTILE, 0.6F, 1.3F);
     }
