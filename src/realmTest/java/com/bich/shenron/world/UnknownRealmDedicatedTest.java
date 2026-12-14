@@ -74,6 +74,8 @@ public final class UnknownRealmDedicatedTest {
         check(server.registryAccess().registryOrThrow(Registries.DIMENSION_TYPE).containsKey(UnknownRealm.KEY.location()),"dimension_type registry entry");
         check(server.registryAccess().registryOrThrow(Registries.BIOME).containsKey(UnknownRealm.KEY.location()),"biome registry entry");
         check(realm.getChunkSource().getGenerator() instanceof ShatteredChunkGenerator,"shattered void generator");
+        check(((ShatteredChunkGenerator) realm.getChunkSource().getGenerator()).layoutVersion()
+                == com.bich.shenron.world.city.ShatteredCityLayout.VERSION, "current Mosslorn planner is active");
         check(realm.getMinBuildHeight()==-64&&realm.getHeight()==272&&realm.getMaxBuildHeight()==208,"requested vertical bounds");
         check(realm.dimensionType().fixedTime().orElse(-1)==18000&&!realm.dimensionType().hasSkyLight(),"fixed time, no skylight");
         check(!realm.dimensionType().bedWorks()&&!realm.dimensionType().respawnAnchorWorks(),"no void-dimension respawn anchors");
