@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 
 /** Translucent violet/black dragon energy. Does not delegate to EnderDragonRenderer. */
 public final class LindverEnderDragonShadowRenderer extends EntityRenderer<LindverEnderDragonShadowEntity> {
@@ -45,6 +46,17 @@ public final class LindverEnderDragonShadowRenderer extends EntityRenderer<Lindv
         // Use a translucent emissive pass so eyes fade with the body instead of remaining opaque.
         model.render(poses, buffers.getBuffer(RenderType.entityTranslucentEmissive(EYES)),
                 LightTexture.FULL_BRIGHT, ((int)(alpha * CinematicMaterials.emission()) << 24) | 0xBCA8D3, age);
+        if (!CinematicMaterials.reduced() && shadow.distanceToSqr(
+                net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()) < 48 * 48) {
+            var wind = buffers.getBuffer(ShenronVfxGeometry.SILVER);
+            for (int side = -1; side <= 1; side += 2) {
+                double wave = Math.sin(age * .48) * .24;
+                var wing = new Vec3(side * 3.1, 1 + wave, 1.2);
+                var wake = new Vec3(side * 3.9, 1.15 - wave, 5.8);
+                ShenronVfxGeometry.boundedBolt(wind, poses, wing, wake, side * 17, 7,
+                        .027, .12, ShenronVfxGeometry.color(.31 * opacity, 0xbb93ef));
+            }
+        }
         poses.popPose();
     }
 

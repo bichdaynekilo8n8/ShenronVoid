@@ -71,6 +71,14 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
 
     public record PowerAura(long start, long end, Vec3 wave) { }
 
+    public float powerAuraWingPulse(float partial) {
+        var aura = entityData.get(DATA_POWER_AURA);
+        if (!aura.contains("Start")) return 0;
+        double age = level().getGameTime() - aura.getLong("Start") + partial;
+        if (age < 0 || age > 18) return 0;
+        return (float) (Math.sin(age * .62) * Math.sin(Math.PI * age / 18) * .045);
+    }
+
     public PowerAura powerAura() {
         CompoundTag tag = entityData.get(DATA_POWER_AURA);
         if (!tag.contains("Start")) return null;
@@ -229,12 +237,17 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     public float getUltimateLaserHeight() { return entityData.get(DATA_LASER_HEIGHT); }
     public float getUltimateLaserLength() { return entityData.get(DATA_LASER_LENGTH); }
     public long getUltimateLaserStart() { return entityData.get(DATA_LASER_START); }
+    private static final EntityDataAccessor<Boolean> DATA_LASER_LOCKED =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.BOOLEAN);
+    public boolean isUltimateLaserAimLocked() { return entityData.get(DATA_LASER_LOCKED); }
+    public void setUltimateLaserAimLocked(boolean locked) { entityData.set(DATA_LASER_LOCKED, locked); }
     public void beginUltimateLaser(net.minecraft.world.phys.Vec3 direction, float height, float length, long started) {
         if (level().isClientSide) return;
         entityData.set(DATA_LASER_DIRECTION, new org.joml.Vector3f((float) direction.x, (float) direction.y, (float) direction.z));
         entityData.set(DATA_LASER_HEIGHT, height);
         entityData.set(DATA_LASER_LENGTH, length);
         entityData.set(DATA_LASER_START, started);
+        setUltimateLaserAimLocked(false);
         entityData.set(DATA_LASER_PHASE, 1);
         setCombatAnimationActive(true);
     }
@@ -249,6 +262,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     public void endUltimateLaser() {
         if (level().isClientSide || getUltimateLaserPhase() == 0) return;
         entityData.set(DATA_LASER_PHASE, 0);
+        setUltimateLaserAimLocked(false);
         entityData.set(DATA_LASER_LENGTH, 0.0F);
         setCombatAnimationActive(false);
     }
@@ -317,8 +331,6 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
 
     private float visualClawScale = 1.0F;
     private float previousClawScale = 1.0F;
-    private double visualGroundSpeed;
-    private boolean runningAnimation;
     public static final int SUMMON_DURATION_TICKS = 40;
     private static final EntityDataAccessor<Boolean> DATA_INVOCATION_LINKED=SynchedEntityData.defineId(LindverEntity.class,EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<java.util.Optional<java.util.UUID>> DATA_INVOCATION_OWNER=SynchedEntityData.defineId(LindverEntity.class,EntityDataSerializers.OPTIONAL_UUID);
@@ -356,12 +368,23 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     };
     private final com.bich.shenron.combat.LindverSecondaryMotion secondaryMotion =
             new com.bich.shenron.combat.LindverSecondaryMotion();
+    private boolean flightWingsRendering;
+    private boolean wingParryRendering;
+    private boolean authoredActionRendering;
 
     public com.bich.shenron.combat.LindverSecondaryMotion getSecondaryMotion() { return secondaryMotion; }
+    public boolean rendersFlightWings() { return flightWingsRendering; }
+    public boolean rendersWingParry() { return wingParryRendering; }
+    public boolean usesLocomotionOffsets() { return !authoredActionRendering && hasLocomotionPose(); }
+    private boolean hasLocomotionPose() {
+        return !isCombatAnimationActive() && getEarlySkillPose() == 0
+                && getMidSkillPose() == 0 && getLateSkillPose() == 0;
+    }
 
     private final LindverWingFlightRules.Tracker wingFlight = new LindverWingFlightRules.Tracker();
     private double wingPreviousX, wingPreviousY, wingPreviousZ;
     private long wingPreviousTick = Long.MIN_VALUE;
+    private boolean wingJumpPending;
 
     public LindverWingFlightRules.Mode getWingFlightMode() {
         return LindverWingFlightRules.Mode.fromId(entityData.get(DATA_WING_FLIGHT_MODE));
@@ -383,8 +406,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         double dx = initial ? 0 : getX() - wingPreviousX;
         double dy = initial ? 0 : getY() - wingPreviousY;
         double dz = initial ? 0 : getZ() - wingPreviousZ;
-        boolean teleported = !initial && (dx*dx + dy*dy + dz*dz > 16.0D
-                || now - wingPreviousTick != 1);
+        boolean teleported = !initial && LindverWingFlightRules.discontinuous(dx, dy, dz, now - wingPreviousTick);
         wingPreviousX = getX(); wingPreviousY = getY(); wingPreviousZ = getZ(); wingPreviousTick = now;
         // onGround can remain stale after skill-owned setPos. Test a thin slab under the feet.
         var box = getBoundingBox();
@@ -404,6 +426,32 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         entityData.set(DATA_WING_FLIGHT_MODE, mode.ordinal());
     }
 
+    /** Consume the position after vanilla interpolation, once per client tick. */
+    public void refreshClientWingAnimation() {
+        if (!level().isClientSide) return;
+        boolean snapped = wingJumpPending;
+        if (snapped) {
+            wingJumpPending = false;
+            setOldPosAndRot();
+        }
+        var mode = getWingFlightMode();
+        boolean supported = mode == LindverWingFlightRules.Mode.LAND
+                || onGround() && (!mode.airborne() || mode == LindverWingFlightRules.Mode.TAKEOFF);
+        secondaryMotion.samplePosition(tickCount, mode,
+                isDeadOrDying() || isRemoved() || isSummoning() || isInWaterOrBubble() || isInLava() || isPassenger(),
+                supported, hasLocomotionPose() || getLateSkillPose() == LindverLateSkillRules.AERIAL_ORBIT,
+                snapped, getScale(),
+                getX(), getY(), getZ(), yBodyRot, -Mth.wrapDegrees(getYHeadRot() - yBodyRot), -getXRot());
+    }
+
+    @Override
+    public void lerpTo(double x, double y, double z, float yaw, float pitch, int steps) {
+        // Preserve the normal native interpolation. A discontinuous flight correction must not
+        // sweep the visual rig through the path between its old and new location.
+        boolean jump = level().isClientSide && distanceToSqr(x, y, z) > 64;
+        if (jump) wingJumpPending = true;
+        super.lerpTo(x, y, z, yaw, pitch, jump ? 1 : steps);
+    }
 
     // Server-only runtime handle. UUIDs remain authoritative and are saved normally.
     private ShenronBossEntity phaseFourOwner;
@@ -636,7 +684,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "lindver_movement", 5, state -> {
+        controllers.add(flightPoseController("lindver_movement", 5, FLY, state -> {
             if (this.isDeadOrDying()) return state.setAndContinue(
                     isPhaseFourFarewell() ? PHASE4_FAREWELL : DEATH);
             // The sourced animation moves the whole YSM skeleton: suppress
@@ -648,16 +696,12 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
                 return software.bernie.geckolib.animation.PlayState.STOP;
             if (getWingFlightMode().airborne()) return state.setAndContinue(FLY);
             if (this.entityData.get(DATA_ENERGY_HOVER)) return state.setAndContinue(IDLE);
-            if (this.onGround() && visualGroundSpeed > 0.015D)
-                return state.setAndContinue(runningAnimation ? RUN : WALK);
+            if (secondaryMotion.movingOnGround())
+                return state.setAndContinue(secondaryMotion.runningOnGround() ? RUN : WALK);
             return state.setAndContinue(IDLE);
         }).setAnimationSpeedHandler(state -> {
-            if (isDeadOrDying()) return 1.0D;
-            if (getWingFlightMode().airborne()) return 1.0D;
-            if (!this.onGround() || visualGroundSpeed <= 0.015D) return getAccelerationMultiplier();
-            // Actual displacement already includes the HP speed passive: do not multiply twice.
-            double strideSpeed = (runningAnimation ? 0.30D : 0.18D) * this.getScale();
-            return Mth.clamp(visualGroundSpeed / strideSpeed, 0.25D, 2.75D);
+            if (isDeadOrDying() || getWingFlightMode().airborne() || secondaryMotion.movingOnGround()) return 1.0D;
+            return getAccelerationMultiplier();
         }));
         controllers.add(new AnimationController<LindverEntity>(this, "lindver_early_skill", 0, state -> {
             int pose = getEarlySkillPose();
@@ -704,7 +748,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
             return state.setAndContinue(MID_POSES[pose]);
         }).setAnimationSpeedHandler(state -> getMidSkillPose() == LindverMidSkillRules.FALL_CHARGE
                 || getMidSkillPose() == LindverMidSkillRules.FALL_RELEASE ? 1.0D : getAccelerationMultiplier()));
-        controllers.add(new AnimationController<>(this, "lindver_late_skill", 0, state -> {
+        controllers.add(flightPoseController("lindver_late_skill", 0, LATE_POSES[LindverLateSkillRules.AERIAL_ORBIT], state -> {
             int pose = getLateSkillPose();
             if (pose == 0 || isDeadOrDying() || isLinkedMaterializing() || getUltimateLaserPhase() != 0) {
                 state.getController().forceAnimationReset();
@@ -722,7 +766,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
             return state.setAndContinue(getUltimateLaserPhase() == 1 ? LASER_CHARGE : LASER_FIRE);
         }).setAnimationSpeedHandler(state -> 1.0D));
         // One full-body trigger owner. A higher priority synchronized state interrupts it.
-        controllers.add(new AnimationController<>(this, "lindver_action", 0, state -> {
+        var action = new AnimationController<>(this, "lindver_action", 0, state -> {
                     if (isDeadOrDying() || isLinkedMaterializing() || getUltimateLaserPhase() != 0
                             || getEarlySkillPose() != 0 || getMidSkillPose() != 0 || getLateSkillPose() != 0)
                         return software.bernie.geckolib.animation.PlayState.STOP;
@@ -738,7 +782,8 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
                 .triggerableAnim("claw_3", CLAW_THREE)
                 .triggerableAnim("claw_4", CLAW_FOUR)
                 .setAnimationSpeedHandler(state ->
-                        LindverCombatController.getAttackAnimationSpeed(this)));
+                        LindverCombatController.getAttackAnimationSpeed(this));
+        controllers.add(action);
         controllers.add(new AnimationController<LindverEntity>(this,"lindver_materialize",0,state->{
             materializationPartial=state.getPartialTick();
             return isLinkedMaterializing()&&!isDeadOrDying()?state.setAndContinue(
@@ -749,16 +794,48 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
                 return getAnimationState()==software.bernie.geckolib.animation.AnimationController.State.RUNNING?getMaterializationTicks((float)materializationPartial):local;
             }
         });
-        // Register LAST: only wing bones override body/attack/parry clips while airborne.
-        // Ground attacks retain their original authored wings, including the wing parry.
-        controllers.add(new AnimationController<>(this, "lindver_flight_wings", 2, state -> {
+        // Last writer for wing channels while flying. Cinematics and parry retain their authored pose.
+        controllers.add(new AnimationController<>(this, "lindver_flight_wings", LindverWingFlightRules.POSE_BLEND_TICKS, state -> {
             int mode = getWingFlightMode().ordinal();
-            if (mode == 0 || isDeadOrDying() || isSummoning()) {
+            authoredActionRendering = action.isPlayingTriggeredAnimation();
+            wingParryRendering = authoredActionRendering && action.getCurrentRawAnimation() == WING_PARRY;
+            flightWingsRendering = mode != 0 && !isDeadOrDying() && !isSummoning() && !isLinkedMaterializing()
+                    && !isPhaseFourFarewell() && getUltimateLaserPhase() == 0
+                    && !wingParryRendering;
+            if (!flightWingsRendering) {
                 state.getController().forceAnimationReset();
                 return software.bernie.geckolib.animation.PlayState.STOP;
             }
             return state.setAndContinue(WING_FLIGHT_ANIMATIONS[mode]);
         }).setAnimationSpeedHandler(state -> 1.0D));
+    }
+
+    private AnimationController<LindverEntity> flightPoseController(
+            String name, int blend, RawAnimation steady, AnimationController.AnimationStateHandler<LindverEntity> handler) {
+        return new AnimationController<LindverEntity>(this, name, blend, handler) {
+            private float partial;
+
+            @Override
+            public void process(GeoModel<LindverEntity> model, AnimationState<LindverEntity> state,
+                                Map<String, GeoBone> bones, Map<String, BoneSnapshot> snapshots,
+                                double seekTime, boolean crashOnMissingBone) {
+                partial = (float) state.getPartialTick();
+                super.process(model, state, bones, snapshots, seekTime, crashOnMissingBone);
+            }
+
+            @Override
+            protected double adjustTick(double tick) {
+                double local = super.adjustTick(tick);
+                var clip = getCurrentAnimation();
+                if (clip != null && getAnimationState() == AnimationController.State.RUNNING) {
+                    var raw = getCurrentRawAnimation();
+                    if (raw == steady) return secondaryMotion.flightPhase(partial) * clip.animation().length();
+                    if (steady == FLY && (raw == WALK || raw == RUN))
+                        return secondaryMotion.gaitPhase(partial) * clip.animation().length();
+                }
+                return local;
+            }
+        };
     }
 
     /** Synced explicitly; client-side persistent NBT is not the server action clock. */
@@ -997,6 +1074,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         builder.define(DATA_LASER_HEIGHT, 0.0F);
         builder.define(DATA_LASER_LENGTH, 0.0F);
         builder.define(DATA_LASER_START, 0L);
+        builder.define(DATA_LASER_LOCKED, false);
         builder.define(DATA_WING_FLIGHT_MODE, LindverWingFlightRules.Mode.FOLDED.ordinal());
         builder.define(DATA_FAREWELL_TICKS, 0);
     }
@@ -1115,20 +1193,6 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
                     : getClawStage() == 4 ? 2.05F : 1.8F;
             visualClawScale = Mth.approach(visualClawScale, targetScale, 0.35F);
             if (isDeadOrDying()) previousClawScale = visualClawScale = 1.0F;
-            double dx = getX() - xo;
-            double dz = getZ() - zo;
-            double speed = Math.hypot(dx, dz);
-            // Ignore teleports and airborne displacement; neither is a footstep.
-            if (!onGround() || speed > 1.5D || isSummoning()
-                    || isCombatAnimationActive() || this.entityData.get(DATA_SKILL_FLIGHT)) {
-                visualGroundSpeed = 0.0D;
-                runningAnimation = false;
-            } else {
-                visualGroundSpeed = speed < 0.004D ? 0.0D
-                        : visualGroundSpeed * 0.45D + speed * 0.55D;
-                runningAnimation = LindverMovementPolicy.useRunAnimation(
-                        runningAnimation, visualGroundSpeed / getScale());
-            }
         }
     }
 

@@ -66,11 +66,24 @@ public final class LindverUltimateLaserRenderer {
             } finally {
                 stack.popPose();
             }
+            double sincePulse = (time - LindverUltimateLaserRules.CHARGE_TICKS) % 10;
+            double front = Math.clamp(sincePulse / 8, 0, 1) * length;
+            double width = Math.min(2.8, length - front);
+            if (width > .001 && age < LindverUltimateLaserRules.TOTAL_TICKS - 1) {
+                tube(out, stack, origin.add(forward.scale(front)), forward, side, up,
+                        width, radius * .74, 8, faded(0xC0FFF1FF, fade * (float) (1 - sincePulse / 10)), 0);
+            }
         } else {
             double charge = Math.min(1, time / LindverUltimateLaserRules.CHARGE_TICKS);
             tube(out, stack, origin, forward, side, up, .75, .12 + .58*charge,
                     12, 0xC0E560FF, time*.06);
             tube(out, stack, origin, forward, side, up, length, .018, 4, 0xA0FF7384, 0);
+            if (entity.isUltimateLaserAimLocked()) {
+                var end = origin.add(forward.scale(length));
+                tube(out, stack, end.subtract(forward.scale(.08)), forward, side, up, .08, radius,
+                        4, 0xB0F4E5FF, Math.PI / 4);
+                tube(out, stack, origin, forward, side, up, length, .035, 4, 0xE0F4E5FF, 0);
+            }
         }
     }
     private static int faded(int argb, float envelope) {

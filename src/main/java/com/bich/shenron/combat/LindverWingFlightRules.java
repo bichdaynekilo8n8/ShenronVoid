@@ -13,7 +13,8 @@ public final class LindverWingFlightRules {
     public record Sample(boolean supported, boolean powered, boolean liftIntent,
                          boolean diveIntent, boolean landingIntent, boolean disabled,
                          boolean hidden, boolean teleported, double vertical, double horizontal) { }
-    // Two controller transition ticks plus the authored 7-tick takeoff / 6-tick fold.
+    // Four controller blend ticks plus the authored five-tick takeoff / four-tick fold.
+    public static final int POSE_BLEND_TICKS = 4;
     public static final int TAKEOFF_TICKS = 9, LAND_TICKS = 8;
     private LindverWingFlightRules() { }
 
@@ -22,11 +23,15 @@ public final class LindverWingFlightRules {
         private long lastTick = Long.MIN_VALUE;
         private Mode mode = Mode.FOLDED;
         private int airborneTicks, groundedTicks, pendingTicks;
+        private int brakeTicks;
+        private double lastHorizontal;
         private Mode pendingMode = Mode.FOLDED;
         public Mode mode() { return mode; }
         public void reset() {
             lastTick = Long.MIN_VALUE; mode = Mode.FOLDED;
             airborneTicks = groundedTicks = pendingTicks = 0;
+            brakeTicks = 0;
+            lastHorizontal = 0;
             pendingMode = Mode.FOLDED;
         }
         public Mode update(long now, Sample sample) {
@@ -37,10 +42,17 @@ public final class LindverWingFlightRules {
             if (sample.hidden || !Double.isFinite(sample.vertical)
                     || !Double.isFinite(sample.horizontal)) {
                 mode = Mode.FOLDED; airborneTicks = groundedTicks = pendingTicks = 0;
+                brakeTicks = 0;
+                lastHorizontal = 0;
                 pendingMode = Mode.FOLDED; return mode;
             }
             double dy = sample.teleported ? 0 : sample.vertical;
             double horizontal = sample.teleported ? 0 : Math.max(0, sample.horizontal);
+            if (!sample.teleported && (mode == Mode.CRUISE || mode == Mode.GLIDE) && lastHorizontal > .26
+                    && horizontal < lastHorizontal * .59 && dy > -.095) brakeTicks = 5;
+            else brakeTicks = Math.max(0, brakeTicks - delta);
+            if (sample.teleported) brakeTicks = 0;
+            lastHorizontal = horizontal;
             boolean powered = sample.powered && !sample.disabled;
             boolean lifting = powered && sample.liftIntent && !sample.teleported && dy >= -0.01;
             if (sample.supported && !lifting) {
@@ -49,6 +61,7 @@ public final class LindverWingFlightRules {
                 if (mode.airborne() && groundedTicks < 2) return mode;
                 pendingTicks = 0;
                 airborneTicks = 0;
+                brakeTicks = 0;
                 mode = mode.airborne() || (mode == Mode.LAND && groundedTicks <= LAND_TICKS + 1)
                         ? Mode.LAND : Mode.FOLDED;
                 return mode;
@@ -65,7 +78,10 @@ public final class LindverWingFlightRules {
             if (sample.landingIntent) wanted = Mode.BRAKE;
             else if (sample.diveIntent || dy < (mode == Mode.DIVE ? -0.035 : -0.10)) wanted = Mode.DIVE;
             else if (airborneTicks <= TAKEOFF_TICKS) wanted = Mode.TAKEOFF;
+            else if (brakeTicks > 0) wanted = Mode.BRAKE;
             else if (dy > (mode == Mode.CLIMB ? 0.012 : 0.035)) wanted = Mode.CLIMB;
+            else if (!sample.liftIntent && horizontal > (mode == Mode.GLIDE ? .38 : .58)
+                    && Math.abs(dy) < (mode == Mode.GLIDE ? .04 : .025)) wanted = Mode.GLIDE;
             else if (horizontal > (mode == Mode.CRUISE ? 0.035 : 0.065)) wanted = Mode.CRUISE;
             else wanted = Mode.HOVER;
             // Urgent dive/braking and the first powered stroke remain immediate.
@@ -79,6 +95,11 @@ public final class LindverWingFlightRules {
             }
             return mode;
         }
+    }
+
+    /** A full-speed dash can approach four blocks per tick; a blink must not look like acceleration. */
+    public static boolean discontinuous(double dx, double dy, double dz, double ticks) {
+        return ticks != 1 || dx * dx + dy * dy + dz * dz > 36;
     }
 
     /** Pose intent comes from the already-synchronized skill pose, not from client NBT. */

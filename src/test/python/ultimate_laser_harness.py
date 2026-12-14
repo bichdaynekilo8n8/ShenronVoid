@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory(prefix='lindver-ultimate-') as directory:
         public static float rotLerp(float t,float a,float b){float d=(b-a)%360;if(d>=180)d-=360;if(d< -180)d+=360;return a+t*d;}
     }''')
     stub('org.joml','Vector3f','public class Vector3f {public float x,y,z;public Vector3f(float x,float y,float z){this.x=x;this.y=y;this.z=z;}}')
-    stub('com.mojang.blaze3d.vertex','PoseStack','public class PoseStack {public static class Pose {} public Pose last(){return new Pose();}}')
+    stub('com.mojang.blaze3d.vertex','PoseStack','public class PoseStack {public static class Pose {} public Pose last(){return new Pose();}public void pushPose(){}public void popPose(){}public void translate(double x,double y,double z){}}')
     stub('com.mojang.blaze3d.vertex','VertexConsumer','''public class VertexConsumer {
         public int count,colors;public long alphaSum;public float maxX=-Float.MAX_VALUE,minX=Float.MAX_VALUE;
         public VertexConsumer addVertex(PoseStack.Pose p,float x,float y,float z){count++;maxX=Math.max(maxX,x);minX=Math.min(minX,x);return this;}
@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory(prefix='lindver-ultimate-') as directory:
         public com.mojang.blaze3d.vertex.VertexConsumer out=new com.mojang.blaze3d.vertex.VertexConsumer();
         public com.mojang.blaze3d.vertex.VertexConsumer getBuffer(RenderType type){return out;}}
     ''')
-    for name in ['ShenronSwordRules', 'ShenronShadowRules', 'LindverUltimateLaserRules', 'LindverUltimateLaserSystem', 'ShenronPhase5LindverUltimateShadow']:
+    for name in ['ShenronSwordRules', 'ShenronShadowRules', 'LindverUltimateLaserRules', 'LindverUltimateLaserSystem', 'ShenronPhase5LindverUltimateShadow', 'LindverSkillSelectionRules', 'SkillCoverage', 'TacticalOpportunityPlan', 'RealityRules', 'CelestialRules']:
         put('com/bich/shenron/combat/'+name, (JAVA/('com/bich/shenron/combat/'+name+'.java')).read_text())
     stub('net.minecraft.world.phys','Vec3','''
         public record Vec3(double x,double y,double z) {
@@ -56,6 +56,8 @@ with tempfile.TemporaryDirectory(prefix='lindver-ultimate-') as directory:
           public Vec3 subtract(Vec3 v){return add(-v.x,-v.y,-v.z);}
           public Vec3 scale(double s){return new Vec3(x*s,y*s,z*s);}
           public double lengthSqr(){return x*x+y*y+z*z;}
+          public double dot(Vec3 v){return x*v.x+y*v.y+z*v.z;}
+          public double horizontalDistance(){return Math.hypot(x,z);}
           public Vec3 normalize(){return scale(1/Math.sqrt(lengthSqr()));}
           public double distanceToSqr(Vec3 v){return subtract(v).lengthSqr();}
           public double distanceTo(Vec3 v){return Math.sqrt(distanceToSqr(v));}
@@ -97,7 +99,7 @@ with tempfile.TemporaryDirectory(prefix='lindver-ultimate-') as directory:
     
     ''')
     stub('net.minecraft.world.entity','Entity','''public abstract class Entity {
-        public abstract java.util.UUID getUUID();public abstract boolean isAlive();public abstract boolean isRemoved();
+        public abstract net.minecraft.world.level.Level level();public abstract java.util.UUID getUUID();public abstract boolean isAlive();public abstract boolean isRemoved();
     }''')
     stub('net.minecraft.world.entity','MoverType','public enum MoverType {SELF,PLAYER,PISTON,SHULKER_BOX,SHULKER}')
     stub('net.minecraft.world.entity','LivingEntity','''
@@ -132,7 +134,9 @@ with tempfile.TemporaryDirectory(prefix='lindver-ultimate-') as directory:
           public void setCustomNameVisible(boolean v){}public void setTarget(LivingEntity t){}public void setOnGround(boolean v){}
           public void moveTo(double x,double y,double z,float yaw,float pitch){pos=new Vec3(x,y,z);}
           public boolean isPassenger(){return passenger;}public void discard(){removed=true;}
-          public float getYRot(){return yaw;}
+          public float getYRot(){return yaw;}public Vec3 getLookAngle(){double a=Math.toRadians(yaw);return new Vec3(-Math.sin(a),0,Math.cos(a));}
+          public Vec3 getPosition(float partial){return pos;}public boolean locked,nativeAim;
+          public void setUltimateLaserAimLocked(boolean value){locked=value;}public boolean isUltimateLaserAimLocked(){return locked;}
           public boolean isNoAi(){return noai;}public boolean isSummoning(){return summon;}public boolean isNoGravity(){return gravity;}
           public void setNoGravity(boolean v){gravity=v;}public double distanceToSqr(LivingEntity e){return pos.distanceToSqr(e.pos);}
           public boolean hasLineOfSight(LivingEntity e){return true;}public float getBbHeight(){return 2;}
@@ -159,6 +163,8 @@ with tempfile.TemporaryDirectory(prefix='lindver-ultimate-') as directory:
           public java.util.List<LivingEntity> entities=new java.util.ArrayList<>();@Override public long getGameTime(){return now;}
           public boolean addFreshEntity(LivingEntity e){e.world=this;entities.add(e);LindverCombatControllerDummy(e);return true;}
           private void LindverCombatControllerDummy(LivingEntity e){if(e instanceof com.bich.shenron.entity.LindverEntity c)com.bich.shenron.combat.LindverCombatController.cancelUltimate(c);}
+          public ServerLevel getServer(){return this;}public ServerLevel getPlayerList(){return this;}
+          public ServerPlayer getPlayer(java.util.UUID id){return getEntity(id) instanceof ServerPlayer p?p:null;}
           public Entity getEntity(java.util.UUID id){return entities.stream().filter(e->!e.removed&&e.id.equals(id)).findFirst().orElse(null);}
           public boolean hasChunkAt(net.minecraft.core.BlockPos p){return p.x()!=unloadedX;}
           public HitResult clip(ClipContext c){double distance=c.from.distanceTo(c.to);return wall<distance?new HitResult(HitResult.Type.BLOCK,c.from.lerp(c.to,wall/distance)):new HitResult(HitResult.Type.MISS,c.to);}
@@ -170,8 +176,11 @@ with tempfile.TemporaryDirectory(prefix='lindver-ultimate-') as directory:
     stub('com.bich.shenron.registry','ModDamageTypes','public class ModDamageTypes {public static final Object SHENRON_VOID=new Object();}')
     stub('com.bich.shenron.combat','ShenronStunHandler','public class ShenronStunHandler {public static boolean isStunned(com.bich.shenron.entity.LindverEntity e){return e.stun;}}')
     ai_source=(JAVA/'com/bich/shenron/combat/LindverTacticalAI.java').read_text()
-    stub('com.bich.shenron.combat','LindverTacticalAI','''import java.util.UUID;import net.minecraft.server.level.ServerLevel;import com.bich.shenron.entity.*;import net.minecraft.world.entity.*;import net.minecraft.world.entity.player.Player;
-        public class LindverTacticalAI {public static boolean canStandAt(ServerLevel l,LindverEntity c,net.minecraft.world.phys.Vec3 p){return l.placementAllowed&&p.y==0;}
+    stub('com.bich.shenron.combat','LindverTacticalAI','''import java.util.UUID;import net.minecraft.server.level.ServerLevel;import net.minecraft.server.level.ServerPlayer;import com.bich.shenron.entity.*;import net.minecraft.world.entity.*;import net.minecraft.world.entity.player.Player;
+        public class LindverTacticalAI {
+          public static boolean adaptive(LindverEntity c){return c.nativeAim&&!c.isPhaseFiveShadow();}
+          public static boolean isCombatAlly(ServerLevel l,LindverEntity c,LivingEntity t){return c.allies.contains(t.id);}
+          public static boolean canStandAt(ServerLevel l,LindverEntity c,net.minecraft.world.phys.Vec3 p){return l.placementAllowed&&p.y==0;}
     '''+method(ai_source,'public static boolean isEnemy(')+'}')
     stub('net.minecraft.world.entity.player','Player','public class Player extends net.minecraft.world.entity.LivingEntity {public boolean isCreative(){return false;}public boolean isSpectator(){return false;}}')
     stub('com.bich.shenron.combat','ShenronPhase4Controller','''public class ShenronPhase4Controller {
@@ -180,7 +189,7 @@ with tempfile.TemporaryDirectory(prefix='lindver-ultimate-') as directory:
     stub('com.bich.shenron.entity','ShenronBossEntity','''import net.minecraft.world.entity.*;import net.minecraft.nbt.CompoundTag;
         public class ShenronBossEntity extends LivingEntity {
           public boolean phase5=true,awakening,clone,deathCharging,cinematic,landing;public CompoundTag data=new CompoundTag();
-          public boolean isPhase5Mirror(){return false;}public java.util.UUID getAllianceRootUUID(){return id;}public boolean isFinalRage(){return false;}public boolean canUseFullPhase5Skills(){return phase5&&!awakening&&!deathCharging&&!cinematic&&!landing;}public boolean isPhase5(){return phase5;}public boolean isAwakening(){return awakening;}public boolean isShadowClone(){return clone;}
+          public boolean isPhase5Mirror(){return false;}public java.util.UUID getAllianceRootUUID(){return id;}public boolean isFinalRage(){return false;}public int getFinalRageTicks(){return 0;}public boolean canUseFullPhase5Skills(){return phase5&&!awakening&&!deathCharging&&!cinematic&&!landing;}public boolean isPhase5(){return phase5;}public boolean isAwakening(){return awakening;}public boolean isShadowClone(){return clone;}
           public boolean isDeathCharging(){return deathCharging;}public boolean isDeathCinematic(){return cinematic;}public boolean isDeathLanding(){return landing;}
           public CompoundTag getPersistentData(){return data;}public float getYRot(){return 0;}public java.util.UUID getShadowOwnerUUID(){return null;}
           public boolean isValidCombatTarget(LivingEntity t){return t!=null&&t.world==world&&t.isAlive()&&!t.removed&&!isAlliedTo(t)&&t.enemy;}}
@@ -197,6 +206,7 @@ with tempfile.TemporaryDirectory(prefix='lindver-ultimate-') as directory:
           public static void dissolve(ServerLevel l,LindverEntity c){LindverCombatController.cancelUltimate(c);c.discard();}}
     ''')
     stub('com.bich.shenron.combat','LindverRageSystem','''public class LindverRageSystem {
+        public static boolean chargeInheritedUltimate(com.bich.shenron.entity.LindverEntity e){e.rage=100;return e.isPhaseFiveUltimateShadow();}
         public static int getRage(com.bich.shenron.entity.LindverEntity e){return e.rage;}
         public static boolean consumeUltimate(com.bich.shenron.entity.LindverEntity e){if(e.rage!=100)return false;e.rage=0;return true;}
         public static void onSkillCast(com.bich.shenron.entity.LindverEntity e){e.rage=Math.min(100,e.rage+2);}
@@ -221,6 +231,8 @@ with tempfile.TemporaryDirectory(prefix='lindver-ultimate-') as directory:
               ATTACK_TIME_TAG="ShenronVoidLindverAttackTime",SPEAR_CHARGE_TAG="ShenronVoidLindverSpearCharge";
           static final int ATTACK_ULTIMATE_LASER=14;
           public static void configureStandalone(LindverEntity c){}
+          public static void recordNativeRelease(LindverEntity c,int skill){}
+          public static void recordNativeOutcome(LindverEntity c,int skill,boolean hit){}
           public static boolean tryShadow(ServerLevel l,LindverEntity c,LivingEntity t){return startShadowUltimate(l,c,t);}
           static final ThreadLocal<UUID> ATTACKER_IN_PROGRESS=new ThreadLocal<>();
           public static boolean guarded(LindverEntity e){return e.id.equals(ATTACKER_IN_PROGRESS.get());}
@@ -259,6 +271,12 @@ with tempfile.TemporaryDirectory(prefix='lindver-ultimate-') as directory:
               LindverUltimateLaserSystem.validate(l,c);check(!LindverUltimateLaserSystem.isActive(c)&&c.phase==0,"cancel reason "+reason);check(c.rage==2,"no refund on cancel; +2 cast Rage retained");
             }
             setup();cast();step(100);t.removed=true;step(110);check(!LindverUltimateLaserSystem.isActive(c)&&c.phase==0,"target loss cancels firing and its visual");LindverUltimateLaserSystem.levelUnloaded(l);check(!LindverUltimateLaserSystem.isActive(c),"level unload clears channel");
+            setup();c.nativeAim=true;c.yaw=-90;cast();
+            step(89);check(!c.locked,"native aim stays open before tick 90");
+            step(90);Vec3 nativeLock=c.dir;check(c.locked,"native aim lock is synchronized at tick 90");
+            t.pos=new Vec3(0,8,24);step(99);step(100);
+            check(c.locked && c.phase==2 && c.dir==nativeLock,"native aim stays locked from 90 through release");
+            LindverUltimateLaserSystem.finish(c);
             // The final charge sample owns release, and no subsequent target motion can redirect it.
             setup();cast();Vec3 initialDir=c.dir;t.pos=new Vec3(20,0,20);step(99);
             check(c.dir.distanceTo(initialDir)>.5&&c.phase==1,"charge tracks changed target");
@@ -323,11 +341,11 @@ with tempfile.TemporaryDirectory(prefix='lindver-ultimate-') as directory:
             check(buffers.out.maxX<36.01&&buffers.out.minX>-.01,"render starts at origin, finite length");
             step(100);buffers=new net.minecraft.client.renderer.MultiBufferSource();
             com.bich.shenron.client.renderer.LindverUltimateLaserRenderer.render(c,0,stack,buffers);
-            check(buffers.out.count==528,"bounded firing geometry: 528 vertices");
+            check(buffers.out.count==336,"bounded firing geometry: prism rails and one pulse front");
             double fullBeamAlpha=buffers.out.alphaSum/(double)buffers.out.colors;
             l.now=157;buffers=new net.minecraft.client.renderer.MultiBufferSource();
             com.bich.shenron.client.renderer.LindverUltimateLaserRenderer.render(c,0,stack,buffers);
-            check(buffers.out.count==528&&buffers.out.alphaSum/(double)buffers.out.colors<fullBeamAlpha/2,
+            check(buffers.out.count==336&&buffers.out.alphaSum/(double)buffers.out.colors<fullBeamAlpha/2,
                   "release fade lowers opacity without shortening the exact hitbox");
             l.now=160;buffers=new net.minecraft.client.renderer.MultiBufferSource();
             com.bich.shenron.client.renderer.LindverUltimateLaserRenderer.render(c,0,stack,buffers);
@@ -338,23 +356,26 @@ with tempfile.TemporaryDirectory(prefix='lindver-ultimate-') as directory:
             java.util.UUID skill19=java.util.UUID.randomUUID();owner.data.putUUID("ShenronVoidP5ShadowActive",skill19);
             check(ShenronPhase5LindverUltimateShadow.summon(l,owner,t),"skill21 summons");
             LindverEntity shade=(LindverEntity)l.entities.stream().filter(e->e instanceof LindverEntity).findFirst().orElseThrow();
-            check(shade.rage==100,"no shadow Rage consumed");shade.rage=0;
-            check(shade.data.getLong("ShenronVoidLindverUltimateReadyAt")==0,"no native cooldown written");
+            check(shade.rage==2,"shadow spends its inherited full Rage and receives the native cast reward");
+            check(shade.data.getLong("ShenronVoidLindverUltimateReadyAt")==LindverUltimateLaserRules.TOTAL_TICKS+LindverUltimateLaserRules.COOLDOWN_TICKS,
+                  "shared cooldown belongs to the shade");
             check(owner.data.getUUID("ShenronVoidP5ShadowActive").equals(skill19),"skill19 lease untouched");
             check(!ShenronPhase5LindverUltimateShadow.canSummon(owner),"one ultimate shade per owner");
             check(!LindverUltimateLaserSystem.canStart(l,shade,t),"shadow cannot start native ultimate");
             Vec3 shadeAnchor=shade.pos,shadowDir=shade.dir;
             shade.move(net.minecraft.world.entity.MoverType.PISTON,new Vec3(4,5,6));
             check(shade.pos.distanceTo(shadeAnchor)==0,"actual entity move override rejects piston displacement");
-            t.pos=new Vec3(20,3,20);
+            t.pos=new Vec3(20,3,16);
             for(int tick=1;tick<100;tick++){
               l.now=tick;LindverUltimateLaserSystem.validate(l,shade);
               check(ShenronPhase5LindverUltimateShadow.tick(l,shade),"one-shot lifecycle active during charge");
               LindverUltimateLaserSystem.advance(l,shade);
-              check(shade.dir==shadowDir&&shade.pos.distanceTo(shadeAnchor)==0,"shadow never rotates or moves after charge begins");
+              check(shade.pos.distanceTo(shadeAnchor)==0,"shadow remains anchored during aim tracking");
+              if(tick==90){check(shade.locked&&shade.dir.distanceTo(shadowDir)>.1,"shadow tracks before the native lock");shadowDir=shade.dir;}
+              if(tick>90)check(shade.dir==shadowDir,"shadow retains its locked direction");
             }
             check(!ShenronPhase5LindverUltimateShadow.summon(l,owner,t),"no overlapping summon");
-            t.pos=new Vec3(20,0,0);t.health=100000;t.maximum=1000;
+            t.health=100000;t.maximum=1000;
             var ally=new LivingEntity();ally.world=l;ally.pos=t.pos;owner.allies.add(ally.id);l.entities.add(ally);
             var nativeLindver=new LindverEntity();nativeLindver.world=l;nativeLindver.pos=t.pos;l.entities.add(nativeLindver);
             owner.pos=t.pos;
@@ -393,6 +414,41 @@ with tempfile.TemporaryDirectory(prefix='lindver-ultimate-') as directory:
           }
         }
     ''')
+    stub('com.bich.shenron.command','CommandImmortality','''public class CommandImmortality {
+      public static void record(net.minecraft.world.entity.LivingEntity target,float damage){}
+    }''')
+    stub('com.bich.shenron.command','ForceSkillTest','''public class ForceSkillTest {
+      public static boolean active(net.minecraft.world.entity.Entity e){return false;}
+    }''')
+    stub('com.bich.shenron.combat','ShenronPhase5AbsoluteAnnihilation','''public class ShenronPhase5AbsoluteAnnihilation {
+      public static final int CHARGE_TICKS=240,WAVE_TICKS=60;
+    }''')
+    stub('com.bich.shenron.world.altar','AltarEncounter','''public class AltarEncounter {
+      public static <T extends net.minecraft.world.entity.Entity> T inherit(net.minecraft.world.entity.Entity owner,T child){return child;}
+      public static boolean contains(net.minecraft.world.entity.Entity e,net.minecraft.world.phys.Vec3 at){return true;}
+      public static boolean affects(net.minecraft.world.entity.Entity e,net.minecraft.world.entity.Entity target){return true;}
+    }''')
+    stub('com.bich.shenron.world.altar','ArenaResonanceProfile','public enum ArenaResonanceProfile {LINDVER_ULTIMATE_LASER,LINDVER_SHADOW_ULTIMATE}')
+    stub('com.bich.shenron.world.altar','ArenaResonance','''public class ArenaResonance {
+      public static void begin(Object entity,ArenaResonanceProfile profile,Object point){}
+      public static void impact(Object entity,ArenaResonanceProfile profile,Object point){}
+      public static void beam(Object entity,ArenaResonanceProfile profile,Object from,Object to){}
+    }''')
+    stub('net.minecraft.server.level','ServerPlayer','public class ServerPlayer extends net.minecraft.world.entity.player.Player {}')
+    stub('com.bich.shenron.client.renderer','ShaderPackState','public class ShaderPackState {static boolean shadowPass(){return false;}}')
+    stub('com.bich.shenron.client.renderer','CinematicMaterials','public class CinematicMaterials {static boolean reduced(){return false;}}')
+    stub('com.bich.shenron.client.renderer','PhotonCombatVfx','''public class PhotonCombatVfx {
+      enum Cue { LINDVER_BEAM }
+      static void play(Cue cue,java.util.UUID caster,long tick,net.minecraft.world.phys.Vec3 at,net.minecraft.world.phys.Vec3 direction){}
+    }''')
+    stub('com.bich.shenron.client.renderer','Phase3BeamMesh','''public class Phase3BeamMesh {
+      static class Basis {static Basis from(net.minecraft.world.phys.Vec3 direction){return new Basis();}}
+      static void visualBeam(Object pose,Basis axis,double length,double radius,double time,int sides,float fade,int halo,int core){}
+    }''')
+    stub('com.bich.shenron.client.renderer','ShenronVfxGeometry','''public class ShenronVfxGeometry {
+      static final net.minecraft.client.renderer.RenderType SILVER=new net.minecraft.client.renderer.RenderType();
+      static void surface(com.mojang.blaze3d.vertex.VertexConsumer out){}
+    }''')
     files = [str(p) for p in root.rglob('*.java')]
     subprocess.run(['javac', '-d', str(root/'classes'), *files], check=True)
     subprocess.run(['java', '-cp', str(root/'classes'), 'UltimateHarness'], check=True)

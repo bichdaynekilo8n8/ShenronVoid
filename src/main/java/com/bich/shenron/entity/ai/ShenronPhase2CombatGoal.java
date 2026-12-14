@@ -16,6 +16,8 @@ import com.bich.shenron.combat.ShenronThrowCollisionHandler;
 import com.bich.shenron.combat.ShenronStunHandler;
 import com.bich.shenron.combat.ShenronPhase3SkillSystem;
 import com.bich.shenron.combat.Phase3BeamPacket;
+import com.bich.shenron.combat.SkyLaserPacket;
+import com.bich.shenron.combat.RealityRules;
 import com.bich.shenron.particle.VoidTeleportOptions;
 import com.bich.shenron.particle.AbyssNovaOptions;
 import com.bich.shenron.particle.DarkMeteorOptions;
@@ -101,7 +103,7 @@ public class ShenronPhase2CombatGoal extends Goal {
         VOID_TELEPORT(20, 36, "void_teleport"),
         ABYSS_NOVA(40, 135, "abyss_nova"),
         VOID_GRASP(32, 120, "void_grasp"),
-        DARK_METEOR(48, 170, "dark_meteor"),
+        DARK_METEOR(RealityRules.DARK_METEOR_CAST, 170, "dark_meteor"),
         COUNTER_BURST(24, 90, "counter_burst"),
         INHERITED_SLASH(22, 42, "abyss_strike"),
         INHERITED_HEAL(24, 95, "inherited_heal"),
@@ -121,21 +123,21 @@ public class ShenronPhase2CombatGoal extends Goal {
         ABSORPTION_PUNISH(24, 120, "absorption_punish"),
         VOID_ORB(80, 380, "void_orb"),
         INJURY_PUNCH(100, 120, "injury_punch"),
-        LINDVER_SHADOW(40, 270, "shadow_clones"),
-        GIANT_SHADOW(40, 600, "shadow_clones"),
-        LINDVER_SHADOW_ULTIMATE(40, 360, "shadow_clones"),
+        LINDVER_SHADOW(40, 270, "lindver_shadow"),
+        GIANT_SHADOW(40, 600, "giant_shadow"),
+        LINDVER_SHADOW_ULTIMATE(40, 360, "lindver_shadow_ultimate"),
         ABSOLUTE_ANNIHILATION(240, 1200, "absolute_annihilation"),
         TEMPORAL_DOMINION(1, 1200, ""),
         THUNDERSTORM(com.bich.shenron.combat.ShenronPhase5Thunderstorm.CAST_TICKS,
                 180, "thunderstorm"),
-        PHASE5_MIRROR(36, 1450, "shadow_clones"),
+        PHASE5_MIRROR(36, 1450, "phase5_mirror"),
         METEOR_SHOWER(com.bich.shenron.combat.ShenronPhase5MeteorShower.CAST_TICKS,
                 1450, "meteor_shower"),
         SHIELD_RESTORATION(24, 200, "shield_restoration"),
         RANDOM_TELEPORT(32, 100, "random_teleport"),
         ORBITAL_SHIELDS(40, 160, "orbital_shields"),
         TEMPORAL_DOMAIN(160, 1000, "temporal_domain"),
-        WARDEN_SUMMON(40, 1200, "shadow_clones"),
+        WARDEN_SUMMON(40, 1200, "warden_summon"),
         ABYSS_SCYTHE(148, 240, "abyss_scythe"),
         CELESTIAL_ANNIHILATION(600, 12000, "celestial_annihilation"),
         ABSOLUTE_COMMAND(com.bich.shenron.combat.AbsoluteCommandRules.CAST_TICKS,
@@ -179,8 +181,10 @@ public class ShenronPhase2CombatGoal extends Goal {
         private final Vec3 position;
         private final int impactTick;
         private final UUID threatenedTarget;
+        private final int slot;
 
-        private PendingLaser(Vec3 position, int impactTick, UUID threatenedTarget) {
+        private PendingLaser(Vec3 position, int impactTick, UUID threatenedTarget, int slot) {
+            this.slot = slot;
             this.position = position;
             this.impactTick = impactTick;
             this.threatenedTarget = threatenedTarget;
@@ -201,6 +205,7 @@ public class ShenronPhase2CombatGoal extends Goal {
     private int remainingTicks;
     private int inheritedVisualCastId;
     private int beamVisualCastId;
+    private final ShenronPhase3SkillSystem.BeamVisual beamVisual = new ShenronPhase3SkillSystem.BeamVisual();
     private long mirrorVisualCast = Long.MIN_VALUE;
     private ShieldRestorationVisualPacket.Cast shieldRestorationVisual;
     private UUID areaCurseVisual;
@@ -313,9 +318,11 @@ public class ShenronPhase2CombatGoal extends Goal {
     }
 
     private final Vec3[] meteorPositions = new Vec3[3];
+    private long meteorCast;
     private int lasersRemaining;
     private int lasersFired;
     private int nextLaserTick;
+    private long skyLaserCast;
     private final List<PendingLaser> pendingLasers = new ArrayList<>();
     private VoidCelestialJudgment judgment;
     private boolean swordInterrupted;
@@ -1462,6 +1469,7 @@ public class ShenronPhase2CombatGoal extends Goal {
             } else {
                 lasersRemaining = 9 + boss.getRandom().nextInt(4);
                 lasersFired = 0;
+                skyLaserCast = boss.level().getGameTime();
                 nextLaserTick = boss.tickCount + 6;
                 pendingLasers.clear();
             }
@@ -1490,6 +1498,7 @@ public class ShenronPhase2CombatGoal extends Goal {
         }
 
         if (skill == Skill.DARK_METEOR && target != null) {
+            meteorCast = boss.level().getGameTime();
             Vec3 center = predictTargetPosition(target, boss.isVoidRage() ? 7.0D : 5.0D);
             meteorPositions[0] = center;
             meteorPositions[1] = center.add(2.3D, 0, 0);
@@ -1623,6 +1632,9 @@ public class ShenronPhase2CombatGoal extends Goal {
         Skill before=activeSkill;
         int steps=Math.max(1,(int)boss.getCombatPlaybackRate());
         for(int i=0;i<steps&&activeSkill==before&&remainingTicks>0;i++)tickCast();
+        if (before == Skill.DARK_METEOR && activeSkill == before && boss.level() instanceof ServerLevel level)
+            syncMeteorWarnings(level, steps);
+        if (before == Skill.PHASE3_BEAM && boss.level() instanceof ServerLevel level) beamVisual.flush(level);
     }
 
     private void tickCast() {
@@ -1863,9 +1875,9 @@ public class ShenronPhase2CombatGoal extends Goal {
             }
             case PHASE3_BEAM -> {
                 if (remainingTicks <= Phase3BeamPacket.FIRE_TICKS) {
-                    ShenronPhase3SkillSystem.fireBeam(boss, target, beamVisualCastId, remainingTicks);
+                    ShenronPhase3SkillSystem.fireBeam(boss, target, beamVisualCastId, remainingTicks, beamVisual);
                 } else if (remainingTicks % 2 == 0) {
-                    ShenronPhase3SkillSystem.chargeBeam(boss, target, beamVisualCastId, remainingTicks);
+                    ShenronPhase3SkillSystem.chargeBeam(boss, target, beamVisualCastId, remainingTicks, beamVisual);
                 }
             }
             case ABSORPTION_PUNISH -> {
@@ -1874,7 +1886,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                 }
             }
             case VOID_ORB -> {
-                if (remainingTicks % 4 == 0) {
+                if (remainingTicks % 4 == 0 || remainingTicks > 1 && remainingTicks <= 16) {
                     ShenronPhase3SkillSystem.chargeVoidOrb(boss, target,
                             (Skill.VOID_ORB.duration - remainingTicks) / (double) (Skill.VOID_ORB.duration - 1));
                 }
@@ -2006,28 +2018,12 @@ public class ShenronPhase2CombatGoal extends Goal {
             }
 
             case DARK_METEOR -> {
-
-                if (remainingTicks == Skill.DARK_METEOR.duration) {
-                    showMeteorWarnings(serverLevel);
-                }
-
-                // The cores descend for eight ticks and reach the three
-                // already-locked positions exactly on their existing hit ticks.
-                if (remainingTicks == 28) startMeteorFall(serverLevel, 0);
-                if (remainingTicks == 21) startMeteorFall(serverLevel, 1);
-                if (remainingTicks == 14) startMeteorFall(serverLevel, 2);
-
-                if (remainingTicks == 20) {
-                    confirmCoverage(activeSkill,true);
-                    meteorImpact(serverLevel, 0);
-                }
-
-                if (remainingTicks == 13) {
-                    meteorImpact(serverLevel, 1);
-                }
-
-                if (remainingTicks == 6) {
-                    meteorImpact(serverLevel, 2);
+                for (int slot = 0; slot < meteorPositions.length; slot++) {
+                    if (remainingTicks != RealityRules.darkMeteorImpactRemaining(slot)) continue;
+                    if (slot == 0) confirmCoverage(activeSkill, true);
+                    meteorImpact(serverLevel, slot);
+                    meteorPositions[slot] = null;
+                    break;
                 }
             }
 
@@ -2134,12 +2130,23 @@ public class ShenronPhase2CombatGoal extends Goal {
 
     @Override
     public void stop() {
+        if (activeSkill == Skill.SKY_LASERS && boss.level() instanceof ServerLevel level)
+            for (var laser : pendingLasers) sendSkyLaser(level, laser, SkyLaserPacket.Stage.CANCEL);
+        if (activeSkill == Skill.DARK_METEOR && boss.level() instanceof ServerLevel level) {
+            for (int slot = 0; slot < meteorPositions.length; slot++) {
+                sendMeteor(level, slot, DarkMeteorOptions.CANCEL, 1, 0, 0);
+                meteorPositions[slot] = null;
+            }
+        }
         if (shieldRestorationVisual != null) {
             shieldRestorationVisual.send(boss, ShieldRestorationVisualPacket.Stage.CANCEL,
                     Math.max(0, shieldRestorationVisual.duration() - remainingTicks));
             shieldRestorationVisual = null;
         }
-        if (activeSkill == Skill.VOID_ORB) ShenronPhase3SkillSystem.cancelVoidOrbCharge(boss);
+        if (activeSkill == Skill.VOID_ORB) {
+            ShenronPhase3SkillSystem.cancelVoidOrbCharge(boss);
+            boss.stopTriggeredAnim("attack_controller", "void_orb");
+        }
         if (areaCurseVisual != null) {
             if (boss.level() instanceof ServerLevel level)
                 AreaCurseVisualPacket.send(level, boss, areaCurseVisual, boss.position(), AreaCurseVisualPacket.CANCELLED);
@@ -2152,8 +2159,10 @@ public class ShenronPhase2CombatGoal extends Goal {
         if (activeSkill == Skill.INHERITED_SLASH)
             com.bich.shenron.combat.ShenronPhase1ProjectileSystem.inheritedCastVisual(
                     boss, inheritedVisualCastId, Skill.INHERITED_SLASH.duration - remainingTicks, true);
-        if (activeSkill == Skill.PHASE3_BEAM && remainingTicks > 0)
+        if (activeSkill == Skill.PHASE3_BEAM && remainingTicks > 0) {
+            beamVisual.clear();
             ShenronPhase3SkillSystem.cancelBeam(boss, beamVisualCastId);
+        }
         if (activeSkill == Skill.PHASE5_MIRROR) closeMirrorVisual();
         if (activeSkill == Skill.REFLECT_SHIELD
                 && remainingTicks > Skill.REFLECT_SHIELD.duration - ShenronTacticalRules.Phase3.REFLECT_TELEGRAPH)
@@ -2610,34 +2619,34 @@ public class ShenronPhase2CombatGoal extends Goal {
     // 9. DARK METEOR
     // =====================================
 
-    private void showMeteorWarnings(ServerLevel level) {
-
+    private void syncMeteorWarnings(ServerLevel level, int playback) {
+        int sampled = remainingTicks + 1;
         for (int slot = 0; slot < meteorPositions.length; slot++) {
-            Vec3 position = meteorPositions[slot];
-
-            if (position == null) {
-                continue;
-            }
-
-            // One persistent 2.8-block warning per fixed strike position.
-            // The warnings expire at remaining ticks 20, 13 and 6 respectively.
-            level.sendParticles(new DarkMeteorOptions(
-                            DarkMeteorOptions.WARNING, slot, 2.8F),
-                    position.x, position.y, position.z,
-                    1, 0.0D, 0.0D, 0.0D, 0.0D);
+            int untilImpact = RealityRules.darkMeteorTicksToImpact(slot, sampled);
+            if (untilImpact <= 0) continue;
+            int warning = Skill.DARK_METEOR.duration - RealityRules.darkMeteorImpactRemaining(slot);
+            sendMeteor(level, slot, DarkMeteorOptions.WARNING, warning, warning - untilImpact, playback);
+            if (untilImpact <= RealityRules.DARK_METEOR_FALL)
+                sendMeteor(level, slot, DarkMeteorOptions.FALLING, RealityRules.DARK_METEOR_FALL,
+                        RealityRules.DARK_METEOR_FALL - untilImpact, playback);
         }
     }
 
-    private void startMeteorFall(ServerLevel level, int index) {
-        Vec3 position = meteorPositions[index];
-        if (position == null) return;
+    public static void syncPausedMeteor(ServerLevel level, ShenronBossEntity boss) {
+        if (level.getGameTime() % 4 != 0) return;
+        var reference = ACTIVE_GOALS.get(boss);
+        var goal = reference == null ? null : reference.get();
+        if (goal != null && goal.activeSkill == Skill.DARK_METEOR) goal.syncMeteorWarnings(level, 0);
+    }
 
-        // A cosmetic falling core only: the server's original radius/damage
-        // checks remain exclusively inside meteorImpact().
-        level.sendParticles(new DarkMeteorOptions(
-                        DarkMeteorOptions.FALLING, index, 2.8F),
-                position.x, position.y, position.z,
-                1, 0.0D, 0.0D, 0.0D, 0.0D);
+    private void sendMeteor(ServerLevel level, int slot, int stage, int duration, int elapsed, int playback) {
+        Vec3 at = meteorPositions[slot];
+        if (at == null) return;
+        var options = new DarkMeteorOptions(stage, slot, 2.8F, -1, boss.getId(), meteorCast, duration, elapsed, playback);
+        var packet = new net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket(options, true,
+                at.x, at.y, at.z, 0, 0, 0, 0, 1);
+        for (var player : level.players())
+            if (player.distanceToSqr(at) < 48 * 48) player.connection.send(packet);
     }
 
     private void meteorImpact(ServerLevel level, int index) {
@@ -2651,10 +2660,7 @@ public class ShenronPhase2CombatGoal extends Goal {
 
         // One batched, original impact visual replaces the old 7 layers of
         // silver dust plus 90 generic particles. No change to gameplay.
-        level.sendParticles(new DarkMeteorOptions(
-                        DarkMeteorOptions.IMPACT, index, 2.8F),
-                position.x, position.y, position.z,
-                1, 0.0D, 0.0D, 0.0D, 0.0D);
+        sendMeteor(level, index, DarkMeteorOptions.IMPACT, 15, 0, 0);
 
         level.playSound(
                 null,
@@ -2944,7 +2950,7 @@ public class ShenronPhase2CombatGoal extends Goal {
         UUID threatened = tacticalAI() && warningBeam.intersects(target.getBoundingBox())
                 ? target.getUUID() : null;
         PendingLaser pending = new PendingLaser(
-                new Vec3(x, groundY, z), boss.tickCount + LASER_WARNING_TICKS, threatened);
+                new Vec3(x, groundY, z), boss.tickCount + LASER_WARNING_TICKS, threatened, lasersFired);
         pendingLasers.add(pending);
         spawnLaserWarning(level, pending, true);
     }
@@ -2966,47 +2972,16 @@ public class ShenronPhase2CombatGoal extends Goal {
                     boss.getCombatMemory().resolveTelegraph(target.getUUID(), boss.tickCount,
                             !beam.intersects(target.getBoundingBox()));
                 }
+                sendSkyLaser(level, pending, SkyLaserPacket.Stage.IMPACT);
                 fireSkyLaser(level, pending.position);
-            } else if ((pending.impactTick - boss.tickCount) % 3 == 0) {
+            } else if ((pending.impactTick - boss.tickCount) % 6 == 0) {
                 spawnLaserWarning(level, pending, false);
             }
         }
     }
 
     private void spawnLaserWarning(ServerLevel level, PendingLaser pending, boolean initial) {
-        // The hitbox is a 1.8x1.8 square, not the old shrinking circle.
-        // Four samples on each edge preserve its true boundary with fewer packets.
-        double halfWidth = 0.90D;
-        for (int i = 0; i < 16; i++) {
-            double t = (i % 4) / 4.0D;
-            double edge = -halfWidth + 2.0D * halfWidth * t;
-            double dx = switch (i / 4) {
-                case 0 -> edge;
-                case 1 -> halfWidth;
-                case 2 -> -edge;
-                default -> -halfWidth;
-            };
-            double dz = switch (i / 4) {
-                case 0 -> -halfWidth;
-                case 1 -> edge;
-                case 2 -> halfWidth;
-                default -> -edge;
-            };
-            level.sendParticles(LASER_WARNING_DUST,
-                    pending.position.x + dx,
-                    pending.position.y + 0.075D,
-                    pending.position.z + dz,
-                    1, 0D, 0D, 0D, 0D);
-        }
-        // Two rotating arcs visibly mark the exact center, including on dark terrain.
-        for (int i = 0; i < 4; i++) {
-            double angle = (boss.tickCount * 0.32D) + i * Math.PI / 2D;
-            level.sendParticles(ModParticles.SKY_LASER_SPARK.get(),
-                    pending.position.x + Math.cos(angle) * (halfWidth * 0.68D),
-                    pending.position.y + 0.15D,
-                    pending.position.z + Math.sin(angle) * (halfWidth * 0.68D),
-                    1, 0D, 0.025D, 0D, 0D);
-        }
+        sendSkyLaser(level, pending, SkyLaserPacket.Stage.WARNING);
         // Twelve lasers arrive 4 ticks apart; a 0.2-second sound for every
         // warning overlaps heavily. Keep one cue per three locked impacts.
         if (initial && lasersFired % 3 == 1) {
@@ -3015,23 +2990,15 @@ public class ShenronPhase2CombatGoal extends Goal {
         }
     }
 
+    private void sendSkyLaser(ServerLevel level, PendingLaser laser, SkyLaserPacket.Stage stage) {
+        long deadline = level.getGameTime() + Math.max(0, laser.impactTick - boss.tickCount);
+        SkyLaserPacket.send(level, boss.getId(), skyLaserCast, laser.slot, laser.position, deadline, stage);
+    }
+
     private void fireSkyLaser(ServerLevel level, Vec3 impactPosition) {
         double x = impactPosition.x;
         double z = impactPosition.z;
         double groundY = impactPosition.y;
-        // One controlled sprite burst per level; no huge randomized vanilla particle clouds.
-        for (int i = -1; i <= 23; i++) {
-            level.sendParticles(ModParticles.SKY_LASER_BEAM.get(), x, groundY + i, z,
-                    1, 0D, 0D, 0D, 0D);
-            if (i % 3 == 0) {
-                level.sendParticles(ModParticles.SKY_LASER_SPARK.get(), x, groundY + i, z,
-                        2, 0.55D, 0.22D, 0.55D, 0.025D);
-            }
-        }
-        level.sendParticles(ModParticles.SKY_LASER_IMPACT.get(), x, groundY + 0.15D, z,
-                1, 0D, 0D, 0D, 0D);
-        level.sendParticles(ModParticles.SKY_LASER_SPARK.get(), x, groundY + 0.25D, z,
-                18, 0.65D, 0.22D, 0.65D, 0.11D);
         level.playSound(null, x, groundY, z, SoundEvents.LIGHTNING_BOLT_IMPACT,
                 SoundSource.HOSTILE, 0.6F, 1.5F);
         AABB beam = new AABB(x - 0.9D, groundY - 1.5D, z - 0.9D,

@@ -463,7 +463,7 @@ public class Phase4ControllerHarness {
   s.owner.entityData.set(ShenronBossEntity.DATA_PHASE,3);
   check(!s.owner.enterPhaseFourInsteadOfDying(new net.minecraft.world.damagesource.DamageSource("kill")),"Administrative Shenron kill does not enter Phase 4");
   check(s.owner.enterPhaseFourInsteadOfDying(new net.minecraft.world.damagesource.DamageSource("physical")),"Real Phase 3 lethal transition method enters Phase 4");
-  check(s.owner.isPhase4()&&s.owner.health==3000&&s.owner.noAI&&s.owner.invulnerable,"Phase 4 entry protects waiting Shenron");
+  check(s.owner.isPhase4()&&s.owner.health==1&&s.owner.noAI&&s.owner.invulnerable&&s.owner.noPhysics&&!s.owner.invisible,"Phase 4 entry protects waiting Shenron");
   check(!s.owner.enterPhaseFourInsteadOfDying(new net.minecraft.world.damagesource.DamageSource("physical")),"Phase 4 entry cannot repeat");
   s=new Scene();
   check(s.body.getHealth()==3000&&s.body.getMaxHealth()==3000,"Own 3000 HP without AttributeFix");
@@ -488,26 +488,29 @@ public class Phase4ControllerHarness {
   Object path=s.body.path,target=s.body.target;
   for(int i=0;i<1000;i++)s.post();
   check(!s.body.removed&&s.body.mode==16&&s.body.actionClock==7.5&&s.body.path==path&&s.body.target==target,"Missing owner never retires boss or resets combat");
-  check(s.level.tickets>0,"Owner recovery requests timed chunk tickets");
+  var recovery=new Scene();recovery.level.entities.remove(recovery.body.id);recovery.level.now=5;
+  recovery.owner.recover();
+  check(recovery.level.tickets==1,"A loaded owner requests a timed ticket for its unloaded linked body");
+  check(recovery.owner.phase4LindverUUID.equals(recovery.body.id),"The timed request does not replace the linked identity");
   s.level.entities.put(s.owner.id,s.owner);s.post();
   check(ShenronPhase4Controller.findOwner(s.body)==s.owner,"Reconnect exact identity");
   s.owner.phase4LindverUUID=UUID.randomUUID();s.post();
-  check(!s.body.removed&&s.body.mode==16,"UUID mismatch cannot interrupt independent combat");
+  check(s.body.removed&&s.body.mode==0&&ShenronPhase4Controller.findOwner(s.body)==null, "A loaded owner rejects a stale body and clears its action");
   s=new Scene();s.body.reason=Entity.RemovalReason.UNLOADED_TO_CHUNK;
   ShenronPhase4Controller.onLindverRemoved(new EntityLeaveLevelEvent(s.body));
   check(s.owner.isPhase4(),"Chunk unload never advances phase");
   s.body.reason=Entity.RemovalReason.DISCARDED;ShenronPhase4Controller.onLindverRemoved(new EntityLeaveLevelEvent(s.body));
   check(s.owner.isPhase4(),"Discard never advances phase");
-  s.body.forceHealth(0);s.body.deathTime=0;s.post();check(s.owner.isPhase4(),"No uncommitted death transition");
+  s=new Scene();s.body.forceHealth(0);s.body.deathTime=0;s.post();check(s.owner.isPhase4(),"No uncommitted death transition");
   s.body.forceHealth(50);s.body.deathTime=0;s.post();check(s.owner.isPhase4(),"Canceled/revived death does not advance");
   s.body.forceHealth(0);s.body.deathTime=1;s.post();
   check(!s.owner.isPhase4()&&s.owner.isPhaseFiveAwakening(),"Confirmed death starts real Phase 5 transition method");
   check(!s.owner.invisible&&s.owner.invulnerable&&s.owner.noAI,"Visible protected awakening");
   int updates=s.owner.updates;s.post();check(s.owner.updates==updates,"Repeated corpse tick cannot restart phase transition");
-  for(int i=0;i<199;i++)s.owner.advanceAwakening();
-  check(s.owner.isPhaseFiveAwakening(),"Awakening lasts full 200 ticks");
+  for(int i=1;i<ShenronPhase5Rules.DURATION;i++)s.owner.advanceAwakening();
+  check(s.owner.isPhaseFiveAwakening(),"Awakening lasts its full native 400 ticks");
   s.owner.noPhysics=true;s.owner.advanceAwakening();
-  check(!s.owner.isPhaseFiveAwakening()&&!s.owner.noAI&&!s.owner.invulnerable&&!s.owner.noPhysics&&s.owner.shockwaves==1,"Phase 5 resumes combat once");
+  check(!s.owner.isPhaseFiveAwakening()&&!s.owner.noAI&&!s.owner.invulnerable&&!s.owner.noPhysics&&s.owner.shockwaves==0,"Phase 5 resumes combat without replaying a damaging release");
   check(!s.body.removed,"Phase transition leaves native corpse/loot lifecycle intact");
   s=new Scene();s.level.entities.remove(s.owner.id);s.body.forceHealth(0);s.body.deathTime=1;s.post();
   var ledger=PhaseFourEncounterData.get(s.level);
@@ -522,11 +525,14 @@ public class Phase4ControllerHarness {
   var source=new net.minecraft.world.damagesource.DamageSource("physical");
   var incoming=new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(s.body,source,9000);
   LindverCombatController.onFinalIncoming(incoming);
-  check(incoming.canceled&&s.body.getBossShield()==2400&&s.owner.health==3000,"Real final damage gate caps and consumes own shield while owner absent");
+  check(incoming.canceled&&s.body.getBossShield()==2250&&s.owner.health==3000,"Final damage caps shield drain at ten percent without spilling to HP");
   var victim=new net.minecraft.world.entity.LivingEntity();victim.level=s.level;
   check(LindverCombatController.dealAttributedDamage(s.body,victim,source,30)&&victim.health==970,"Real outgoing damage path works without owner and preserves native base");
   var pre=new net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Pre(s.body,source,9000);
-  LindverCombatController.onStandaloneDamage(pre);check(pre.amount==100,"Real HP damage gate caps at 100");
+  LindverCombatController.onStandaloneDamage(pre);check(pre.amount==0,"An intact shield blocks the HP stage");
+  for(int i=0;i<9;i++)check(s.body.absorbBossShield(250),"Each capped hit drains a remaining shield segment");
+  pre=new net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Pre(s.body,source,9000);
+  LindverCombatController.onStandaloneDamage(pre);check(pre.amount==100,"After shield break the HP stage caps at 100");
   var solo=new LindverEntity();solo.level=s.level;check(solo.getMaxHealth()==1000,"Solo remains 1000 HP");
   System.out.println("PASS focused production-code harness: "+checks+" assertions; explicit API doubles, not Minecraft integration.");
  }
@@ -575,7 +581,7 @@ def main():
     stubs['com/bich/shenron/combat/LindverCombatController.java'] = stubs['com/bich/shenron/combat/LindverCombatController.java'].replace(
         '/*DAMAGE_METHODS*/', '\n'.join(damage))
     phases = [method(shenron, signature) for signature in [
-        'public boolean enterPhaseFourInsteadOfDying(', 'public void onLindverKilled(', 'private void enterPhaseFive()',
+        'public boolean enterPhaseFourInsteadOfDying(', 'public void onLindverKilled(', 'private void enterPhaseFive()', 'private void beginPhaseFiveRitual(', 'private void recoverPhaseFourBody(',
         'public boolean isPhaseFiveAwakening()', 'private void tickPhaseFiveAwakening()']]
     stubs['com/bich/shenron/entity/ShenronBossEntity.java'] = stubs['com/bich/shenron/entity/ShenronBossEntity.java'].replace(
         '/*PHASE_METHODS*/', '\n'.join(phases))
@@ -590,6 +596,115 @@ def main():
         'public static final String DATA_PHASE="phase",DATA_PHASE5_AWAKENING_TICKS="remaining";',
         'public static final LindverEntity.Key<Integer> DATA_PHASE=new LindverEntity.Key<>(),'
         'DATA_PHASE5_AWAKENING_TICKS=new LindverEntity.Key<>();')
+    # Invocation and rebirth write synced presentation state alongside the existing authority.
+    stubs['net/minecraft/resources/ResourceLocation.java'] = '''package net.minecraft.resources;
+        public record ResourceLocation(String value) { public static ResourceLocation parse(String text){return new ResourceLocation(text);}
+        public static ResourceLocation tryParse(String text){return text.isBlank()?null:parse(text);}
+        public String toString(){return value;} }'''
+    stubs['net/minecraft/sounds/SoundEvents.java'] = ('package net.minecraft.sounds;public class SoundEvents {'
+        'public static final Object ENCHANTMENT_TABLE_USE=new Object();}')
+    stubs['com/bich/shenron/entity/ai/ShenronPhase2CombatGoal.java'] = (
+        'package com.bich.shenron.entity.ai;public class ShenronPhase2CombatGoal {'
+        'public static void abortForBoss(com.bich.shenron.entity.ShenronBossEntity b){}}')
+    stubs['com/bich/shenron/combat/ShenronWardenSummon.java'] = (
+        'package com.bich.shenron.combat;import net.minecraft.world.entity.LivingEntity;'
+        'public class ShenronWardenSummon {public static boolean marked(LivingEntity e){return false;}'
+        'public static Double attribute(LivingEntity e,net.minecraft.core.Holder<?> type){return null;}}')
+    def members(path, declarations):
+        stubs[path] = stubs[path].rstrip()[:-1] + declarations + '}'
+    members('net/minecraft/core/BlockPos.java', 'public BlockPos immutable(){return this;}')
+    members('net/minecraft/server/level/ServerLevel.java', '''public record Dimension(net.minecraft.resources.ResourceLocation location){}
+      public Dimension dimension(){return new Dimension(new net.minecraft.resources.ResourceLocation("minecraft:overworld"));}
+    ''')
+    members('net/minecraft/world/damagesource/DamageSource.java', 'public net.minecraft.world.entity.Entity getEntity(){return null;}')
+    members('net/minecraft/world/entity/LivingEntity.java', '''
+      public float fallDistance,yBodyRot,yRot;
+      public float getYRot(){return yRot;}public void setYRot(float f){yRot=f;}public void setYHeadRot(float f){}
+      public net.minecraft.world.phys.Vec3 position(){return new net.minecraft.world.phys.Vec3(getX(),getY(),getZ());}
+      public int getId(){return getUUID().hashCode();}
+      public net.minecraft.world.damagesource.DamageSource getLastDamageSource(){return null;}
+      public LivingEntity getLastHurtByMob(){return null;}
+    ''')
+    owner_stub = 'com/bich/shenron/entity/ShenronBossEntity.java'
+    stubs[owner_stub] = stubs[owner_stub].replace('import java.util.*;',
+        'import java.util.*;import net.minecraft.nbt.CompoundTag;import net.minecraft.world.entity.Entity;import net.minecraft.sounds.SoundEvents;import net.minecraft.util.Mth;import net.minecraft.core.BlockPos;import net.minecraft.world.level.ChunkPos;import net.minecraft.server.level.TicketType;')
+    stubs[owner_stub] = stubs[owner_stub].replace('public java.util.List<Object> phase1Projectiles=new java.util.ArrayList<>();',
+        'public Phase1Shots phase1Projectiles=new Phase1Shots();public static class Phase1Shots {public void clear(ShenronBossEntity owner){}}')
+    members(owner_stub, '''
+      static final String DATA_INVOCATION_DIMENSION="dimension",DATA_INVOCATION_GENERATION="generation",
+        DATA_INVOCATION_GROUND="ground",DATA_INVOCATION_BODY="invocationBody",DATA_INVOCATION_BODY_ID="bodyId",
+        DATA_INVOCATION_PAUSED="paused",DATA_CINEMATIC_SAMPLE="sample",DATA_REBIRTH_ANCHOR="rebirth",DATA_AWAKENING_TICKS="awakening",PUNISHMENT_TICK="punishment";
+      Vec3 phase4RitualOrigin;float phase4RitualFacing,phase5Facing;int phase4CueMask,rebirthCueMask;
+      double phase5AnchorX,phase5AnchorZ;int phase5PullTicks,phase5ShieldMendTicks;public boolean noPhysics;
+      UUID phase4FocusIntent;BlockPos phase4RecoveryTicket;
+      long phase4RecoveryRetry,phase4RecoveryStarted;
+      public void recover(){recoverPhaseFourBody((ServerLevel)level());}
+      boolean spawnPhaseFourLindver(ServerLevel level){throw new AssertionError("must not replace the linked body");}
+
+      java.util.Set<UUID> ownedPhase2Clones=new java.util.HashSet<>(),ownedPhase3Clones=new java.util.HashSet<>();
+      static final int PHASE5_AWAKENING_DURATION=com.bich.shenron.combat.ShenronPhase5Rules.DURATION;
+      LivingEntity phaseFourFocus(ServerLevel level){return getTarget();}
+      void invocationCue(ServerLevel level,int slot,Object sound,Vec3 at,float vol,float pitch){}
+      void beginAwakeningGaze(Entity source){}
+      boolean punishmentActive(){return false;}
+      int punishmentTick(){return -1;}
+      void resetAllSkillCooldownsForCommand(){}
+      void syncRebirthFarewell(int tick){}
+      public void setShield(float value){}
+      public void onPhaseFourBodyDiscarded(UUID id){if(id.equals(phase4LindverUUID))phase4LindverUUID=null;}
+
+    ''')
+    body_stub = 'com/bich/shenron/entity/LindverEntity.java'
+    stubs[body_stub] = stubs[body_stub].replace('package com.bich.shenron.entity;', 'package com.bich.shenron.entity;import net.minecraft.world.phys.Vec3;')
+    members(body_stub, '''
+      static final Key<Boolean> DATA_INVOCATION_LINKED=new Key<>(),DATA_PHASE5_SHADOW=new Key<>(),DATA_PHASE5_ULTIMATE_SHADOW=new Key<>();
+      static final Key<Integer> DATA_FAREWELL_TICKS=new Key<>();
+      public LindverEntity(){
+        entityData.set(DATA_INVOCATION_LINKED,false);entityData.set(DATA_PHASE5_SHADOW,false);
+        entityData.set(DATA_PHASE5_ULTIMATE_SHADOW,false);entityData.set(DATA_FAREWELL_TICKS,0);
+      }
+      boolean materializationGravity;float materializationFacing;Vec3 materializationAnchor,farewellStart,farewellAnchor;
+      long offset;long temporalOffset(){return offset;}void temporalOffset(long ticks){offset=ticks;}
+      boolean isPhaseFiveShadow(){return Boolean.TRUE.equals(entityData.get(DATA_PHASE5_SHADOW));}
+      boolean isPhaseFiveUltimateShadow(){return Boolean.TRUE.equals(entityData.get(DATA_PHASE5_ULTIMATE_SHADOW));}
+      int getFarewellTicks(){Integer ticks=entityData.get(DATA_FAREWELL_TICKS);return ticks==null?0:ticks;}
+      boolean isPhaseFourFarewell(){return getFarewellTicks()>0;}
+      Vec3 getFarewellAnchor(){return farewellAnchor==null?position():farewellAnchor;}
+      Vec3 getFarewellStart(){return farewellStart==null?position():farewellStart;}
+    ''')
+    stubs['com/bich/shenron/command/ForceSkillTest.java'] = (
+        'package com.bich.shenron.command;public class ForceSkillTest {'
+        'public static boolean active(net.minecraft.world.entity.Entity b){return false;}}')
+    stubs['com/bich/shenron/combat/ShenronPhase5Ritual.java'] = (
+        'package com.bich.shenron.combat;public class ShenronPhase5Ritual {'
+        'public static void tick(net.minecraft.server.level.ServerLevel level,com.bich.shenron.entity.ShenronBossEntity boss,int elapsed){}}')
+    stubs['com/bich/shenron/temporal/TemporalEntityTime.java'] = (
+        'package com.bich.shenron.temporal;public class TemporalEntityTime {'
+        'public static long time(net.minecraft.world.entity.LivingEntity e){return e.level().getGameTime();}}')
+    stubs['com/bich/shenron/combat/ServerWorldTasks.java'] = (
+        'package com.bich.shenron.combat;public class ServerWorldTasks {'
+        'public static void enqueue(net.minecraft.server.level.ServerLevel level,Runnable action){action.run();}}')
+    stubs['net/minecraft/nbt/CompoundTag.java'] = stubs['net/minecraft/nbt/CompoundTag.java'].replace('class CompoundTag {','class CompoundTag extends Tag {')
+    members('net/minecraft/nbt/CompoundTag.java',
+        'public void putString(String key,String value){data.put(key,value);}'
+        'public String getString(String key){return String.valueOf(data.getOrDefault(key,""));}')
+    ctl_stub='com/bich/shenron/combat/LindverCombatController.java'
+    stubs[ctl_stub]=stubs[ctl_stub].replace('package com.bich.shenron.combat;', 'package com.bich.shenron.combat;import net.minecraft.server.level.ServerLevel;')
+    members(ctl_stub, 'static final String OWNER_MISSING_TICKS_TAG="ownerMissingTicks";'
+        'static void suspendLinkedBody(ServerLevel level,LindverEntity body){body.mode=0;body.path=null;body.target=null;}')
+    enemy_stub='com/bich/shenron/combat/LindverTacticalAI.java'
+    if enemy_stub not in stubs:
+        stubs[enemy_stub]='package com.bich.shenron.combat;public class LindverTacticalAI {}'
+    members(enemy_stub, 'public static boolean isEnemy(net.minecraft.server.level.ServerLevel level,'
+        'com.bich.shenron.entity.LindverEntity body,net.minecraft.world.entity.LivingEntity target)'
+        '{return target!=body&&target.isAlive()&&target.level()==level&&!body.isAlliedTo(target);}')
+    damage_rules=(main_source/'combat/ShenronDamageRules.java').read_text()
+    constant=next(line for line in damage_rules.splitlines()
+                  if 'DAMAGE_REDUCTION_PER_LOST_HEALTH =' in line)
+    stubs['com/bich/shenron/combat/ShenronDamageRules.java'] = (
+        'package com.bich.shenron.combat;public class ShenronDamageRules {'+constant
+        +method(damage_rules,'public static float getPassiveOneDamageReduction(')
+        +method(damage_rules,'public static float applyPassiveOneToHealth(')+'}')
     with tempfile.TemporaryDirectory(prefix='lindver-phase4-') as folder:
         root = Path(folder)
         for name, content in stubs.items():
@@ -599,7 +714,7 @@ def main():
         (root/'Phase4ControllerHarness.java').write_text(TEST)
         files = [main_source/rel for rel in [
             'combat/ShenronPhase4Controller.java', 'combat/PhaseFourEncounterData.java',
-            'combat/LindverPhaseFourRules.java', 'combat/LindverCombatRules.java', 'combat/ShenronShieldSystem.java',
+            'combat/LindverPhaseFourRules.java', 'combat/LindverPassiveRules.java', 'combat/ShenronPhase5Rules.java', 'combat/LindverCombatRules.java', 'combat/ShenronShieldSystem.java',
             'mixin/LivingEntityMaxHealthMixin.java']]
         subprocess.run([javac, '--release', '21', '-d', str(root/'classes'),
                         *map(str, root.rglob('*.java')), *map(str, files)], check=True)

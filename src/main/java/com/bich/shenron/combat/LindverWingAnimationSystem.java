@@ -17,8 +17,9 @@ public final class LindverWingAnimationSystem {
     private LindverWingAnimationSystem() { }
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void afterCombat(EntityTickEvent.Post event) {
-        if (event.getEntity() instanceof LindverEntity boss && boss.level() instanceof ServerLevel)
-            boss.refreshWingAnimation();
+        if (!(event.getEntity() instanceof LindverEntity boss)) return;
+        if (boss.level() instanceof ServerLevel) boss.refreshWingAnimation();
+        else boss.refreshClientWingAnimation();
     }
     @SubscribeEvent public static void joined(EntityJoinLevelEvent event) {
         if (event.getEntity() instanceof LindverEntity boss && event.getLevel() instanceof ServerLevel)

@@ -1,8 +1,7 @@
 """Headless Phase-6 asset and renderer contracts; no Minecraft client is executed."""
 import json
 from pathlib import Path
-
-from PIL import Image
+import struct
 
 SRC = Path(__file__).resolve().parents[2]
 ASSETS = SRC / "main/resources/assets/shenronvoid"
@@ -11,6 +10,13 @@ JAVA = SRC / "main/java/com/bich/shenron"
 
 def read(path):
     return (JAVA / path).read_text(encoding="utf8")
+
+def rgba_size(path):
+    with path.open("rb") as image:
+        signature, length, kind, width, height, bits, color = struct.unpack(">8sI4sIIBB", image.read(26))
+    assert signature == b"\x89PNG\r\n\x1a\n" and length == 13 and kind == b"IHDR", path
+    assert bits == 8 and color == 6, path
+    return width, height
 
 
 geometry = json.loads((ASSETS / "geo/entity/void_sovereign_blade.geo.json").read_text())["minecraft:geometry"][0]
@@ -27,8 +33,7 @@ for asset in ["geo/entity/shenron_sovereign.geo.json", "geo/entity/shenron_day19
 
 for texture in ["shenron_sovereign.png", "shenron_sovereign_fractured.png",
                 "shenron_sovereign_dormant.png", "shenron_sovereign_fractured_glowmask.png"]:
-    with Image.open(ASSETS / "textures/entity" / texture) as image:
-        assert image.size == (128, 128) and image.mode == "RGBA", texture
+    assert rgba_size(ASSETS / "textures/entity" / texture) == (128, 128), texture
 
 for texture, expected in [
     ("textures/gui/shenron_bossbar/shenron_bossbar_background.png", (1024, 200)),
@@ -37,8 +42,7 @@ for texture, expected in [
     ("textures/gui/lindver/frame_original_alpha.png", (1085, 164)),
     ("textures/gui/lindver/empty_health.png", (1085, 164)),
 ]:
-    with Image.open(ASSETS / texture) as image:
-        assert image.size == expected and image.mode == "RGBA", texture
+    assert rgba_size(ASSETS / texture) == expected, texture
 
 model = read("client/model/ShenronGeoModel.java")
 assert "if (entity.isPhase5()) return SOVEREIGN_MODEL;" in model
@@ -50,17 +54,41 @@ for binding in ("state.motion.observe(hp, state.armor)", "state.motion.health", 
     assert binding in hud, binding
 
 goal = read("entity/ai/ShenronPhase2CombatGoal.java")
-assert "double halfWidth = 0.90D" in goal
-assert "case 0 -> edge;" in goal
+laser = read("combat/SkyLaserPacket.java")
+renderer = read("client/renderer/SkyLaserRenderer.java")
+assert "center, impactAt, .9F, stage" in laser
+for edge in ("line(out, pose, a, b", "line(out, pose, b, c", "line(out, pose, c, d", "line(out, pose, d, a"):
+    assert edge in renderer
 assert "x - 0.9D" in goal and "x + 0.9D" in goal
-assert "boss.tickCount) % 3 == 0" in goal
+assert "boss.tickCount) % 6 == 0" in goal and "SkyLaserPacket.Stage.IMPACT" in goal
+
+clips = json.loads((ASSETS / "animations/entity/shenron_phase1.animation.json").read_bytes())["animations"]
+entity = read("entity/ShenronBossEntity.java")
+for skill, ticks in {
+    "void_orb": 80, "thunderstorm": 68, "orbital_shields": 40, "temporal_domain": 160,
+    "reality_inversion": 40, "abyss_vortex": 40, "celestial_annihilation": 600,
+    "abyss_scythe": 148, "lindver_shadow": 40, "lindver_shadow_ultimate": 40,
+    "giant_shadow": 40, "phase5_mirror": 36, "warden_summon": 40,
+}.items():
+    name = "animation.shenron." + skill
+    clip = clips[name]
+    assert clip["animation_length"] * 20 == ticks, skill
+    assert f'"{skill}",' in entity and f'"{name}"' in entity, skill
+    assert clip["bones"].keys() <= bones.keys(), skill
 
 music = read("client/event/ShenronMusicRules.java")
 assert "elapsed >= RETRY_TICKS" in music
 sound_map = json.loads((ASSETS / "sounds.json").read_text())
 for event, definition in sound_map.items():
     for source in definition["sounds"]:
-        sound_file = ASSETS / "sounds" / (source["name"].split(":", 1)[1] + ".ogg")
+        if isinstance(source, str):
+            source = {"name": source}
+        namespace, name = source["name"].split(":", 1)
+        if namespace == "minecraft":
+            assert source["type"] == "event" and name, (event, source)
+            continue
+        assert namespace == "shenronvoid", source
+        sound_file = ASSETS / "sounds" / (name + ".ogg")
         assert sound_file.is_file(), (event, sound_file)
         assert sound_file.open("rb").read(4) == b"OggS", sound_file
 

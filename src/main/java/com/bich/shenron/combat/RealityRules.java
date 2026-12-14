@@ -35,6 +35,16 @@ public final class RealityRules {
             default -> 1; // World-clock channels/entities retain their own synchronized timeline.
         };
     }
+    public static final int DARK_METEOR_CAST = 48;
+    public static final int DARK_METEOR_FALL = 8;
+
+    public static int darkMeteorImpactRemaining(int slot) {
+        return 20 - slot * 7;
+    }
+
+    public static int darkMeteorTicksToImpact(int slot, int remaining) {
+        return Math.max(0, remaining - darkMeteorImpactRemaining(slot));
+    }
     public static boolean rageWindow(int elapsed, int castTicks, int playback, int tailTicks) {
         return RAGE_TICKS - elapsed >= (castTicks + Math.max(1,playback) - 1) / Math.max(1,playback) + tailTicks;
     }

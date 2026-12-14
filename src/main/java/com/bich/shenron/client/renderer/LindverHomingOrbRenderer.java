@@ -198,6 +198,7 @@ public final class LindverHomingOrbRenderer extends EntityRenderer<LindverHoming
             pose.popPose();
         }
         for (var charge : CHARGES.values()) if (charge.seen == tick) drawCharge(mesh, pose, charge, now, eye, reduced);
+        int detailedContacts = 0;
         for (var cue : CUES.values()) {
             var at = cue.position();
             double range = LindverHomingBarragePacket.RANGE;
@@ -205,7 +206,9 @@ public final class LindverHomingOrbRenderer extends EntityRenderer<LindverHoming
             double extent = cue.stage() == Stage.DIVE || cue.stage() == Stage.SLAM ? 3 : 2;
             var frustum = event.getFrustum();
             if (frustum != null && !frustum.isVisible(new AABB(at, at).inflate(extent))) continue;
-            drawCue(mesh, pose, cue, at.subtract(eye), Math.max(0, now - cue.tick()), reduced);
+            boolean contact = cue.stage() == Stage.BLOCK || cue.stage() == Stage.TARGET;
+            boolean lightContact = contact && (reduced || at.distanceToSqr(eye) > 28 * 28 || detailedContacts++ >= 5);
+            drawCue(mesh, pose, cue, at.subtract(eye), Math.max(0, now - cue.tick()), reduced || lightContact);
         }
         batches.endBatch(SILVER);
         FRAME_ORBS.clear();

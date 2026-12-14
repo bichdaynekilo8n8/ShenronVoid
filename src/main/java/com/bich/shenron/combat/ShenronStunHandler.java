@@ -1,6 +1,8 @@
 package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.entity.LindverEntity;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.phys.Vec3;
@@ -49,6 +51,11 @@ public final class ShenronStunHandler {
         victim.getPersistentData().putInt(STUN_STRENGTH,
                 Math.max(victim.getPersistentData().getInt(STUN_STRENGTH), strength));
         lockVictim(victim);
+        if (victim instanceof LindverEntity lindver && LindverUltimateLaserSystem.isActive(lindver)) {
+            LindverCombatController.cancelUltimate(lindver);
+            if (lindver.isPhaseFiveUltimateShadow() && lindver.level() instanceof ServerLevel level)
+                ShenronPhase5LindverUltimateShadow.dissolve(level, lindver);
+        }
     }
 
     /** Move a pinned target without fighting the shared stun anchor. */

@@ -20,7 +20,7 @@ for name in ['Tail']+['Tail'+str(i) for i in range(2,12)]:
 @functools.lru_cache(maxsize=None)
 def prepare(value):
  if isinstance(value,(int,float)):return None
- s=value.replace('query.life_time','life').replace('query.anim_time','time')
+ s=value.replace('query.lindver_flight_time','life').replace('query.life_time','life').replace('query.anim_time','time')
  s=s.replace('math.sin','sin').replace('math.cos','cos').replace('math.clamp','clamp')
  tree=ast.parse(s,mode='eval')
  for node in ast.walk(tree):
@@ -63,6 +63,7 @@ for mode in ['climb','hover','cruise','dive','brake','glide']:
  for bone,tr in c['bones'].items():
   assert bone.startswith(('Left_Wing','Right_Wing'))
   for expr in tr['rotation']:
+   assert 'query.life_time' not in str(expr)
    # Changing controllers/local clip time never restarts this wing phase.
    assert evaluate(expr,5.37,0)==evaluate(expr,5.37,.85)
    assert abs(evaluate(expr,2.4,.7)-evaluate(expr,3.6,.1))<1e-6
@@ -70,6 +71,15 @@ for mode in ['climb','hover','cruise','dive','brake','glide']:
    right=c['bones'][bone.replace('Left_Wing','Right_Wing',1)]['rotation']
    a=[evaluate(v,17.23,.4) for v in tr['rotation']];b=[evaluate(v,17.23,.4) for v in right]
    assert max(abs(a[0]-b[0]),abs(a[1]+b[1]),abs(a[2]+b[2]))<.001,(mode,bone,'mirror')
+for name in ('fly','aerial_orbit'):
+ clip=clips['animation.lindver.'+name]
+ assert clip.get('loop') is True
+ assert not any(b.startswith(('Left_Wing','Right_Wing')) for b in clip['bones']),name
+ for bone in ('Root','AllBody','UpBody','UpperBody','Wings'):
+  assert not any(isinstance(v,dict) for v in clip['bones'][bone].values()),(name,bone,'independent body cycle')
+for name in ('idle','fly','aerial_orbit'):
+ for tail_bone in ['Tail']+['Tail'+str(i) for i in range(2,12)]:
+  assert isinstance(clips['animation.lindver.'+name]['bones'][tail_bone]['rotation'],list),(name,tail_bone)
 for trans,loop in [('takeoff','climb'),('land','brake')]:
  clip=clips['animation.lindver.wings_'+trans]
  for bone,tr in clip['bones'].items():

@@ -134,17 +134,6 @@ public final class LindverFallingSwordSystem {
                         5, 0.7D, 0.85D, 0.7D, 0.025D);
             }
         }
-        if (caster.tickCount % 8 == 0 && previous < CHARGE_TICKS) {
-            Vec3 mark = sword.getAim();
-            for (int i = 0; i < 12; i++) {
-                int side = i / 3;
-                double along = (i % 3) / 3.0D * 10.0D - 5.0D;
-                double x = side == 0 ? along : side == 1 ? 5 : side == 2 ? -along : -5;
-                double z = side == 0 ? -5 : side == 1 ? along : side == 2 ? 5 : -along;
-                level.sendParticles(CHARGE_COLOR, mark.x + x, mark.y + 0.12D, mark.z + z,
-                        1, 0, 0, 0, 0);
-            }
-        }
         if (previous < CHARGE_TICKS && elapsed >= CHARGE_TICKS) {
             sword.release(level);
             LindverCombatController.recordNativeRelease(caster,6);

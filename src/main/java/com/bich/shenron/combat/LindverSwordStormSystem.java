@@ -178,10 +178,10 @@ public final class LindverSwordStormSystem {
             return;
         }
 
-        if (caster.tickCount % 3 == 0) {
+        if (caster.tickCount % 5 == 0) {
             Vec3 center = caster.position().add(0.0D, 1.5D, 0.0D);
             level.sendParticles(MAGIC, center.x, center.y, center.z,
-                    8, 1.7D, 0.62D, 1.7D, 0.015D);
+                    5, 1.7D, 0.62D, 1.7D, 0.015D);
             level.sendParticles(HALO, center.x, center.y, center.z,
                     3, 1.5D, 0.55D, 1.5D, 0.009D);
             if (elapsed < FIRST_SHOT_TICK)
@@ -207,7 +207,7 @@ public final class LindverSwordStormSystem {
                 LindverCombatController.recordNativeRelease(caster,5);
                 level.sendParticles(ParticleTypes.END_ROD,
                         sword.getX(), sword.getY(), sword.getZ(),
-                        14, 0.25D, 0.25D, 0.25D, 0.07D);
+                        5, 0.25D, 0.25D, 0.25D, 0.07D);
                 level.playSound(null, sword.getX(), sword.getY(), sword.getZ(),
                         SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE,
                         1.05F, 0.77F + i * 0.065F);

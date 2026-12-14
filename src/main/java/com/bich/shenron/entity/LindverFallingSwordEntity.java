@@ -45,6 +45,8 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
             LindverFallingSwordEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Integer> DISSOLVE_AGE = SynchedEntityData.defineId(
             LindverFallingSwordEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Float> LANDING_Y = SynchedEntityData.defineId(
+            LindverFallingSwordEntity.class, EntityDataSerializers.FLOAT);
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private LindverEntity caster;
@@ -83,6 +85,7 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
         builder.define(PHASE, 0); // 0=charge, 1=drop, 2=embedded/dissolve
         builder.define(PROGRESS, 0.03F);
         builder.define(DISSOLVE_AGE, 0);
+        builder.define(LANDING_Y, 0F);
     }
 
     public Vec3 getAim() { return aim; }
@@ -93,6 +96,11 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
         return Mth.lerp(partialTick, previousCharge, getChargeProgress());
     }
     public int getDissolveAge() { return entityData.get(DISSOLVE_AGE); }
+    public double getVisualLandingY(float partial) {
+        if (hasImpacted()) return getY() - BLADE_LENGTH;
+        if (isDropping()) return entityData.get(LANDING_Y);
+        return getPosition(partial).y - ROOT_OFFSET;
+    }
     public boolean isOwnedBy(LindverEntity owner) { return owner!=null&&owner.getUUID().equals(casterId); }
     public int getCastNumber(){return castNumber;}
     public boolean claimImpactDamage(){if(damageClaimed||!hasImpacted())return false;damageClaimed=true;return true;}
@@ -117,6 +125,7 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
         groundHeight = ground.getType() == HitResult.Type.MISS
                 ? aim.y : ground.getLocation().y;
+        entityData.set(LANDING_Y, (float) groundHeight);
         entityData.set(PHASE, 1);
     }
 
@@ -204,6 +213,7 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
     @Override protected void readAdditionalSaveData(CompoundTag tag) {
         casterId=tag.hasUUID("Caster")?tag.getUUID("Caster"):null;castNumber=tag.getInt("Cast");born=tag.getLong("Born");
         aim=new Vec3(tag.getDouble("AimX"),tag.getDouble("AimY"),tag.getDouble("AimZ"));groundHeight=tag.getDouble("Ground");
+        entityData.set(LANDING_Y, (float) groundHeight);
         damageClaimed=tag.getBoolean("DamageClaimed");entityData.set(PHASE,Mth.clamp(tag.getInt("Phase"),0,2));
         entityData.set(PROGRESS,Mth.clamp(tag.getFloat("Progress"),.03F,1));entityData.set(DISSOLVE_AGE,tag.getInt("Dissolve"));
     }

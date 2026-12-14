@@ -8,7 +8,8 @@ def read(relative):
 
 projectiles = read('combat/ShenronPhase1ProjectileSystem.java')
 assert 'LivingEntity trackedTarget' not in projectiles
-assert 'Shot shot = new Shot(origin, direction.normalize().scale(speed), slash, roll)' in projectiles
+assert 'direction = direction.normalize();' in projectiles
+assert 'Shot shot = new Shot(origin, direction.scale(slash ? SLASH_SPEED : BULLET_SPEED), slash, roll)' in projectiles
 
 waves = read('combat/ShenronPhase5AbsoluteAnnihilation.java')
 assert 'WeakReference<ServerLevel> level' in waves
@@ -29,9 +30,9 @@ assert 'tickCount <= 1 || tickCount % 20 == 0' in visual
 
 # New Stage 7 invariants: unloaded blocks never trigger a projectile chunk load;
 # VFX state is coalesced, owner-keyed and fully dropped on level unload.
-assert 'if (!level.hasChunkAt(nextBlock))' in hazards
-assert 'if (!level.hasChunkAt(blockPos))' in hazards
-assert 'if (!level.hasChunkAt(BlockPos.containing(hole.center)))' in hazards
+assert hazards.count('if (!level.hasChunkAt(BlockPos.containing(next)))') >= 2
+assert 'if (!level.hasChunkAt(BlockPos.containing(px, from.y, pz))) return false' in hazards
+assert '|| !level.hasChunkAt(BlockPos.containing(hole.center)))' in hazards
 
 inversion = read('combat/RealityInversion.java')
 assert 'private static final Map<Level,Map<UUID,SentField>> SENT=new WeakHashMap<>()' in inversion

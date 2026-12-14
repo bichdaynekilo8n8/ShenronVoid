@@ -1,8 +1,12 @@
 package com.bich.shenron.mixin;
 
 import com.bich.shenron.ShenronMod;
+import com.bich.shenron.combat.LindverDragonVolleySystem;
+import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.entity.ai.ShenronPhase2CombatGoal;
 import com.bich.shenron.temporal.TemporalDominion;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -24,7 +28,7 @@ public abstract class ServerTemporalEntitiesMixin {
         if (entity instanceof ShenronBossEntity caster && caster.punishmentActive()) return;
         if (TemporalDominion.skip(entity)) {
             if(entity instanceof ShenronBossEntity boss)boss.advanceCinematicTimeline(true);
-            com.bich.shenron.temporal.TemporalEntityTime.skipped(entity);
+            shenron$recordSkipped(entity);
             // Each passenger has its OWN clock, including when its vehicle is frozen.
             for (Entity passenger : entity.getPassengers()) tickPassenger(entity, passenger);
             ci.cancel();
@@ -83,8 +87,16 @@ public abstract class ServerTemporalEntitiesMixin {
         if (TemporalDominion.passengerAdvanced(passenger)) { ci.cancel(); return; }
         if (!TemporalDominion.skip(passenger)) return;
         if(passenger instanceof ShenronBossEntity boss)boss.advanceCinematicTimeline(true);
-        com.bich.shenron.temporal.TemporalEntityTime.skipped(passenger);
+        shenron$recordSkipped(passenger);
         for (Entity child : passenger.getPassengers()) tickPassenger(passenger, child);
         ci.cancel();
+    }
+
+    @Unique
+    private static void shenron$recordSkipped(Entity entity) {
+        com.bich.shenron.temporal.TemporalEntityTime.skipped(entity);
+        if (!(entity.level() instanceof ServerLevel level)) return;
+        if (entity instanceof LindverEntity boss) LindverDragonVolleySystem.syncPausedBreath(level, boss);
+        if (entity instanceof ShenronBossEntity boss) ShenronPhase2CombatGoal.syncPausedMeteor(level, boss);
     }
 }

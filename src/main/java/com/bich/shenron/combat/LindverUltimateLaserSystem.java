@@ -206,7 +206,10 @@ public final class LindverUltimateLaserSystem {
                         }
                 }
             }
-            if (age >= lock) beam.locked = true;
+            if (age >= lock) {
+                beam.locked = true;
+                caster.setUltimateLaserAimLocked(true);
+            }
         }
         hold(caster, beam);
         Vec3 end = visibleEnd(beam);

@@ -1747,7 +1747,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     private static final RawAnimation ABSORPTION_PUNISH_ANIMATION =
             RawAnimation.begin().thenPlay("animation.shenron.absorption_punish");
     private static final RawAnimation VOID_ORB_ANIMATION =
-            RawAnimation.begin().thenPlay("animation.shenron.dark_meteor");
+            RawAnimation.begin().thenPlayAndHold("animation.shenron.void_orb");
 
     private static final int ULTIMATE_COOLDOWN_TICKS = 900;
     private static final int RAGE_ULTIMATE_COOLDOWN_TICKS = 600;
@@ -6059,9 +6059,14 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                         .triggerableAnim(
                                 "meteor_shower", RawAnimation.begin().thenPlay("animation.shenron.meteor_shower"))
                         .triggerableAnim(
-                                "thunderstorm", SKY_LASERS_ANIMATION)
+                                "thunderstorm", RawAnimation.begin().thenPlay("animation.shenron.thunderstorm"))
                         .triggerableAnim(
                                 "shadow_clones", SHADOW_CLONES_ANIMATION)
+                        .triggerableAnim("lindver_shadow", RawAnimation.begin().thenPlay("animation.shenron.lindver_shadow"))
+                        .triggerableAnim("lindver_shadow_ultimate", RawAnimation.begin().thenPlay("animation.shenron.lindver_shadow_ultimate"))
+                        .triggerableAnim("giant_shadow", RawAnimation.begin().thenPlay("animation.shenron.giant_shadow"))
+                        .triggerableAnim("phase5_mirror", RawAnimation.begin().thenPlay("animation.shenron.phase5_mirror"))
+                        .triggerableAnim("warden_summon", RawAnimation.begin().thenPlay("animation.shenron.warden_summon"))
                         .triggerableAnim(
                                 "giant_sword", GIANT_SWORD_ANIMATION)
                         .triggerableAnim(
@@ -6087,16 +6092,16 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                         .triggerableAnim(
                                 "reflect_shield", REFLECT_SHIELD_ANIMATION)
                         .triggerableAnim(
-                                "orbital_shields", REFLECT_SHIELD_ANIMATION)
+                                "orbital_shields", RawAnimation.begin().thenPlay("animation.shenron.orbital_shields"))
                         .triggerableAnim(
-                                "temporal_domain", RawAnimation.begin().thenLoop("animation.shenron.reflect_shield"))
+                                "temporal_domain", RawAnimation.begin().thenPlay("animation.shenron.temporal_domain"))
                         .triggerableAnim(
-                                "reality_inversion", RawAnimation.begin().thenPlay("animation.shenron.reflect_shield"))
+                                "reality_inversion", RawAnimation.begin().thenPlay("animation.shenron.reality_inversion"))
                         .triggerableAnim(
-                                "abyss_vortex", RawAnimation.begin().thenPlay("animation.shenron.sky_lasers"))
+                                "abyss_vortex", RawAnimation.begin().thenPlay("animation.shenron.abyss_vortex"))
                         .triggerableAnim(
-                                "celestial_annihilation", RawAnimation.begin().thenLoop("animation.shenron.sky_lasers"))
-                        .triggerableAnim("abyss_scythe",RawAnimation.begin().thenLoop("animation.shenron.sky_lasers"))
+                                "celestial_annihilation", RawAnimation.begin().thenPlay("animation.shenron.celestial_annihilation"))
+                        .triggerableAnim("abyss_scythe",RawAnimation.begin().thenPlay("animation.shenron.abyss_scythe"))
                         .triggerableAnim(
                                 "phase3_beam", PHASE3_BEAM_ANIMATION)
                         .triggerableAnim(

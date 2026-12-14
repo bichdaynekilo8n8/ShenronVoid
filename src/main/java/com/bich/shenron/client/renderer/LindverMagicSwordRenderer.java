@@ -55,7 +55,7 @@ public final class LindverMagicSwordRenderer
     public boolean shouldRender(LindverMagicSwordEntity sword, Frustum frustum,
                                 double cameraX, double cameraY, double cameraZ) {
         // The 3D mesh extends beyond this projectile's deliberately tiny hitbox.
-        return sword.shouldRenderAtSqrDistance(sword.distanceToSqr(
-                cameraX, cameraY, cameraZ));
+        return sword.shouldRenderAtSqrDistance(sword.distanceToSqr(cameraX, cameraY, cameraZ))
+                && frustum.isVisible(sword.getBoundingBox().inflate(2.3));
     }
 }

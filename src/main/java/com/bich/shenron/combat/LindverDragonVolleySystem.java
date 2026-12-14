@@ -7,7 +7,6 @@ import com.bich.shenron.combat.LindverDragonVolleyPacket.State;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.registry.ModDamageTypes;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -66,6 +65,7 @@ public final class LindverDragonVolleySystem {
     private static final String DY = "DY";
     private static final String DZ = "DZ";
     private static final String AGE = "Age";
+    private static final String DISTANCE = "Distance";
     private static final String SLOT = "Slot";
     private static final String VOLLEY = "Volley";
     private static final String START = "Start";
@@ -258,8 +258,10 @@ public final class LindverDragonVolleySystem {
             // In-flight saves from earlier versions lack slots. Retain the initial index on survivors.
             int slot = orb.contains(SLOT, Tag.TAG_INT) ? orb.getInt(SLOT) : i;
             orb.putInt(SLOT, slot);
+            double distance = orb.getDouble(DISTANCE);
+            if (!Double.isFinite(distance) || distance < 0) distance = 0;
             frame.add(new Shot(slot, age, contact == null ? State.FLIGHT : State.IMPACT,
-                    from, contact == null ? to : contact, direction, face));
+                    from, contact == null ? to : contact, direction, face, distance));
             if (contact != null) {
                 finalContact = frame.size() - 1;
                 detonate(level, boss, data, contact.subtract(direction.scale(0.02D)), orb.getInt(VOLLEY));
@@ -268,13 +270,14 @@ public final class LindverDragonVolleySystem {
             orb.putDouble(X, to.x);
             orb.putDouble(Y, to.y);
             orb.putDouble(Z, to.z);
+            orb.putDouble(DISTANCE, distance + from.distanceTo(to));
             orb.putInt(AGE, age + 1);
             if (age + 1 < PROJECTILE_LIFETIME) next.add(orb);
         }
         if (next.isEmpty() && finalContact >= 0) {
             Shot last = frame.get(finalContact);
             frame.set(finalContact, new Shot(last.slot(), last.age(), State.FINAL_IMPACT,
-                    last.from(), last.to(), last.aim(), last.face()));
+                    last.from(), last.to(), last.aim(), last.face(), last.distance()));
         }
         if (!frame.isEmpty()) {
             LindverDragonVolleyPacket.send(level, boss, data.getInt(VOLLEY_SEQUENCE), Cue.FRAME,
@@ -343,7 +346,8 @@ public final class LindverDragonVolleySystem {
         ListTag next = new ListTag();
         Set<UUID> cloudVictims = new HashSet<>();
         long now = com.bich.shenron.temporal.TemporalEntityTime.time(boss);
-        List<Vec3> haze = boss.tickCount % 8 == 0 ? new ArrayList<>(VOLLEY_COUNT) : null;
+        var zones = new ArrayList<LindverDragonVolleyPacket.Zone>(saved.size());
+        boolean born = false;
         CompoundTag lastHits = data.getCompound(CLOUD_HITS);
         // Expire old per-victim gates while retaining cooldowns shared across overlapping clouds.
         for (String key : new HashSet<>(lastHits.getAllKeys()))
@@ -354,13 +358,9 @@ public final class LindverDragonVolleySystem {
             Vec3 at = new Vec3(cloud.getDouble(X), cloud.getDouble(Y), cloud.getDouble(Z));
             if (!LindverEarlySkillLifecycle.loaded(level, at, at, HALF_EXPLOSION)) continue;
             next.add(cloud);
-            if (haze != null && !isNear(haze, at, 2.25D)) {
-                haze.add(at);
-                level.sendParticles(ParticleTypes.DRAGON_BREATH,
-                        at.x, at.y + 0.32D, at.z, 7,
-                        HALF_EXPLOSION * 0.85D, 0.38D,
-                        HALF_EXPLOSION * 0.85D, 0.015D);
-            }
+            int age = (int) (now - cloud.getLong(START));
+            zones.add(new LindverDragonVolleyPacket.Zone(at, age));
+            born |= age == 0;
             // A five-second zone gets ten 0.5-second opportunities, including tick 100.
             if (now < cloud.getLong(START) + ZONE_HIT_INTERVAL) continue;
             AABB area = new AABB(at.x - HALF_EXPLOSION, at.y - 1.15D,
@@ -385,6 +385,8 @@ public final class LindverDragonVolleySystem {
                 }
             }
         }
+        if (born || next.size() != saved.size() || level.getGameTime() % 4 == 0)
+            LindverDragonVolleyPacket.sendZones(level, boss, zones);
         if (next.isEmpty()) {
             data.remove(CLOUDS_KEY);
             data.remove(CLOUD_HITS);
@@ -392,6 +394,24 @@ public final class LindverDragonVolleySystem {
             data.put(CLOUDS_KEY, next);
             data.put(CLOUD_HITS, lastHits);
         }
+    }
+
+    /** The native tick is skipped under Temporal. Send a receipt without advancing any damage or timers. */
+    public static void syncPausedBreath(ServerLevel level, LindverEntity boss) {
+        if (level.getGameTime() % 4 != 0) return;
+        var data = boss.getPersistentData();
+        if (!data.contains(CLOUDS_KEY, Tag.TAG_LIST)) return;
+        var saved = data.getList(CLOUDS_KEY, Tag.TAG_COMPOUND);
+        long now = com.bich.shenron.temporal.TemporalEntityTime.time(boss);
+        var zones = new ArrayList<LindverDragonVolleyPacket.Zone>(saved.size());
+        for (int i = 0; i < saved.size(); i++) {
+            var cloud = saved.getCompound(i);
+            if (now < cloud.getLong(START) || now > cloud.getLong(END)) continue;
+            var point = new Vec3(cloud.getDouble(X), cloud.getDouble(Y), cloud.getDouble(Z));
+            if (LindverEarlySkillLifecycle.loaded(level, point, point, HALF_EXPLOSION))
+                zones.add(new LindverDragonVolleyPacket.Zone(point, (int) (now - cloud.getLong(START))));
+        }
+        LindverDragonVolleyPacket.sendZones(level, boss, zones);
     }
 
     /**

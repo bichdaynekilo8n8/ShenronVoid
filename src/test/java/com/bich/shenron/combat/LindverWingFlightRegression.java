@@ -62,6 +62,28 @@ public final class LindverWingFlightRegression {
             check(b.update(tick,sample(true,true,false,false,false,false,false,false,0,0))==FOLDED,"another Lindver stays independent and grounded");
         }
         a.reset();check(a.mode()==FOLDED,"join/death/removal reset");
+        var braking = new Tracker();
+        for (int i=0;i<=14;i++)
+            braking.update(i,sample(false,true,false,false,false,false,false,false,0,.42));
+        check(braking.mode()==CRUISE,"stable forward flight before braking");
+        check(braking.update(15,sample(false,true,false,false,false,false,false,false,0,.13))==BRAKE,
+                "actual deceleration flares the wings without a landing pose");
+        for (int i=16;i<20;i++) check(braking.update(i,sample(false,true,false,false,false,false,false,false,0,.02))==BRAKE,
+                "brake mode does not flicker on the next tick");
+        for (int i=20;i<24;i++) braking.update(i,sample(false,true,false,false,false,false,false,false,0,.02));
+        check(braking.mode()==HOVER,"held brake settles into hover");
+        var coasting = new Tracker();
+        for (int i = 0; i < 13; i++)
+            coasting.update(i, sample(false,true,false,false,false,false,false,false,0,.36));
+        check(coasting.mode()==CRUISE, "powered cruise holds at normal forward speed");
+        for (int i = 13; i < 16; i++)
+            coasting.update(i, sample(false,true,false,false,false,false,false,false,0,.64));
+        check(coasting.mode()==GLIDE, "fast level cruise can coast with its wings extended");
+        for (int i = 16; i < 22; i++)
+            check(coasting.update(i, sample(false,true,false,false,false,false,false,false,0,.48))==GLIDE,
+                    "speed hysteresis holds glide through small changes in forward speed");
+        check(coasting.update(22,sample(false,true,false,false,false,false,false,false,0,.13))==BRAKE,
+                "rapid deceleration after a glide spreads the wings");
         System.out.println("PASS: "+checks+" production wing flight rule assertions.");
     }
 }

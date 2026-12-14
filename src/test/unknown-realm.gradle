@@ -17,6 +17,7 @@ allprojects {
             def runtime=project.file(project.findProperty('realmRuntimeDir') ?: 'build/unknown-realm-gd02-server-v3')
             def seed=project.findProperty('citySeed') ?: '3812402'
             def citySmoke=project.findProperty('citySmoke') ?: 'false'
+            def mosslornMigrationVersion=project.findProperty('mosslornMigrationVersion')
             def verticalLoopSmoke=project.findProperty('verticalLoopSmoke') ?: 'false'
             def noOxygenSmoke=project.findProperty('noOxygenSmoke') ?: 'false'
             def altarRepairSmoke=project.findProperty('altarRepairSmoke') ?: 'false'
@@ -26,6 +27,33 @@ allprojects {
                 into(new File(runtime,'mods'))
                 doLast {
                     runtime.mkdirs()
+                    if (mosslornMigrationVersion != null) {
+                        def fixture = new File(runtime, 'world/datapacks/mosslorn_migration_fixture')
+                        def dimensions = new File(fixture, 'data/shenronvoid/dimension')
+                        dimensions.mkdirs()
+                        new File(fixture, 'pack.mcmeta').text =
+                                '{"pack":{"pack_format":48,"description":"Mosslorn migration test fixture"}}'
+                        def dimensionFile = project.file('src/main/resources/data/shenronvoid/dimension/the_unknown_realm.json')
+                        new File(dimensions, 'the_unknown_realm.json').text =
+                                dimensionFile.text.replace('"layout_version": 5', '"layout_version": ' + mosslornMigrationVersion)
+                        if (mosslornMigrationVersion == '5') {
+                            // Production saves made before the archipelago have no layout_version tag.
+                            // The fixture used an explicit version to produce old chunks on this binary.
+                            def levelData = new File(runtime, 'world/level.dat')
+                            def encoding = java.nio.charset.StandardCharsets.ISO_8859_1
+                            def raw = levelData.withInputStream { input ->
+                                new java.util.zip.GZIPInputStream(input).withCloseable { new String(it.bytes, encoding) }
+                            }
+                            def oldTag = '\u0003\u0000\u000elayout_version\u0000\u0000\u0000\u0003'
+                            int offset = raw.indexOf(oldTag)
+                            if (offset < 0 || offset != raw.lastIndexOf(oldTag))
+                                throw new GradleException('Expected exactly one legacy Mosslorn version tag in the test save')
+                            def oldPayload = raw.substring(0, offset) + raw.substring(offset + oldTag.length())
+                            levelData.withOutputStream { output ->
+                                new java.util.zip.GZIPOutputStream(output).withCloseable { it.write(oldPayload.getBytes(encoding)) }
+                            }
+                        }
+                    }
                     new File(runtime,'eula.txt').text='eula=true\n'
                     new File(runtime,'server.properties').text='online-mode=false\nserver-ip=127.0.0.1\nserver-port=25589\nlevel-name=world\nlevel-seed='+seed+'\nview-distance=2\nsimulation-distance=2\nspawn-protection=0\nmax-tick-time=180000\n'
                 }
@@ -38,6 +66,7 @@ allprojects {
                     systemProperty 'shenron.altarSmoke',project.findProperty('altarSmoke') ?: 'false'
                     systemProperty 'shenron.citySmoke',citySmoke
                     systemProperty 'shenron.cityReverse',project.findProperty('cityReverse') ?: 'false'
+                    systemProperty 'shenron.mosslornMigration', (mosslornMigrationVersion != null).toString()
                     systemProperty 'shenron.verticalLoopSmoke',verticalLoopSmoke
                     systemProperty 'shenron.noOxygenSmoke',noOxygenSmoke
                     systemProperty 'shenron.altarRepairSmoke',altarRepairSmoke
@@ -57,6 +86,10 @@ allprojects {
                     if (citySmoke.toBoolean()
                             && !(result.contains('SHATTERED_CITY_GD05_FIRST_BOOT_PASS') || result.contains('SHATTERED_CITY_GD05_RESTART_PASS')))
                         throw new GradleException('GD05 city verification did not pass; inspect '+verificationLog)
+                    if (mosslornMigrationVersion != null
+                            && !result.contains(mosslornMigrationVersion == '3' ? 'MOSSLORN_LEGACY_CHUNK_SAVED'
+                                                                              : 'MOSSLORN_LEGACY_CHUNK_PRESERVED'))
+                        throw new GradleException('Mosslorn migration did not pass; inspect '+verificationLog)
                     if (verticalLoopSmoke.toBoolean()
                             && !(result.contains('VERTICAL_LOOP_GD06_FIRST_PASS') || result.contains('VERTICAL_LOOP_GD06_RESTART_PASS')))
                         throw new GradleException('GD06 vertical loop verification did not pass; inspect '+verificationLog)

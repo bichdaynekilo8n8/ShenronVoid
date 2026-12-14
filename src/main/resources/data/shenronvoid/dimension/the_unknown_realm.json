@@ -2,6 +2,7 @@
   "type": "shenronvoid:the_unknown_realm",
   "generator": {
     "type": "shenronvoid:shattered_void",
-    "biome": "shenronvoid:the_unknown_realm"
+    "biome": "shenronvoid:the_unknown_realm",
+    "layout_version": 5
   }
 }

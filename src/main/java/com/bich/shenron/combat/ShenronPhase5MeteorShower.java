@@ -74,7 +74,7 @@ public final class ShenronPhase5MeteorShower {
         long end = now + DURATION;
         boss.getPersistentData().putLong(END_KEY, end);
         SHOWERS.computeIfAbsent(level, ignored -> new HashMap<>())
-                .put(boss.getUUID(), new Shower(end, now));
+                .put(boss.getUUID(), new Shower(end, now, boss.getId()));
         level.playSound(null, boss.blockPosition(), SoundEvents.WITHER_SPAWN,
                 SoundSource.HOSTILE, 1.6F, 0.65F);
         level.sendParticles(ParticleTypes.FLASH, boss.getX(), boss.getEyeY(), boss.getZ(),
@@ -110,6 +110,7 @@ public final class ShenronPhase5MeteorShower {
             if (!(entity instanceof ShenronBossEntity boss) || !valid(boss)
                     || now >= shower.end) {
                 if (entity instanceof ShenronBossEntity boss) boss.getPersistentData().remove(END_KEY);
+                cancelVisuals(level, shower);
                 showers.remove(entry.getKey());
                 continue;
             }
@@ -120,23 +121,28 @@ public final class ShenronPhase5MeteorShower {
                     schedule(level, boss, shower, now);
             }
             var meteors = shower.pending.iterator();
-            while (meteors.hasNext() && valid(boss) && boss.level() == level) {
+            while (meteors.hasNext() && valid(boss) && boss.level() == level && showers.get(entry.getKey()) == shower) {
                 Meteor meteor = meteors.next();
                 BlockPos pos = BlockPos.containing(meteor.point);
                 if (!level.hasChunkAt(pos)) {
+                    visual(level, shower, meteor, DarkMeteorOptions.CANCEL);
                     meteors.remove();
                 } else if (!meteor.clock.advance(boss, meteor.point)) {
                     meteor.impactAt++;
-                    if ((now & 3) == 0) {
-                        visual(level, meteor.point, DarkMeteorOptions.WARNING, meteor.impactAt);
-                        if (meteor.falling) visual(level, meteor.point, DarkMeteorOptions.FALLING, meteor.impactAt);
+                    if ((now & 3) == 0 || meteor.impactAt - now <= 3) {
+                        visual(level, shower, meteor, DarkMeteorOptions.WARNING);
+                        if (meteor.falling) visual(level, shower, meteor, DarkMeteorOptions.FALLING);
                     }
                 } else if (now >= meteor.impactAt) {
-                    impact(level, boss, meteor.point);
                     meteors.remove();
+                    visual(level, shower, meteor, DarkMeteorOptions.IMPACT);
+                    impact(level, boss, meteor.point);
                 } else if (!meteor.falling && now >= meteor.impactAt - FALL_TICKS) {
                     meteor.falling = true;
-                    visual(level, meteor.point, DarkMeteorOptions.FALLING, meteor.impactAt);
+                    visual(level, shower, meteor, DarkMeteorOptions.FALLING);
+                } else if (((now + meteor.slot) & 7) == 0) {
+                    visual(level, shower, meteor, DarkMeteorOptions.WARNING);
+                    if (meteor.falling) visual(level, shower, meteor, DarkMeteorOptions.FALLING);
                 }
             }
         }
@@ -152,24 +158,27 @@ public final class ShenronPhase5MeteorShower {
         int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column.getX(), column.getZ());
         if (y <= level.getMinBuildHeight() || y >= level.getMaxBuildHeight() - 13) return;
         Vec3 point = new Vec3(x, y + 0.02D, z);
-        shower.pending.add(new Meteor(point, now + WARNING_TICKS));
-        visual(level, point, DarkMeteorOptions.WARNING, now + WARNING_TICKS);
+        var meteor = new Meteor(point, now + WARNING_TICKS, shower.nextSlot++);
+        shower.pending.add(meteor);
+        visual(level, shower, meteor, DarkMeteorOptions.WARNING);
     }
 
-    private static void visual(ServerLevel level, Vec3 point, int stage, long impactTick) {
-        var packet = new ClientboundLevelParticlesPacket(new DarkMeteorOptions(stage, 0, RADIUS, impactTick), true,
+    private static void visual(ServerLevel level, Shower shower, Meteor meteor, int stage) {
+        int duration = stage == DarkMeteorOptions.FALLING ? FALL_TICKS : stage == DarkMeteorOptions.IMPACT ? 20 : WARNING_TICKS;
+        var options = new DarkMeteorOptions(stage, meteor.slot, RADIUS, meteor.impactAt,
+                shower.caster, shower.start, duration, 0, 1);
+        Vec3 point = meteor.point;
+        var packet = new ClientboundLevelParticlesPacket(options, true,
                 point.x, point.y, point.z, 0, 0, 0, 0, 1);
         for (var player : level.players()) {
             // The standard 32-block audience still sees combat telegraphs on Minimal.
-            if (player.blockPosition().closerToCenterThan(point, 32)) player.connection.send(packet);
+            if (player.blockPosition().closerToCenterThan(point, stage == DarkMeteorOptions.CANCEL ? 48 : 32))
+                player.connection.send(packet);
         }
     }
 
     private static void impact(ServerLevel level, ShenronBossEntity boss, Vec3 point) {
         ArenaResonance.impact(boss, ArenaResonanceProfile.METEOR_SHOWER, point);
-        visual(level, point, DarkMeteorOptions.IMPACT, level.getGameTime());
-        level.sendParticles(ParticleTypes.LARGE_SMOKE, point.x, point.y + 0.4D, point.z,
-                8, 1.0D, 0.3D, 1.0D, 0.06D);
         level.playSound(null, point.x, point.y, point.z, SoundEvents.GENERIC_EXPLODE.value(),
                 SoundSource.HOSTILE, 1.4F, 0.65F + boss.getRandom().nextFloat() * 0.25F);
         boolean hit = false;
@@ -196,7 +205,7 @@ public final class ShenronPhase5MeteorShower {
         if (active(boss)) {
             // Pending visuals are ephemeral; resume the remaining lease without replaying old hits.
             SHOWERS.computeIfAbsent(level, ignored -> new HashMap<>()).put(boss.getUUID(),
-                    new Shower(boss.getPersistentData().getLong(END_KEY), level.getGameTime()));
+                    new Shower(boss.getPersistentData().getLong(END_KEY), level.getGameTime(), boss.getId()));
         } else {
             boss.getPersistentData().remove(END_KEY);
         }
@@ -207,7 +216,7 @@ public final class ShenronPhase5MeteorShower {
         if (boss.level() instanceof ServerLevel level) {
             Map<UUID, Shower> showers = SHOWERS.get(level);
             if (showers != null) {
-                showers.remove(boss.getUUID());
+                cancelVisuals(level, showers.remove(boss.getUUID()));
                 if (showers.isEmpty()) SHOWERS.remove(level);
             }
             boss.getPersistentData().remove(END_KEY);
@@ -220,7 +229,7 @@ public final class ShenronPhase5MeteorShower {
                 || !(event.getEntity() instanceof ShenronBossEntity boss)) return;
         Map<UUID, Shower> showers = SHOWERS.get(level);
         if (showers != null) {
-            showers.remove(boss.getUUID());
+            cancelVisuals(level, showers.remove(boss.getUUID()));
             if (showers.isEmpty()) SHOWERS.remove(level);
         }
         if (boss.getRemovalReason() != Entity.RemovalReason.UNLOADED_TO_CHUNK)
@@ -232,18 +241,31 @@ public final class ShenronPhase5MeteorShower {
         if (event.getLevel() instanceof ServerLevel level) SHOWERS.remove(level);
     }
 
+    private static void cancelVisuals(ServerLevel level, Shower shower) {
+        if (shower == null) return;
+        for (var meteor : shower.pending) visual(level, shower, meteor, DarkMeteorOptions.CANCEL);
+    }
+
     private static final class Shower {
-        final long end;
+        final long end, start;
+        final int caster;
+        int nextSlot;
         long nextSpawn;
         final List<Meteor> pending = new ArrayList<>(MAX_PENDING);
-        Shower(long end, long now) { this.end = end; this.nextSpawn = now; }
+        Shower(long end, long now, int caster) {
+            this.end = end;
+            this.start = now;
+            this.caster = caster;
+            this.nextSpawn = now;
+        }
     }
 
     private static final class Meteor {
         final Vec3 point;
+        final int slot;
         long impactAt;
         final com.bich.shenron.temporal.TemporalWorkClock clock = new com.bich.shenron.temporal.TemporalWorkClock();
         boolean falling;
-        Meteor(Vec3 point, long impactAt) { this.point = point; this.impactAt = impactAt; }
+        Meteor(Vec3 point, long impactAt, int slot) { this.point = point; this.impactAt = impactAt; this.slot = slot; }
     }
 }

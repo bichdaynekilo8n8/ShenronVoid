@@ -86,8 +86,9 @@ public final class UnknownRealmDedicatedTest {
         check(UnknownRealm.safe(realm,Vec3.atBottomCenterOf(UnknownRealm.arrival(realm))),"safe debug arrival floor");
         if(Boolean.getBoolean("shenron.altarSmoke"))ShatteredAltarDedicatedAssertions.verify(realm,checkpoint.stage);
         if(Boolean.getBoolean("shenron.citySmoke"))ShatteredCityDedicatedAssertions.verify(realm,checkpoint.stage);
+        if(Boolean.getBoolean("shenron.mosslornMigration"))ShatteredCityDedicatedAssertions.verifyMigration(realm,checkpoint.stage);
         var chunk=realm.getChunk(31,0);
-        for(var section:chunk.getSections())check(section.hasOnlyAir(),"gap beyond the eastern city limits contains only air");
+        for(var section:chunk.getSections())check(section.hasOnlyAir(),"protected gap beside the unchanged central city contains only air");
         check(realm.getBiome(new BlockPos(496,70,0)).is(ResourceKey.create(Registries.BIOME,UnknownRealm.KEY.location())),"generator uses the registered biome");
         ShenronMod.LOGGER.info("UNKNOWN_REALM_REGISTRY_PASS stage={} min_y=-64 height=272 void=true",checkpoint.stage);
     }
@@ -121,6 +122,11 @@ public final class UnknownRealmDedicatedTest {
         if (Boolean.getBoolean("shenron.citySmoke")) {
             check(b.position().distanceToSqr(Vec3.atBottomCenterOf(UnknownRealm.SPAWN)) < .01, "arrival at the central arena");
             check(command(b, "svcity", 2) == 1, "city locator works from the central arena");
+            var original = b.position();
+            check(command(b, "tp @s -4000 172 4300", 4) == 1, "reach the remote archipelago");
+            check(command(b, "svcity", 2) == 1, "city locator works outside the central Mosslorn");
+            check(command(b, "tp @s " + original.x + " " + original.y + " " + original.z, 4) == 1,
+                    "return from the archipelago without changing the gateway return data");
         }
         check(a.getPersistentData().getCompound(UnknownRealm.PLAYER_DATA).getDouble("X")!=b.getPersistentData().getCompound(UnknownRealm.PLAYER_DATA).getDouble("X"),"independent per-player return data");
         check(command(a,"svrealm leave",0)==1,"non-OP can leave safely");

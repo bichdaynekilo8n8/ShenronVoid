@@ -29,6 +29,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.util.Mth;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
@@ -664,14 +665,12 @@ public final class ShenronPhase3SkillSystem {
 
     private static final double BEAM_RANGE = 36.0D;
 
-    public static void chargeBeam(ShenronBossEntity boss, LivingEntity target, int cast, int remaining) {
+    public static void chargeBeam(ShenronBossEntity boss, LivingEntity target, int cast, int remaining, BeamVisual visual) {
         if (!canCast(boss) || !isValidTarget(boss, target)
                 || !(boss.level() instanceof ServerLevel level)) return;
         Vec3 start = boss.getEyePosition();
-        Vec3 aim = tacticalAim(boss, target).subtract(start);
-        if (aim.lengthSqr() < 0.001D) aim = boss.getLookAngle();
-        BlockHitResult warning = traceBeam(level, boss, start, aim.normalize(), Math.min(aim.length(), BEAM_RANGE));
-        sendBeam(level, boss, cast, remaining, start, warning.getLocation(), null, null);
+        BlockHitResult warning = traceBeam(level, boss, target, start);
+        visual.offer(level, beamPacket(level, boss, cast, remaining, start, warning.getLocation(), null, null));
         if (remaining == Phase3BeamPacket.DURATION) {
             level.playSound(null, start.x, start.y, start.z,
                     SoundEvents.BEACON_POWER_SELECT, SoundSource.HOSTILE, 1.1F, 0.66F);
@@ -681,21 +680,21 @@ public final class ShenronPhase3SkillSystem {
     public static void cancelBeam(ShenronBossEntity boss, int cast) {
         if (boss.level() instanceof ServerLevel level) {
             Vec3 eye = boss.getEyePosition();
-            sendBeam(level, boss, cast, Phase3BeamPacket.CANCELLED, eye, eye, null, null);
+            sendBeam(level, beamPacket(level, boss, cast, Phase3BeamPacket.CANCELLED, eye, eye, null, null));
         }
     }
 
     public static void fireBeam(ShenronBossEntity boss, LivingEntity target) {
-        fireBeam(boss, target, boss.tickCount, Phase3BeamPacket.FIRE_TICKS);
+        var visual = new BeamVisual();
+        fireBeam(boss, target, boss.tickCount, Phase3BeamPacket.FIRE_TICKS, visual);
+        if (boss.level() instanceof ServerLevel level) visual.flush(level);
     }
 
-    public static void fireBeam(ShenronBossEntity boss, LivingEntity target, int cast, int remaining) {
+    public static void fireBeam(ShenronBossEntity boss, LivingEntity target, int cast, int remaining, BeamVisual visual) {
         if (!canCast(boss) || !isValidTarget(boss, target)
                 || !(boss.level() instanceof ServerLevel level)) return;
         Vec3 start = boss.getEyePosition();
-        Vec3 direction = tacticalAim(boss, target).subtract(start);
-        if (direction.lengthSqr() < 0.001D) direction = boss.getLookAngle();
-        BlockHitResult wall = traceBeam(level, boss, start, direction.normalize(), BEAM_RANGE);
+        BlockHitResult wall = traceBeam(level, boss, target, start);
         Vec3 end = wall.getLocation();
         Direction face = wall.getType() == HitResult.Type.BLOCK ? wall.getDirection() : null;
 
@@ -721,7 +720,7 @@ public final class ShenronPhase3SkillSystem {
         }
         if (!canCast(boss)) return;
         // The native attack pierces eligible targets. Its terminal plane is the block raycast.
-        sendBeam(level, boss, cast, remaining, start, end, face, firstTarget);
+        visual.offer(level, beamPacket(level, boss, cast, remaining, start, end, face, firstTarget));
         if (remaining == Phase3BeamPacket.FIRE_TICKS) {
             level.playSound(null, start.x, start.y, start.z,
                     SoundEvents.WARDEN_SONIC_BOOM, SoundSource.HOSTILE, 1.6F, 0.72F);
@@ -733,24 +732,66 @@ public final class ShenronPhase3SkillSystem {
         }
     }
 
-    private static BlockHitResult traceBeam(ServerLevel level, ShenronBossEntity boss, Vec3 start,
-                                            Vec3 direction, double range) {
-        double loadedRange = 0;
-        for (double distance = 0; distance <= range; distance += 0.5D) {
-            if (!level.hasChunkAt(BlockPos.containing(start.add(direction.scale(distance))))) break;
-            loadedRange = distance;
-        }
+    private static BlockHitResult traceBeam(ServerLevel level, ShenronBossEntity boss, LivingEntity target, Vec3 start) {
+        Vec3 aim = tacticalAim(boss, target).subtract(start);
+        Vec3 direction = (aim.lengthSqr() < 0.001D ? boss.getLookAngle() : aim).normalize();
+        double loadedRange = beamLoadedRange(start, direction, (x, z) -> level.getChunkSource().hasChunk(x, z));
+        if (loadedRange == 0)
+            return BlockHitResult.miss(start, Direction.getNearest(direction.x, direction.y, direction.z), BlockPos.containing(start));
         return level.clip(new ClipContext(start, start.add(direction.scale(loadedRange)),
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
     }
 
-    private static void sendBeam(ServerLevel level, ShenronBossEntity boss, int cast, int remaining,
-                                 Vec3 start, Vec3 end, Direction wall, Vec3 firstTarget) {
-        Vec3 midpoint = start.lerp(end, 0.5);
-        double view = Phase3BeamPacket.VIEW_RADIUS + (remaining == Phase3BeamPacket.CANCELLED ? BEAM_RANGE : 0);
+    static double beamLoadedRange(Vec3 start, Vec3 direction, java.util.function.BiPredicate<Integer, Integer> loaded) {
+        int x = Mth.floor(start.x / 16), z = Mth.floor(start.z / 16);
+        int stepX = (int) Math.signum(direction.x), stepZ = (int) Math.signum(direction.z);
+        double strideX = stepX == 0 ? Double.POSITIVE_INFINITY : 16 / Math.abs(direction.x);
+        double strideZ = stepZ == 0 ? Double.POSITIVE_INFINITY : 16 / Math.abs(direction.z);
+        double nextX = stepX == 0 ? strideX : ((x + (stepX > 0 ? 1 : 0)) * 16 - start.x) / direction.x;
+        double nextZ = stepZ == 0 ? strideZ : ((z + (stepZ > 0 ? 1 : 0)) * 16 - start.z) / direction.z;
+        if (!loaded.test(x, z)) return 0;
+        while (Math.min(nextX, nextZ) <= BEAM_RANGE) {
+            double crossing = Math.min(nextX, nextZ);
+            // Vanilla's block traversal can visit either neighboring chunk at a shared corner.
+            if (nextX == nextZ && (!loaded.test(x + stepX, z) || !loaded.test(x, z + stepZ)))
+                return Math.max(0, crossing - 1.0e-4);
+            if (nextX == crossing) { x += stepX; nextX += strideX; }
+            if (nextZ == crossing) { z += stepZ; nextZ += strideZ; }
+            if (!loaded.test(x, z)) return Math.max(0, crossing - 1.0e-4);
+        }
+        return BEAM_RANGE;
+    }
+
+    private static Phase3BeamPacket beamPacket(ServerLevel level, ShenronBossEntity boss, int cast, int remaining,
+                                                Vec3 start, Vec3 end, Direction wall, Vec3 firstTarget) {
+        return new Phase3BeamPacket(level.dimension().location(), boss.getId(), cast, remaining,
+                (int) boss.getCombatPlaybackRate(), start, end, wall, firstTarget);
+    }
+
+    private static void sendBeam(ServerLevel level, Phase3BeamPacket packet) {
+        Vec3 midpoint = packet.origin().lerp(packet.end(), 0.5);
+        double view = Phase3BeamPacket.VIEW_RADIUS + (packet.remaining() == Phase3BeamPacket.CANCELLED ? BEAM_RANGE : 0);
         PacketDistributor.sendToPlayersNear(level, null, midpoint.x, midpoint.y, midpoint.z, view,
-                new Phase3BeamPacket(level.dimension().location(), boss.getId(), cast, remaining,
-                        start, end, wall, firstTarget));
+                packet);
+    }
+
+    /** Combines repeated receipts for the same ray, while retaining release and distinct contacts. */
+    public static final class BeamVisual {
+        private Phase3BeamPacket pending;
+
+        private void offer(ServerLevel level, Phase3BeamPacket next) {
+            if (pending != null && pending.firing() && (pending.remaining() == Phase3BeamPacket.FIRE_TICKS
+                    || pending.remaining() % 8 == 0 || pending.wall() != next.wall()
+                    || !java.util.Objects.equals(pending.firstTarget(), next.firstTarget()))) flush(level);
+            pending = next;
+        }
+
+        public void flush(ServerLevel level) {
+            if (pending != null) sendBeam(level, pending);
+            pending = null;
+        }
+
+        public void clear() { pending = null; }
     }
 
     public static void punishAbsorption(ShenronBossEntity boss, LivingEntity target) {
