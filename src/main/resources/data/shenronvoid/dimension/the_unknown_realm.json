@@ -3,6 +3,6 @@
   "generator": {
     "type": "shenronvoid:shattered_void",
     "biome": "shenronvoid:the_unknown_realm",
-    "layout_version": 9
+    "layout_version": 10
   }
 }

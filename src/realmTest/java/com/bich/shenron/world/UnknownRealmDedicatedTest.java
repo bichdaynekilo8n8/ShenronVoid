@@ -75,8 +75,15 @@ public final class UnknownRealmDedicatedTest {
         check(server.registryAccess().registryOrThrow(Registries.BIOME).containsKey(UnknownRealm.KEY.location()),"biome registry entry");
         check(realm.getChunkSource().getGenerator() instanceof ShatteredChunkGenerator,"shattered void generator");
         check(((ShatteredChunkGenerator) realm.getChunkSource().getGenerator()).layoutVersion()
-                == com.bich.shenron.world.city.ShatteredCityLayout.VERSION, "current Mosslorn planner is active");
-        check(realm.getMinBuildHeight()==-64&&realm.getHeight()==272&&realm.getMaxBuildHeight()==208,"requested vertical bounds");
+                == (Boolean.getBoolean("shenron.mosslornMigration") ? 3 : com.bich.shenron.world.city.ShatteredCityLayout.VERSION),
+                "saved Mosslorn planner is active");
+        check(realm.getMinBuildHeight()==-64&&realm.getHeight()==448&&realm.getMaxBuildHeight()==384
+                &&realm.dimensionType().logicalHeight()==448,"requested vertical bounds");
+        var generator = realm.getChunkSource().getGenerator();
+        check(generator.getMinY()==realm.getMinBuildHeight()&&generator.getGenDepth()==realm.getHeight(),
+                "generator and dimension share build limits");
+        check(VerticalSpaceLoop.BOTTOM==realm.getMinBuildHeight()&&VerticalSpaceLoop.TOP==realm.getMaxBuildHeight()-8,
+                "vertical seam stays above all playable islands");
         check(realm.dimensionType().fixedTime().orElse(-1)==18000&&!realm.dimensionType().hasSkyLight(),"fixed time, no skylight");
         check(!realm.dimensionType().bedWorks()&&!realm.dimensionType().respawnAnchorWorks(),"no void-dimension respawn anchors");
         for(var key:List.of(Level.OVERWORLD,Level.NETHER,Level.END))check(server.getLevel(key)!=null,"vanilla dimension remains available: "+key.location());
@@ -92,7 +99,8 @@ public final class UnknownRealmDedicatedTest {
         var chunk=realm.getChunk(31,0);
         for(var section:chunk.getSections())check(section.hasOnlyAir(),"protected gap beside the unchanged central city contains only air");
         check(realm.getBiome(new BlockPos(496,70,0)).is(ResourceKey.create(Registries.BIOME,UnknownRealm.KEY.location())),"generator uses the registered biome");
-        ShenronMod.LOGGER.info("UNKNOWN_REALM_REGISTRY_PASS stage={} min_y=-64 height=272 void=true",checkpoint.stage);
+        ShenronMod.LOGGER.info("UNKNOWN_REALM_REGISTRY_PASS stage={} min_y={} height={} void=true",
+                checkpoint.stage,realm.getMinBuildHeight(),realm.getHeight());
     }
 
     private static void firstBoot() throws Exception {
@@ -111,10 +119,12 @@ public final class UnknownRealmDedicatedTest {
             for (int[] point : new int[][]{{412, 290, 5}, {830, 623, 11}, {170, 818, 12}, {690, 918, 15}}) {
                 var target = plan.sourcePoint(point[0], 129, point[1], point[2]);
                 var before = a.serverLevel();
-                a.teleportTo(before, target.x() + .5, 205, target.z() + .5, 0, 0);
+                double flyover = VerticalSpaceLoop.TOP - 1;
+                a.teleportTo(before, target.x() + .5, flyover, target.z() + .5, 0, 0);
                 acknowledge(a);
                 before.getChunk(target.x() >> 4, target.z() >> 4);
-                check(a.serverLevel() == before && a.getX() == target.x() + .5 && a.getZ() == target.z() + .5,
+                check(a.serverLevel() == before && a.getX() == target.x() + .5 && a.getZ() == target.z() + .5
+                                && a.getY() == flyover,
                         "rapid jumps between unconnected city districts");
             }
             a.teleportTo(a.serverLevel(), .5, 70, .5, 0, 0);
@@ -127,6 +137,7 @@ public final class UnknownRealmDedicatedTest {
             var original = b.position();
             check(command(b, "tp @s -4000 172 4300", 4) == 1, "reach the remote archipelago");
             check(command(b, "svcity", 2) == 1, "city locator works outside the central Mosslorn");
+            check(command(b, "svcity stats", 2) == 1, "vertical statistics work without travel");
             check(command(b, "tp @s " + original.x + " " + original.y + " " + original.z, 4) == 1,
                     "return from the archipelago without changing the gateway return data");
         }
@@ -174,7 +185,7 @@ public final class UnknownRealmDedicatedTest {
             server.getPlayerList().remove(b);
             b=player(B,"RealmBeta",server.getLevel(UnknownRealm.KEY),Vec3.atBottomCenterOf(UnknownRealm.SPAWN),true);
             acknowledge(b);
-            check(b.position().equals(new Vec3(airborne.x, 132, airborne.z))&&b.getDeltaMovement().equals(momentum),
+            check(b.position().equals(new Vec3(airborne.x, -132 + VerticalSpaceLoop.SPAN, airborne.z))&&b.getDeltaMovement().equals(momentum),
                     "reconnect below the loop wraps once and restores momentum");
             b.absMoveTo(airborne.x, VerticalSpaceLoop.TOP + 1.25, airborne.z, 33, -14);
             server.getPlayerList().remove(b);

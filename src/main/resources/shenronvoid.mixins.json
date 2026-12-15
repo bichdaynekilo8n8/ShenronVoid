@@ -16,6 +16,7 @@
     "ServerTemporalEntitiesMixin",
     "TemporalPlayerMixin",
     "TemporalDomainPacketsMixin",
+    "MosslornLayoutMixin",
     "VerticalLoopConnectionMixin",
     "VerticalLoopVoidMixin",
     "AltarLevelMixin",
