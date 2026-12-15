@@ -12,6 +12,8 @@
     "NoOxygenFoodRegenerationMixin",
     "NoOxygenPeacefulRegenerationMixin",
     "CelestialLightAccess",
+    "AbyssalWardenMixin",
+    "AbyssalDeathMixin",
     "ShenronSummonedWardenMixin",
     "ServerTemporalEntitiesMixin",
     "TemporalPlayerMixin",

@@ -163,5 +163,224 @@
     "sounds": [
       "shenronvoid:bladeswing"
     ]
+  },
+  "entity.abyssal_warden.ambient": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/ambient1"
+      },
+      {
+        "name": "shenronvoid:abyssal_warden/ambient2"
+      },
+      {
+        "name": "shenronvoid:abyssal_warden/ambient3"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.ambient"
+  },
+  "entity.abyssal_warden.hurt": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/hurt1"
+      },
+      {
+        "name": "shenronvoid:abyssal_warden/hurt2"
+      },
+      {
+        "name": "shenronvoid:abyssal_warden/hurt3"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.hurt"
+  },
+  "entity.abyssal_warden.death": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/death"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.death"
+  },
+  "entity.abyssal_warden.roar": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/roar"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.roar"
+  },
+  "entity.abyssal_warden.step": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/step1"
+      },
+      {
+        "name": "shenronvoid:abyssal_warden/step2"
+      },
+      {
+        "name": "shenronvoid:abyssal_warden/step3"
+      }
+    ]
+  },
+  "entity.abyssal_warden.attack": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/attack"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.attack"
+  },
+  "entity.abyssal_warden.slam": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/slam"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.slam"
+  },
+  "entity.abyssal_warden.sonic_charge": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/sonic_charge"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.sonic_charge"
+  },
+  "entity.abyssal_warden.sonic_boom": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/sonic_boom"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.sonic_boom"
+  },
+  "entity.abyssal_warden.echo": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/echo"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.echo"
+  },
+  "entity.abyssal_warden.spikes": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/spikes"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.spikes"
+  },
+  "entity.abyssal_warden.burrow": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/burrow"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.burrow"
+  },
+  "entity.abyssal_warden.emerge": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/emerge"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.emerge"
+  },
+  "entity.abyssal_warden.beam_charge": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/beam_charge"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.beam_charge"
+  },
+  "entity.abyssal_warden.beam_fire": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/beam_fire"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.beam_fire"
+  },
+  "entity.abyssal_warden.phase_change": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/phase_change"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.phase_change"
+  },
+  "entity.abyssal_warden.heartbeat": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/heartbeat"
+      }
+    ]
+  },
+  "entity.abyssal_warden.leap": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/leap"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.leap"
+  },
+  "entity.abyssal_warden.land": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/land"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.land"
+  },
+  "entity.abyssal_warden.summon": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/summon"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.summon"
+  },
+  "entity.abyssal_warden.erupt": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/erupt"
+      }
+    ],
+    "subtitle": "subtitles.shenronvoid.abyssal_warden.emerge"
+  },
+  "entity.sculk_spawn.ambient": {
+    "sounds": [
+      {
+        "name": "shenronvoid:sculk_spawn/ambient1"
+      },
+      {
+        "name": "shenronvoid:sculk_spawn/ambient2"
+      },
+      {
+        "name": "shenronvoid:sculk_spawn/ambient3"
+      }
+    ]
+  },
+  "entity.sculk_spawn.hurt": {
+    "sounds": [
+      {
+        "name": "shenronvoid:sculk_spawn/hurt"
+      }
+    ]
+  },
+  "entity.sculk_spawn.death": {
+    "sounds": [
+      {
+        "name": "shenronvoid:sculk_spawn/death"
+      }
+    ]
+  },
+  "music.abyssal_warden": {
+    "sounds": [
+      {
+        "name": "shenronvoid:music/abyssal_theme",
+        "stream": true
+      }
+    ]
   }
 }
