@@ -36,6 +36,7 @@ for texture in ["shenron_sovereign.png", "shenron_sovereign_fractured.png",
     assert rgba_size(ASSETS / "textures/entity" / texture) == (128, 128), texture
 
 for texture, expected in [
+    ("textures/gui/shenron_bossbar/boss_fx.png", (2048, 2048)),
     ("textures/gui/shenron_bossbar/shenron_bossbar_background.png", (1024, 200)),
     ("textures/gui/shenron_bossbar/shenron_bossbar_fill.png", (1024, 200)),
     ("textures/gui/shenron_bossbar/shenron_bossbar_overlay.png", (1024, 200)),
@@ -50,8 +51,12 @@ assert "? SOVEREIGN_TEXTURE : SOVEREIGN_FRACTURED" in model
 assert "entity.isPhase5());" in model  # armor visible after Shield break
 
 hud = read("hud/client/LindverGlassBossBarRenderer.java")
-for binding in ("state.motion.observe(hp, state.armor)", "state.motion.health", "state.motion.armor"):
+state = read("hud/client/LindverHudClientState.java")
+assert "new LindverHudMotion(p.hp(), p.armor(), seed)" in state
+assert "motion.observe(p.hp(), p.armor())" in state
+for binding in ("var m = s.motion", "(int)(104*m.health)", "(int)(104*m.armor)", "shield(h,s,", "h.crop(DEPLETED,"):
     assert binding in hud, binding
+assert "textures/gui/shenron_bossbar/boss_fx.png" in read("hud/client/HudBatch.java")
 
 goal = read("entity/ai/ShenronPhase2CombatGoal.java")
 laser = read("combat/SkyLaserPacket.java")

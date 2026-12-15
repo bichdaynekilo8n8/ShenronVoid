@@ -4,29 +4,42 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-
 import java.util.UUID;
 
-/** Server-authoritative glass-armor value for ONE exact ServerBossEvent id. */
-public record LindverHudSyncPayload(UUID barId, float armor, float armorMax, int laserPhase, boolean visible)
-        implements CustomPacketPayload {
+/** One bar snapshot. ownerId is always the encounter's Shenron, including during Lindver. */
+public record LindverHudSyncPayload(UUID barId, UUID ownerId, float hp, float armor, int phase,
+                                   int flags, int clock, int laserPhase) implements CustomPacketPayload {
+    public static final int GLASS = 1, LOCKED = 2, VOID_RAGE = 4, CAST = 8,
+            CINEMATIC = 16, FINAL = 32, DEATH = 64, COMPLETED = 128;
+    public boolean has(int mask) { return (flags & mask) != 0; }
+    public boolean visible() { return phase > 0; }
+
     public static final Type<LindverHudSyncPayload> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath("shenronvoid", "lindver_glass_hud"));
-
     public static final StreamCodec<RegistryFriendlyByteBuf, LindverHudSyncPayload> STREAM_CODEC =
-            StreamCodec.of(
-                    (buffer, payload) -> {
-                        buffer.writeUUID(payload.barId());
-                        buffer.writeFloat(payload.armor());
-                        buffer.writeFloat(payload.armorMax());
-                        buffer.writeByte(payload.laserPhase());
-                        buffer.writeBoolean(payload.visible());
-                    },
-                    buffer -> new LindverHudSyncPayload(buffer.readUUID(), buffer.readFloat(),
-                            buffer.readFloat(), buffer.readUnsignedByte(), buffer.readBoolean()));
+            StreamCodec.of((b, p) -> {
+                b.writeUUID(p.barId);
+                b.writeByte(p.phase);
+                if (!p.visible()) return;
+                b.writeUUID(p.ownerId);
+                b.writeFloat(p.hp);
+                b.writeFloat(p.armor);
+                b.writeByte(p.flags);
+                b.writeVarInt(p.clock);
+                if (p.has(GLASS)) b.writeByte(p.laserPhase);
+            }, b -> {
+                UUID bar = b.readUUID();
+                int phase = b.readUnsignedByte();
+                if (phase == 0) return stop(bar);
+                UUID owner = b.readUUID();
+                float hp = b.readFloat(), armor = b.readFloat();
+                int flags = b.readUnsignedByte(), tick = b.readVarInt();
+                return new LindverHudSyncPayload(bar, owner, hp, armor, phase, flags, tick,
+                        (flags & GLASS) != 0 ? b.readUnsignedByte() : 0);
+            });
 
-    @Override
-    public Type<? extends CustomPacketPayload> type() {
-        return TYPE;
+    public static LindverHudSyncPayload stop(UUID bar) {
+        return new LindverHudSyncPayload(bar, bar, 0, 0, 0, 0, 0, 0);
     }
+    @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
 }

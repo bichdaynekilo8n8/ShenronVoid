@@ -1,4 +1,5 @@
 {
+  "hud.shenronvoid.survive": "SINH TỒN — %ss",
   "key.categories.shenronvoid.odm": "Cơ động đa hướng",
   "item.shenronvoid.skyfracture_relic": "Mảnh Vỡ Thiên Khung",
   "item.shenronvoid.skyfracture_relic.custody": "Cúi người và dùng cổ vật lên người chơi khác để trao tận tay.",
@@ -294,5 +295,21 @@
   "subtitles.shenronvoid.abyssal_warden.leap": "Warden Vực Thẳm nhảy lên",
   "subtitles.shenronvoid.abyssal_warden.land": "Warden Vực Thẳm đáp xuống",
   "subtitles.shenronvoid.abyssal_warden.summon": "Ấu thể Sculk bò ra",
-  "effect.shenronvoid.sculk_daze": "Choáng Sculk"
+  "effect.shenronvoid.sculk_daze": "Choáng Sculk",
+  "subtitles.shenronvoid.entity.wither.idle": "Wither gầm gừ",
+  "subtitles.shenronvoid.entity.wither.idle_weak": "Wither rít lên",
+  "subtitles.shenronvoid.entity.wither.hurt": "Wither bị thương",
+  "subtitles.shenronvoid.entity.wither.death": "Wither chết",
+  "subtitles.shenronvoid.entity.wither.spawn": "Wither thức tỉnh",
+  "subtitles.shenronvoid.entity.wither.shoot": "Wither bắn đầu lâu",
+  "subtitles.shenronvoid.entity.wither.charge": "Wither lao tới",
+  "subtitles.shenronvoid.entity.wither.stun": "Wither bị choáng",
+  "subtitles.shenronvoid.entity.wither.barrage": "Wither trút mưa đầu lâu",
+  "subtitles.shenronvoid.entity.wither.deflect_skull": "Đạn bị đánh bật",
+  "subtitles.shenronvoid.entity.wither.projectile_explosion": "Tiếng nổ từ xa",
+  "subtitles.shenronvoid.entity.wither.laser": "Wither tích năng lượng cho tia linh hồn",
+  "subtitles.shenronvoid.entity.wither.possess": "Wither chiếm hữu sinh vật",
+  "subtitles.shenronvoid.entity.possessed.idle": "Sinh vật bị chiếm hữu rên rỉ",
+  "subtitles.shenronvoid.entity.possessed.hurt": "Sinh vật bị chiếm hữu bị thương",
+  "subtitles.shenronvoid.entity.possessed.unpossess": "Sinh vật được giải thoát"
 }

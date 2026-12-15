@@ -154,9 +154,13 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     public void syncAltarBossBars(ServerLevel level) {
         for (ServerPlayer player : level.players()) {
             if (com.bich.shenron.world.altar.AltarEncounter.watching(this, player)) {
+                boolean joined = !bossEvent.getPlayers().contains(player);
                 bossEvent.addPlayer(player);
                 shieldBossEvent.addPlayer(player);
+                if (joined) syncHud(player);
             } else {
+                if (bossEvent.getPlayers().contains(player))
+                    com.bich.shenron.hud.LindverHudPackets.stop(player, bossEvent);
                 shieldBossEvent.removePlayer(player);
                 bossEvent.removePlayer(player);
             }
@@ -327,6 +331,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                 this.getFinalRageTicks())); }
         finally { this.finalRageHealthWrite = false; }
         this.updateBossBar();
+        if (progress < 1F) syncHud(null);
         if (progress >= 1F) {
             this.entityData.set(DATA_FINAL_RAGE, false);
             this.enforceCombatAttributes();
@@ -1757,6 +1762,13 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     private static final int MAX_SAVED_SKILL_COOLDOWN = 12_000;
     private int ultimateCooldownTicks = 0;
     private int ultimateCastTicks = 0;
+    private int hudCastDuration;
+    private final com.bich.shenron.hud.LindverHudPackets.Publisher hudPublisher =
+            new com.bich.shenron.hud.LindverHudPackets.Publisher();
+
+    private void syncHud(ServerPlayer joined) {
+        hudPublisher.update(this, bossEvent, hudCastDuration - ultimateCastTicks, joined);
+    }
     private final int[] phase2SkillCooldownTicks = new int[PHASE2_SKILL_COUNT];
     private int phase2GlobalSkillCooldownTicks;
     private int phase2AntiCheeseCooldownTicks;
@@ -2243,6 +2255,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.counterattackRequested = false;
         this.entityData.set(DATA_ULTIMATE_CASTING, true);
         this.ultimateCastTicks = castDurationTicks;
+        this.hudCastDuration = castDurationTicks;
         this.ultimateCooldownTicks = this.isVoidRage()
                 ? RAGE_ULTIMATE_COOLDOWN_TICKS
                 : ULTIMATE_COOLDOWN_TICKS;
@@ -3336,6 +3349,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         if(isPhase4() && level() instanceof ServerLevel level)tickPhaseFour(level);
         else if(isPhaseFiveAwakening())tickPhaseFiveAwakening();
         else tickPhaseSystem();
+        if (entityTickSkipped) syncHud(null);
         tickAwakeningGaze();
     }
 
@@ -6365,8 +6379,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             this.bossEvent.setName(newTitle);
         }
 
-        // The custom client HUD reads this hidden boss-bar style to identify
-        // Phase 3 without a new packet or guessing from the HP percentage.
+        // Preserve vanilla bar styles. The combined HUD reads phase from its snapshot.
         this.bossEvent.setOverlay(this.isPhase4()
                 ? BossEvent.BossBarOverlay.NOTCHED_12
                 : (this.isPhase5() ? BossEvent.BossBarOverlay.NOTCHED_10
@@ -6407,6 +6420,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
         // Dong bo tong trang cua Void Armor o ca trang thai con/vo giap.
         this.shieldBossEvent.setColor(BossEvent.BossBarColor.WHITE);
+        syncHud(null);
     }
     /**
      * Finisher thay the impact cua don cuoi, khong cong them sau don thuong.
@@ -6713,6 +6727,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.shieldBossEvent.setProgress(0.0F);
         this.bossEvent.setVisible(true);
         this.shieldBossEvent.setVisible(true);
+        syncHud(null);
     }
 
     private void tickDeathCinematic() {
@@ -6721,6 +6736,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             if (!UnknownRealmMusic.latched(level, this.getUUID())) UnknownRealmMusic.start(level, this);
             int tick = ++this.deathCinematicTicks;
             this.entityData.set(DATA_DEATH_CINEMATIC_TICKS, tick);
+            syncHud(null);
             this.getNavigation().stop();
             this.setTargetFromBossLogic(null);
             this.setDeltaMovement(Vec3.ZERO);
@@ -7065,9 +7081,10 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         super.startSeenByPlayer(player);
         if (this.isShadowClone() || !com.bich.shenron.world.altar.AltarEncounter.watching(this, player)) return;
 
-        // HP is registered first so it renders above the compact Shield HUD.
+        // The HP event anchors the combined HUD. Keep the shield marker for compatibility.
         this.bossEvent.addPlayer(player);
         this.shieldBossEvent.addPlayer(player);
+        syncHud(player);
     }
 
     @Override
@@ -7078,6 +7095,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
         // Remove in reverse registration order.
         this.shieldBossEvent.removePlayer(player);
+        com.bich.shenron.hud.LindverHudPackets.stop(player, bossEvent);
         this.bossEvent.removePlayer(player);
     }
     @Override

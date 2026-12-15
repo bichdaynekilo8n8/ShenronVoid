@@ -1,53 +1,43 @@
 package com.bich.shenron.hud.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.resources.ResourceLocation;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Random;
-import java.util.UUID;
+import static com.bich.shenron.hud.client.HudSprites.*;
+import static com.bich.shenron.hud.client.HudTiming.*;
 
-/** Bounded cosmetic shards; lifetimes use the same paused clock as the HUD. */
+/** Fixed per-bar slots. Positions are evaluated from birth time, even on slow frames. */
 public final class LindverHudParticles {
-    private static final ResourceLocation SHARD = ResourceLocation.fromNamespaceAndPath(
-            "shenronvoid", "textures/gui/lindver/shard.png");
-    private static final Map<UUID, List<Particle>> ACTIVE = new HashMap<>();
-    private static final Random RNG = new Random();
-    private record Particle(float x, float vx, float vy, float born, float life) {}
-    private LindverHudParticles() {}
-    public static void clear() { ACTIVE.clear(); }
-    public static void remove(UUID id) { ACTIVE.remove(id); }
-
-    public static void burst(UUID id, float age, boolean shattered) {
-        List<Particle> list = ACTIVE.computeIfAbsent(id, unused -> new ArrayList<>());
-        list.removeIf(p -> age - p.born >= p.life);
-        for (int i = 0; i < (shattered ? 28 : 6) && list.size() < 48; i++) {
-            float x = (RNG.nextBoolean() ? 190 : 618) + RNG.nextFloat() * 278;
-            list.add(new Particle(x, (RNG.nextFloat() - .5f) * 95,
-                    -25 - RNG.nextFloat() * 65, age, shattered ? .95f : .55f));
+    private static final int CAP = 36;
+    private final float[] born = new float[CAP], start = new float[CAP], speed = new float[CAP];
+    private final boolean[] inward = new boolean[CAP];
+    private int bursts, repairs, cursor;
+    public LindverHudParticles() { reset(); }
+    public void reset() {
+        java.util.Arrays.fill(born,-5);
+        bursts = repairs = cursor = 0;
+    }
+    private void burst(LindverHudMotion m, int seed, int count, boolean glass, boolean repair) {
+        for (int i=0; i<count; i++) {
+            int slot = cursor++ % CAP, code = mix(seed+cursor*231);
+            born[slot] = m.age;
+            inward[slot] = repair;
+            float f = (code & 1023)/1024f;
+            start[slot] = glass ? (i%2==0 ? 31 : 104)+f*49 : 22+140*f;
+            speed[slot] = 7+(code>>>11 & 15);
         }
     }
-
-    public static void render(UUID id, GuiGraphics gui, float now) {
-        List<Particle> list = ACTIVE.get(id);
-        if (list == null) return;
-        list.removeIf(p -> now - p.born >= p.life);
-        for (Particle p : list) {
-            float age = Math.max(0, now - p.born);
-            float x = p.x + p.vx * age;
-            float y = 73 + p.vy * age + 85 * age * age;
-            if (x < 12 || x > 1060 || y < -68 || y > 150) continue;
-            float alpha = Math.max(0, 1 - age / p.life);
-            RenderSystem.setShaderColor(1, 1, 1, alpha);
-            // Flush before changing shader color for the following particle.
-            gui.blit(SHARD, Math.round(x), Math.round(y), 9, 9,
-                    0f, 0f, 16, 16, 16, 16);
-            gui.flush();
+    public void render(HudBatch h, LindverHudMotion m, int seed, boolean glass, int tint) {
+        if (m.bursts != bursts) { bursts = m.bursts; burst(m, seed, h.particleLimit, glass, false); }
+        if (m.repairs != repairs) { repairs = m.repairs; burst(m, seed, h.particleLimit/2, glass, true); }
+        float y = glass ? 25.5f : 19.5f;
+        for (int i=0; i<CAP; i++) {
+            float f = (m.age-born[i])/(inward[i] ? .53f : .91f);
+            if (f<0 || f>=1) continue;
+            float t = inward[i] ? 1-f : f;
+            float x = start[i]+((i&2)==0 ? -1 : 1)*speed[i]*t*.55f;
+            float py = y-speed[i]*t+26*t*t;
+            float size = 2.5f+(i%3)*.7f;
+            h.center(i%6==0 ? RUNE[i%4] : inward[i] ? SPARK : SHARD, x, py, size, size,
+                    tint, (1-t*t)*(inward[i] ? smooth(0,.18f,f) : 1));
+            h.center(GLOW,x,py,8,6,tint,.38f*(1-t));
         }
-        RenderSystem.setShaderColor(1, 1, 1, 1);
-        if (list.isEmpty()) ACTIVE.remove(id);
     }
 }

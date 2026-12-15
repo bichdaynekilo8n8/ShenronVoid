@@ -122,6 +122,7 @@ public final class LindverUltimateLaserSystem {
                 beam.started + TOTAL_TICKS + LindverUltimateLaserRules.COOLDOWN_TICKS);
         caster.beginUltimateLaser(beam.direction, (float) (origin.y - beam.anchor.y),
                 (float) origin.distanceTo(visibleEnd(beam)), beam.started);
+        LindverCombatController.publishLaserFrame(caster, 0, false);
         hold(caster, beam);
         level.playSound(null, caster.blockPosition(), SoundEvents.BEACON_ACTIVATE,
                 SoundSource.HOSTILE, 1.8F, 0.55F);
@@ -215,6 +216,7 @@ public final class LindverUltimateLaserSystem {
         Vec3 end = visibleEnd(beam);
         caster.updateUltimateLaser(LindverUltimateLaserRules.firing(age) ? 2 : 1, beam.direction,
                 (float) beam.origin.distanceTo(end));
+        LindverCombatController.publishLaserFrame(caster, (int) age, false);
         if (LindverUltimateLaserRules.firing(age)) {
             ArenaResonance.beam(caster, ArenaResonanceProfile.LINDVER_ULTIMATE_LASER, beam.origin, end);
             LindverCombatController.recordNativeRelease(caster,14);
@@ -271,14 +273,18 @@ public final class LindverUltimateLaserSystem {
 
     public static void finish(LindverEntity caster) {
         Beam beam = CHANNELS.get(caster.getUUID());
+        boolean complete = false;
         if (beam != null && beam.caster == caster) {
             CHANNELS.remove(caster.getUUID());
-            LindverCombatController.recordNativeOutcome(caster,14,caster.isAlive()&&!ShenronStunHandler.isStunned(caster)
-                    &&com.bich.shenron.temporal.TemporalEntityTime.time(caster)-beam.started>=LindverUltimateLaserRules.TOTAL_TICKS);
+            complete = caster.isAlive() && !ShenronStunHandler.isStunned(caster)
+                    && com.bich.shenron.temporal.TemporalEntityTime.time(caster) - beam.started >= TOTAL_TICKS;
+            LindverCombatController.recordNativeOutcome(caster,14,complete);
             caster.setNoGravity(beam.previousNoGravity);
             caster.setDeltaMovement(Vec3.ZERO); caster.setXRot(0); caster.fallDistance = 0;
         }
+        boolean active = caster.getUltimateLaserPhase() != 0;
         caster.endUltimateLaser();
+        if (active) LindverCombatController.publishLaserFrame(caster, 0, complete);
     }
 
     public static void levelUnloaded(ServerLevel level) {

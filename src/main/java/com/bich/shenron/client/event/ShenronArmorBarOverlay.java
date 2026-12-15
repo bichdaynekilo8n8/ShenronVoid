@@ -9,8 +9,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.CustomizeGuiOverlayEvent;
 
 /**
- * The Shield packet is the second of Shenron's two BossEvents. Render one
- * combined HUD at its position instead of drawing a second giant GUI frame.
+ * Each HP event owns a complete snapshot, regardless of packet ordering.
  */
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 public final class ShenronArmorBarOverlay {
@@ -28,6 +27,6 @@ public final class ShenronArmorBarOverlay {
         }
 
         event.setCanceled(true);
-        ShenronHealthBarOverlay.renderCombined(event, boss.getProgress());
+        event.setIncrement(0);
     }
 }

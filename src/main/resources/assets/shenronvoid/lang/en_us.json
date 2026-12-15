@@ -1,4 +1,5 @@
 {
+  "hud.shenronvoid.survive": "SURVIVE — %ss",
   "key.categories.shenronvoid.odm": "Omni-Directional Mobility",
   "key.shenronvoid.odm.left": "Toggle left hook",
   "key.shenronvoid.odm.right": "Toggle right hook",
@@ -294,5 +295,21 @@
   "subtitles.shenronvoid.abyssal_warden.leap": "Abyssal Warden leaps",
   "subtitles.shenronvoid.abyssal_warden.land": "Abyssal Warden crashes down",
   "subtitles.shenronvoid.abyssal_warden.summon": "Sculk spawn crawl out",
-  "effect.shenronvoid.sculk_daze": "Sculk Daze"
+  "effect.shenronvoid.sculk_daze": "Sculk Daze",
+  "subtitles.shenronvoid.entity.wither.idle": "Wither growls",
+  "subtitles.shenronvoid.entity.wither.idle_weak": "Wither shrieks",
+  "subtitles.shenronvoid.entity.wither.hurt": "Wither hurts",
+  "subtitles.shenronvoid.entity.wither.death": "Wither dies",
+  "subtitles.shenronvoid.entity.wither.spawn": "Wither unleashed",
+  "subtitles.shenronvoid.entity.wither.shoot": "Wither shoots",
+  "subtitles.shenronvoid.entity.wither.charge": "Wither charges",
+  "subtitles.shenronvoid.entity.wither.stun": "Wither stunned",
+  "subtitles.shenronvoid.entity.wither.barrage": "Wither rains fire",
+  "subtitles.shenronvoid.entity.wither.deflect_skull": "Projectile deflected",
+  "subtitles.shenronvoid.entity.wither.projectile_explosion": "Distant explosion",
+  "subtitles.shenronvoid.entity.wither.laser": "Wither charges soul laser",
+  "subtitles.shenronvoid.entity.wither.possess": "Wither possesses mob",
+  "subtitles.shenronvoid.entity.possessed.idle": "Possessed mob wails",
+  "subtitles.shenronvoid.entity.possessed.hurt": "Possessed mob hurts",
+  "subtitles.shenronvoid.entity.possessed.unpossess": "Possessed mob released"
 }

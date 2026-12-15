@@ -1,233 +1,152 @@
 package com.bich.shenron.client.event;
 
-import com.bich.shenron.ShenronMod;
-import com.bich.shenron.entity.ShenronBossEntity;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
+import com.bich.shenron.combat.RealityRules;
+import com.bich.shenron.combat.ShenronPhase5Rules;
+import com.bich.shenron.combat.ShenronPhase5Ritual;
+import com.bich.shenron.hud.client.HudBatch;
+import com.bich.shenron.hud.client.LindverGlassBossBarRenderer;
+import com.bich.shenron.hud.client.LindverHudClientState;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import static com.bich.shenron.hud.client.HudTiming.*;
+import static com.bich.shenron.hud.client.HudSprites.*;
+import static com.bich.shenron.hud.LindverHudSyncPayload.*;
+import static com.bich.shenron.client.event.ShenronHealthBarOverlay.*;
 
-import static com.bich.shenron.client.event.ShenronPhase3HudEffects.mix;
-import static com.bich.shenron.client.event.ShenronPhase3HudEffects.pixelLine;
-
-/** Decorations only. The existing renderer retains sole ownership of HP, armor and layout. */
-@EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 public final class ShenronPhase5HudEffects {
     private static final Registry STATES = new Registry();
-    private ShenronPhase5HudEffects() { }
+    private ShenronPhase5HudEffects() {}
+    public static void world(Object level) { STATES.world(level); }
+    public static void remove(UUID bar) { STATES.entries.remove(bar); }
 
-    @SubscribeEvent
-    public static void logout(ClientPlayerNetworkEvent.LoggingOut event) { STATES.world(null); }
+    // Left to right: paired greaves, gauntlets, pauldrons, waist, back, crest, crown, chest.
+    private static final int[] ORDER = {1,6,8,2,4,10,9,3,7,5,0};
 
-    @SubscribeEvent
-    public static void tick(ClientTickEvent.Post event) {
-        var mc = Minecraft.getInstance();
-        STATES.world(mc.level);
-        if (mc.level == null) return;
-        var iterator = STATES.entries.entrySet().iterator();
-        while (iterator.hasNext()) {
-            var entry = iterator.next();
-            State state = entry.getValue();
-            var entity = mc.level.getEntity(state.entityId);
-            if (!(entity instanceof ShenronBossEntity boss) || !entry.getKey().equals(boss.getUUID())
-                    || !boss.isPhase5() || boss.isRemoved()
-                    || mc.level.getGameTime() / 20.0 - state.lastSeen > 2.0) iterator.remove();
+    static void render(HudBatch h, LindverHudClientState.State hud, float hp, float armor) {
+        var p = hud.sample;
+        var m = hud.motion;
+        boolean ritual = hud.ritual(), death = p.has(DEATH), rage = p.has(FINAL);
+        float tick = hud.clock();
+        State s = STATES.get(p.barId(),hud.seed);
+        double time = hud.titleAnimation.seconds();
+        s.observe(p.hp(), p.armor(), ritual, rage, death, rage ? RealityRules.rageProgress(tick) : 0, time);
+        s.advance(time);
+        if (death) {
+            h.opacity=1;
+            ashes(h,tick,s.seed);
+            return;
         }
-    }
-
-    static void render(GuiGraphics g, ShenronBossEntity boss, int x, int y, int width, int height,
-                       int left, int right, int top, int bottom,
-                       int armorLeft, int armorRight, int armorY, int runeX,
-                       float displayedHealth, float displayedArmor, float partial) {
-        if (width < 32 || right <= left || height < 12) return;
-        var mc = Minecraft.getInstance();
-        STATES.world(mc.level);
-        double now = (boss.level().getGameTime() + (mc.isPaused() ? 0 : unit(partial))) / 20.0;
-        State state = STATES.get(boss.getUUID(), boss.getId());
-        boolean death = boss.isDeathCharging() || boss.isDeathLanding() || boss.isDeathCinematic();
-        state.observe(ratio(boss.getHealth(), boss.getMaxHealth()), ratio(boss.getShield(), boss.getMaxShield()),
-                boss.isPhaseFiveAwakening(), boss.isFinalRage(), death,
-                boss.getFinalRageTicks() / (float) com.bich.shenron.combat.RealityRules.RAGE_TICKS, now);
-        state.advance(now);
-        int hpEnd = fillEnd(left, right, Math.min(unit(displayedHealth), state.health));
-        int armorEnd = fillEnd(armorLeft, armorRight, Math.min(unit(displayedArmor), state.armor));
-        int rgb = state.rage ? 0xED62C7 : 0xCDBBFF;
-        float strength = state.intensity();
-
-        // All new effects stay inside this bar's artwork and below the title's baseline.
-        // No pose, blend, shader, texture or base fill state is changed here.
-        g.enableScissor(x, Math.max(0, y + 11), x + width, y + height);
-        try {
-            if (death) {
-                edgePulse(g, left, right, top, bottom, state.envelope(state.deathAt, .40), 0xD76BCB);
-                return; // No Rage heartbeat, particles or lightning survive the closing pulse.
+        float gold = ritual ? smooth(220,300,tick) : 1;
+        float heartbeat = m.beat;
+        float compression = 0;
+        int tint = blend(0xffce65,0xfff6cf,1-smooth(.38f,.72f,hp));
+        tint = blend(tint,0xf673ff,1-smooth(.38f,.42f,hp));
+        tint = blend(tint,0xff386c,1-smooth(.28f,.32f,hp));
+        tint = blend(tint,0xc20326,1-smooth(.13f,.17f,hp));
+        int seconds = remaining(p.clock(), RealityRules.RAGE_TICKS);
+        float cracks = rage ? smooth(300,600,tick) : 0;
+        float tremor = rage ? smooth(600,820,tick) : 0;
+        if (ritual) {
+            if (tick<100) { LindverGlassBossBarRenderer.soul(h,tick); return; }
+            heartbeat=0;
+            for (int i=0;i<3;i++) heartbeat+=bell((tick-ShenronPhase5Ritual.heartbeatTick(i))/3.8f);
+            tint=blend(0xe198ff,0xffd15b,gold);
+            compression = ShenronPhase5Rules.compression(tick)*(1-smooth(380,398,tick));
+            if (tick>=ShenronPhase5Rules.RELEASE) {
+                float f=(tick-ShenronPhase5Rules.RELEASE)/20;
+                shock(h,f,16,0xffec96,1);
+                h.center(STAR,92,14,52,13,0xfffdee,1-f);
             }
-            heartbeat(g, state, left, right, top, bottom, state.time, rgb, strength);
-            lightning(g, state, left, right, top, bottom, state.time, rgb, strength);
-            if (state.ritual) {
-                float t = boss.getCinematicTicks(partial);
-                awakening(g, left, right, top, bottom, t);
+            if (tick>=220 && tick<300) {
+                float d=78*gold;
+                for (int side=-1;side<=1;side+=2) h.center(GLOW,92+side*d,16,29,8,0xffda72,.93f);
             }
-            float hit = state.envelope(state.damageAt, .28) * state.damageStrength;
-            if (hit > 0) {
-                // Highlight only remaining real HP; rays sit outside the fill track.
-                if (hpEnd > left && bottom > top) {
-                    g.enableScissor(left, top, hpEnd, bottom);
-                    try { sweep(g, left, hpEnd, top, hpEnd - 1, 5, hit * .7F, 0xFFE4F6); }
-                    finally { g.disableScissor(); }
+            if (tick>=300 && tick<380) streams(h,tick*.13,13,171,15,0xfff6a2,1,false);
+        } else if (rage) {
+            heartbeat *= 1+.38f*cracks;
+            tint=blend(0xffbc42,0xff251b,.45f+.42f*wave(time*9));
+            h.sprite(SEGMENTS,17,15,150,4,0xffffff,1);
+            h.sprite(RIM,0,0,184,36,0xff3514,m.rage*(.28f+.42f*smooth(0,300,tick)));
+            h.center(GLOW,92,16,182,8,0xff3619,.18f+.19f*heartbeat);
+            if (seconds<=5) {
+                for (int i=0;i<5;i++) {
+                    float x=92+6*(i-2);
+                    h.center(GEM[0],x,33,4.5f,6,0xffcf68,i<seconds ? 1 : .17f);
+                    if (i<seconds) h.center(STAR,x,33,8,6,0xffeb6f,.8f);
                 }
-                int tip = Math.max(left, hpEnd - 1);
-                for (int i = -1; i <= 1; i++)
-                    pixelLine(g, tip, top - 1, tip + i * 4, top - 2 - (i == 0 ? 2 : 1), color(hit * .7F, 0xFFD4EE));
             }
-            armor(g, state, armorLeft, armorEnd, armorRight, armorY, runeX);
-            edgePulse(g, left, right, top, bottom, state.envelope(state.rageAt, .45), 0xF069C7);
-            particles(g, state, left, right, top, bottom, runeX, armorY);
-        } finally { g.disableScissor(); }
-    }
-
-    private static void heartbeat(GuiGraphics g, State s, int left, int right, int top, int bottom,
-                                  double now, int rgb, float strength) {
-        double period = s.rage ? .55 : !s.ritual && s.health < .30F ? 1.10 : 2.35;
-        double phase = fract(now / period + s.offset);
-        // A pair of smooth waves, separated by 18% of the cycle, travels along both rims.
-        for (int beat = 0; beat < 2; beat++) {
-            double travel = phase - beat * .18;
-            if (travel < 0 || travel > .65) continue;
-            float fade = (float) Math.sin(Math.PI * travel / .65);
-            int center = left + (int) ((right - left) * travel / .65);
-            float instability = s.health < .15F && !s.ritual
-                    ? .82F + .18F * (float) Math.sin(now * 29 + s.offset * 13) : 1;
-            sweep(g, left, right, top - 2, center, 6, strength * fade * instability * .65F, rgb);
-            sweep(g, left, right, bottom, right - (center - left), 5, strength * fade * .45F, 0xE9DEFF);
         }
-    }
-
-    private static void lightning(GuiGraphics g, State s, int left, int right, int top, int bottom,
-                                  double now, int rgb, float strength) {
-        long slot = (long) Math.floor(now / .58);
-        for (int side = 0; side < 2; side++) {
-            int seed = mix((int) slot ^ s.seed ^ side * 719);
-            if (Math.floorMod(seed, 100) >= strength * 85) continue;
-            double age = now - slot * .58 - ((seed >>> 9) & 7) * .025;
-            if (age < 0 || age > .18) continue;
-            float fade = (float) Math.sin(Math.PI * age / .18);
-            int start = left + Math.floorMod(seed >>> 12, Math.max(1, right - left - 18));
-            // Lower arcs use the exterior of the armor rail, never the empty HP/armor tracks.
-            int baseY = side == 0 ? top - 3 : bottom + 4;
-            int px = start, py = baseY;
-            for (int part = 0; part < 4; part++) {
-                int nx = Math.min(right - 1, px + 3 + (mix(seed + part) & 3));
-                int ny = baseY + (mix(seed ^ (part * 73)) & 1);
-                pixelLine(g, px, py, nx, ny, color(fade * strength * .85F, rgb));
-                px = nx; py = ny;
+        float impact=s.envelope(s.impactAt,.25)*s.impactStrength;
+        int armorEnd=fillEnd(22,162,armor);
+        if (impact>0) h.crop(WAVE,22,17,140,6,0xaaffff,impact,22,armorEnd);
+        float heal=s.envelope(s.rebirthAt,.28);
+        if (heal>0) h.crop(RAIL[2],22,19,140,1,0xeaffff,heal,
+                fillEnd(22,162,s.rebirthFrom),Math.min(armorEnd,fillEnd(22,162,s.rebirthTo)));
+        h.center(STAR,fillEnd(17,167,hp),17,13,6,0xffbeef,s.envelope(s.damageAt,.28)*s.damageStrength);
+        h.sprite(RIM,0,0,184,36,tint,.52f*heartbeat+compression*.25f+s.envelope(s.rageAt,.45));
+        h.center(GLOW,92,14,23+33*compression,9,tint,.52f+heartbeat*.5f);
+        h.center(STAR,92,12.2f,12+13*heartbeat,6+3*heartbeat,0xfff6d2,.72f+heartbeat+compression);
+        h.center(CROWN,92,12.45f,75,6.4f,rage?0xff7736:0xffffff,ritual?smooth(160,188,tick):1);
+        for (int i=0;i<11;i++) {
+            int order=ORDER[i];
+            float lock=ritual ? lock(order,tick) : 1;
+            float burst=ritual ? bell((tick-178-4*order)/2.2f) : 0;
+            float distance=Math.abs(i-5)/5f;
+            float x=92+(i-5)*7f+(float)Math.sin(time*27+i*5)*.44f*tremor;
+            float y=12.55f+distance*.45f+.20f*(float)Math.sin(time*2.4+i)
+                    +tremor*.45f*(float)Math.cos(time*24+i*3);
+            float w=i==5?6.2f:4.75f;
+            float height=i==5?6.35f:5.15f;
+            h.center(GEM[0],x,y,w,height,0x945ca8,.55f*(1-lock));
+            y-=1.3f*(1-lock);
+            h.center(GLOW,x,y,11,7,tint,lock*(.46f+.38f*heartbeat));
+            h.center(GEM[0],x,y,w,height,rage ? blend(0xffffff,0xff8253,m.rage) : 0xffffff,lock);
+            if (i==5 && ritual) h.center(STAR,x,y,9,6,0xfff2cc,1-lock);
+            h.center(GEM[2],x,y,w,height,0xffdd76,lock*(.55f+.4f*wave(i+time*3)));
+            h.center(GEM[1],x,y,w,height,tint,lock*(.75f+.25f*heartbeat));
+            h.center(STAR,x,y,7,5,0xfff9d8,burst+lock*heartbeat*.64f);
+            if (rage) {
+                h.center(GEM[3],x,y,w,height,0xffec79,cracks);
+                float f=cycle(time*.94+i*.618);
+                h.center(SPARK,x+1,y+f*5,3,3,0xff7744,cracks*bell((f-.45f)/.26f));
             }
-            // A short hooked arc follows the outer Gothic horn, within the original footprint.
-            int tip = side == 0 ? left - 6 : right + 5;
-            int dir = side == 0 ? -1 : 1;
-            pixelLine(g, tip, bottom + 2, tip + dir * 3, top - 2, color(fade * strength * .55F, rgb));
-            pixelLine(g, tip + dir * 3, top - 2, tip, top - 6, color(fade * strength * .55F, rgb));
         }
-    }
-
-    private static void awakening(GuiGraphics g, int left, int right, int top, int bottom, float tick) {
-        float progress = unit(tick / 400F);
-        double cycle = fract(tick / 48.0);
-        int mid = (left + right) / 2;
-        int travel = (int) ((mid - left) * cycle);
-        float alpha = (.12F + .25F * progress) * (float) Math.sin(Math.PI * cycle);
-        sweep(g, left, right, top - 2, left + travel, 5, alpha, 0xD9CCFF);
-        sweep(g, left, right, bottom, right - travel, 5, alpha, 0xD9CCFF);
-        float finish = tick < 380 ? 0 : (float) Math.sin(Math.PI * unit((tick - 380) / 20F));
-        edgePulse(g, left, right, top, bottom, finish * .75F, 0xEFE6FF);
-    }
-
-    private static void armor(GuiGraphics g, State s, int left, int end, int right, int y, int runeX) {
-        float impact = s.envelope(s.impactAt, .25) * s.impactStrength;
-        float rebirth = s.envelope(s.rebirthAt, .28);
-        if (end > left && (impact > 0 || rebirth > 0)) {
-            g.enableScissor(left, y, end, y + 1);
-            try {
-                if (impact > 0) {
-                    float travel = unit((float) ((s.time - s.impactAt) / .25));
-                    sweep(g, left, end, y, left + (int) ((end - left) * travel), 7, impact * .8F, 0xC6FFFF);
-                }
-                if (rebirth > 0) {
-                    int start = fillEnd(left, right, s.rebirthFrom);
-                    int restoredEnd = Math.min(end, fillEnd(left, right, s.rebirthTo));
-                    int center = start + (int) ((restoredEnd - start) * unit((float) ((s.time - s.rebirthAt) / .28)));
-                    sweep(g, start, restoredEnd, y, center, 4, rebirth * .7F, 0xBEFFFF);
-                }
-            } finally { g.disableScissor(); }
-        }
-        float shatter = s.envelope(s.shatterAt, .80);
-        float rune = Math.max(shatter, Math.max(impact, rebirth));
-        if (rune > 0) ShenronHealthBarOverlay.drawArmorRune(g, runeX, y, Math.round(220 * rune));
-        if (shatter > 0) {
-            // Broken armor stays black. Only exterior branches and a rune flash remain.
-            for (int i = 0; i < 3; i++) {
-                int px = runeX + 3 + i * 5;
-                pixelLine(g, px, y + 2, px + 3, y + 4 + (i & 1), color(shatter * .65F, 0x71EFFF));
-                pixelLine(g, px + 3, y + 4 + (i & 1), px + 5, y + 2, color(shatter * .45F, 0xCDFFFF));
+        if (!ritual) {
+            ShenronPhase3HudEffects.arcs(h,hud,tint,.57f+.3f*s.intensity());
+            dust(h,hud,tint,rage?14+(int)(10*tremor):8,false);
+            for (int i=0;i<Math.min(h.particleLimit,State.PARTICLE_LIMIT);i++) if (s.life[i]>0) {
+                float age=(float)((s.time-s.born[i])/s.life[i]);
+                float x=s.shard[i]?14+s.px[i]:20+144*s.px[i];
+                float y=s.shard[i]?19+s.py[i]:26+s.py[i];
+                h.center(s.shard[i]?SHARD:SPARK,x,y,4,4,s.shard[i]?0xbfffff:tint,
+                        s.shard[i]?1-age:bell((age-.5f)/.28f));
             }
         }
     }
 
-    private static void particles(GuiGraphics g, State s, int left, int right, int top, int bottom,
-                                   int runeX, int armorY) {
-        for (int i = 0; i < State.PARTICLE_LIMIT; i++) {
-            if (s.life[i] <= 0) continue;
-            double age = s.time - s.born[i];
-            float fade = (float) Math.sin(Math.PI * unit((float) (age / s.life[i])));
-            int px, py, rgb;
-            if (s.shard[i]) {
-                px = runeX + Math.round(s.px[i]); py = armorY + 2 + Math.round(Math.abs(s.py[i])); rgb = 0x8CF6FF;
-            } else {
-                px = left + Math.round((right - left) * s.px[i]);
-                py = bottom + 4 + Math.round(s.py[i]); rgb = s.rage ? 0xE56BBD : 0xE69AF6;
-                // Keep motes on the exterior; no pixel can impersonate remaining HP.
-                if (py <= bottom + 1) py = top - 3 - (bottom + 2 - py);
-            }
-            g.fill(px, py, px + 1, py + 1, color(fade * (s.shard[i] ? .85F : .45F + s.intensity() * .25F), rgb));
+    private static void ashes(HudBatch h,float tick,int seed) {
+        float f=smooth(0,48,tick);
+        h.center(STAR,92,13,44,12,0xffe89b,1-smooth(0,12,tick));
+        for (int i=0;i<11;i++) {
+            float t=smooth(i%4,27,tick), x=92+7*(i-5);
+            h.center(SHARD,x+(x-92)*t*.8f,13+13*t*t-4*t,5,5,0xffae5e,1-t);
+        }
+        for (int i=0;i<h.particleLimit;i++) {
+            int r=mix(seed+i*311);
+            float x=7+(r&1023)*.163f;
+            float y=17+(r>>>12 & 7)-f*(3+(r>>>16 & 7));
+            h.center(i%4==0?SHARD:SPARK,x+f*((r>>>6 & 15)-8),y,3,3,
+                    blend(0xffbd53,0x805163,f),bell((f-.42f)/.31f)*(1-f));
         }
     }
-
-    private static void edgePulse(GuiGraphics g, int left, int right, int top, int bottom, float pulse, int rgb) {
-        if (pulse <= 0) return;
-        int mid = (left + right) / 2;
-        for (int i = 0; i < 8; i++) {
-            float falloff = 1 - i / 8F;
-            int offset = Math.round((right - left) * (1 - pulse) * .5F) - i;
-            int a = mid - offset, b = mid + offset;
-            if (a >= left && a < right) g.fill(a, top - 2, a + 1, top - 1, color(pulse * falloff, rgb));
-            if (b >= left && b < right) g.fill(b, bottom, b + 1, bottom + 1, color(pulse * falloff, rgb));
-        }
-    }
-
-    private static void sweep(GuiGraphics g, int left, int right, int y, int center, int radius, float alpha, int rgb) {
-        for (int d = -radius; d <= radius; d++) {
-            int px = center + d;
-            if (px >= left && px < right) g.fill(px, y, px + 1, y + 1,
-                    color(alpha * (1 - Math.abs(d) / (float) (radius + 1)), rgb));
-        }
-    }
-
     static int fillEnd(int left, int right, float progress) { return left + (int) Math.floor(Math.max(0, right - left) * unit(progress)); }
-    private static int color(float alpha, int rgb) { return (Math.round(unit(alpha) * 255) << 24) | rgb; }
-    private static float ratio(float current, float maximum) { return maximum > 0 ? unit(current / maximum) : 0; }
     private static float unit(float value) { return Float.isFinite(value) ? Math.clamp(value, 0F, 1F) : 0; }
-    private static double fract(double value) { return value - Math.floor(value); }
 
     /** No Minecraft dependencies in the state machine; all events use raw synchronized samples. */
     static final class State {
-        // With two existing HP twinkles and four existing break shards: at most 20 motes.
+        // Persistent slots for sovereign embers and armor fragments.
         static final int PARTICLE_LIMIT = 14;
         final int seed;
         final double offset;

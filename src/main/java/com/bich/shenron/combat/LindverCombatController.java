@@ -42,7 +42,6 @@ import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
 import java.util.HashMap;
 import java.util.Locale;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -135,8 +134,7 @@ public final class LindverCombatController {
     private static final ThreadLocal<UUID> ATTACKER_IN_PROGRESS = new ThreadLocal<>();
     private static final Map<UUID, ServerBossEvent> SOLO_BARS = new HashMap<>();
     private static final Map<UUID, ServerBossEvent> SOLO_SHIELD_BARS = new HashMap<>();
-    private static final Map<UUID, Set<UUID>> SOLO_VIEWERS = new HashMap<>();
-    private record HudSent(long at,float armor,float maximum,int laser) { }
+    private record HudSent(long at,float armor,float maximum,int laser,float hp) { }
     private static final Map<UUID,HudSent> SOLO_HUD_SENT = new HashMap<>();
 
     private LindverCombatController() {}
@@ -1961,6 +1959,17 @@ public final class LindverCombatController {
         }
     }
 
+    // Called after the actual laser sample, including cancellation before the next AI tick.
+    static void publishLaserFrame(LindverEntity body, int tick, boolean completed) {
+        if (body.level().isClientSide || !body.isPhaseFourBoss()
+                || !body.getPersistentData().hasUUID(ShenronPhase4Controller.OWNER_TAG)) return;
+        ServerBossEvent bar = SOLO_BARS.get(body.getUUID());
+        if (bar == null) return;
+        UUID owner = body.getPersistentData().getUUID(ShenronPhase4Controller.OWNER_TAG);
+        for (ServerPlayer viewer : bar.getPlayers())
+            LindverHudPackets.send(viewer, bar, owner, body, tick, completed);
+    }
+
     private static void updateSoloBossBar(ServerLevel level, LindverEntity lindver) {
         // The owner publishes the invocation HUD until the tick-140 handoff.
         if (lindver.isLinkedMaterializing()) {
@@ -1986,12 +1995,20 @@ public final class LindverCombatController {
                 + "/" + Mth.ceil(lindver.getBossMaxShield()) + "]"));
         shieldBar.setProgress(lindver.getBossMaxShield() > 0.0F
                 ? lindver.getBossShield() / lindver.getBossMaxShield() : 0.0F);
-        Set<UUID> viewers = SOLO_VIEWERS.computeIfAbsent(id, ignored -> new HashSet<>());
+        // Reconnecting and respawning can replace a ServerPlayer while keeping its UUID.
+        // Remove the old subscription before attaching a fresh snapshot to the new one.
+        for (ServerPlayer old : Set.copyOf(bar.getPlayers())) {
+            if (old.level() != level || level.getServer().getPlayerList().getPlayer(old.getUUID()) != old) {
+                if (phaseFourHud && !old.hasDisconnected()) LindverHudPackets.stop(old, bar);
+                bar.removePlayer(old);
+                shieldBar.removePlayer(old);
+            }
+        }
         long worldTick = level.getGameTime();
         float hudArmor = lindver.getBossShield(), hudMaximum = lindver.getBossMaxShield();
         int hudLaser = lindver.getUltimateLaserPhase();
         HudSent previous = SOLO_HUD_SENT.get(id);
-        boolean hudChanged = phaseFourHud && (previous == null
+        boolean hudChanged = phaseFourHud && (previous == null || previous.hp != bar.getProgress()
                 || ShenronStage7SyncRules.lindverHudUpdate(worldTick, previous.at,
                         previous.armor, previous.maximum, previous.laser,
                         hudArmor, hudMaximum, hudLaser));
@@ -1999,34 +2016,28 @@ public final class LindverCombatController {
         for (ServerPlayer player : level.players()) {
             if (player.distanceToSqr(lindver) <= 96.0D * 96.0D
                     && com.bich.shenron.world.altar.AltarEncounter.watching(lindver, player)) {
-                boolean joined = viewers.add(player.getUUID());
+                boolean joined = !bar.getPlayers().contains(player);
                 if (joined) {
                     bar.addPlayer(player);
                     shieldBar.addPlayer(player);
                 }
                 if (phaseFourHud && (joined || hudChanged)) {
-                    LindverHudPackets.send(player, bar, hudArmor, hudMaximum, hudLaser);
+                    int age = hudLaser == 0 ? 0 : Math.clamp(
+                            com.bich.shenron.temporal.TemporalEntityTime.time(lindver)
+                                    - lindver.getUltimateLaserStart(), 0, LindverUltimateLaserRules.TOTAL_TICKS - 1);
+                    LindverHudPackets.send(player, bar, lindver.getPersistentData().getUUID(
+                            ShenronPhase4Controller.OWNER_TAG), lindver, age, false);
                     sentHud = true;
                 }
-            } else if (viewers.remove(player.getUUID())) {
+            } else if (bar.getPlayers().contains(player)) {
                 if (phaseFourHud) LindverHudPackets.stop(player, bar);
                 bar.removePlayer(player);
                 shieldBar.removePlayer(player);
             }
         }
         if (phaseFourHud && sentHud && hudChanged)
-            SOLO_HUD_SENT.put(id,new HudSent(worldTick,hudArmor,hudMaximum,hudLaser));
+            SOLO_HUD_SENT.put(id,new HudSent(worldTick,hudArmor,hudMaximum,hudLaser,bar.getProgress()));
         if (!phaseFourHud) SOLO_HUD_SENT.remove(id);
-        for (UUID old : Set.copyOf(viewers)) {
-            ServerPlayer online = level.getServer().getPlayerList().getPlayer(old);
-            if (online == null || online.level() != level) {
-                if (online != null) {
-                    if (phaseFourHud) LindverHudPackets.stop(online, bar);
-                    bar.removePlayer(online); shieldBar.removePlayer(online);
-                }
-                viewers.remove(old);
-            }
-        }
     }
 
     @SubscribeEvent
@@ -2042,7 +2053,6 @@ public final class LindverCombatController {
     private static void clearBossBars(LindverEntity lindver) {
         UUID id = lindver.getUUID();
         ServerBossEvent bar = SOLO_BARS.remove(id);
-        SOLO_VIEWERS.remove(id);
         SOLO_HUD_SENT.remove(id);
         if (bar != null) {
             for (ServerPlayer viewer : Set.copyOf(bar.getPlayers()))
