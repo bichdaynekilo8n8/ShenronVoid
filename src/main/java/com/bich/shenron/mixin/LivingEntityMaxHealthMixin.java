@@ -14,6 +14,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /** Moi noi doc MAX_HEALTH cua Shenron deu nhan gia tri co dinh theo phase. */
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMaxHealthMixin {
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "actuallyHurt", at = @At(
+            value = "INVOKE", target = "Lnet/neoforged/neoforge/common/damagesource/DamageContainer;getNewDamage()F",
+            ordinal = 2))
+    private float shenronvoid$capGuardianDamage(net.neoforged.neoforge.common.damagesource.DamageContainer container,
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<Float> original,
+            net.minecraft.world.damagesource.DamageSource source, float amount) {
+        float damage = original.call(container);
+        float capped = com.bich.shenron.world.fracture.GuardiansOfReality.capDamage((LivingEntity)(Object)this, source, damage);
+        if (capped < damage) container.setNewDamage(capped);
+        return capped;
+    }
+
     @Inject(method = "getMaxHealth", at = @At("HEAD"), cancellable = true)
     private void shenronvoid$lockMaximumHealth(CallbackInfoReturnable<Float> callback) {
         if (com.bich.shenron.combat.ShenronWardenSummon.marked((LivingEntity)(Object)this)) {

@@ -1,7 +1,7 @@
 package com.bich.shenron.client.event;
 
 import com.bich.shenron.ShenronMod;
-import com.bich.shenron.client.screen.ShenronEndPoemScreen;
+import com.bich.shenron.client.renderer.VictoryClient;
 import com.bich.shenron.mixin.client.WinScreenAccessor;
 import net.minecraft.client.gui.screens.WinScreen;
 import net.neoforged.api.distmarker.Dist;
@@ -9,10 +9,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 
-/**
- * Replace only the vanilla End Poem (not credits opened from the main menu).
- * This keeps the original WinScreen finish action for End portal respawning.
- */
+/** Observe the real End exit without replacing the vanilla poem, credits or callback. */
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 public final class ShenronEndPoemScreenHandler {
     private ShenronEndPoemScreenHandler() {}
@@ -28,6 +25,12 @@ public final class ShenronEndPoemScreenHandler {
             return;
         }
 
-        event.setNewScreen(new ShenronEndPoemScreen(accessor.shenronvoid$getOnFinished()));
+        VictoryClient.enteredPortal();
+    }
+
+    @SubscribeEvent
+    public static void renderCrossing(ScreenEvent.Render.Post event) {
+        if (event.getScreen() instanceof WinScreen screen && ((WinScreenAccessor) screen).shenronvoid$isPoem())
+            VictoryClient.portalHeart(event.getGuiGraphics());
     }
 }

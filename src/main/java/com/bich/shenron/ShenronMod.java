@@ -60,6 +60,7 @@ public final class ShenronMod {
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,
                 com.bich.shenron.odm.ODMConfig.SPEC, "shenronvoid-odm-server.toml");
         com.bich.shenron.world.shattered.ShatteredWorldFeatures.register(modEventBus);
+        com.bich.shenron.world.fracture.DomainBlocks.register(modEventBus);
         ModEntities.ENTITY_TYPES.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
         com.bich.shenron.world.fracture.RelicComponents.COMPONENTS.register(modEventBus);
@@ -77,6 +78,7 @@ public final class ShenronMod {
         modEventBus.addListener(this::addCreative);
         // Register MOD-bus listeners explicitly to avoid deprecated automatic bus selection.
         modEventBus.addListener(ModEntityEvents::registerAttributes);
+        modEventBus.addListener(com.bich.shenron.world.fracture.GuardianCombatConfig::addAttributes);
         modEventBus.addListener(CelestialPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.BlackHoleVisualPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.Phase3BeamPacket::register);

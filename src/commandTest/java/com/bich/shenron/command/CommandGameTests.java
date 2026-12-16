@@ -45,7 +45,8 @@ public final class CommandGameTests {
         var source = level.getServer().createCommandSourceStack().withLevel(level)
                 .withPosition(net.minecraft.world.phys.Vec3.atCenterOf(at)).withPermission(2);
         var dispatcher = level.getServer().getCommands().getDispatcher();
-        for (String command : new String[]{"sv help", "sv summon shenron", "sv summon lindver",
+        for (String command : new String[]{"sv help", "sv relic", "sv relic @p", "sv summon warden",
+                "sv summon wither @p", "sv summon ender_dragon", "sv summon shenron", "sv summon lindver",
                 "sv ritual start", "sv ritual cancel",
                 "sv boss info", "sv boss reset", "sv boss despawn", "sv phase 1", "sv phase 5 @e[limit=1]",
                 "sv skill 33", "sv skill shenron void_slash", "sv skill list", "sv skill cooldown reset",

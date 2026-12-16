@@ -378,14 +378,14 @@
   "music.abyssal_warden": {
     "sounds": [
       {
-        "name": "shenronvoid:music/abyssal_theme",
+        "name": "shenronvoid:music/warden",
         "stream": true
       }
     ]
   },
   "entity.wither.laser": {"subtitle":"subtitles.shenronvoid.entity.wither.laser","sounds":[{"name":"shenronvoid:entities/wither/laser","stream":true}]},
   "entity.wither.possess": {"subtitle":"subtitles.shenronvoid.entity.wither.possess","sounds":[{"name":"shenronvoid:entities/wither/possess","stream":true}]},
-  "entity.wither.shoot": {"subtitle":"subtitles.shenronvoid.entity.wither.shoot","sounds":[{"name":"shenronvoid:entities/wither/shoot1","stream":true},{"name":"shenronvoid:entities/wither/shoot2","stream":true}]},
+  "entity.wither.shoot": {"subtitle":"subtitles.shenronvoid.entity.wither.shoot","sounds":[{"name":"shenronvoid:entities/wither/shoot1"},{"name":"shenronvoid:entities/wither/shoot2"}]},
   "entity.wither.idle": {"subtitle":"subtitles.shenronvoid.entity.wither.idle","sounds":[{"name":"shenronvoid:entities/wither/idle1","stream":true},{"name":"shenronvoid:entities/wither/idle2","stream":true},{"name":"shenronvoid:entities/wither/idle3","stream":true},{"name":"shenronvoid:entities/wither/idle4","stream":true}]},
   "entity.wither.idle_weak": {"subtitle":"subtitles.shenronvoid.entity.wither.idle_weak","sounds":[{"name":"shenronvoid:entities/wither/idle_weak1","stream":true},{"name":"shenronvoid:entities/wither/idle_weak2","stream":true},{"name":"shenronvoid:entities/wither/idle_weak3","stream":true},{"name":"shenronvoid:entities/wither/idle_weak4","stream":true}]},
   "entity.wither.hurt": {"subtitle":"subtitles.shenronvoid.entity.wither.hurt","sounds":[{"name":"shenronvoid:entities/wither/hurt1"},{"name":"shenronvoid:entities/wither/hurt2"},{"name":"shenronvoid:entities/wither/hurt3"},{"name":"shenronvoid:entities/wither/hurt4"}]},
@@ -394,17 +394,17 @@
   "entity.wither.charge": {"subtitle":"subtitles.shenronvoid.entity.wither.charge","sounds":[{"name":"shenronvoid:entities/wither/charge1","stream":true},{"name":"shenronvoid:entities/wither/charge2","stream":true}]},
   "entity.wither.stun": {"subtitle":"subtitles.shenronvoid.entity.wither.stun","sounds":[{"name":"shenronvoid:entities/wither/stun","stream":true}]},
   "entity.wither.barrage": {"subtitle":"subtitles.shenronvoid.entity.wither.barrage","sounds":[{"name":"shenronvoid:entities/wither/barrage","stream":true}]},
-  "entity.wither.deflect_skull": {"subtitle":"subtitles.shenronvoid.entity.wither.deflect_skull","sounds":[{"name":"shenronvoid:entities/wither/deflect_skull","stream":true}]},
-  "entity.wither.projectile_explosion": {"subtitle":"subtitles.shenronvoid.entity.wither.projectile_explosion","sounds":[{"name":"shenronvoid:entities/wither/projectile_explosion1","stream":true},{"name":"shenronvoid:entities/wither/projectile_explosion2","stream":true},{"name":"shenronvoid:entities/wither/projectile_explosion3","stream":true},{"name":"shenronvoid:entities/wither/projectile_explosion4","stream":true}]},
+  "entity.wither.deflect_skull": {"subtitle":"subtitles.shenronvoid.entity.wither.deflect_skull","sounds":[{"name":"shenronvoid:entities/wither/deflect_skull"}]},
+  "entity.wither.projectile_explosion": {"subtitle":"subtitles.shenronvoid.entity.wither.projectile_explosion","sounds":[{"name":"shenronvoid:entities/wither/projectile_explosion1"},{"name":"shenronvoid:entities/wither/projectile_explosion2"},{"name":"shenronvoid:entities/wither/projectile_explosion3"},{"name":"shenronvoid:entities/wither/projectile_explosion4"}]},
   "entity.wither.loop": {"sounds":[{"name":"shenronvoid:entities/wither/loop","stream":true}]},
   "entity.wither.loop_weakened": {"sounds":[{"name":"shenronvoid:entities/wither/loop_weakened","stream":true}]},
   "entity.possessed.idle": {"subtitle":"subtitles.shenronvoid.entity.possessed.idle","sounds":[{"name":"shenronvoid:entities/possessed/idle1","stream":true},{"name":"shenronvoid:entities/possessed/idle2","stream":true},{"name":"shenronvoid:entities/possessed/idle3","stream":true},{"name":"shenronvoid:entities/possessed/idle4","stream":true}]},
   "entity.possessed.hurt": {"subtitle":"subtitles.shenronvoid.entity.possessed.hurt","sounds":[{"name":"shenronvoid:entities/possessed/hurt1","stream":true},{"name":"shenronvoid:entities/possessed/hurt2","stream":true},{"name":"shenronvoid:entities/possessed/hurt3","stream":true},{"name":"shenronvoid:entities/possessed/hurt4","stream":true}]},
   "entity.possessed.unpossess": {"subtitle":"subtitles.shenronvoid.entity.possessed.unpossess","sounds":[{"name":"shenronvoid:entities/possessed/unpossess","stream":true}]},
   "music.wither": {"sounds":[{"name":"shenronvoid:music/wither","stream":true}]},
-  "music.wither_finale": {"sounds":[{"name":"shenronvoid:music/wither_finale","stream":true}]},
-  "music.wither_intro": {"sounds":[{"name":"shenronvoid:music/wither_intro","stream":true}]},
-  "music.wither_outro": {"sounds":[{"name":"shenronvoid:music/wither_outro","stream":true}]},
+  "music.wither_finale": {"sounds":[{"name":"shenronvoid:music/wither","stream":true}]},
+  "music.wither_intro": {"sounds":[{"name":"shenronvoid:music/wither","stream":true}]},
+  "music.wither_outro": {"sounds":[{"name":"shenronvoid:music/wither","stream":true}]},
   "domain_abyssal": {
     "subtitle": "subtitles.shenronvoid.domain_abyssal",
     "sounds": [
@@ -507,6 +507,76 @@
       {
         "name": "shenronvoid:fracture/rain",
         "attenuation_distance": 112
+      }
+    ]
+  },
+  "fracture_laurel": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/laurel",
+        "stream": true,
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "fracture_glass": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/glass",
+        "stream": false,
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "fracture_heart": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/heart",
+        "stream": false,
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "fracture_weight": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/weight",
+        "stream": true,
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "fracture_split": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/split",
+        "stream": false,
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "fracture_other_side": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/other_side",
+        "stream": false,
+        "attenuation_distance": 48
+      }
+    ]
+  },
+  "sigmadragonmusic": {
+    "sounds": [
+      {
+        "name": "shenronvoid:music/ender_dragon",
+        "stream": true
+      }
+    ]
+  },
+  "sigmadragontheme": {
+    "sounds": [
+      {
+        "name": "shenronvoid:music/ender_dragon",
+        "stream": true
       }
     ]
   }

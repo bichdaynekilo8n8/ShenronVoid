@@ -101,10 +101,10 @@ versionRange="[4.8.4,5.0.0)"
 ordering="NONE"
 side="BOTH"
 
-# Phase 3 reaches 2400 HP, above vanilla's 1024 MAX_HEALTH limit.
+# Guardian health has a scoped extension. Shenron already exposes phase health through its own lock.
 [[dependencies.shenronvoid]]
 modId="attributefix"
-type="required"
+type="optional"
 versionRange="[21.1.0,)"
 ordering="NONE"
 side="BOTH"

@@ -4,6 +4,7 @@
   "plugin": "com.bich.shenron.mixin.VerticalSeamMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "GuardianAttributeInstanceMixin",
     "LivingEntityMaxHealthMixin",
     "CommandImmortalHealthMixin",
     "CommandTestSaveMixin",
@@ -23,6 +24,7 @@
     "VerticalLoopVoidMixin",
     "AltarLevelMixin",
     "AltarMovementMixin",
+    "DomainTeleportMixin",
     "SummoningCageCollisionMixin",
     "AltarExplosionMixin",
     "AltarPlayerBreakMixin",

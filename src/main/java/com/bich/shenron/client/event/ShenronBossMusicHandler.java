@@ -10,6 +10,7 @@ import com.bich.shenron.world.altar.ShenronMusicPacket.Cue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
@@ -37,6 +38,14 @@ public final class ShenronBossMusicHandler {
     private static long clientTicks;
 
     private ShenronBossMusicHandler() { }
+
+    public static boolean isBossTrack(SoundInstance sound) {
+        return sound instanceof BossTrack;
+    }
+
+    public static boolean occupiesMusicChannel() {
+        return currentTrack != null || outgoingTrack != null;
+    }
 
     private static boolean isOutro(ShenronBossEntity boss) {
         return boss.isDeathCharging() || boss.isDeathLanding()

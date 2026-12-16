@@ -83,6 +83,11 @@ public final class ModSounds {
                 ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, name)));
     }
 
+    public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_THEME =
+            SOUND_EVENTS.register("sigmadragontheme", SoundEvent::createVariableRangeEvent);
+    public static final DeferredHolder<SoundEvent, SoundEvent> DRAGON_MUSIC =
+            SOUND_EVENTS.register("sigmadragonmusic", SoundEvent::createVariableRangeEvent);
+
     private ModSounds() {
     }
 }

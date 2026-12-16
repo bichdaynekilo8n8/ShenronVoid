@@ -10,6 +10,7 @@ import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ai.ShenronPhase2CombatGoal;
 import com.bich.shenron.registry.ModEntities;
+import com.bich.shenron.world.fracture.GuardianCommands;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -90,9 +91,11 @@ public final class ShenronVoidCommands {
         root.executes(context -> help(context.getSource()));
         root.then(Commands.literal("help").executes(context -> help(context.getSource())));
         addImmortalCommands(root);
-        root.then(Commands.literal("summon")
+        var summon = Commands.literal("summon")
                 .then(Commands.literal("shenron").executes(ShenronVoidCommands::summonShenron))
-                .then(Commands.literal("lindver").executes(ShenronVoidCommands::summonLindver)));
+                .then(Commands.literal("lindver").executes(ShenronVoidCommands::summonLindver));
+        GuardianCommands.register(root, summon);
+        root.then(summon);
         root.then(Commands.literal("ritual")
                 .then(Commands.literal("start").executes(context -> startCovenant(context.getSource())))
                 .then(Commands.literal("cancel").executes(context -> cancelCovenant(context.getSource()))));
@@ -200,7 +203,7 @@ public final class ShenronVoidCommands {
     }
 
     private static int help(CommandSourceStack source) {
-        source.sendSuccess(() -> Component.literal("/sv summon shenron|lindver; /sv ritual start|cancel; /sv phase <1-5> [boss]; "
+        source.sendSuccess(() -> Component.literal("/sv summon shenron|lindver; /sv summon warden|wither|ender_dragon [player]; /sv relic [player]; /sv ritual start|cancel; /sv phase <1-5> [boss]; "
                 + "/sv boss info|reset|despawn [boss]; /sv skill <1-37|name> [boss]; "
                 + "/sv skill shenron <ID|name> [boss]; /sv skill lindver <1-14> [boss]; /sv skill list; "
                 + "/sv skill cooldown reset [boss]; /sv immortal [lindver|player] on|off [entity]; "
