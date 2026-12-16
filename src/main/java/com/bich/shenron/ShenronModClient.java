@@ -18,6 +18,7 @@ public class ShenronModClient {
                 com.bich.shenron.client.event.UnknownRealmAtmosphereConfig.SPEC, "shenronvoid-realm-atmosphere-client.toml");
         modEventBus.addListener(com.bich.shenron.client.event.UnknownRealmEffects::register);
         modEventBus.addListener(com.bich.shenron.client.renderer.CinematicRenderPipeline::registerReload);
+        com.bich.shenron.reborn.client.BetterEnderDragonClient.register(modEventBus);
         modEventBus.addListener(ModClientEvents::registerRenderers);
         modEventBus.addListener(com.bich.shenron.client.renderer.GuardianModels::addLayers);
         modEventBus.addListener(com.bich.shenron.client.renderer.GuardianModels::registerReload);

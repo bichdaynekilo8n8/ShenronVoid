@@ -56,10 +56,11 @@ public final class SovereignRebirthGameTests {
             boss.discard();body.discard();h.succeed();
         });
     }
-    @GameTest(template="empty",timeoutTicks=650)
+    // Isolate the level sound listener from other tests that emit SOVEREIGN_RELEASE.
+    @GameTest(template="empty",timeoutTicks=1000,batch="sovereign_rebirth_audio")
     public static void allCuesExactlyOnceAcrossBoundaryReloads(GameTestHelper h){
         var initial=encounter(h,9403);var body=initial.getPhaseFourLindver();
-        var state=new Object(){ShenronBossEntity boss=initial;int checkpoint;int last=-1;int[] counts=new int[19];};
+        var state=new Object(){ShenronBossEntity boss=initial;int checkpoint;boolean handedOff;int last=-1;int[] counts=new int[19];};
         int[] checkpoints={23,59,100,133,179,219,272,352,379,385,399};
         int[] cues={1,60,105,131,157,178,182,186,190,194,198,202,206,210,214,218,220,300,380};
         Consumer<PlayLevelSoundEvent.AtPosition> listener=e->{
@@ -67,7 +68,7 @@ public final class SovereignRebirthGameTests {
             var sound=e.getSound().value();
             boolean ritual=sound==ModSounds.SOVEREIGN_FRACTURE.get()||sound==ModSounds.SOVEREIGN_REBIRTH.get()
                     ||sound==ModSounds.SOVEREIGN_HEARTBEAT.get()||sound==ModSounds.SOVEREIGN_ARMOR_LOCK.get()
-                    ||sound==ModSounds.SOVEREIGN_CHARGE.get()||sound==ModSounds.SOVEREIGN_RELEASE.get()
+                    ||sound==ModSounds.SOVEREIGN_CHARGE.get()||sound==ModSounds.SOVEREIGN_RELEASE.get() && e.getOriginalVolume()==3F
                     ||sound==net.minecraft.sounds.SoundEvents.BEACON_POWER_SELECT;
             if(!ritual)return;
             int t=state.boss.getCinematicElapsed(),bit=-1;
@@ -92,11 +93,23 @@ public final class SovereignRebirthGameTests {
                 }
                 return;
             }
+            if(!state.handedOff){
+                // The subsequent Heavenly Punishment cast shares the release sound.
+                NeoForge.EVENT_BUS.unregister(listener);
+                state.handedOff=true;
+                h.assertTrue(boss.getShield()==64000 && boss.getHealth()==boss.getMaxHealth(), "full health and shield at ritual handoff");
+                h.assertTrue(boss.punishmentActive() && boss.punishmentTick()==400, "ritual clock hands off at tick 400");
+            }
+            if(boss.punishmentActive()){
+                h.assertTrue(boss.isNoAi() && boss.isInvulnerable() && !boss.hasCinematicPose(), "cast locks outlive the ritual pose");
+                return;
+            }
+            h.assertTrue(boss.punishmentTick()==-2,"cast finished exactly once");
             h.assertTrue(state.checkpoint==checkpoints.length,"all eleven boundary saves exercised");
             for(int i=0;i<cues.length;i++)h.assertTrue(state.counts[i]==1,"cue "+cues[i]+" exactly once: "+state.counts[i]);
             h.assertTrue(boss.getShield()==64000&&boss.getHealth()==boss.getMaxHealth(),"unchanged combat handoff");
             h.assertTrue(!boss.isNoAi()&&!boss.isInvisible()&&!boss.isInvulnerable()&&!boss.noPhysics,"no stale cinematic locks");
-            NeoForge.EVENT_BUS.unregister(listener);boss.discard();h.succeed();
+            boss.discard();h.succeed();
         });
     }
 }

@@ -94,13 +94,13 @@ public final class CinematicTimelineGameTests {
         if(field!=null){field.setNoAi(true);
             h.assertTrue(domain?TemporalDomain.beginCharge(field):TemporalDominion.begin(field),"real temporal field starts");}
         int duration=phase==2?200:400;
-        var state=new Object(){ShenronBossEntity b=initial;long start=Long.MIN_VALUE;int last=-1;boolean[] saved=new boolean[3];int sounds;boolean slowed;};
+        var state=new Object(){ShenronBossEntity b=initial;long start=Long.MIN_VALUE;int last=-1;boolean[] saved=new boolean[3];int sounds;long castStart;boolean slowed, handedOff;};
         Consumer<PlayLevelSoundEvent.AtPosition> sound=e->{
             if(e.getLevel()!=h.getLevel() || e.getPosition().distanceToSqr(state.b.position())>144 || e.getSound()==null)return;
             var type=e.getSound().value();
             if(phase==2 && type==SoundEvents.WITHER_SPAWN && Math.abs(e.getOriginalPitch()-.88F)<.001
                     ||phase==3 && type==SoundEvents.WITHER_SPAWN && Math.abs(e.getOriginalPitch()-.82F)<.001
-                    ||phase==5 && type==ModSounds.SOVEREIGN_RELEASE.get())state.sounds++;
+                    ||phase==5 && type==ModSounds.SOVEREIGN_RELEASE.get() && e.getOriginalVolume()==3F)state.sounds++;
         };
         NeoForge.EVENT_BUS.addListener(sound);
         h.onEachTick(()->{
@@ -110,7 +110,11 @@ public final class CinematicTimelineGameTests {
             int elapsed=b.getCinematicElapsed();long now=h.getLevel().getGameTime();
             // Forced chunk tickets can take a frame to become entity-ticking; unloaded work is paused.
             if(state.start==Long.MIN_VALUE && elapsed==0){awakeningHealth(h,b,0,duration);return;}
-            if(state.start==Long.MIN_VALUE)state.start=now-elapsed;
+            if(state.start==Long.MIN_VALUE){
+                state.start=now-elapsed;
+                // The native death receipt can arrive during the owner's tick. The cast uses entity ticks.
+                if(phase==5)state.castStart=now-b.punishmentTick();
+            }
             if(field!=null && TemporalDominion.rate(b)<1)state.slowed=true;
             if(b.hasCinematicPose()){
                 awakeningHealth(h,b,elapsed,duration);
@@ -133,7 +137,20 @@ public final class CinematicTimelineGameTests {
                 }
                 state.last=elapsed;return;
             }
-            h.assertTrue(now-state.start>=duration-1 && now-state.start<=duration+2,"exact handoff duration");
+            if(!state.handedOff) {
+                state.handedOff=true;
+                h.assertTrue(b.getHealth()==b.getMaxHealth() && b.getShield()==b.getMaxShield()
+                        && b.getDisplayedBossHealth()==b.getMaxHealth(), "full HUD at ritual handoff");
+                NeoForge.EVENT_BUS.unregister(sound);
+                if(phase==5) h.assertTrue(b.punishmentActive() && b.punishmentTick()==now-state.castStart,
+                        "cast follows its original clock at handoff: "+b.punishmentTick()+" / "+(now-state.castStart));
+                h.assertTrue(now-state.start>=duration-1 && now-state.start<=duration+2,"exact handoff duration");
+            }
+            if(phase==5 && b.punishmentActive()) {
+                h.assertTrue(b.isInvulnerable() && b.isNoAi() && !b.hasCinematicPose(), "only the live cast owns the locks");
+                return;
+            }
+            if(phase==5) h.assertTrue(now-state.castStart==HeavenlyPunishment.duration(), "full cast duration: "+(now-state.castStart));
             for(boolean saved:state.saved)h.assertTrue(saved,"all three reload checkpoints executed");
             h.assertTrue(state.sounds==1,"one-shot milestone not repeated across reload: "+state.sounds);
             h.assertTrue(!b.isInvulnerable() && !b.isInvisible() && !b.isNoAi() && !b.noPhysics,"no stale lifecycle locks");
@@ -141,12 +158,12 @@ public final class CinematicTimelineGameTests {
             h.assertTrue(b.getDisplayedBossHealth()==b.getMaxHealth(),"100 percent HUD at handoff");
             if(phase==2)h.assertTrue(!b.isNoGravity(),"Phase 2 exits grounded");
             if(temporal)h.assertTrue(state.slowed,"real temporal slowdown observed");
-            NeoForge.EVENT_BUS.unregister(sound);if(field!=null)field.discard();b.discard();h.succeed();
+            if(field!=null)field.discard();b.discard();h.succeed();
         });
     }
     @GameTest(template="empty",timeoutTicks=450) public static void phase2Reload25_50_75(GameTestHelper h){timeline(h,2,3,false,false);}
     @GameTest(template="empty",timeoutTicks=650) public static void phase3Reload25_50_75(GameTestHelper h){timeline(h,3,203,false,false);}
-    @GameTest(template="empty",timeoutTicks=650) public static void phase5Reload25_50_75(GameTestHelper h){timeline(h,5,403,false,false);}
+    @GameTest(template="empty",timeoutTicks=1000) public static void phase5Reload25_50_75(GameTestHelper h){timeline(h,5,403,false,false);}
     @GameTest(template="empty",timeoutTicks=650) public static void phase3UnderDominion23(GameTestHelper h){timeline(h,3,603,true,false);}
     @GameTest(template="empty",timeoutTicks=650) public static void phase3UnderDomain30(GameTestHelper h){timeline(h,3,803,true,true);}
 
@@ -248,7 +265,7 @@ public final class CinematicTimelineGameTests {
                     h.assertTrue(state.b.getFinalRageTicks()==t && !state.b.hasCinematicPose() && !state.b.isAwakening(),"Rage resumes, stale ritual cleared");return;
                 }
             }else{
-                h.assertTrue(t==RealityRules.RAGE_TICKS && b.isDeathCharging(),"Rage hands off to existing death sequence at tick 900");
+                h.assertTrue(t==RealityRules.RAGE_TICKS && b.isDeathCinematic() && b.isCombatSuppressed(),"Rage hands off to existing death sequence at tick 900");
                 h.assertTrue(h.getLevel().getGameTime()-started<=RealityRules.RAGE_TICKS+4,"reload does not restart Rage");
                 for(boolean saved:state.saved)h.assertTrue(saved,"all Rage reload checkpoints");
                 b.discard();h.succeed();

@@ -52,12 +52,15 @@
     "ODMResourceSlotMixin",
     "InventoryMenuHarnessSlotMixin",
     "AbstractContainerMenuInvoker",
-    "ODMHurtVelocityMixin"
+    "ODMHurtVelocityMixin",
+    "reborn.EnderDragonMixin",
+    "reborn.DragonStrafePlayerPhaseMixin",
+    "reborn.EnderDragonFightMixin",
+    "reborn.EnderDragonFightAccessor"
   ],
   "client": [
+    "client.GuardianSoundMixin",
     "client.GuardianDispatcherMixin",
-    "client.GuardianDragonRendererMixin",
-    "client.GuardianDragonWingMorphMixin",
     "client.GuardianVanillaMorphMixin",
     "client.GuardianWardenGlowMorphMixin",
     "client.GuardianWardenEventsMixin",
@@ -85,7 +88,10 @@
     "client.ODMFirstPersonSwingMixin",
     "client.CreativeSlotWrapperAccessor",
     "client.CreativeInventoryHarnessSlotMixin",
-    "client.InventoryScreenHarnessSlotMixin"
+    "client.InventoryScreenHarnessSlotMixin",
+    "reborn.client.GameRendererMixin",
+    "reborn.client.EndCrystalRendererMixin",
+    "reborn.client.SkyRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

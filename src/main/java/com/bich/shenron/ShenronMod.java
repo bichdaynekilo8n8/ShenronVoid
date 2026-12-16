@@ -62,6 +62,7 @@ public final class ShenronMod {
         ModItems.ITEMS.register(modEventBus);
         com.bich.shenron.world.fracture.RelicComponents.COMPONENTS.register(modEventBus);
         com.bich.shenron.world.fracture.GuardianAppearance.register(modEventBus);
+        com.bich.shenron.reborn.BetterEnderDragon.register(modEventBus, container);
         com.bich.shenron.world.fracture.abyssal.WREntities.register(modEventBus);
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,
                 com.bich.shenron.world.fracture.GuardianCombatConfig.SPEC, "shenronvoid-guardians-server.toml");
