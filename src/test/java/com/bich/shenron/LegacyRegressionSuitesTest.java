@@ -17,6 +17,7 @@ class LegacyRegressionSuitesTest {
     @TestFactory
     Stream<DynamicTest> legacyRegressionMains() {
         Map<String, Runnable> regressions = new LinkedHashMap<>();
+        regressions.put("EternityRegression", () -> com.bich.shenron.reborn.monster.ai.EternityRegression.main());
         regressions.put("ShenronTacticalRegression", () ->
                 com.bich.shenron.entity.ai.ShenronTacticalRegression.main(new String[0]));
         regressions.put("Phase123TacticalPolicyTest", () ->
