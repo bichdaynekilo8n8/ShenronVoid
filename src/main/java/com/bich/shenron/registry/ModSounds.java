@@ -69,6 +69,9 @@ public final class ModSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> SOVEREIGN_ARMOR_LOCK = ritual("sovereign_armor_lock");
     public static final DeferredHolder<SoundEvent, SoundEvent> SOVEREIGN_CHARGE = ritual("sovereign_charge");
     public static final DeferredHolder<SoundEvent, SoundEvent> SOVEREIGN_RELEASE = ritual("sovereign_release");
+    public static final DeferredHolder<SoundEvent, SoundEvent> DOMAIN_ABYSSAL = ritual("domain_abyssal");
+    public static final DeferredHolder<SoundEvent, SoundEvent> DOMAIN_DESTRUCTION = ritual("domain_destruction");
+    public static final DeferredHolder<SoundEvent, SoundEvent> DOMAIN_ETERNITY = ritual("domain_eternity");
     public static final DeferredHolder<SoundEvent, SoundEvent> NO_OXYGEN = ritual("no_oxygen");
     public static final DeferredHolder<SoundEvent, SoundEvent> SUMMONING_MUSIC = ritual("summoning_music");
     public static final DeferredHolder<SoundEvent, SoundEvent> ICEBURST_GAS_REFILL =

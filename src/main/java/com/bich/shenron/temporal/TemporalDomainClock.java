@@ -8,7 +8,10 @@ public final class TemporalDomainClock {
     public static boolean active(long now, long start) {
         return start >= 0 && now >= start && now - start < DURATION;
     }
-    public static boolean contains(double dx, double dz) { return dx*dx + dz*dz <= RADIUS*RADIUS; }
+    public static boolean contains(double dx, double dz) { return contains(dx, dz, RADIUS); }
+    public static boolean contains(double dx, double dz, double radius) {
+        return dx * dx + dz * dz <= radius * radius;
+    }
     public static double rate(long age) {
         return age < 0 || age >= DURATION ? 1.0D : Math.max(0, 1.0D - age/(double)RAMP);
     }

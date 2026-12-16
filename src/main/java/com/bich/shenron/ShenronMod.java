@@ -46,6 +46,8 @@ public final class ShenronMod {
 
     public ShenronMod(IEventBus modEventBus, net.neoforged.fml.ModContainer container) {
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,
+                com.bich.shenron.world.fracture.CataclysmConfig.SPEC, "shenronvoid-cataclysm-server.toml");
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,
                 com.bich.shenron.combat.HeavenlyPunishment.SPEC, "shenronvoid-heavenly-punishment.toml");
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT,
                 com.bich.shenron.combat.CelestialImpactConfig.SPEC, "shenronvoid-celestial-impact-client.toml");
