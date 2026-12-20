@@ -85,7 +85,7 @@ public final class LindverCombatController {
     private static final String DRAGON_AIM_X = "ShenronVoidLindverDragonAimX";
     private static final String DRAGON_AIM_Y = "ShenronVoidLindverDragonAimY";
     private static final String DRAGON_AIM_Z = "ShenronVoidLindverDragonAimZ";
-    private static final double DRAGON_ANIMATION_START = 50.0D;
+    private static final double DRAGON_ANIMATION_START = LindverDragonVolleySystem.RELEASE_ANIMATION_START;
     private static final double DRAGON_CAST_FINISH = 61.0D;
     private static final int BASIC_ATTACK_WEIGHT = 1100;
     private static final int AIR_SLASH_WEIGHT = 1250;
@@ -1780,6 +1780,23 @@ public final class LindverCombatController {
                         data.getFloat(ATTACK_FACING_TAG)))
             return;
 
+        float yaw = data.getFloat(ATTACK_FACING_TAG);
+        var weapon = CastingSockets.lindver(lindver, "spear_attack", NORMAL_HIT_TICK,
+                CastingSockets.Socket.WEAPON_TIP, yaw, 0, 0, 0);
+        Vec3 grip = weapon.point().subtract(weapon.axis().scale(
+                com.bich.shenron.entity.LindverWeaponDefinition.NATIVE_TIP * lindver.getScale()));
+        Vec3 contact = target.getBoundingBox().clip(grip, weapon.point()).orElseGet(() -> {
+            var bounds = target.getBoundingBox();
+            var tip = weapon.point();
+            return new Vec3(Math.clamp(tip.x, bounds.minX, bounds.maxX),
+                    Math.clamp(tip.y, bounds.minY, bounds.maxY), Math.clamp(tip.z, bounds.minZ, bounds.maxZ));
+        });
+        if (level.clip(new net.minecraft.world.level.ClipContext(grip, contact,
+                net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.NONE, lindver)).getType()
+                == net.minecraft.world.phys.HitResult.Type.BLOCK) return;
+        CastingDebug.trace(lindver, grip, contact, 0);
+
         float damage = (float) Math.min(Float.MAX_VALUE,
                 base + Math.max(0.0D, target.getMaxHealth()) * hpRatio);
         if (!Float.isFinite(damage) || damage <= 0.0F) return;
@@ -1804,9 +1821,9 @@ public final class LindverCombatController {
             data.putBoolean(ATTACK_HIT_RAGE_TAG, true);
         }
 
-        double midY = target.getY() + target.getBbHeight() * 0.55D;
+        double midY = contact.y;
         level.sendParticles(ParticleTypes.SWEEP_ATTACK,
-                target.getX(), midY, target.getZ(), combo ? 6 : 4,
+                contact.x, midY, contact.z, combo ? 6 : 4,
                 0.4D, 0.42D, 0.4D, 0.02D);
         level.sendParticles(ParticleTypes.CRIT,
                 target.getX(), midY, target.getZ(), combo ? 13 : 8,

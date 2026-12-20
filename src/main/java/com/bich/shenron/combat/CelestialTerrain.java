@@ -138,7 +138,7 @@ public final class CelestialTerrain extends SavedData {
                 if(local==0){
                     if(section.hasOnlyAir()||minDistance(job.center,sx,sy,sz,sx+15,sy+15,sz+15)>65536
                             ||job.arena&&(footprint==null||!footprint.overlapsSection(sy)||!altarSection)){cursor+=4096;continue;}
-                    if(!job.arena&&!altarSection&&fastSections<128&&inside(job.center,sx,sy,sz,sx+15,sy+15,sz+15)){
+                    if(!job.arena&&!altarSection&&!com.bich.shenron.world.fracture.DomainBoundary.overlaps(level,sx,sy,sz)&&fastSections<128&&inside(job.center,sx,sy,sz,sx+15,sy+15,sz+15)){
                         boolean[] safe={true};BlockPos probe=new BlockPos(sx,sy,sz);
                         section.getStates().getAll(state->{
                             if(!BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace().equals("minecraft")
@@ -156,7 +156,7 @@ public final class CelestialTerrain extends SavedData {
                 }
                 int x=local&15,z=(local>>4)&15,y=(local>>8)&15;
                 BlockPos pos=new BlockPos(sx+x,sy+y,sz+z);BlockState state=section.getBlockState(x,y,z);
-                if(!state.isAir()&&pos.distSqr(job.center)<=65536&&breakable(state,level,pos)){
+                if(!state.isAir()&&!com.bich.shenron.world.fracture.DomainBoundary.protectedCell(level,pos)&&pos.distSqr(job.center)<=65536&&breakable(state,level,pos)){
                     if(job.arena){
                         if(footprint!=null&&footprint.contains(pos)&&AltarReconstruction.isBlueprintPosition(level,pos)
                                 &&cursor>=altarProgress)

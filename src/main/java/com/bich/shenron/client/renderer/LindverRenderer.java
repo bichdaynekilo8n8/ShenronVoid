@@ -15,6 +15,7 @@ import software.bernie.geckolib.util.Color;
 /** Render only Lindver as the winged Ender-themed figure, never vanilla Wardens. */
 public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
     @Override public boolean shouldShowName(LindverEntity entity){return !entity.isLinkedMaterializing()&&!entity.isPhaseFourFarewell()&&super.shouldShowName(entity);}
+    private final CastingSocketLayer<LindverEntity> socketLayer = new CastingSocketLayer<>(this);
     private final com.bich.shenron.client.renderer.layer.DeferredBoneRender invocationDeferred=new com.bich.shenron.client.renderer.layer.DeferredBoneRender();
     private final com.bich.shenron.client.renderer.layer.InvocationAnchorLayer<LindverEntity> invocationAnchors;
     private final ShadowChainHandLayer<LindverEntity> chainHand = new ShadowChainHandLayer<>(this);
@@ -25,6 +26,7 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
     public LindverRenderer(EntityRendererProvider.Context context) {
         super(context, new LindverGeoModel());
         this.shadowRadius = 0.8F;
+        this.addRenderLayer(socketLayer);
         invocationAnchors=new com.bich.shenron.client.renderer.layer.InvocationAnchorLayer<>(this,invocationDeferred);this.addRenderLayer(invocationAnchors);
         this.addRenderLayer(new com.bich.shenron.client.renderer.layer.LindverFarewellLayer(this));
         addRenderLayer(chainHand);
@@ -91,7 +93,6 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
             MultiBufferSource buffers,
             int packedLight
     ) {
-        LindverHomingOrbRenderer.observeCharge(entity, partialTick);
         boolean abyssalPhantom = LindverPhantomRenderer.applies(entity);
         if (entity.isPhaseFiveShadow() && !abyssalPhantom) buffers = ShadowOpacity.translucent(buffers);
         float progress = entity.getSummonProgress(partialTick);
@@ -107,6 +108,14 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
         if (abyssalPhantom) this.shadowRadius *= (float) (.55 * LindverPhantomRenderer.appearance(entity, partialTick));
         if(entity.isPhaseFourFarewell())this.shadowRadius*=com.bich.shenron.combat.ShenronPhase5Rules.farewellOpacity(entity.getFarewellTicks()+partialTick);
         poseStack.pushPose();
+        var socket = entity.getUltimateLaserPhase() != 0
+                || entity.getEarlySkillPose() == LindverEarlySkillRules.POSE_DRAGON_CHARGE
+                || entity.getEarlySkillPose() == LindverEarlySkillRules.POSE_DRAGON_RELEASE
+                ? com.bich.shenron.combat.CastingSockets.Socket.MOUTH
+                : entity.getLateSkillPose() == com.bich.shenron.combat.LindverLateSkillRules.BARRAGE_HOVER
+                    || entity.getLateSkillPose() == com.bich.shenron.combat.LindverLateSkillRules.BARRAGE_RISE
+                    ? com.bich.shenron.combat.CastingSockets.Socket.CHEST : null;
+        socketLayer.begin(entity, poseStack, partialTick, socket);
         phantom.begin(entity, partialTick, poseStack);
         chainHand.begin(entity, partialTick, poseStack, entity.getEarlySkillPose() == LindverEarlySkillRules.POSE_SHADOW_CHAIN);
         var aura = LindverPowerAuraRenderer.visibleAura(entity);
@@ -129,10 +138,12 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
                 buffers,
                 packedLight
         );
+        socketLayer.finish(partialTick, poseStack, buffers);
+        LindverHomingOrbRenderer.observeCharge(entity, partialTick);
         phantom.finish();
         clawTrail.finish(partialTick);
         } catch(RuntimeException|Error error){invocationDeferred.discard();powerAura.take();clawTrail.reset();throw error;}
-        finally{impaleTrail.reset();poseStack.popPose();}
+        finally{socketLayer.reset();impaleTrail.reset();poseStack.popPose();}
         var wingJoints = powerAura.take();
         if (aura != null) LindverPowerAuraRenderer.collect(entity, aura, partialTick, wingJoints);
         if (aerial && wingJoints != null)

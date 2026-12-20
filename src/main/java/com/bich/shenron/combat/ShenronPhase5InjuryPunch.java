@@ -42,35 +42,40 @@ public final class ShenronPhase5InjuryPunch {
         if (elapsed != ShenronInjuryRules.IMPACT_TICK) return;
         com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(boss,"INJURY_PUNCH");
         Vec3 forward = boss.getLookAngle();
-        Vec3 attackOrigin = boss.position().add(0, 1.25, 0);
-        Vec3 fist = attackOrigin.add(forward.scale(1.2));
+        Vec3 fist = CastingSockets.shenron(boss, "injury_punch", elapsed, CastingSockets.Socket.FIST).point();
+        Vec3 attackOrigin = CastingSockets.shenron(boss, "injury_punch", elapsed, CastingSockets.Socket.CHEST).point();
         var charge = CHARGES.remove(boss);
         UUID cast = charge == null ? UUID.randomUUID() : charge.cast;
         var bounds = target == null ? null : target.getBoundingBox();
-        // A single physical hit. Existing Injury can amplify it; the newly earned stack follows the hit.
+        Vec3 contact = bounds == null ? null : new Vec3(Math.clamp(fist.x, bounds.minX, bounds.maxX),
+                Math.clamp(fist.y, bounds.minY, bounds.maxY), Math.clamp(fist.z, bounds.minZ, bounds.maxZ));
+        CastingDebug.trace(boss, fist, contact, 0);
+        // Existing Injury can amplify this hit. The newly earned stack follows the hit.
         boolean hit = bounds != null && ShenronPhase5AbsoluteAnnihilation.distanceSquaredToBox(
                         attackOrigin, bounds) <= ShenronInjuryRules.REACH * ShenronInjuryRules.REACH
                 && (!boss.usesPhase5Tactics() || forward.dot(bounds.getCenter().subtract(attackOrigin).normalize())
                         >= Math.cos(ShenronInjuryRules.HIT_HALF_ANGLE))
-                && level.clip(new ClipContext(attackOrigin, bounds.getCenter(), ClipContext.Block.COLLIDER,
-                        ClipContext.Fluid.NONE, boss)).getType() == HitResult.Type.MISS
+                && clear(level, boss, attackOrigin, fist) && clear(level, boss, fist, contact)
                 && ShenronCombatDamage.hitInjuryPunch(boss, target);
         if (hit) {
             com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.confirmedPhase5Hit(boss,"INJURY_PUNCH",target);
             ShenronInjuryEffect.apply(boss, target, ShenronInjuryRules.EFFECT_TICKS);
-            Vec3 contact = new Vec3(Math.clamp(fist.x, bounds.minX, bounds.maxX),
-                    Math.clamp(fist.y, bounds.minY, bounds.maxY), Math.clamp(fist.z, bounds.minZ, bounds.maxZ));
             InjuryPunchPacket.send(level, boss, cast, InjuryPunchPacket.Cue.HIT, elapsed, fist, forward, contact);
         } else {
             InjuryPunchPacket.send(level, boss, cast, InjuryPunchPacket.Cue.MISS, elapsed, fist, forward, Vec3.ZERO);
         }
     }
 
+    private static boolean clear(ServerLevel level, ShenronBossEntity boss, Vec3 from, Vec3 to) {
+        return level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, boss)).getType() == HitResult.Type.MISS;
+    }
+
     private static void charge(ServerLevel level, ShenronBossEntity boss, int elapsed) {
         var previous = CHARGES.get(boss);
         UUID cast = previous == null || elapsed < previous.elapsed ? UUID.randomUUID() : previous.cast;
         Vec3 forward = boss.getLookAngle();
-        var charge = new Charge(cast, elapsed, boss.position().add(0, 1.25, 0).add(forward.scale(1.2)),
+        var charge = new Charge(cast, elapsed, CastingSockets.shenron(boss, "injury_punch", elapsed, CastingSockets.Socket.FIST).point(),
                 forward, level.getGameTime());
         CHARGES.put(boss, charge);
         charge.send(level, boss, InjuryPunchPacket.Cue.CHARGE);

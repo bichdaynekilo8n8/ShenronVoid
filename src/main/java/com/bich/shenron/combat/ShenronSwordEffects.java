@@ -17,7 +17,7 @@ public final class ShenronSwordEffects {
     private ShenronSwordEffects() { }
     public static void charge(ServerLevel level,Vec3 anchor,Vec3 facing,double scale,int age,double floor,double multiplier) {
         var pose=ShenronSwordPose.sample(age,floor);
-        Vec3 grip=ShenronSwordCastSupport.worldPoint(anchor,facing,scale,pose.grip());
+        Vec3 grip=CastingSockets.sword(CastingSockets.Socket.WEAPON_GRIP, anchor, facing, scale, pose);
         if(age%4==0) {
             level.sendParticles(age<64?ParticleTypes.LARGE_SMOKE:ParticleTypes.REVERSE_PORTAL,
                     grip.x,grip.y,grip.z,6,scale*.3,scale*.4,scale*.3,.025);
@@ -57,7 +57,7 @@ public final class ShenronSwordEffects {
     }
     public static void dissolve(ServerLevel level,Vec3 anchor,Vec3 facing,double scale,int age,double floor) {
         if(age%4!=0||age>ShenronSwordRules.FADE_END)return;
-        Vec3 grip=ShenronSwordCastSupport.worldPoint(anchor,facing,scale,ShenronSwordPose.sample(age,floor).grip());
+        Vec3 grip=CastingSockets.sword(CastingSockets.Socket.WEAPON_GRIP, anchor, facing, scale, ShenronSwordPose.sample(age, floor));
         level.sendParticles(ParticleTypes.LARGE_SMOKE,grip.x,grip.y,grip.z,5,scale*.3,scale*.3,scale*.3,.02);
     }
 }

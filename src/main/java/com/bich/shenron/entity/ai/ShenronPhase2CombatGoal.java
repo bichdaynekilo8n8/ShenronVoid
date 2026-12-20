@@ -471,6 +471,12 @@ public class ShenronPhase2CombatGoal extends Goal {
         return true;
     }
 
+    public static int activeCastAge(ShenronBossEntity boss, String skill) {
+        var goal = commandGoal(boss);
+        return goal == null || goal.activeSkill == null || !goal.activeSkill.name().equals(skill)
+                ? -1 : goal.activeSkill.duration - goal.remainingTicks;
+    }
+
     public static String getActiveSkillName(ShenronBossEntity boss) {
         Skill active = ACTIVE_SKILLS.get(boss);
         if (active != null) return active.name();
@@ -1432,7 +1438,10 @@ public class ShenronPhase2CombatGoal extends Goal {
         boss.setPhase2GlobalSkillCooldown(boss.isPhase5() ? 0 : castDuration + 1);
 
         boss.getNavigation().stop();
-        if (!phase2Judgment && skill != Skill.ABSOLUTE_COMMAND) boss.triggerAnim("attack_controller", skill.triggerName);
+        if (!phase2Judgment && skill != Skill.ABSOLUTE_COMMAND) {
+            boss.beginSocketCast(skill.triggerName);
+            boss.triggerAnim("attack_controller", skill.triggerName);
+        } else boss.endSocketCast();
         if (skill == Skill.PHASE5_MIRROR) {
             mirrorVisualCast = boss.level().getGameTime();
             Phase5MirrorVisualPacket.emit(boss, Phase5MirrorVisualPacket.Stage.CAST, mirrorVisualCast);
@@ -1635,6 +1644,8 @@ public class ShenronPhase2CombatGoal extends Goal {
         if (before == Skill.DARK_METEOR && activeSkill == before && boss.level() instanceof ServerLevel level)
             syncMeteorWarnings(level, steps);
         if (before == Skill.PHASE3_BEAM && boss.level() instanceof ServerLevel level) beamVisual.flush(level);
+        // A completed throw relinquishes movement ownership in the same tick.
+        if (before == Skill.THROAT_GRAB && activeSkill == before && remainingTicks <= 0) stop();
     }
 
     private void tickCast() {
@@ -2159,6 +2170,9 @@ public class ShenronPhase2CombatGoal extends Goal {
         if (activeSkill == Skill.INHERITED_SLASH)
             com.bich.shenron.combat.ShenronPhase1ProjectileSystem.inheritedCastVisual(
                     boss, inheritedVisualCastId, Skill.INHERITED_SLASH.duration - remainingTicks, true);
+        if (activeSkill != null) boss.endSocketCast();
+        if (activeSkill == Skill.AIR_SLASH_BARRAGE)
+            ShenronPhase3SkillSystem.cancelPendingBarrage(boss);
         if (activeSkill == Skill.PHASE3_BEAM && remainingTicks > 0) {
             beamVisual.clear();
             ShenronPhase3SkillSystem.cancelBeam(boss, beamVisualCastId);

@@ -1,6 +1,7 @@
 package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.combat.LindverUltimateLaserRules;
+import com.bich.shenron.combat.LindverUltimateLaserSystem;
 import com.bich.shenron.entity.LindverEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -12,8 +13,10 @@ import net.minecraft.world.phys.Vec3;
 public final class LindverUltimateLaserRenderer {
     private LindverUltimateLaserRenderer() { }
     public static AABB bounds(LindverEntity entity) {
-        Vec3 origin = entity.position().add(0, entity.getUltimateLaserHeight(), 0);
         var d = entity.getUltimateLaserDirection();
+        long age = com.bich.shenron.temporal.TemporalEntityTime.time(entity) - entity.getUltimateLaserStart();
+        Vec3 origin = entity.position().add(LindverUltimateLaserSystem.socketOffset(entity,
+                new Vec3(d.x, d.y, d.z), age, entity.getUltimateLaserPhase() == 2));
         if (entity.getUltimateLaserPhase() == 1)
             return new AABB(origin, origin).inflate(LindverUltimateLaserRules.RANGE
                     + LindverUltimateLaserRules.RADIUS * Math.sqrt(2));
@@ -30,7 +33,11 @@ public final class LindverUltimateLaserRenderer {
         Vec3 forward = entity.getVisualUltimateLaserDirection(partialTick);
         Vec3 side = forward.cross(Math.abs(forward.y) > .99 ? new Vec3(1,0,0) : new Vec3(0,1,0)).normalize();
         Vec3 up = side.cross(forward).normalize();
-        Vec3 origin = new Vec3(0, entity.getUltimateLaserHeight(), 0);
+        Vec3 origin = LindverUltimateLaserSystem.socketOffset(entity, forward, age + partialTick,
+                entity.getUltimateLaserPhase() == 2);
+        Vec3 feet = entity.getPosition(partialTick);
+        origin = CastingSocketLayer.point(entity, com.bich.shenron.combat.CastingSockets.Socket.MOUTH,
+                partialTick, feet.add(origin)).subtract(feet);
         double length = entity.getUltimateLaserLength();
         if (length <= 0) return;
         double time = age + partialTick;

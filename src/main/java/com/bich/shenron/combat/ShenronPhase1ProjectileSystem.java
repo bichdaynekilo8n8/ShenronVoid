@@ -138,27 +138,7 @@ public final class ShenronPhase1ProjectileSystem {
     }
 
     private static Vec3 bulletOrigin(ShenronBossEntity boss) {
-        // Both living rigs share their chest pivot at 20 model units above the feet.
-        return boss.position().add(0, 20.0D / 16 * boss.getScale(), 0);
-    }
-
-    private static Vec3 bulletMuzzle(ServerLevel level, ShenronBossEntity boss, Vec3 origin, Vec3 direction) {
-        double reach = bulletReach(boss);
-        Vec3 preferred = origin.add(direction.scale(reach));
-        double radius = VoidBulletPacket.RADIUS;
-        AABB clearance = new AABB(origin, preferred).inflate(radius);
-        // Keep a point-blank target or interceptor on the first simulated segment.
-        for (LivingEntity nearby : level.getEntitiesOfClass(LivingEntity.class, clearance, boss::isValidCombatTarget)) {
-            AABB hitBox = nearby.getBoundingBox().inflate(radius);
-            if (hitBox.contains(origin)) return origin;
-            Vec3 contact = hitBox.clip(origin, preferred).orElse(null);
-            if (contact != null) reach = Math.min(reach, Math.max(0, origin.distanceTo(contact) - .05));
-        }
-        return origin.add(direction.scale(reach));
-    }
-
-    private static double bulletReach(ShenronBossEntity boss) {
-        return boss.getBbWidth() * .5 + VoidBulletPacket.RADIUS + .06;
+        return CastingSockets.shenron(boss, "void_pulse", 14, CastingSockets.Socket.PALM_R).point();
     }
 
     public static Vec3 predictBulletAim(ShenronBossEntity boss, LivingEntity target, int releaseDelay) {
@@ -169,11 +149,10 @@ public final class ShenronPhase1ProjectileSystem {
 
         Vec3 atRelease = target.getBoundingBox().getCenter().add(motion.scale(releaseDelay));
         Vec3 offset = atRelease.subtract(bulletOrigin(boss));
-        // Solve |offset + motion * t| = muzzle reach + BULLET_SPEED * t.
-        double reach = bulletReach(boss);
+        // Solve |offset + motion * t| = BULLET_SPEED * t.
         double speedGap = BULLET_SPEED * BULLET_SPEED - motion.lengthSqr();
-        double along = offset.dot(motion) - reach * BULLET_SPEED;
-        double remaining = Math.max(0, offset.lengthSqr() - reach * reach);
+        double along = offset.dot(motion);
+        double remaining = offset.lengthSqr();
         double intercept = (along + Math.sqrt(along * along + speedGap * remaining)) / speedGap;
         return atRelease.add(motion.scale(Math.min(MAX_FLIGHT_TICKS - 1, intercept)));
     }
@@ -195,8 +174,11 @@ public final class ShenronPhase1ProjectileSystem {
         if (!canLaunch(boss, target)) return false;
         ServerLevel level = (ServerLevel) boss.level();
 
-        Vec3 torso = slash ? boss.getEyePosition().add(0.0D, -0.30D, 0.0D) : bulletOrigin(boss);
-        Vec3 origin = slash ? slashHand(boss.position(), boss.yBodyRot, boss.getScale()) : torso;
+        int inheritedAge = slash ? com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.activeCastAge(boss, "INHERITED_SLASH") : -1;
+        double tick = inheritedAge >= 0 ? inheritedAge : 14;
+        String clip = slash ? "abyss_strike" : "void_pulse";
+        Vec3 torso = CastingSockets.shenron(boss, clip, tick, CastingSockets.Socket.CHEST).point();
+        Vec3 origin = CastingSockets.shenron(boss, clip, tick, CastingSockets.Socket.PALM_R).point();
         Vec3 committed=boss.usesTacticalController()?boss.getPhase2CommittedAim():boss.getPhase1CommittedAim();
         Vec3 predicted = committed;
         if (slash) {
@@ -218,7 +200,6 @@ public final class ShenronPhase1ProjectileSystem {
         if (direction.lengthSqr() < 0.0001D)
             direction = Vec3.directionFromRotation(boss.getXRot(), boss.getYRot());
         direction = direction.normalize();
-        if (!slash) origin = bulletMuzzle(level, boss, origin, direction);
         if (!com.bich.shenron.world.altar.AltarEncounter.clipFlight(boss, torso, origin).equals(origin))
             return launchRejected(boss, "muzzle outside arena");
         if (!torso.equals(origin) && level.clip(new ClipContext(torso, origin,
@@ -227,6 +208,7 @@ public final class ShenronPhase1ProjectileSystem {
 
         // This projectile never re-targets after launch. Keeping a LivingEntity
         // reference served no purpose and could pin an unloaded level in RAM.
+        CastingDebug.trace(boss, origin, origin.add(direction), slash ? 0 : VoidBulletPacket.RADIUS);
         Shot shot = new Shot(origin, direction.scale(slash ? SLASH_SPEED : BULLET_SPEED), slash, roll);
         // Skill 01's original Phase-1 cast and inherited casts share this launcher.
         // Selecting the mesh by phase left autonomous Phase-1 attacks on the old gold VFX.
@@ -465,7 +447,7 @@ public final class ShenronPhase1ProjectileSystem {
     }
 
     public static Vec3 slashHand(Vec3 feet, float bodyYaw, float scale) {
-        return feet.add(new Vec3(-.45, 1.56, .70).scale(scale).yRot((float)-Math.toRadians(bodyYaw)));
+        return CastingSockets.shenron(feet, bodyYaw, scale, "abyss_strike", 14, CastingSockets.Socket.PALM_R).point();
     }
 
     private static void emitInherited(ServerLevel level, Shot shot, Vec3 position, int stage, int step) {

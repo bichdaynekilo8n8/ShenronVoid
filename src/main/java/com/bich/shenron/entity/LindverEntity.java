@@ -267,6 +267,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         setCombatAnimationActive(false);
     }
 
+    private double laserRenderPartial;
     private Vec3 previousLaserDirection;
     private int laserDirectionReceivedTick;
     private float previousAirSlashTime;
@@ -731,10 +732,13 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
             @Override
             protected double adjustTick(double tick) {
                 double localTick = super.adjustTick(tick);
-                if (getEarlySkillPose() == LindverEarlySkillRules.POSE_AIR_SLASH
-                        && getAnimationState() == AnimationController.State.RUNNING)
-                    return LindverAirSlashSystem.clipTick(getAirSlashTime(partialTick));
-                return localTick;
+                if (getAnimationState() != AnimationController.State.RUNNING) return localTick;
+                return switch (getEarlySkillPose()) {
+                    case LindverEarlySkillRules.POSE_AIR_SLASH -> LindverAirSlashSystem.clipTick(getAirSlashTime(partialTick));
+                    case LindverEarlySkillRules.POSE_DRAGON_CHARGE -> earlyPoseAge(partialTick) % 50;
+                    case LindverEarlySkillRules.POSE_DRAGON_RELEASE -> earlyPoseAge(partialTick);
+                    default -> localTick;
+                };
             }
         }.setAnimationSpeedHandler(state -> getEarlySkillPose() == LindverEarlySkillRules.POSE_SHADOW_CHAIN
                 ? getAccelerationMultiplier() : 1.0D));
@@ -758,15 +762,25 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         }).setAnimationSpeedHandler(state -> getLateSkillPose() >= LindverLateSkillRules.AERIAL_ORBIT
                 || getLateSkillPose() == LindverLateSkillRules.IMPALE_HOLD
                 || getLateSkillPose() == LindverLateSkillRules.IMPALE_THROW ? 1.0D : getAccelerationMultiplier()));
-        controllers.add(new AnimationController<>(this, "lindver_ultimate", 0, state -> {
+        controllers.add(new AnimationController<LindverEntity>(this, "lindver_ultimate", 0, state -> {
             if (getUltimateLaserPhase() == 0 || isDeadOrDying() || isLinkedMaterializing()) {
                 state.getController().forceAnimationReset();
                 return software.bernie.geckolib.animation.PlayState.STOP;
             }
+            laserRenderPartial = state.getPartialTick();
             return state.setAndContinue(getUltimateLaserPhase() == 1 ? LASER_CHARGE : LASER_FIRE);
-        }).setAnimationSpeedHandler(state -> 1.0D));
+        }) {
+            @Override
+            protected double adjustTick(double tick) {
+                double local = super.adjustTick(tick);
+                if (getAnimationState() != State.RUNNING || getUltimateLaserPhase() == 0) return local;
+                double age = com.bich.shenron.temporal.TemporalEntityTime.time(LindverEntity.this)
+                        - getUltimateLaserStart() + laserRenderPartial;
+                return com.bich.shenron.combat.LindverUltimateLaserSystem.clipTick(getUltimateLaserPhase() == 2, age);
+            }
+        }.setAnimationSpeedHandler(state -> 1.0D));
         // One full-body trigger owner. A higher priority synchronized state interrupts it.
-        var action = new AnimationController<>(this, "lindver_action", 0, state -> {
+        var action = new AnimationController<LindverEntity>(this, "lindver_action", 0, state -> {
                     if (isDeadOrDying() || isLinkedMaterializing() || getUltimateLaserPhase() != 0
                             || getEarlySkillPose() != 0 || getMidSkillPose() != 0 || getLateSkillPose() != 0)
                         return software.bernie.geckolib.animation.PlayState.STOP;
@@ -830,12 +844,32 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
                 if (clip != null && getAnimationState() == AnimationController.State.RUNNING) {
                     var raw = getCurrentRawAnimation();
                     if (raw == steady) return secondaryMotion.flightPhase(partial) * clip.animation().length();
+                    if (raw == LATE_POSES[LindverLateSkillRules.BARRAGE_HOVER])
+                        return latePoseAge(partial) * getAccelerationMultiplier() % clip.animation().length();
+                    if (raw == LATE_POSES[LindverLateSkillRules.AERIAL_SHOT]
+                            || raw == LATE_POSES[LindverLateSkillRules.IMPALE_HOLD])
+                        return latePoseAge(partial) % clip.animation().length();
                     if (steady == FLY && (raw == WALK || raw == RUN))
                         return secondaryMotion.gaitPhase(partial) * clip.animation().length();
                 }
                 return local;
             }
         };
+    }
+
+    private static final EntityDataAccessor<Long> DATA_EARLY_POSE_START =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Long> DATA_LATE_POSE_START =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.LONG);
+
+    public double earlyPoseAge(float partial) {
+        return Math.max(0, com.bich.shenron.temporal.TemporalEntityTime.time(this)
+                - entityData.get(DATA_EARLY_POSE_START) + partial);
+    }
+
+    public double latePoseAge(float partial) {
+        return Math.max(0, com.bich.shenron.temporal.TemporalEntityTime.time(this)
+                - entityData.get(DATA_LATE_POSE_START) + partial);
     }
 
     /** Synced explicitly; client-side persistent NBT is not the server action clock. */
@@ -868,14 +902,20 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     }
 
     public void setEarlySkillPose(int pose) {
-        if (!level().isClientSide)
-            this.entityData.set(DATA_EARLY_SKILL_POSE,
-                    Mth.clamp(pose, LindverEarlySkillRules.POSE_NONE, LindverEarlySkillRules.POSE_SHADOW_CHAIN));
+        int next = Mth.clamp(pose, LindverEarlySkillRules.POSE_NONE, LindverEarlySkillRules.POSE_SHADOW_CHAIN);
+        if (!level().isClientSide && getEarlySkillPose() != next) {
+            entityData.set(DATA_EARLY_POSE_START, com.bich.shenron.temporal.TemporalEntityTime.time(this));
+            entityData.set(DATA_EARLY_SKILL_POSE, next);
+        }
     }
 
     public int getLateSkillPose() { return this.entityData.get(DATA_LATE_SKILL_POSE); }
     public void setLateSkillPose(int pose) {
-        if (!level().isClientSide) this.entityData.set(DATA_LATE_SKILL_POSE, Mth.clamp(pose, 0, LATE_POSES.length - 1));
+        int next = Mth.clamp(pose, 0, LATE_POSES.length - 1);
+        if (!level().isClientSide && getLateSkillPose() != next) {
+            entityData.set(DATA_LATE_POSE_START, com.bich.shenron.temporal.TemporalEntityTime.time(this));
+            entityData.set(DATA_LATE_SKILL_POSE, next);
+        }
     }
 
     public float getVisualClawScale(float partialTick) {
@@ -1065,6 +1105,8 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
         builder.define(DATA_MOVEMENT_STATE, State.IDLE.ordinal());
         builder.define(DATA_SKILL_FLIGHT, false);
         builder.define(DATA_EARLY_SKILL_POSE, LindverEarlySkillRules.POSE_NONE);
+        builder.define(DATA_EARLY_POSE_START, 0L);
+        builder.define(DATA_LATE_POSE_START, 0L);
         builder.define(DATA_AIR_SLASH_TIME, 0.0F);
         builder.define(DATA_AIR_SLASH_YAW, 0.0F);
         builder.define(DATA_MID_SKILL_POSE, LindverMidSkillRules.NONE);

@@ -412,8 +412,17 @@ public final class Phase2GameTests {
             }
             if(t==5)pressure.setPos(heal.position().add(1,0,0));
             if(t<=35){miss.setDeltaMovement(Vec3.ZERO);grasp.tick();healing.tick();clones.tick();}
-            if(t<=52){runner.setDeltaMovement(Vec3.ZERO);meteor.tick();
-                h.assertTrue(Arrays.equals(locked,(Vec3[])field(meteor,"meteorPositions")),"meteor warning positions do not track after activation");}
+            if (t <= 52) {
+                runner.setDeltaMovement(Vec3.ZERO);
+                meteor.tick();
+                Vec3[] active = (Vec3[]) field(meteor, "meteorPositions");
+                int remaining = (int) field(meteor, "remainingTicks");
+                for (int slot = 0; slot < active.length; slot++) {
+                    boolean resolved = remaining < com.bich.shenron.combat.RealityRules.darkMeteorImpactRemaining(slot);
+                    h.assertTrue(resolved ? active[slot] == null : locked[slot].equals(active[slot]),
+                            "Each meteor stays locked until impact and clears its warning afterward");
+                }
+            }
             swordCast.tick();
             var sword=ShenronGiantSwordEntity.findFor(swordBoss);
             if(sword!=null&&sword.isLocked()&&!state.lockedSword){

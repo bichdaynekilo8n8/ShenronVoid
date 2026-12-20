@@ -29,6 +29,11 @@ public final class ModParticles {
     public static final DeferredRegister<ParticleType<?>> PARTICLES =
             DeferredRegister.create(BuiltInRegistries.PARTICLE_TYPE, ShenronMod.MODID);
 
+    public static final Supplier<SimpleParticleType> WITHER_SMOKE =
+            PARTICLES.register("wither_smoke", () -> new SimpleParticleType(false));
+    public static final Supplier<SimpleParticleType> WITHER_ABSORB =
+            PARTICLES.register("wither_absorb", () -> new SimpleParticleType(false));
+
     public static final Supplier<SimpleParticleType> SOVEREIGN_SOUL =
             PARTICLES.register("sovereign_soul", () -> new SimpleParticleType(false));
 

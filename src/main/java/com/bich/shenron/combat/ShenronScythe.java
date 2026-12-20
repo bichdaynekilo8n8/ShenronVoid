@@ -92,8 +92,10 @@ public final class ShenronScythe {
             }
             if(age%2==0&&ScythePose.speed(age)>.08) {
                 var previous=sample(boss,state,age-1);
-                emitWake(level,previous.world(ScythePose.TIP),frame.world(ScythePose.TIP));
-                emitWake(level,previous.world(ScythePose.INNER_EDGE),frame.world(ScythePose.INNER_EDGE));
+                emitWake(level, CastingSockets.scythe(CastingSockets.Socket.WEAPON_TIP, previous),
+                        CastingSockets.scythe(CastingSockets.Socket.WEAPON_TIP, frame));
+                emitWake(level, CastingSockets.scythe(CastingSockets.Socket.WEAPON_EDGE, previous),
+                        CastingSockets.scythe(CastingSockets.Socket.WEAPON_EDGE, frame));
             }
         } else if(age>SWING_END&&age%4==0) {
             Vec3 p=sample(boss,state,age).world(ScythePose.EYE);

@@ -40,10 +40,6 @@ public final class LindverAirSlashSystem {
     public static final double BLADE_DEPTH = 0.18D;
     private static final double VIEW_RADIUS = 96;
     private static final double CHUNK_MARGIN = 1.0D;
-    // Air Slash clip at 0.218 s: grip-mounted Weapen at HELD_SCALE in model blocks.
-    // The blade point is 78% of the native tip distance from BladeLocator.
-    private static final Vec3 RELEASE_POINT = new Vec3(1.230420D, 1.430188D, -1.335836D);
-    private static final Vec3 RELEASE_AXIS = new Vec3(2.098893D, -0.288507D, -0.726535D).normalize();
     private static final String SHOT_KEY = "ShenronVoidLindverAirSlash";
     private static final String X = "X";
     private static final String Y = "Y";
@@ -52,6 +48,9 @@ public final class LindverAirSlashSystem {
     private static final String DY = "DY";
     private static final String DZ = "DZ";
     private static final String YAW = "Yaw";
+    private static final String SPAN_X = "SpanX";
+    private static final String SPAN_Y = "SpanY";
+    private static final String SPAN_Z = "SpanZ";
     private static final String AGE = "Age";
     private LindverAirSlashSystem() {}
 
@@ -73,7 +72,8 @@ public final class LindverAirSlashSystem {
     }
 
     private static Vec3 launchOrigin(LindverEntity lindver, float yaw) {
-        return lindver.position().add(modelToWorld(RELEASE_POINT, yaw).scale(lindver.getScale()));
+        return CastingSockets.lindver(lindver, "air_slash", clipTick(RELEASE_TICK),
+                CastingSockets.Socket.WEAPON_EDGE, yaw, 0, 0, 0).point();
     }
 
     private static Vec3 modelToWorld(Vec3 vector, float yaw) {
@@ -95,7 +95,9 @@ public final class LindverAirSlashSystem {
         if (range > 0.05D) {
             double bearing = Math.atan2(-offset.x, offset.z);
             // Rotate the stance so the offset sword and the aim share a horizontal bearing.
-            double correction = Math.asin(Mth.clamp(RELEASE_POINT.x * scale / range, 0, 0.95D));
+            double bladeX = CastingSockets.lindverModel("air_slash", clipTick(RELEASE_TICK),
+                    CastingSockets.Socket.WEAPON_EDGE).point().x;
+            double correction = Math.asin(Mth.clamp(bladeX * scale / range, -.95D, .95D));
             yaw = (float) Math.toDegrees(bearing - correction);
         }
         Vec3 delta = predicted.subtract(launchOrigin(lindver, yaw));
@@ -113,9 +115,13 @@ public final class LindverAirSlashSystem {
                 || !LindverEarlySkillRules.validVector(lockedDirection.x, lockedDirection.y, lockedDirection.z)
                 || lockedDirection.lengthSqr() < 0.01D || hasPendingEffects(lindver)) return;
         Vec3 direction = lockedDirection.normalize();
-        Vec3 span = bladeSpan(direction, yaw);
-        Vec3 origin = launchOrigin(lindver, yaw);
-        Vec3 chest = lindver.position().add(0, lindver.getBbHeight() * 0.60D, 0);
+        double tick = clipTick(Math.max(RELEASE_TICK, lindver.getAirSlashTime(0)));
+        var edge = CastingSockets.lindver(lindver, "air_slash", tick, CastingSockets.Socket.WEAPON_EDGE,
+                yaw, 0, 0, 0);
+        Vec3 span = bladeSpan(direction, edge.axis(), yaw);
+        Vec3 origin = edge.point();
+        Vec3 chest = CastingSockets.lindver(lindver, "air_slash", tick,
+                CastingSockets.Socket.CHEST, yaw, 0, 0, 0).point();
         if (!LindverEarlySkillLifecycle.loaded(level, chest, origin, CHUNK_MARGIN)) return;
         HitResult obstruction = level.clip(new ClipContext(chest, origin, ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.NONE, lindver));
@@ -124,6 +130,7 @@ public final class LindverAirSlashSystem {
             return;
         }
 
+        CastingDebug.trace(lindver, origin, origin.add(direction), BLADE_RADIUS);
         CompoundTag shot = new CompoundTag();
         shot.putDouble(X, origin.x);
         shot.putDouble(Y, origin.y);
@@ -132,6 +139,9 @@ public final class LindverAirSlashSystem {
         shot.putDouble(DY, direction.y);
         shot.putDouble(DZ, direction.z);
         shot.putFloat(YAW, yaw);
+        shot.putDouble(SPAN_X, span.x);
+        shot.putDouble(SPAN_Y, span.y);
+        shot.putDouble(SPAN_Z, span.z);
         shot.putInt(AGE, 0);
         lindver.getPersistentData().put(SHOT_KEY, shot);
         LindverCombatController.recordNativeRelease(lindver, 2);
@@ -139,8 +149,7 @@ public final class LindverAirSlashSystem {
                 SoundEvents.TRIDENT_THROW, SoundSource.HOSTILE, 1.4F, 0.78F);
     }
 
-    private static Vec3 bladeSpan(Vec3 direction, float yaw) {
-        Vec3 blade = modelToWorld(RELEASE_AXIS, yaw);
+    private static Vec3 bladeSpan(Vec3 direction, Vec3 blade, float yaw) {
         Vec3 span = blade.subtract(direction.scale(blade.dot(direction)));
         if (span.lengthSqr() < 0.01D) {
             Vec3 sideways = modelToWorld(new Vec3(1, 0, 0), yaw);
@@ -182,8 +191,14 @@ public final class LindverAirSlashSystem {
             return;
         }
         Vec3 to = from.add(velocity.scale(SPEED_PER_TICK * lindver.getAccelerationMultiplier()));
-        Vec3 span = bladeSpan(velocity, shot.contains(YAW, Tag.TAG_FLOAT)
-                ? shot.getFloat(YAW) : lindver.yBodyRot);
+        Vec3 span = new Vec3(shot.getDouble(SPAN_X), shot.getDouble(SPAN_Y), shot.getDouble(SPAN_Z));
+        if (!LindverEarlySkillRules.validDirection(span.x, span.y, span.z)) {
+            // Existing saves contain only the locked yaw.
+            float yaw = shot.contains(YAW, Tag.TAG_FLOAT) ? shot.getFloat(YAW) : lindver.yBodyRot;
+            Vec3 blade = modelToWorld(CastingSockets.lindverModel("air_slash", clipTick(RELEASE_TICK),
+                    CastingSockets.Socket.WEAPON_EDGE).axis(), yaw);
+            span = bladeSpan(velocity, blade, yaw);
+        }
 
         if (!LindverEarlySkillLifecycle.loaded(level, from, to, CHUNK_MARGIN)) {
             clear(lindver);

@@ -163,7 +163,7 @@ public final class LindverImpaleSystem {
         long held = com.bich.shenron.temporal.TemporalEntityTime.time(boss) - data.getLong(HOLD_START);
         if (held < 0) { finish(boss); return; }
         if (!LindverLateSkillRules.holdFinished(held)) {
-            Vec3 anchor = spearAnchor(boss, target, forward(data));
+            Vec3 anchor = spearAnchor(boss, target, forward(data), held);
             if (!arenaAnchor(boss, target, anchor) || !victimPathClear(level, target, anchor)) {
                 // A newly constructed wall never forces the captive inside it.
                 finish(boss);
@@ -204,11 +204,22 @@ public final class LindverImpaleSystem {
         if (forwardToVictim.horizontalDistanceSqr() > 0.01D &&
                 face.dot(new Vec3(forwardToVictim.x, 0.0D, forwardToVictim.z)
                         .normalize()) < 0.52D) return;
-        Vec3 anchor = spearAnchor(boss, target, face);
+        float yaw = (float) Math.toDegrees(Math.atan2(-face.x, face.z));
+        var motion = boss.getSecondaryMotion();
+        var strike = CastingSockets.lindver(boss, "impale_rush", RUSH_TICKS, CastingSockets.Socket.WEAPON_TIP, yaw,
+                motion.bodyPitch(1) * .24F - motion.longitudinalLoad(1) * .18F, motion.bodyRoll(1) * .24F, 0);
+        Vec3 grip = strike.point().subtract(strike.axis().scale(com.bich.shenron.entity.LindverWeaponDefinition.NATIVE_TIP * boss.getScale()));
+        var bounds = target.getBoundingBox();
+        var reach = bounds.inflate(.65 * boss.getScale());
+        Vec3 bladeContact = reach.contains(grip) ? grip : reach.clip(grip, strike.point()).orElse(null);
+        CastingDebug.trace(boss, grip, strike.point(), .65 * boss.getScale());
+        if (bladeContact == null || level.clip(new ClipContext(grip, bladeContact, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, boss)).getType() == HitResult.Type.BLOCK) return;
+        Vec3 anchor = spearAnchor(boss, target, face, 0);
         if (!arenaAnchor(boss, target, anchor) || !victimPathClear(level, target, anchor)) return;
-        Vec3 center = target.getBoundingBox().getCenter();
-        Vec3 strikeOrigin = boss.position().add(0, .52D + target.getBbHeight() * .5D, 0);
-        Vec3 contact = target.getBoundingBox().clip(strikeOrigin, center).orElse(center);
+        Vec3 contact = new Vec3(Math.clamp(bladeContact.x, bounds.minX, bounds.maxX),
+                Math.clamp(bladeContact.y, bounds.minY, bounds.maxY),
+                Math.clamp(bladeContact.z, bounds.minZ, bounds.maxZ));
         float amount = (float) Math.min(Float.MAX_VALUE,
                 80.0D + 0.08D * Math.max(0.0D, target.getMaxHealth()));
         if (!hitPhysical(boss, target, amount)) return;
@@ -237,12 +248,12 @@ public final class LindverImpaleSystem {
                 SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.HOSTILE, 1.4F, 0.73F);
     }
 
-    private static Vec3 spearAnchor(LindverEntity boss, LivingEntity victim,
-                                    Vec3 face) {
-        // 2.35 blocks in front of the chest; the victim's center sits at the
-        // same height as the thrusting weapon, not inside Lindver's own body.
-        return boss.position().add(face.scale(2.35D + victim.getBbWidth() * 0.08D))
-                .add(0.0D, 0.52D, 0.0D);
+    private static Vec3 spearAnchor(LindverEntity boss, LivingEntity victim, Vec3 face, double held) {
+        float yaw = (float) Math.toDegrees(Math.atan2(-face.x, face.z));
+        Vec3 tip = CastingSockets.impaleHoldTip(boss, held, yaw).point();
+        // Pin taller targets lower on their body when centering them would place their feet in the floor.
+        double contactHeight = Math.min(victim.getBbHeight() * .5, Math.max(0, tip.y - boss.getY()));
+        return tip.subtract(0, contactHeight, 0);
     }
 
     private static void launchThrown(ServerLevel level, LindverEntity boss,
@@ -399,7 +410,8 @@ public final class LindverImpaleSystem {
         if (com.bich.shenron.command.ForceSkillTest.active(boss)) {
             Vec3 forward = target.position().subtract(boss.position()).multiply(1, 0, 1);
             if (forward.lengthSqr() < 0.001) forward = Vec3.directionFromRotation(0, boss.getYRot());
-            return new Rush(boss.position(), target.position(), forward.normalize());
+            forward = forward.normalize();
+            return new Rush(boss.position(), target.position().subtract(forward.scale(RUSH_END_DISTANCE)), forward);
         }
         if (!LindverTacticalAI.isEnemy(level, boss, target) || isActive(boss)
                 || !boss.onGround() || target.isPassenger()

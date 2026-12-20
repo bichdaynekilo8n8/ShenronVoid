@@ -217,8 +217,25 @@ public final class LindverClawFrenzySystem {
                 if (forward.dot(flat.normalize()) < 0.22D) return null;
             }
         }
-        Vec3 eye = caster.position().add(0.0D, caster.getEyeHeight() * 0.86D, 0.0D);
-        if (level.clip(new ClipContext(eye, target.getBoundingBox().getCenter(),
+        String clip = switch (stage) {
+            case 1 -> "frenzy_one";
+            case 2 -> "frenzy_two";
+            case 3 -> "frenzy_three";
+            default -> null;
+        };
+        double hitTick = switch (stage) {
+            case 1 -> LUNGE_END;
+            case 2 -> SECOND_HIT - SECOND_START;
+            case 3 -> THIRD_HIT - THIRD_START;
+            default -> 0;
+        };
+        Vec3 origin = clip == null
+                ? CastingSockets.spatial(CastingSockets.Socket.GROUND, caster.position(), null, null).point()
+                : CastingSockets.lindverClaw(caster, clip, hitTick, caster.getYRot()).point();
+        var bounds = target.getBoundingBox();
+        Vec3 contact = bounds.clip(origin, bounds.getCenter()).orElse(bounds.getCenter());
+        CastingDebug.trace(caster, origin, contact, 0);
+        if (level.clip(new ClipContext(origin, contact,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster))
                 .getType() != HitResult.Type.MISS) return null;
 
@@ -239,11 +256,10 @@ public final class LindverClawFrenzySystem {
             data.putBoolean(REWARDED, true);
             LindverRageSystem.onSkillHit(caster);
         }
-        Vec3 at = target.getBoundingBox().getCenter();
-        level.playSound(null, at.x, at.y, at.z,
+        level.playSound(null, contact.x, contact.y, contact.z,
                 SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.HOSTILE,
                 1.1F, 1.12F - stage * 0.12F);
-        return at;
+        return contact;
     }
 
     private static AttackPlan prepare(ServerLevel level, LindverEntity caster, LivingEntity target) {

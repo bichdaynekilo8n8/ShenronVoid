@@ -89,7 +89,9 @@ public final class LindverHomingOrbRenderer extends EntityRenderer<LindverHoming
         var last = CHARGES.get(actor);
         if (last == null && CHARGES.size() >= 16) CHARGES.pollFirstEntry();
         Vec3 heading = caster.getViewVector(partial);
-        Vec3 position = caster.getPosition(partial).add(0, caster.getBbHeight() * .72 + .17, 0).add(heading.scale(.96));
+        Vec3 position = CastingSocketLayer.point(caster, com.bich.shenron.combat.CastingSockets.Socket.CHEST,
+                partial, null);
+        if (position == null) return;
         CHARGES.put(actor, new Charge(position, heading, last == null ? now : last.start, now,
                 last == null ? Long.MIN_VALUE : last.released));
     }

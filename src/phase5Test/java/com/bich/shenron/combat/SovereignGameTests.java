@@ -140,7 +140,11 @@ public final class SovereignGameTests {
             if(state.nextId<=36){
                 int id=state.nextId++;String name=ShenronPhase5Rules.commandForId(id);
                 var b=boss(h,arena(h,6003+id*512,20),true);b.setNoGravity(true);CommandImmortality.set(b,true);
-                var target=pig(h,b.position().add(8,0,0),true);b.setTarget(target);
+                double range = name.equals("throat_grab") ? 3 : 8;
+                var target=pig(h,b.position().add(range,0,0),true);b.setTarget(target);
+                if (name.equals("throat_grab")) {
+                    b.setYRot(-90); b.setYBodyRot(-90); b.setYHeadRot(-90);
+                }
                 h.assertTrue(com.bich.shenron.command.ForceSkillTest.start(source,b,name.toUpperCase(Locale.ROOT)),"direct executor accepted "+id+" "+name);
                 bosses.add(b);targets.add(target);names.add(name);
             }

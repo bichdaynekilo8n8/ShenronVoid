@@ -165,15 +165,23 @@ public final class LindverAerialAssaultSystem {
                 caster.setLateSkillPose(LindverLateSkillRules.AERIAL_DASH);
                 level.playSound(null,caster.blockPosition(),SoundEvents.TRIDENT_RIPTIDE_2.value(),SoundSource.HOSTILE,1.3F,1.25F);
             } else if(f.orbs.size()<8) {
-                Vec3 origin=caster.position().add(0,caster.getBbHeight()*.6D,0),aim=center.subtract(origin);
-                if(aim.lengthSqr()>1e-6D) {
+                Vec3 bearing = center.subtract(caster.position());
+                float shotYaw = (float) Math.toDegrees(Math.atan2(-bearing.x, bearing.z));
+                float yaw = Mth.approachDegrees(caster.getYRot(), shotYaw, (float) Math.min(42, 18 * acceleration));
+                float pitch = caster.getSecondaryMotion().bodyPitch(1);
+                float roll = caster.getSecondaryMotion().bodyRoll(1);
+                Vec3 origin = CastingSockets.lindver(caster, "aerial_shot", 0, CastingSockets.Socket.PALM_R,
+                        yaw, pitch, roll, 0).point();
+                Vec3 chest = CastingSockets.lindver(caster, "aerial_shot", 0, CastingSockets.Socket.CHEST,
+                        yaw, pitch, roll, 0).point();
+                Vec3 aim = center.subtract(origin);
+                if (aim.lengthSqr() > 1e-6D && clearRay(level, caster, chest, origin)) {
+                    caster.setYRot(yaw);caster.setYBodyRot(yaw);caster.setYHeadRot(yaw);
                     caster.setLateSkillPose(LindverLateSkillRules.AERIAL_SHOT);
                     Orb orb = new Orb(++f.nextOrb, origin, aim.normalize());
                     f.orbs.add(orb);f.shotPoseUntil=now+8;
                     f.cues.add(new Frame(orb.id, Stage.LAUNCH, origin, origin, orb.heading, 0, null));
-                    float shotYaw=(float)Math.toDegrees(Math.atan2(-aim.x,aim.z));
-                    float yaw=Mth.approachDegrees(caster.getYRot(),shotYaw,(float)Math.min(42,18*acceleration));
-                    caster.setYRot(yaw);caster.setYBodyRot(yaw);caster.setYHeadRot(yaw);
+                    CastingDebug.trace(caster, origin, origin.add(orb.heading), 0);
                     level.playSound(null,caster.blockPosition(),SoundEvents.BEACON_POWER_SELECT,SoundSource.HOSTILE,.9F,1.55F);
                 }
             }

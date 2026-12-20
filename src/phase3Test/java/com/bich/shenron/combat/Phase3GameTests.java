@@ -443,17 +443,20 @@ public final class Phase3GameTests {
         try {
             h.assertTrue(com.bich.shenron.command.ForceSkillTest.start(level.getServer().createCommandSourceStack(),
                     caster, "VOID_ORB"), "Normal Skill 17 executor accepts the cast");
-            double eyeY = base.getY() + 2.75;
-            caster.setPos(origin.x, eyeY - caster.getEyeHeight(), origin.z);
-            target.setPos(origin.x, eyeY - target.getEyeHeight(), origin.z + 22);
+            double rayY = base.getY() + 2.75;
+            var muzzle = CastingSockets.shenron(caster, "void_orb", 79, CastingSockets.Socket.DUAL_PALM).point();
+            caster.setPos(caster.position().add(0, rayY - muzzle.y, 0));
+            muzzle = CastingSockets.shenron(caster, "void_orb", 79, CastingSockets.Socket.DUAL_PALM).point();
+            target.setPos(muzzle.x, rayY - target.getEyeHeight(), origin.z + 22);
+            caster.setPhase3AimPoint(new Vec3(muzzle.x, rayY, origin.z + 22));
             BlockPos slab = base.offset(0, 2, 3), wall = base.offset(0, 2, 9);
             level.setBlockAndUpdate(slab, Blocks.STONE_SLAB.defaultBlockState());
             level.setBlockAndUpdate(wall, Blocks.STONE.defaultBlockState());
-            Vec3 impact = new Vec3(origin.x, eyeY, wall.getZ());
+            Vec3 impact = new Vec3(muzzle.x, rayY, wall.getZ());
             var corner = pig(h, impact.add(5.7, 0, 5.7), false);
             corner.setPos(corner.position().add(0, -.5 * corner.getBbHeight(), 0));
             var outside = pig(h, impact.add(6.15, 0, 0), false);
-            var pulsed = pig(h, origin.add(.65, eyeY - origin.y, 6.1), false);
+            var pulsed = pig(h, new Vec3(muzzle.x + .65, rayY, origin.z + 6.1), false);
             subjects.addAll(List.of(corner, outside, pulsed));
             double scale = caster.getAttackGrowthMultiplier() * caster.getAttackOutputScale();
 
@@ -546,11 +549,15 @@ public final class Phase3GameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty", batch = "phase3_curse")
+    @GameTest(template = "empty", batch = "phase3_curse", timeoutTicks = 100)
     public static void areaCurseUsesExistingBoundsAndTiming(GameTestHelper h) {
         BlockPos at = h.absolutePos(new BlockPos(1700, 100, 3));
         platform(h, at, 22);
-        h.runAfterDelay(12, () -> checkAreaCurse(h, at));
+        h.startSequence().thenWaitUntil(() -> {
+            for (int x : new int[]{0, 14, 16}) for (int z : new int[]{0, 8, 14})
+                h.assertTrue(h.getLevel().isPositionEntityTicking(at.offset(x, 0, z)),
+                        "The caster and curse boundary fixtures must be in ticking chunks");
+        }).thenExecute(() -> checkAreaCurse(h, at));
     }
 
     private static void checkAreaCurse(GameTestHelper h, BlockPos at) {
@@ -818,7 +825,8 @@ public final class Phase3GameTests {
             if (tick == 15) {
                 h.assertTrue(passenger.getVehicle() == interrupt && passenger.getY() > center.y + .4,
                         "unobstructed victim is lifted at the hand before interruption");
-                interrupt.configurePhaseForCommand(2, null);
+                h.assertTrue(interrupt.enterPhaseFourInsteadOfDying(interrupt.damageSources().mobAttack(passenger)),
+                        "The real Phase 3 to Phase 4 transition interrupts a held cast");
             }
             if (tick == 21) {
                 h.assertTrue(passenger.getVehicle() == null && !passenger.isNoGravity() && interrupt.throatGrabAge(0) < 0,

@@ -177,7 +177,8 @@ public final class LindverHomingBarrageSystem {
 
     private static void launchWave(ServerLevel level, LindverEntity caster,
                                    LivingEntity target, int cast, int wave) {
-        Vec3 eye = caster.position().add(0.0D, caster.getBbHeight() * 0.72D, 0.0D);
+        Vec3 eye = CastingSockets.lindver(caster, "barrage_hover",
+                caster.latePoseAge(0) * caster.getAccelerationMultiplier() % 10, CastingSockets.Socket.CHEST).point();
         Vec3 centerAim = target.getBoundingBox().getCenter().subtract(eye).normalize();
         Vec3 right = new Vec3(-centerAim.z, 0.0D, centerAim.x);
         if (right.lengthSqr() < 0.1D) right = new Vec3(1.0D, 0.0D, 0.0D);

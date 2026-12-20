@@ -153,11 +153,14 @@ public final class Phase1GameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty", batch = "void_bullet")
+    @GameTest(template = "empty", batch = "void_bullet_budget")
     public static void voidBulletStopsAndUsesExactMagic(GameTestHelper h) throws ReflectiveOperationException {
         var level = h.getLevel();
         BlockPos at = h.absolutePos(new BlockPos(210, 100, 3));
         platform(h, at, 20);
+        for (int lane : new int[]{-8, 0, 8})
+            for (int x = lane - 1; x <= lane + 1; x++) for (int z = -1; z <= 8; z++) for (int y = 0; y <= 3; y++)
+                level.setBlock(at.offset(x, y, z), Blocks.AIR.defaultBlockState(), 2);
         var tick = ShenronPhase1ProjectileSystem.class.getDeclaredMethod("tickWorld", ShenronBossEntity.class);
         tick.setAccessible(true);
         var scoreboard = level.getScoreboard();
@@ -165,9 +168,13 @@ public final class Phase1GameTests {
         for (int probe = 0; probe < 3; probe++) {
             var start = Vec3.atBottomCenterOf(at.offset((probe - 1) * 8, 0, 0));
             var caster = boss(h, start, true);
-            var near = pig(h, start.add(0, 0, 4));
-            var far = pig(h, start.add(0, 0, 7));
+            caster.setYRot(0);
+            caster.setYBodyRot(0);
+            var muzzle = CastingSockets.shenron(caster, "void_pulse", 14, CastingSockets.Socket.PALM_R).point();
+            var near = pig(h, new Vec3(muzzle.x, start.y, start.z + 4));
+            var far = pig(h, new Vec3(muzzle.x, start.y, start.z + 7));
             for (var victim : List.of(near, far)) {
+                victim.setPos(victim.position().add(0, muzzle.y - victim.getBoundingBox().getCenter().y, 0));
                 victim.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200);
                 victim.getAttribute(Attributes.ARMOR).setBaseValue(20);
                 victim.setHealth(100);
@@ -177,7 +184,7 @@ public final class Phase1GameTests {
                 scoreboard.addPlayerToTeam(near.getScoreboardName(), team);
             }
             if (probe == 2) {
-                BlockPos wall = BlockPos.containing(start.add(0, 0, 3));
+                BlockPos wall = BlockPos.containing(muzzle.x, start.y, start.z + 3);
                 for (int y = 0; y < 3; y++) level.setBlock(wall.above(y), Blocks.OBSIDIAN.defaultBlockState(), 2);
             }
             var projectiles = new ShenronPhase1ProjectileSystem();
@@ -198,12 +205,22 @@ public final class Phase1GameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty", batch = "void_bullet", timeoutTicks = 70)
+    @GameTest(template = "empty", batch = "void_bullet_lead", timeoutTicks = 120)
     public static void voidPulseLeadsSteadyTargetButAllowsDodge(GameTestHelper h) {
         BlockPos at = h.absolutePos(new BlockPos(260, 100, 3));
         platform(h, at, 30);
+        // This fixture tests aim lock. Clear the air above the lane independently of terrain and test placement.
+        for (int x = -10; x <= 18; x++) for (int z = -2; z <= 20; z++) for (int y = 0; y <= 3; y++)
+            h.getLevel().setBlock(at.offset(x, y, z), Blocks.AIR.defaultBlockState(), 2);
         var left = Vec3.atBottomCenterOf(at).add(-8, 0, 0);
         var right = left.add(16, 0, 0);
+        h.startSequence().thenWaitUntil(() -> {
+            for (var atLane : List.of(left, right, left.add(0, 0, 18), right.add(0, 0, 18)))
+                h.assertTrue(h.getLevel().isPositionEntityTicking(BlockPos.containing(atLane)), "Aim lane is ticking");
+        }).thenExecute(() -> checkVoidPulseLeadsSteadyTarget(h, left, right));
+    }
+
+    private static void checkVoidPulseLeadsSteadyTarget(GameTestHelper h, Vec3 left, Vec3 right) {
         var first = boss(h, left, true);
         var second = boss(h, right, true);
         var runner = pig(h, left.add(0, 0, 18));
@@ -213,8 +230,9 @@ public final class Phase1GameTests {
         h.assertTrue(first.forceSkillForCommand("void_pulse") && second.forceSkillForCommand("void_pulse"),
                 "Void Pulse starts through the native basic-attack path");
 
+        long startTick = h.getTick();
         h.onEachTick(() -> {
-            long tick = h.getTick();
+            long tick = h.getTick() - startTick;
             double step = .24;
             runner.setPos(left.add(tick * step, 0, 18));
             runner.setDeltaMovement(step, 0, 0);
@@ -235,17 +253,22 @@ public final class Phase1GameTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "void_bullet")
+    @GameTest(template = "empty", batch = "void_bullet_hitbox")
     public static void voidBulletHitsFirstBoundingBox(GameTestHelper h) throws ReflectiveOperationException {
         BlockPos at = h.absolutePos(new BlockPos(320, 100, 3));
         platform(h, at, 10);
         Vec3 origin = Vec3.atBottomCenterOf(at);
         var caster = boss(h, origin, true);
-        var pig = pig(h, origin.add(0, 0, 4.8));
+        caster.setYRot(0);
+        caster.setYBodyRot(0);
+        var muzzle = CastingSockets.shenron(caster, "void_pulse", 14, CastingSockets.Socket.PALM_R).point();
+        var pig = pig(h, new Vec3(muzzle.x, origin.y, origin.z + 4.8));
+        pig.setPos(pig.position().add(0, muzzle.y - pig.getBoundingBox().getCenter().y, 0));
         var sniffer = EntityType.SNIFFER.create(h.getLevel());
         sniffer.setNoAi(true);
         sniffer.setNoGravity(true);
-        sniffer.setPos(origin.add(0, 0, 5.1));
+        sniffer.setPos(muzzle.x, origin.y, origin.z + 5.1);
+        sniffer.setPos(sniffer.position().add(0, muzzle.y - sniffer.getBoundingBox().getCenter().y, 0));
         h.assertTrue(h.getLevel().addFreshEntity(sniffer) && caster.isValidCombatTarget(sniffer),
                 "Both colliders are valid targets in the same world");
         float snifferHealth = sniffer.getHealth();
@@ -263,11 +286,30 @@ public final class Phase1GameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty", batch = "void_bullet", timeoutTicks = 80)
+    @GameTest(template = "empty", batch = "void_bullet_finishers", timeoutTicks = 320)
     public static void projectileFinishersInEveryCombatPhase(GameTestHelper h) throws ReflectiveOperationException {
         var level = h.getLevel();
         BlockPos at = h.absolutePos(new BlockPos(380, 100, 3));
         platform(h, at, 33);
+        h.startSequence().thenWaitUntil(() -> {
+            for (int x : new int[]{-21, -7, 7, 21}) {
+                for (int row = 0; row < 4; row++) {
+                    int z = row * 15 - 24;
+                    h.assertTrue(level.isPositionEntityTicking(at.offset(x, 0, z))
+                            && level.isPositionEntityTicking(at.offset(x, 0, z + 10)), "Phase finisher lane is ticking");
+                }
+            }
+        }).thenExecute(() -> {
+            try {
+                checkProjectileFinishers(h, at);
+            } catch (ReflectiveOperationException exception) {
+                throw new AssertionError(exception);
+            }
+        });
+    }
+
+    private static void checkProjectileFinishers(GameTestHelper h, BlockPos at) throws ReflectiveOperationException {
+        var level = h.getLevel();
         Class<?> attackType = Class.forName(ShenronBossEntity.class.getName() + "$AttackType");
         var start = ShenronBossEntity.class.getDeclaredMethod("startAttack", attackType, boolean.class);
         start.setAccessible(true);
@@ -334,11 +376,26 @@ public final class Phase1GameTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "void_bullet_network", timeoutTicks = 60)
-    public static void voidBulletSynchronizesTwoObservers(GameTestHelper h) throws ReflectiveOperationException {
-        var level = h.getLevel();
+    @GameTest(template = "empty", batch = "void_bullet_network", timeoutTicks = 140)
+    public static void voidBulletSynchronizesTwoObservers(GameTestHelper h) {
         BlockPos at = h.absolutePos(new BlockPos(420, 100, 3));
         platform(h, at, 12);
+        var level = h.getLevel();
+        h.startSequence().thenWaitUntil(() -> {
+            for (int z : new int[]{-6, 0, 8})
+                h.assertTrue(level.isPositionEntityTicking(at.offset(0, 0, z)), "Temporal projectile lane is ticking");
+        }).thenExecute(() -> {
+            try {
+                checkVoidBulletSynchronizesTwoObservers(h, at);
+            } catch (ReflectiveOperationException exception) {
+                throw new AssertionError(exception);
+            }
+        });
+    }
+
+    private static void checkVoidBulletSynchronizesTwoObservers(GameTestHelper h, BlockPos at)
+            throws ReflectiveOperationException {
+        var level = h.getLevel();
         Vec3 origin = Vec3.atBottomCenterOf(at);
         var caster = boss(h, origin, true);
         var target = pig(h, origin.add(0, 0, 8));
@@ -391,16 +448,26 @@ public final class Phase1GameTests {
 
     private record BulletReceipt(VoidBulletPacket packet, long tick) {}
 
-    @GameTest(template = "empty", batch = "void_bullet")
+    @GameTest(template = "empty", batch = "void_bullet_obstructed", timeoutTicks = 100)
     public static void obstructedVoidPulseCancelsAtRelease(GameTestHelper h) {
         BlockPos at = h.absolutePos(new BlockPos(460, 100, 3));
         platform(h, at, 12);
+        h.startSequence().thenWaitUntil(() -> {
+            h.assertTrue(h.getLevel().isPositionEntityTicking(at)
+                    && h.getLevel().isPositionEntityTicking(at.offset(0, 0, 8)), "Obstruction lane is ticking");
+        }).thenExecute(() -> checkObstructedVoidPulse(h, at));
+    }
+
+    private static void checkObstructedVoidPulse(GameTestHelper h, BlockPos at) {
         Vec3 origin = Vec3.atBottomCenterOf(at);
         var caster = boss(h, origin, true);
         var target = pig(h, origin.add(0, 0, 8));
         caster.setTarget(target);
         h.assertTrue(caster.forceSkillForCommand("VOID_PULSE"), "Clear muzzle allows windup");
-        h.runAfterDelay(8, () -> h.getLevel().setBlock(at.offset(0, 1, 1), Blocks.OBSIDIAN.defaultBlockState(), 3));
+        h.runAfterDelay(8, () -> {
+            var muzzle = CastingSockets.shenron(caster, "void_pulse", 14, CastingSockets.Socket.PALM_R).point();
+            h.getLevel().setBlock(BlockPos.containing(muzzle), Blocks.OBSIDIAN.defaultBlockState(), 3);
+        });
         h.runAfterDelay(16, () -> {
             h.assertTrue(!caster.isBasicAttackMovementLocked(), "Obstructed release cancels the remaining animation lock");
             h.assertTrue(ShenronPhase1ProjectileSystem.formationProjectileCount(caster) == 0

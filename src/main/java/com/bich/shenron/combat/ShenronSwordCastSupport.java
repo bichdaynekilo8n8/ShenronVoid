@@ -43,7 +43,8 @@ public final class ShenronSwordCastSupport {
         boolean grounded=false;
         Vec3 tip=anchor;
         for(int pass=0;pass<6;pass++) {
-            tip=worldPoint(anchor,forward,scale,ShenronSwordPose.sample(ShenronSwordRules.IMPACT,floor).contactTip());
+            tip=CastingSockets.sword(CastingSockets.Socket.WEAPON_EDGE, anchor, forward, scale,
+                    ShenronSwordPose.sample(ShenronSwordRules.IMPACT, floor));
             double y=surface(level,tip.x,tip.z,anchor.y+1.5*scale,Math.max(32,12*scale));
             if(!Double.isFinite(y))return new Contact(floor,tip,false);
             double next=(y-anchor.y)*16/scale;
@@ -53,7 +54,8 @@ public final class ShenronSwordCastSupport {
             if(Math.abs(next-floor)<.0001)break;
             floor=next;
         }
-        tip=worldPoint(anchor,forward,scale,ShenronSwordPose.sample(ShenronSwordRules.IMPACT,floor).contactTip());
+        tip=CastingSockets.sword(CastingSockets.Socket.WEAPON_EDGE, anchor, forward, scale,
+                    ShenronSwordPose.sample(ShenronSwordRules.IMPACT, floor));
         double check=surface(level,tip.x,tip.z,tip.y+.1,1);
         grounded=grounded&&Double.isFinite(check)&&Math.abs(check-tip.y)<.04;
         return new Contact(floor,tip,grounded);

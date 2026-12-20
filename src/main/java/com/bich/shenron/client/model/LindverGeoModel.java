@@ -116,7 +116,7 @@ public final class LindverGeoModel extends GeoModel<LindverEntity> {
         var root = authored.root;
         if (root != null && entity.getUltimateLaserPhase() != 0 && !entity.isDeadOrDying()) {
             root.setRotX((float) -Math.asin(Mth.clamp(entity.getVisualUltimateLaserDirection(partial).y, -1.0D, 1.0D)));
-        } else if (root != null && flightBody) {
+        } else if (root != null && flightBody && late != LindverLateSkillRules.IMPALE_HOLD) {
             float weight = impale ? .24F : dive ? .48F : 1;
             float recoil = impale ? motion.longitudinalLoad(partial) * -.18F : 0;
             addRotation(root, motion.bodyPitch(partial) * weight + recoil, 0, motion.bodyRoll(partial) * weight);
@@ -155,6 +155,11 @@ public final class LindverGeoModel extends GeoModel<LindverEntity> {
                     getAnimationProcessor().getBone(com.bich.shenron.entity.LindverWeaponDefinition.ROOT_BONE),
                     getAnimationProcessor().getBone(com.bich.shenron.entity.LindverWeaponDefinition.GRIP_BONE));
         }
+        if (late == LindverLateSkillRules.IMPALE_HOLD) {
+            com.bich.shenron.client.animation.LindverWeaponPose.aimImpale(
+                    getAnimationProcessor().getBone(com.bich.shenron.entity.LindverWeaponDefinition.ROOT_BONE),
+                    getAnimationProcessor().getBone(com.bich.shenron.entity.LindverWeaponDefinition.GRIP_BONE));
+        }
         // Scale the ACTUAL claw mesh at the wrist. Reset every frame when the
         // skill ends so model state cannot stick across renders or reloads.
         float enlargement = entity.isDeadOrDying() ? 1.0F
@@ -176,7 +181,7 @@ public final class LindverGeoModel extends GeoModel<LindverEntity> {
         double recoil = phase == 2 && fire >= 0
                 ? Math.exp(-(fire % 10) * .67) * Math.clamp((end - age) / 9, 0, 1) : 0;
         if (authored.root != null && recoil > 0)
-            authored.root.setPosZ(authored.root.getPosZ() + .62F * (float) recoil);
+            authored.root.setPosZ(authored.root.getPosZ() + com.bich.shenron.combat.LindverUltimateLaserSystem.rootRecoil(age));
         if (authored.root != null && phase == 0) {
             float blend = (float) (1 - (age - end) / 10);
             float pitch = (float) -Math.asin(Mth.clamp(entity.getVisualUltimateLaserDirection(partial).y, -1, 1));

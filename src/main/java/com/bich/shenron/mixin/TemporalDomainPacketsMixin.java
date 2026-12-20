@@ -30,11 +30,23 @@ public abstract class TemporalDomainPacketsMixin {
     }
 
     @Unique private long shenron$lastCorrection=Long.MIN_VALUE;
-    @Unique private boolean shenron$stopped(){return TemporalDomain.affected(player)&&TemporalDominion.rate(player)<=0;}
+    @Unique private boolean shenron$stopped(){
+        return TemporalDomain.affected(player)&&TemporalDominion.rate(player)<=0
+                || com.bich.shenron.world.fracture.DomainBoundary.stunned(player);
+    }
     @Unique private static final String THREAD="Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/server/level/ServerLevel;)V";
     @Inject(method="handleMovePlayer",at=@At(value="INVOKE",target=THREAD,shift=At.Shift.AFTER),cancellable=true)
     private void shenron$move(ServerboundMovePlayerPacket packet,CallbackInfo ci){
         if(!shenron$stopped())return;
+        if(com.bich.shenron.world.fracture.DomainBoundary.stunned(player)){
+            float yaw=packet.getYRot(player.getYRot()), pitch=packet.getXRot(player.getXRot());
+            if(Float.isFinite(yaw)&&Float.isFinite(pitch)) {
+                player.setYRot(yaw);
+                player.setXRot(Math.clamp(pitch,-90f,90f));
+            }
+            ci.cancel();
+            return;
+        }
         long now=player.level().getGameTime();
         if(shenron$lastCorrection==Long.MIN_VALUE||now-shenron$lastCorrection>=10){
             shenron$lastCorrection=now;

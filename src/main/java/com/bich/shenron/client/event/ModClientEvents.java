@@ -64,6 +64,8 @@ public class ModClientEvents {
     }
 
     public static void registerParticles(RegisterParticleProvidersEvent event) {
+        event.registerSpriteSet(ModParticles.WITHER_SMOKE.get(), com.bich.shenron.client.particle.WitherParticle.Factory::new);
+        event.registerSpriteSet(ModParticles.WITHER_ABSORB.get(), com.bich.shenron.client.particle.WitherParticle.Factory::new);
         event.registerSpriteSet(ModParticles.SOVEREIGN_SOUL.get(),
                 com.bich.shenron.client.particle.SovereignSoulParticle.Factory::new);
         event.registerSpriteSet(ModParticles.STORM_TRAIL.get(), StormParticle.Factory::new);

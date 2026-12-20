@@ -110,9 +110,7 @@ public final class LindverShadowChainSystem {
         caster.setCombatAnimationActive(true);
         caster.setEarlySkillPose(LindverEarlySkillRules.POSE_SHADOW_CHAIN);
         LindverRageSystem.onSkillCast(caster);
-        Vec3 front = Vec3.directionFromRotation(0, caster.getYRot());
-        Vec3 palm = caster.position().add(-front.z * .34, caster.getBbHeight() * .58, front.x * .34)
-                .add(front.scale(.38));
+        Vec3 palm = CastingSockets.lindver(caster, "shadow_vanish", 0, CastingSockets.Socket.PALM_R).point();
         LindverShadowChainPacket.send(level, caster, data.getInt(SEQUENCE), Cue.SUMMON, 0, palm, List.of());
         level.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
                 SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 1.2F, 0.65F);

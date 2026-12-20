@@ -34,7 +34,8 @@ public final class LindverUltimateLaserSystem {
         final LindverEntity caster;
         final ServerLevel level;
         final UUID victim;
-        final Vec3 anchor, origin;
+        final Vec3 anchor;
+        Vec3 origin;
         Vec3 direction;
         double[][] axes;
         boolean locked;
@@ -67,7 +68,29 @@ public final class LindverUltimateLaserSystem {
     }
 
     static Vec3 origin(LindverEntity caster) {
-        return caster.position().add(0, (float) (caster.getBbHeight() * 0.65D), 0);
+        return caster.position().add(socketOffset(caster, caster.getLookAngle(), 0, false));
+    }
+
+    public static double clipTick(boolean fire, double age) {
+        return fire ? Math.max(0, age - CHARGE_TICKS) % 6 : Math.clamp(age, 0, CHARGE_TICKS);
+    }
+
+    public static float rootRecoil(double age) {
+        double fireAge = age - CHARGE_TICKS;
+        return fireAge < 0 ? 0 : .62F * (float) (Math.exp(-(fireAge % 10) * .67)
+                * Math.clamp((TOTAL_TICKS - age) / 9, 0, 1));
+    }
+
+    public static Vec3 socketOffset(LindverEntity caster, Vec3 direction, double age, boolean fire) {
+        return laserSocket(caster, direction, age, fire, CastingSockets.Socket.MOUTH).subtract(caster.position());
+    }
+
+    private static Vec3 laserSocket(LindverEntity caster, Vec3 direction, double age,
+                                    boolean fire, CastingSockets.Socket socket) {
+        float yaw = (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
+        float pitch = (float) -Math.asin(Math.clamp(direction.y, -1, 1));
+        return CastingSockets.lindver(caster, fire ? "ultimate_fire" : "ultimate_charge", clipTick(fire, age),
+                socket, yaw, pitch, 0, rootRecoil(age)).point();
     }
 
     public static boolean canStart(ServerLevel level, LindverEntity caster, LivingEntity target) {
@@ -115,13 +138,14 @@ public final class LindverUltimateLaserSystem {
         LindverRageSystem.onSkillCast(caster);
         if (shadow) ShenronPhase5LindverUltimateShadow.markStarted(caster);
         Beam beam = new Beam(level, caster, target, origin, aim.normalize());
+        beam.origin = socketOffset(caster, beam.direction, 0, false).add(beam.anchor);
         CHANNELS.put(caster.getUUID(), beam);
-        ArenaResonance.begin(caster, ArenaResonanceProfile.LINDVER_ULTIMATE_LASER, visibleEnd(beam));
+        ArenaResonance.begin(caster, ArenaResonanceProfile.LINDVER_ULTIMATE_LASER, visibleEnd(beam, 0));
         // Persist at acceptance: unloading/reloading cannot refund Rage or bypass recovery.
         caster.getPersistentData().putLong(COOLDOWN,
                 beam.started + TOTAL_TICKS + LindverUltimateLaserRules.COOLDOWN_TICKS);
-        caster.beginUltimateLaser(beam.direction, (float) (origin.y - beam.anchor.y),
-                (float) origin.distanceTo(visibleEnd(beam)), beam.started);
+        caster.beginUltimateLaser(beam.direction, (float) (beam.origin.y - beam.anchor.y),
+                (float) beam.origin.distanceTo(visibleEnd(beam, 0)), beam.started);
         LindverCombatController.publishLaserFrame(caster, 0, false);
         hold(caster, beam);
         level.playSound(null, caster.blockPosition(), SoundEvents.BEACON_ACTIVATE,
@@ -213,7 +237,8 @@ public final class LindverUltimateLaserSystem {
             }
         }
         hold(caster, beam);
-        Vec3 end = visibleEnd(beam);
+        beam.origin = beam.anchor.add(socketOffset(caster, beam.direction, age, LindverUltimateLaserRules.firing(age)));
+        Vec3 end = visibleEnd(beam, age);
         caster.updateUltimateLaser(LindverUltimateLaserRules.firing(age) ? 2 : 1, beam.direction,
                 (float) beam.origin.distanceTo(end));
         LindverCombatController.publishLaserFrame(caster, (int) age, false);
@@ -225,13 +250,20 @@ public final class LindverUltimateLaserSystem {
             level.playSound(null, caster.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL,
                     SoundSource.HOSTILE, 2.0F, 0.65F);
         // Only six possible world ages: 100,110,120,130,140,150. No catch-up bursts.
-        if (LindverUltimateLaserRules.pulse(age)) pulse(level, caster, beam, end);
+        if (LindverUltimateLaserRules.pulse(age)) {
+            CastingDebug.trace(caster, beam.origin, end, LindverUltimateLaserRules.RADIUS);
+            pulse(level, caster, beam, end);
+        }
         if (age % 10 == 0)
             level.sendParticles(ParticleTypes.ELECTRIC_SPARK, beam.origin.x, beam.origin.y, beam.origin.z,
-                    8, 0.55D, 0.55D, 0.55D, 0.04D);
+                    8, .12D, .12D, .12D, 0.04D);
     }
 
-    private static Vec3 visibleEnd(Beam beam) {
+    private static Vec3 visibleEnd(Beam beam, long age) {
+        Vec3 chest = laserSocket(beam.caster, beam.direction, age, LindverUltimateLaserRules.firing(age),
+                CastingSockets.Socket.CHEST);
+        if (beam.level.clip(new ClipContext(chest, beam.origin, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, beam.caster)).getType() == HitResult.Type.BLOCK) return beam.origin;
         double length = 0;
         // Check the WHOLE path, not just the destination. Never load an intervening chunk.
         for (double d = 0; d <= LindverUltimateLaserRules.RANGE; d += 1.0D) {
@@ -247,6 +279,7 @@ public final class LindverUltimateLaserSystem {
     private static void pulse(ServerLevel level, LindverEntity caster, Beam beam, Vec3 end) {
         DamageSource source = caster.damageSources().source(ModDamageTypes.SHENRON_VOID, caster);
         double length = beam.origin.distanceTo(end);
+        if (length < 1e-4) return;
         Vec3 center = beam.origin.lerp(end, 0.5D);
         AABB broad = new AABB(beam.origin, end).inflate(LindverUltimateLaserRules.RADIUS * Math.sqrt(2));
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, broad,

@@ -25,6 +25,7 @@
     "AltarLevelMixin",
     "AltarMovementMixin",
     "DomainTeleportMixin",
+    "DomainTickMixin",
     "SummoningCageCollisionMixin",
     "AltarExplosionMixin",
     "AltarPlayerBreakMixin",

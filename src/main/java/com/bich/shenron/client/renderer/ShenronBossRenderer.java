@@ -190,6 +190,8 @@ public class ShenronBossRenderer
         return super.getRenderColor(entity, partialTick, packedLight);
     }
 
+    private final CastingSocketLayer<ShenronBossEntity> socketLayer = new CastingSocketLayer<>(this);
+
     @Override
     public void render(ShenronBossEntity entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
@@ -207,6 +209,7 @@ public class ShenronBossRenderer
         MultiBufferSource bodyBuffers = capture == null ? buffers : capture.buffers(buffers,
                 getRenderType(entity, getTextureLocation(entity), buffers, partialTick));
         deferredBoneRender.beginFrame();
+        socketLayer.begin(entity, poseStack, partialTick, entity.socketCast().socket);
         silverVfx.begin(entity,partialTick,poseStack,buffers);
         invocationAnchors.begin(entity,partialTick,poseStack);
         abyssalVfx.begin(entity,partialTick,poseStack,buffers);
@@ -226,12 +229,14 @@ public class ShenronBossRenderer
         try {
             if (!entity.isPhaseFiveAwakening() || entity.getPhaseFiveAwakeningTicks() >= 60)
                 super.render(entity, entityYaw, partialTick, poseStack, bodyBuffers, packedLight);
+            socketLayer.finish(partialTick, poseStack, buffers);
             if (capture != null) capture.finish();
         } catch (RuntimeException | Error exception) {
             deferredBoneRender.discard();
             throw exception;
         } finally {
             clippingCovenant = false;
+            socketLayer.reset();
         }
         // Only now may extra bone geometry switch RenderTypes and close batches.
         if (ShaderPackState.shadowPass()) {
@@ -239,6 +244,7 @@ public class ShenronBossRenderer
             return;
         }
         deferredBoneRender.flush();
+        CastingChargeRenderer.render(entity, partialTick, poseStack, buffers);
         ShenronFinalRageAuraRenderer.render(entity, partialTick, poseStack, buffers);
         ShenronSovereignRenderer.render(entity, partialTick, poseStack, buffers);
         ShenronOrbitalShieldRenderer.render(entity, partialTick, poseStack, buffers);
@@ -314,6 +320,7 @@ public class ShenronBossRenderer
         ordinaryShadowRadius=this.shadowRadius;
 
         this.withScale(1.2F, 1.2F);
+        this.addRenderLayer(socketLayer);
         this.addRenderLayer(new com.bich.shenron.client.renderer.layer.CovenantGripLayer(this, deferredBoneRender));
         silverVfx=new com.bich.shenron.client.renderer.layer.SilverAwakeningVfx(this,deferredBoneRender);
         this.addRenderLayer(silverVfx);

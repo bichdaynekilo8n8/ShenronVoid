@@ -226,6 +226,30 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Integer> DATA_FINAL_RAGE_TICKS =
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Long> DATA_SOCKET_CAST =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
+
+    public void beginSocketCast(String trigger) {
+        var cast = com.bich.shenron.combat.CastingSockets.ShenronCast.fromTrigger(trigger);
+        long tick = com.bich.shenron.temporal.TemporalEntityTime.time(this);
+        entityData.set(DATA_SOCKET_CAST, cast.ordinal() == 0 ? 0 : tick << 4 | cast.ordinal());
+    }
+
+    public void endSocketCast() {
+        entityData.set(DATA_SOCKET_CAST, 0L);
+    }
+
+    public com.bich.shenron.combat.CastingSockets.ShenronCast socketCast() {
+        return com.bich.shenron.combat.CastingSockets.ShenronCast.fromClock(entityData.get(DATA_SOCKET_CAST));
+    }
+
+    public double socketCastAge(float partial) {
+        long start = entityData.get(DATA_SOCKET_CAST) >> 4;
+        double age = com.bich.shenron.temporal.TemporalEntityTime.time(this) - start
+                + temporalRenderPartial(partial);
+        return Math.max(0, age * (isSpecialSkillCasting() ? getCombatPlaybackRate() : 1));
+    }
+
     private static final EntityDataAccessor<Float> DATA_COMBAT_PLAYBACK =
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.FLOAT);
     public float getCombatPlaybackRate(){return isFinalRage()?(isSpecialSkillCasting()?entityData.get(DATA_COMBAT_PLAYBACK):com.bich.shenron.combat.RealityRules.RAGE_PLAYBACK):1F;}
@@ -2048,6 +2072,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             case VOID_PULSE -> "void_pulse";
             case PHASE1_HEAL -> "inherited_heal";
         };
+        beginSocketCast(animationTrigger);
         this.triggerAnim("attack_controller", animationTrigger);
         if (attack == AttackType.PHASE1_HEAL && !finisher) {
             if(isPhase1())phase1HealCooldownTicks=PHASE1_HEAL_COOLDOWN;
@@ -2099,6 +2124,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     public void cancelComboAttack() {
         boolean tracksPhase1 = isPhase1() && !com.bich.shenron.command.ForceSkillTest.active(this);
         if (attackTicksRemaining > 0) {
+            endSocketCast();
             ArenaResonance.finish(this, resonanceFor(currentAttack), false, 0);
             if (currentAttack.isProjectile() || tracksPhase1) stopTriggeredAnim("attack_controller", null);
         }
@@ -4865,6 +4891,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         builder.define(DATA_FINAL_RAGE, false);
         builder.define(DATA_AWAKENING_GAZE, java.util.Optional.empty());
         builder.define(DATA_COMBAT_PLAYBACK, 1F);
+        builder.define(DATA_SOCKET_CAST, 0L);
         builder.define(DATA_FINAL_RAGE_TICKS, 0);
         builder.define(DATA_FINAL_RAGE_START, 0L);
 
@@ -6032,12 +6059,27 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                         state -> state.getAnimatable().entityData.get(DATA_ABSOLUTE_COMMAND_START) >= 0
                                 ? state.setAndContinue(ABSOLUTE_COMMAND_ANIMATION) : PlayState.STOP
                 ) {
+                    private float partial;
+
+                    @Override
+                    public void process(software.bernie.geckolib.model.GeoModel<ShenronBossEntity> model,
+                                        software.bernie.geckolib.animation.AnimationState<ShenronBossEntity> state,
+                                        java.util.Map<String, software.bernie.geckolib.cache.object.GeoBone> bones,
+                                        java.util.Map<String, software.bernie.geckolib.animation.state.BoneSnapshot> snapshots,
+                                        double seekTime, boolean crashOnMissingBone) {
+                        partial = (float) state.getPartialTick();
+                        super.process(model, state, bones, snapshots, seekTime, crashOnMissingBone);
+                    }
+
                     @Override protected double adjustTick(double tick) {
+                        double local = super.adjustTick(tick);
+                        if (getAnimationState() == State.RUNNING && socketCast().ordinal() != 0)
+                            return socketCastAge(partial);
                         long start = entityData.get(DATA_ABSOLUTE_COMMAND_START);
                         if (start >= 0 && getAnimationState() == State.RUNNING)
                             return Math.clamp(level().getGameTime() - start + cinematicRenderPartial, 0,
                                     com.bich.shenron.combat.AbsoluteCommandRules.CAST_TICKS);
-                        return super.adjustTick(tick);
+                        return local;
                     }
                 }
                         .triggerableAnim(
@@ -6195,7 +6237,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         LivingEntity target = this.basicAttackTarget;
         if (!isValidCombatTarget(target)) return;
         float yaw = getYRot();
-        Vec3 origin = position().add(0, getBbHeight() * 0.54D, 0);
+        Vec3 origin = com.bich.shenron.combat.CastingSockets.shenron(this, "attack",
+                SLASH_DURATION - SLASH_HIT_TICK, com.bich.shenron.combat.CastingSockets.Socket.FIST).point();
         Vec3 toward = target.position().subtract(position());
         Vec3 facing = Vec3.directionFromRotation(0, yaw);
         boolean tactical = isPhase1() || usesTacticalController();
@@ -6228,6 +6271,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                 }
             }
         }
+        com.bich.shenron.combat.CastingDebug.trace(this, origin, contact, 0);
         VoidStrikePacket.send(this, origin, yaw, contact);
     }
 
@@ -7137,6 +7181,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         holdBasicAttackPosition();
         faceBasicAttackTarget();
         this.attackTicksRemaining--;
+        if (this.attackTicksRemaining == 0) endSocketCast();
         if (currentAttack == AttackType.ABYSS_STRIKE)
             ShenronPhase1ProjectileSystem.inheritedCastVisual(this, basicSlashVisualCastId,
                     STRIKE_DURATION - attackTicksRemaining, attackTicksRemaining == 0);

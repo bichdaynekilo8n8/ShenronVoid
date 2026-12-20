@@ -43,6 +43,7 @@ import java.util.UUID;
 public final class LindverDragonVolleySystem {
     public static final int SKILL_THREE_WEIGHT = 400;
     public static final int CHARGE_TICKS = 60;
+    static final int RELEASE_ANIMATION_START = 50;
     public static final int VOLLEY_COUNT = 6;
     public static final int BREATH_ZONE_TICKS = 100;
     private static final int ZONE_HIT_INTERVAL = 10;
@@ -85,8 +86,7 @@ public final class LindverDragonVolleySystem {
 
     /** Before lock: lead slightly, but after release all six vectors are fixed. */
     public static Vec3 computeDirection(LindverEntity boss, LivingEntity target) {
-        Vec3 from = new Vec3(boss.getX(),
-                boss.getY() + boss.getBbHeight() * 0.65D, boss.getZ());
+        Vec3 from = CastingSockets.lindver(boss, "dragon_release", CHARGE_TICKS - RELEASE_ANIMATION_START, CastingSockets.Socket.MOUTH).point();
         Vec3 motion = target.getDeltaMovement();
         Vec3 lead = new Vec3(motion.x * 2.0D, motion.y * 1.5D, motion.z * 2.0D);
         if (lead.lengthSqr() > 1.44D) lead = lead.normalize().scale(1.2D);
@@ -98,8 +98,11 @@ public final class LindverDragonVolleySystem {
     public static void emitCharge(ServerLevel level, LindverEntity boss, double elapsed) {
         int tick = (int) elapsed;
         if (tick != 1 && tick % 8 != 0) return;
+        boolean releasing = tick >= RELEASE_ANIMATION_START;
+        Vec3 mouth = CastingSockets.lindver(boss, releasing ? "dragon_release" : "dragon_charge",
+                releasing ? boss.earlyPoseAge(0) : boss.earlyPoseAge(0) % RELEASE_ANIMATION_START, CastingSockets.Socket.MOUTH).point();
         LindverDragonVolleyPacket.send(level, boss, boss.getPersistentData().getInt(VOLLEY_SEQUENCE) + 1,
-                Cue.CHARGE, tick, boss.position(), Vec3.ZERO, List.of());
+                Cue.CHARGE, tick, mouth, Vec3.ZERO, List.of());
     }
 
     /** Six projectiles are created in one invocation and one server tick. */
@@ -119,11 +122,8 @@ public final class LindverDragonVolleySystem {
             sideways = forward.cross(new Vec3(1.0D, 0.0D, 0.0D));
         sideways = sideways.normalize();
         Vec3 upward = sideways.cross(forward).normalize();
-        Vec3 origin = new Vec3(boss.getX(),
-                boss.getY() + boss.getBbHeight() * 0.65D, boss.getZ())
-                .add(forward.scale(Math.max(0.9D, boss.getBbWidth() * 0.65D)));
-
-        Vec3 chest = new Vec3(boss.getX(), boss.getY() + boss.getBbHeight() * 0.65D, boss.getZ());
+        Vec3 origin = CastingSockets.lindver(boss, "dragon_release", CHARGE_TICKS - RELEASE_ANIMATION_START, CastingSockets.Socket.MOUTH).point();
+        Vec3 chest = CastingSockets.lindver(boss, "dragon_release", CHARGE_TICKS - RELEASE_ANIMATION_START, CastingSockets.Socket.CHEST).point();
         ListTag orbs = new ListTag();
         for (int i = 0; i < VOLLEY_COUNT; i++) {
             double azimuth = boss.getRandom().nextDouble() * Math.PI * 2.0D;
@@ -137,8 +137,7 @@ public final class LindverDragonVolleySystem {
             Vec3 direction = forward.scale(cosAngle)
                     .add(sideways.scale(sinAngle * Math.cos(azimuth)))
                     .add(upward.scale(sinAngle * Math.sin(azimuth))).normalize();
-            Vec3 start = origin.add(sideways.scale((i - 2.5D) * 0.21D))
-                    .add(upward.scale(i % 2 == 0 ? 0.14D : -0.14D));
+            Vec3 start = origin;
             if (!LindverEarlySkillLifecycle.loaded(level, chest, start, ORB_COLLISION_RADIUS)) continue;
             HitResult muzzleWall = level.clip(new ClipContext(chest, start,
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
@@ -157,9 +156,10 @@ public final class LindverDragonVolleySystem {
             orb.putInt(VOLLEY, volleyId);
             orbs.add(orb);
         }
-        data.put(ORBS_KEY, orbs);
-        LindverCombatController.recordNativeRelease(boss,3);
         if (!orbs.isEmpty()) {
+            data.put(ORBS_KEY, orbs);
+            LindverCombatController.recordNativeRelease(boss,3);
+            CastingDebug.trace(boss, origin, origin.add(forward), ORB_COLLISION_RADIUS);
             // Use a real spawn point even with a wall against the caster.
             CompoundTag muzzle = orbs.getCompound(orbs.size() / 2);
             Vec3 point = new Vec3(muzzle.getDouble(X), muzzle.getDouble(Y), muzzle.getDouble(Z));
