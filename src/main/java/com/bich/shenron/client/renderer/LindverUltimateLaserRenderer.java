@@ -42,6 +42,30 @@ public final class LindverUltimateLaserRenderer {
         if (length <= 0) return;
         double time = age + partialTick;
         boolean fire = entity.getUltimateLaserPhase() == 2;
+        if (entity.isPhaseFiveUltimateShadow()) {
+            // The inherited beam uses the native locked aim and ray length at the same work step.
+            var raw = entity.getUltimateLaserDirection();
+            Vec3 locked = new Vec3(raw.x, raw.y, raw.z).normalize();
+            Vec3 start = fire ? feet.add(LindverUltimateLaserSystem.socketOffset(entity, locked, age + partialTick, true))
+                    : feet.add(origin);
+            Vec3 end = start.add((fire ? locked : forward).scale(length));
+            var key = new PhotonSkillVfx.Key(entity.getUUID(), entity.getUltimateLaserStart(), 0);
+            double radius = LindverUltimateLaserRules.RADIUS;
+            var asset = PhotonSkillVfx.Asset.LINDVER_BEAM;
+            var priority = PhotonSkillVfx.Priority.CUE;
+            if (fire) {
+                PhotonSkillVfx.beam(asset, key, start, end, radius, .88, time, priority);
+                PhotonSkillVfx.beam(PhotonSkillVfx.Asset.BEAM_CORE, key, start, end, radius * .34, .94, time, priority);
+                PhotonSkillVfx.surface(PhotonSkillVfx.Asset.LINDVER_CONTACT, key, end, locked.reverse(),
+                        radius * .77, radius * .77, .72, time, priority);
+            } else {
+                double charge = Math.clamp(time / LindverUltimateLaserRules.CHARGE_TICKS, 0, 1);
+                PhotonSkillVfx.model(PhotonSkillVfx.Asset.BEAM_CHARGE, key, start, forward,
+                        .18 + charge, .18 + charge, .18 + charge, .87, time, priority);
+                PhotonSkillVfx.beam(asset, key, start, end, radius, .25 + charge * .35, time, priority);
+            }
+            return;
+        }
         if (fire && LindverUltimateLaserRules.pulse(age)) {
             PhotonCombatVfx.play(PhotonCombatVfx.Cue.LINDVER_BEAM, entity.getUUID(),
                     entity.getUltimateLaserStart() + age, entity.getPosition(partialTick).add(origin), forward);

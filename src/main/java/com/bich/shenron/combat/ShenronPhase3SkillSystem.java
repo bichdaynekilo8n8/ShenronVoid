@@ -521,7 +521,11 @@ public final class ShenronPhase3SkillSystem {
         Vec3 from = CastingSockets.shenron(boss, "giant_arrow", age, CastingSockets.Socket.PALM_L).point();
         Vec3 heading = aim.subtract(from).normalize();
         if (heading.lengthSqr() < .5) return;
-        GiantArrowPacket.send(level, boss, 0, GiantArrowPacket.Cue.AIM, from, aim, heading, 0, null);
+        Vec3 limit = from.add(heading.scale(Math.min(GIANT_ARROW_RANGE, from.distanceTo(aim))));
+        var wall = level.clip(new ClipContext(from, limit, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
+        boolean blocked = wall.getType() == HitResult.Type.BLOCK;
+        GiantArrowPacket.send(level, boss, 0, GiantArrowPacket.Cue.AIM, from,
+                blocked ? wall.getLocation() : limit, heading, 0, blocked ? wall.getDirection() : null);
     }
 
     public static void launchGiantArrow(ShenronBossEntity boss, LivingEntity target) {
@@ -667,7 +671,10 @@ public final class ShenronPhase3SkillSystem {
                 LivingEntity recipient = attacker;
                 DamageSource reflectionSource = boss.damageSources().source(DamageTypes.MAGIC, boss);
                 if (ShenronCombatDamage.exactBudget(reflectionSource, () -> recipient.hurt(reflectionSource,
-                        safeFloat(reflected)))) returned = endpoint.subtract(strike.point());
+                        safeFloat(reflected)))) {
+                    returned = endpoint.subtract(strike.point());
+                    com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.confirmedTacticalHit(boss,"REFLECT_SHIELD",recipient);
+                }
             } finally {
                 reflectingDamage = false;
             }
@@ -872,8 +879,10 @@ public final class ShenronPhase3SkillSystem {
         hit.resolved = true;
         // This runs after the absorption write and before hurt can replenish absorption via a Totem.
         float removed = hit.before - hit.target.getAbsorptionAmount();
-        if (Float.isFinite(removed) && removed > 0.0F)
+        if (Float.isFinite(removed) && removed > 0.0F) {
             AbsorptionPunishPacket.send(level, boss, hit.bounds, removed);
+            com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.confirmedTacticalHit(boss,"ABSORPTION_PUNISH",hit.target);
+        }
     }
 
     @SubscribeEvent
@@ -1452,15 +1461,16 @@ public final class ShenronPhase3SkillSystem {
             }
             BlockHitResult wall = level.clip(new ClipContext(tip, next,
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
-            if (wall.getType() == HitResult.Type.BLOCK) {
-                tip = wall.getLocation();
-                face = wall.getDirection();
+            boolean blocked = wall.getType() == HitResult.Type.BLOCK;
+            Vec3 contact = giantArrowContact(level, boss, candidates, tip, blocked ? wall.getLocation() : next);
+            if (contact != null && (!blocked || tip.distanceToSqr(contact) < tip.distanceToSqr(wall.getLocation()))) {
+                tip = contact;
                 cue = GiantArrowPacket.Cue.IMPACT;
                 break;
             }
-            Vec3 contact = giantArrowContact(level, boss, candidates, tip, next);
-            if (contact != null) {
-                tip = contact;
+            if (blocked) {
+                tip = wall.getLocation();
+                face = wall.getDirection();
                 cue = GiantArrowPacket.Cue.IMPACT;
                 break;
             }

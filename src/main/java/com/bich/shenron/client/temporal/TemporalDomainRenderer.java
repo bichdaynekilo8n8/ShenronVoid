@@ -1,15 +1,13 @@
 package com.bich.shenron.client.temporal;
 
-import com.bich.shenron.client.renderer.CinematicRenderPipeline;
+import com.bich.shenron.client.renderer.PhotonSkillVfx;
 import com.bich.shenron.temporal.TemporalDomain;
 import com.bich.shenron.temporal.TemporalDomainClock;
 import com.bich.shenron.temporal.TemporalDominion;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -25,7 +23,10 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.bich.shenron.client.renderer.ShenronVfxGeometry.SILVER;
+import static com.bich.shenron.client.renderer.PhotonSkillVfx.Asset.*;
+import static com.bich.shenron.client.renderer.PhotonSkillVfx.Priority.*;
+import static com.bich.shenron.client.renderer.PhotonSkillVfx.*;
+
 
 /** Skill 30 uses the authoritative domain snapshots, plus a client-only closing animation. */
 @EventBusSubscriber(modid = "shenronvoid", value = Dist.CLIENT)
@@ -114,41 +115,40 @@ public final class TemporalDomainRenderer {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (!CinematicRenderPipeline.translucent(event) || SCENES.isEmpty()) return;
-        Minecraft game = Minecraft.getInstance();
-        if (level == null || game.level != level) return;
+        if (!frame(event) || level == null || level != Minecraft.getInstance().level) return;
         double now = level.getGameTime() + event.getPartialTick().getGameTimeDeltaPartialTick(false);
         Vec3 camera = event.getCamera().getPosition();
         VISIBLE.clear();
-        double r = TemporalDomainClock.RADIUS;
-        for (Scene scene : SCENES.values()) {
-            Vec3 origin = scene.origin;
-            if (horizontalDistance(camera, origin) > DRAW_DISTANCE) continue;
-            var bounds = new AABB(origin.x - r, level.getMinBuildHeight(), origin.z - r,
-                    origin.x + r, level.getMaxBuildHeight(), origin.z + r);
-            if (event.getFrustum().isVisible(bounds)) VISIBLE.add(scene);
-        }
-        if (VISIBLE.isEmpty()) return;
+        for (Scene scene : SCENES.values())
+            if (horizontalDistance(camera, scene.origin) < DRAW_DISTANCE) VISIBLE.add(scene);
         VISIBLE.sort(Comparator.comparingDouble(scene -> horizontalDistance(camera, scene.origin)));
-        var buffers = game.renderBuffers().bufferSource();
-        VertexConsumer out = buffers.getBuffer(SILVER);
-        var pose = event.getPoseStack();
-        for (int i = Math.min(MAX_VISIBLE, VISIBLE.size()) - 1; i >= 0; i--) {
+        for (int i = 0; i < Math.min(MAX_VISIBLE, VISIBLE.size()); i++) {
             Scene scene = VISIBLE.get(i);
             if (scene.footprint == null) scene.footprint = new TemporalDomainFootprint(level, scene.field);
-            scene.footprint.cull(event.getFrustum());
-            double time = Math.min(now, scene.closing);
-            double closing = scene.closing == Long.MAX_VALUE ? 0 : Math.clamp((now - scene.closing) / COLLAPSE_TICKS, 0, 1);
-            double charge = scene.field.charging() ? Math.clamp((time - scene.field.castStart()) / TemporalDomainClock.CAST, 0, 1) : 1;
-            double age = scene.field.charging() ? -1 : Math.clamp(time - scene.field.activeStart(), 0, TemporalDomainClock.DURATION);
-            Vec3 offset = scene.origin.subtract(camera);
-            pose.pushPose();
-            pose.translate(offset.x, offset.y, offset.z);
-            TemporalDomainMesh.draw(out, pose, scene.footprint, charge, age, closing, scene.seed,
-                    horizontalDistance(camera, scene.origin) < 165);
-            pose.popPose();
+            double t = Math.min(now, scene.closing);
+            double age = t - scene.field.castStart();
+            double fade = scene.closing == Long.MAX_VALUE ? 1 : 1 - (now - scene.closing) / COLLAPSE_TICKS;
+            double charge = scene.field.charging() ? Math.clamp(age / TemporalDomainClock.CAST, 0, 1) : 1;
+            com.bich.shenron.client.renderer.FractureLens.skill(scene.origin.add(0, 2, 0), 36, .28 * fade * charge, age, false);
+            var key = new PhotonSkillVfx.Key(scene.field.owner(), scene.field.castStart(), 0);
+            double radius = TemporalDomainClock.RADIUS;
+            if (!scene.footprint.clipped()) {
+                ground(DOMAIN_CLOCK, key, scene.origin.add(0, .052, 0), radius, radius, fade * .62, age, CUE);
+                model(DOMAIN_WALL, key, scene.origin, FORWARD, radius, 9 + charge * 14, radius, fade * .66, age, CUE);
+            } else {
+                var edges = scene.footprint.edges;
+                scene.footprint.cull(event.getFrustum());
+                for (int e = 0; e < edges.size(); e++) {
+                    var edge = edges.get(e);
+                    Vec3 a = scene.origin.add(edge.a().raised(.05)), b = scene.origin.add(edge.b().raised(.05));
+                    if (a.distanceToSqr(camera) > 108 * 108) continue;
+                    beam(BEAM_PLASMA, new PhotonSkillVfx.Key(key, 0, e), a, b, .09 + .07 * charge,
+                            fade * .78, age, CUE);
+                }
+                ground(DOMAIN_CLOCK, key, scene.origin.add(0, .06, 0), 4 + 13 * charge,
+                        4 + 13 * charge, fade * .65, age, BODY);
+            }
         }
-        buffers.endBatch(SILVER);
         VISIBLE.clear();
     }
 

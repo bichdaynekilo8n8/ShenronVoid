@@ -89,6 +89,10 @@ public final class ShenronMod {
         modEventBus.addListener(com.bich.shenron.combat.AbsorptionPunishPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.VoidStrikePacket::register);
         modEventBus.addListener(com.bich.shenron.combat.VoidBulletPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.InheritedSlashPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.InheritedHealVisual::register);
+        modEventBus.addListener(com.bich.shenron.combat.SkillMomentPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.ShenronLifecycleVfxPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.ThunderstormVisualPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.Phase5MirrorVisualPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.ShieldRestorationVisualPacket::register);

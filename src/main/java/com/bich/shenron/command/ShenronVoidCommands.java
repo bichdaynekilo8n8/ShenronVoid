@@ -26,7 +26,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.core.particles.ParticleTypes;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -583,7 +582,7 @@ public final class ShenronVoidCommands {
                 && player.level() instanceof ServerLevel level
                 && player.getPersistentData().getBoolean(DEBUG_HITBOX_TAG)
                 && (player.tickCount % 5) == 0) {
-            drawDebugHitbox(level, player);
+            drawDebugHitbox(player);
         }
     }
 
@@ -634,19 +633,14 @@ public final class ShenronVoidCommands {
         session.nextAttemptTime = level.getGameTime() + 20L;
     }
 
-    private static void drawDebugHitbox(ServerLevel level, ServerPlayer player) {
+    private static void drawDebugHitbox(ServerPlayer player) {
         Entity boss = resolveCombatBoss(player.createCommandSourceStack(), null);
         if (boss == null) return;
         AABB box = boss.getBoundingBox();
         LivingEntity target = boss instanceof ShenronBossEntity shenron ? shenron.getTarget()
                 : boss instanceof LindverEntity lindver ? lindver.getTarget() : null;
         if (target != null) box = target.getBoundingBox().inflate(0.35D);
-        double[] xs = {box.minX, box.maxX};
-        double[] ys = {box.minY, box.maxY};
-        double[] zs = {box.minZ, box.maxZ};
-        for (double x : xs) for (double y : ys) for (double z : zs)
-            level.sendParticles(ParticleTypes.END_ROD, x, y, z,
-                    1, 0.0D, 0.0D, 0.0D, 0.0D);
+        com.bich.shenron.combat.SkillMomentPacket.debugBounds(player, boss.getId(), box);
     }
 
     private static LivingEntity resolveLindverTarget(ServerLevel level, LindverEntity lindver) {

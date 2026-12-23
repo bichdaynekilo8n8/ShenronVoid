@@ -6,9 +6,6 @@ import com.bich.shenron.world.altar.ArenaResonanceProfile;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.particle.ThroatGrabOptions;
 import com.bich.shenron.world.altar.AltarEncounter;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -16,7 +13,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -68,6 +64,9 @@ public final class ShenronThrowCollisionHandler {
         victim.hasImpulse = true;
         victim.hurtMarked = true;
         victim.fallDistance = 0.0F;
+        Vec3 grip = victim.position().add(0, ThroatGrabPose.throatHeight(victim), 0);
+        SkillMomentPacket.instant(level, SkillMomentPacket.Kind.GRAB_THROW, victim.getId(),
+                grip, grip.add(impulse), victim.getBbWidth());
     }
 
     @SubscribeEvent
@@ -114,23 +113,8 @@ public final class ShenronThrowCollisionHandler {
             Vec3 contact = victim.position().add(0.0D,
                     ground ? .035 : victim.getBbHeight() * 0.35D, 0.0D);
             ArenaResonance.impact(boss, ArenaResonanceProfile.THROAT_GRAB, contact);
-            level.sendParticles(new ThroatGrabOptions(boss.getId(), victim.getId(),
-                            ground ? ThroatGrabOptions.GROUND_IMPACT : ThroatGrabOptions.IMPACT),
-                    contact.x, contact.y, contact.z,
-                    1, 0.0D, 0.0D, 0.0D, 0.0D);
-            BlockPos block = ground ? BlockPos.containing(contact.add(0, -.10, 0))
-                    : BlockPos.containing(contact.add(victim.getKnownMovement().multiply(1, 0, 1).normalize().scale(.4)));
-            BlockState debris = level.hasChunkAt(block) ? level.getBlockState(block) : net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
-            if (debris.isAir()) {
-                debris = level.getBlockState(victim.blockPosition().below());
-            }
-            if (!debris.isAir()) {
-                level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, debris),
-                        contact.x, contact.y, contact.z,
-                        12, 0.3D, 0.2D, 0.3D, 0.07D);
-            }
-            level.sendParticles(ParticleTypes.POOF, contact.x, contact.y, contact.z,
-                    8, 0.26D, 0.23D, 0.26D, 0.035D);
+            SkillMomentPacket.instant(level, SkillMomentPacket.Kind.GRAB_CRUSH, victim.getId(),
+                    ground ? contact.add(0, 1, 0) : contact.subtract(victim.getKnownMovement()), contact, .8F);
             level.playSound(null, contact.x, contact.y, contact.z,
                     SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 0.9F, 1.35F);
             victim.setDeltaMovement(Vec3.ZERO);

@@ -8,7 +8,6 @@ import com.bich.shenron.world.altar.AltarEncounter;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.registry.ModEntities;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -86,6 +85,7 @@ public final class ShenronPhase5LindverUltimateShadow {
         LindverCombatController.configureStandalone(shade);
         shade.setPhaseFiveShadow(true);
         shade.setPhaseFiveUltimateShadow(true);
+        shade.markPhantomAppearance();
         shade.setCustomNameVisible(false);
         CompoundTag data = shade.getPersistentData();
         data.putUUID(ShenronPhase5LindverShadow.OWNER, boss.getUUID());
@@ -130,10 +130,6 @@ public final class ShenronPhase5LindverUltimateShadow {
         }
         ArenaResonance.impact(boss, ArenaResonanceProfile.LINDVER_SHADOW_ULTIMATE, shade.position());
         if (boss.isFinalRage()) state.putBoolean(RAGE_RELEASED, true);
-        level.sendParticles(ParticleTypes.LARGE_SMOKE, shade.getX(), shade.getY() + 1, shade.getZ(),
-                32, .65D, 1.0D, .65D, .04D);
-        level.sendParticles(ParticleTypes.REVERSE_PORTAL, shade.getX(), shade.getY() + 1, shade.getZ(),
-                36, .7D, 1.0D, .7D, .06D);
         return true;
     }
 

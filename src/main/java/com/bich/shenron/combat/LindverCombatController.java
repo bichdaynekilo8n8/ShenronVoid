@@ -611,8 +611,14 @@ public final class LindverCombatController {
                 && (attacker != null || event.getSource().getDirectEntity() != null)
                 && lindver.getRandom().nextFloat() < 0.10F) {
             lindver.animateWingParry();
+            if (lindver.isPhaseFiveShadow()) {
+                Vec3 at = lindver.getBoundingBox().getCenter();
+                Vec3 from = event.getSource().getSourcePosition();
+                SkillMomentPacket.instant(level, SkillMomentPacket.Kind.SHIELD_CONTACT, lindver.getId(),
+                        from == null ? at : from, at, .62F);
+            }
             ArenaResonance.instant(lindver, ArenaResonanceProfile.LINDVER_WING_PARRY, lindver.position());
-            level.sendParticles(ParticleTypes.CRIT,
+            if (!lindver.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.CRIT,
                     lindver.getX(), lindver.getY() + lindver.getBbHeight() * 0.65D,
                     lindver.getZ(), 18, 0.95D, 0.8D, 0.95D, 0.08D);
             level.playSound(null, lindver.getX(), lindver.getY(), lindver.getZ(),
@@ -1821,11 +1827,13 @@ public final class LindverCombatController {
             data.putBoolean(ATTACK_HIT_RAGE_TAG, true);
         }
 
+        if (lindver.isPhaseFiveShadow()) SkillMomentPacket.instant(level, SkillMomentPacket.Kind.AFTERGLOW,
+                target.getId(), lindver.position(), contact, target.getBbWidth());
         double midY = contact.y;
-        level.sendParticles(ParticleTypes.SWEEP_ATTACK,
+        if (!lindver.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.SWEEP_ATTACK,
                 contact.x, midY, contact.z, combo ? 6 : 4,
                 0.4D, 0.42D, 0.4D, 0.02D);
-        level.sendParticles(ParticleTypes.CRIT,
+        if (!lindver.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.CRIT,
                 target.getX(), midY, target.getZ(), combo ? 13 : 8,
                 0.3D, 0.35D, 0.3D, 0.11D);
         level.playSound(null, target.getX(), target.getY(), target.getZ(),
@@ -1838,7 +1846,7 @@ public final class LindverCombatController {
             target.setDeltaMovement(motion.x * 0.6D,
                     Math.max(0.42D, motion.y), motion.z * 0.6D);
             target.hurtMarked = true;
-            level.sendParticles(ParticleTypes.CLOUD,
+            if (!lindver.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.CLOUD,
                     target.getX(), target.getY() + 0.25D, target.getZ(),
                     16, 0.35D, 0.14D, 0.35D, 0.08D);
         } else if (combo && stage == 4) {
@@ -1847,10 +1855,10 @@ public final class LindverCombatController {
             target.setDeltaMovement(motion.x * 0.3D,
                     Math.min(-0.85D, motion.y - 0.65D), motion.z * 0.3D);
             target.hurtMarked = true;
-            level.sendParticles(ParticleTypes.EXPLOSION,
+            if (!lindver.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.EXPLOSION,
                     target.getX(), target.getY() + 0.2D, target.getZ(),
                     3, 0.4D, 0.12D, 0.4D, 0.02D);
-            level.sendParticles(ParticleTypes.CLOUD,
+            if (!lindver.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.CLOUD,
                     target.getX(), target.getY() + 0.1D, target.getZ(),
                     32, 0.8D, 0.15D, 0.8D, 0.15D);
             level.playSound(null, target.getX(), target.getY(), target.getZ(),

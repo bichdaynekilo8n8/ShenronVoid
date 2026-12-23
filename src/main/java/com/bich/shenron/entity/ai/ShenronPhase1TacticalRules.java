@@ -78,10 +78,13 @@ public final class ShenronPhase1TacticalRules {
         if(c.healReady&&c.health<=.65&&combo==Combo.NONE){combo=Combo.SURVIVAL;expires=now+COMBO_TIMEOUT;comboStep=0;}
         if(combo==Combo.SURVIVAL){
             if(c.healReady&&c.distance>=SAFE_HEAL_RANGE){offer(Action.PHASE1_HEAL);return;}
-            if(now>=teleportReady&&comboStep==0){teleport=Teleport.ESCAPE;return;}
+            if(now>=teleportReady&&comboStep==0&&c.distance<=TELEPORT_RANGE){teleport=Teleport.ESCAPE;return;}
             if(!c.healReady){combo=Combo.NONE;comboStep=0;}
         }
-        if(combo==Combo.CHASE&&comboStep==1&&now>=teleportReady){teleport=Teleport.CHASE;return;}
+        if(combo==Combo.CHASE&&comboStep==1&&now>=teleportReady){
+            if(c.melee&&c.sight)comboStep=2;
+            else if(c.distance<=TELEPORT_RANGE){teleport=c.sight?Teleport.CHASE:Teleport.SIGHT;return;}
+        }
         if((!c.sight||c.distance>14)&&c.distance<=TELEPORT_RANGE&&now>=teleportReady){teleport=c.sight?Teleport.CHASE:Teleport.SIGHT;return;}
         if(!c.sight){state=State.APPROACH;return;}
         if(combo==Combo.NONE&&c.distance<5&&now>=pulseReady
@@ -103,9 +106,11 @@ public final class ShenronPhase1TacticalRules {
         int strike=now>=strikeReady&&c.distance<=RANGED_RANGE&&Math.abs(c.height)<12
                 ?30+(c.blocking?110:0)+(c.retreating?45:0)+(c.dodges>=2?45:0)+(Math.abs(c.lateralBias)>.45?25:0):0;
         int pulse=now>=pulseReady&&c.distance>=5&&c.distance<=RANGED_RANGE
-                ?45+(c.distance>=10?40:0)+(c.healing?85:0)+(c.still?25:0)+(c.retreating?35:0)+(c.shield<.3?20:0):0;
+                ?45+(c.distance>=10?40:0)+(Math.abs(c.height)>2?45:0)+(c.healing?85:0)
+                    +(c.still?25:0)+(c.retreating?35:0)+(c.shield<.3?20:0):0;
         if(previous==Action.ABYSS_STRIKE)strike=(int)(strike*.55);
         if(previous==Action.VOID_PULSE)pulse=(int)(pulse*.55);
+        if (followUp && slash > 0) slash += 35;
         // Context dominates; a small weighted choice among competitive candidates avoids a script.
         int best=Math.max(slash,Math.max(strike,pulse));
         if(best==0){state=State.APPROACH;return;}

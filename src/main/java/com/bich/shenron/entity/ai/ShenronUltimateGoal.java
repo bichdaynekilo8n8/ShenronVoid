@@ -5,10 +5,9 @@ import com.bich.shenron.world.altar.ArenaResonanceProfile;
 
 import com.bich.shenron.combat.ShenronCombatDamage;
 import com.bich.shenron.combat.ShenronStunHandler;
+import com.bich.shenron.combat.SkillMomentPacket;
 import com.bich.shenron.entity.ShenronBossEntity;
 
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -17,7 +16,6 @@ import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-import org.joml.Vector3f;
 
 import java.util.EnumSet;
 
@@ -29,21 +27,10 @@ public final class ShenronUltimateGoal extends Goal {
 
     public static final int CAST_DURATION_TICKS = 100;
 
-    private static final int IMPACT_TICK = 72;
+    public static final int IMPACT_TICK = 72;
     private static final int WARNING_INTERVAL = 6;
     private static final double NORMAL_RADIUS = 8.5D;
     private static final double RAGE_RADIUS = 9.5D;
-
-    private static final DustParticleOptions SILVER_WHITE =
-            new DustParticleOptions(
-                    new Vector3f(0.99F, 0.99F, 1.0F),
-                    1.35F
-            );
-    private static final DustParticleOptions SILVER_GRAY =
-            new DustParticleOptions(
-                    new Vector3f(0.66F, 0.74F, 0.83F),
-                    1.10F
-            );
 
     private final ShenronBossEntity boss;
 
@@ -140,7 +127,8 @@ public final class ShenronUltimateGoal extends Goal {
         boss.triggerAnim("attack_controller", "void_annihilation");
         boss.getNavigation().stop();
 
-        if (boss.level() instanceof ServerLevel level) {
+        if (boss.level() instanceof ServerLevel level && boss.isUltimateCasting()) {
+            sendWarning(level, 0);
             level.playSound(
                     null,
                     boss.getX(), boss.getY(), boss.getZ(),
@@ -183,11 +171,9 @@ public final class ShenronUltimateGoal extends Goal {
             boss.getLookControl().setLookAt(target, 35.0F, 35.0F);
         }
 
-        spawnChargeParticles(level);
-
         if (elapsedTicks < IMPACT_TICK
                 && elapsedTicks % WARNING_INTERVAL == 0) {
-            spawnWarningRing(level);
+            sendWarning(level, elapsedTicks);
         }
 
         if (!impactResolved && elapsedTicks >= IMPACT_TICK) {
@@ -202,6 +188,8 @@ public final class ShenronUltimateGoal extends Goal {
         if (elapsedTicks > 0 && elapsedTicks < CAST_DURATION_TICKS)
             boss.stopTriggeredAnim("attack_controller", null);
         ArenaResonance.finish(boss, ArenaResonanceProfile.PHASE_ONE_ULTIMATE, impactResolved, 0);
+        if (impactCenter != null && boss.level() instanceof ServerLevel level && boss.isUltimateCasting())
+            sendWarning(level, -1);
         boss.finishVoidUltimate();
         castPhase = -1;
         target = null;
@@ -210,81 +198,19 @@ public final class ShenronUltimateGoal extends Goal {
         impactResolved = false;
     }
 
-    private void spawnChargeParticles(ServerLevel level) {
-        int intensity = elapsedTicks < 48 ? 8 : 16;
-
-        level.sendParticles(
-                SILVER_WHITE,
-                boss.getX(), boss.getY() + 1.2D, boss.getZ(),
-                intensity,
-                1.0D, 1.3D, 1.0D,
-                0.025D
-        );
-
-        if (elapsedTicks % 3 == 0) {
-            level.sendParticles(
-                    ParticleTypes.END_ROD,
-                    boss.getX(), boss.getY() + 1.2D, boss.getZ(),
-                    intensity / 2,
-                    0.9D, 1.1D, 0.9D,
-                    0.08D
-            );
-        }
-    }
-
-    private void spawnWarningRing(ServerLevel level) {
-        double radius = boss.isVoidRage() ? RAGE_RADIUS : NORMAL_RADIUS;
-        int points = 20;
-
-        for (int i = 0; i < points; i++) {
-            double angle = Math.PI * 2.0D * i / points;
-            double x = impactCenter.x + Math.cos(angle) * radius;
-            double z = impactCenter.z + Math.sin(angle) * radius;
-
-            level.sendParticles(
-                    (i & 1) == 0 ? SILVER_WHITE : SILVER_GRAY,
-                    x, impactCenter.y + 0.15D, z,
-                    1,
-                    0.0D, 0.02D, 0.0D,
-                    0.0D
-            );
-        }
-
-        level.sendParticles(
-                SILVER_GRAY,
-                impactCenter.x, impactCenter.y + 0.2D, impactCenter.z,
-                18,
-                radius * 0.45D, 0.05D, radius * 0.45D,
-                0.0D
-        );
+    private void sendWarning(ServerLevel level, int step) {
+        float radius = (float) (boss.isVoidRage() ? RAGE_RADIUS : NORMAL_RADIUS);
+        SkillMomentPacket.send(level, SkillMomentPacket.Kind.ULTIMATE_WARN, boss.getId(), boss.socketCastId(),
+                step, impactCenter, impactCenter, radius);
     }
 
     private void performImpact(ServerLevel level) {
         double radius = boss.isVoidRage() ? RAGE_RADIUS : NORMAL_RADIUS;
         float damageMultiplier = boss.isVoidRage() ? 1.75F : 1.55F;
 
-        level.sendParticles(
-                SILVER_WHITE,
-                impactCenter.x, impactCenter.y + 0.8D, impactCenter.z,
-                240,
-                radius * 0.65D, 2.2D, radius * 0.65D,
-                0.12D
-        );
-        level.sendParticles(
-                ParticleTypes.END_ROD,
-                impactCenter.x, impactCenter.y + 0.8D, impactCenter.z,
-                160,
-                radius * 0.55D, 2.0D, radius * 0.55D,
-                0.16D
-        );
-        level.sendParticles(
-                ParticleTypes.CLOUD,
-                impactCenter.x, impactCenter.y + 0.8D, impactCenter.z,
-                2,
-                1.0D, 0.5D, 1.0D,
-                0.0D
-        );
-
+        sendWarning(level, -1);
+        SkillMomentPacket.instant(level, SkillMomentPacket.Kind.ULTIMATE_IMPACT,
+                boss.getId(), impactCenter, impactCenter, (float) radius);
         level.playSound(
                 null,
                 impactCenter.x, impactCenter.y, impactCenter.z,

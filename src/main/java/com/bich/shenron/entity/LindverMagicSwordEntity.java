@@ -193,21 +193,21 @@ public final class LindverMagicSwordEntity extends Entity implements GeoEntity {
             if (hit) {
                 LindverSwordStormSystem.onSwordHit(caster, castNumber);
                 Vec3 impact = target.getBoundingBox().getCenter();
-                level.sendParticles(ParticleTypes.ENCHANTED_HIT, impact.x, impact.y, impact.z,
+                if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.ENCHANTED_HIT, impact.x, impact.y, impact.z,
                         20, 0.35D, 0.45D, 0.35D, 0.12D);
-                level.sendParticles(ParticleTypes.CRIT, impact.x, impact.y, impact.z,
+                if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.CRIT, impact.x, impact.y, impact.z,
                         7, 0.28D, 0.35D, 0.28D, 0.04D);
             }
         }
         if (flightTicks % 2 == 0) {
         Vec3 trail = from.lerp(to, 0.5D);
-        level.sendParticles(ParticleTypes.END_ROD, trail.x, trail.y, trail.z,
+        if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.END_ROD, trail.x, trail.y, trail.z,
                 5, 0.12D, 0.12D, 0.12D, 0.015D);
-        level.sendParticles(ParticleTypes.REVERSE_PORTAL, trail.x, trail.y, trail.z,
+        if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.REVERSE_PORTAL, trail.x, trail.y, trail.z,
                 3, 0.16D, 0.16D, 0.16D, 0.01D);
         }
         if (wall.getType() != HitResult.Type.MISS) {
-            level.sendParticles(ParticleTypes.ENCHANTED_HIT, to.x, to.y, to.z,
+            if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.ENCHANTED_HIT, to.x, to.y, to.z,
                     11, 0.22D, 0.22D, 0.22D, 0.06D);
             level.playSound(null, to.x, to.y, to.z, SoundEvents.AMETHYST_BLOCK_HIT,
                     SoundSource.HOSTILE, 0.7F, 1.12F);

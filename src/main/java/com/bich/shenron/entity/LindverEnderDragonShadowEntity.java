@@ -52,6 +52,8 @@ public final class LindverEnderDragonShadowEntity extends Entity implements com.
     private static final double BREAK_HORIZONTAL = 2.6D;
     private static final double BREAK_VERTICAL = 2.1D;
     private static final int MAX_BLOCKS_PER_TICK = 256;
+    private static final EntityDataAccessor<Boolean> INHERITED = SynchedEntityData.defineId(
+            LindverEnderDragonShadowEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Long> LAUNCH_TIME = SynchedEntityData.defineId(
             LindverEnderDragonShadowEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Long> DISSOLVE_TIME = SynchedEntityData.defineId(
@@ -87,6 +89,7 @@ public final class LindverEnderDragonShadowEntity extends Entity implements com.
         LindverEnderDragonShadowEntity shadow = ModEntities.LINDVER_ENDER_DRAGON_SHADOW.get().create(level);
         if (shadow == null) return null;
         shadow.caster = owner;
+        shadow.entityData.set(INHERITED, owner.isPhaseFiveShadow());
         shadow.flight = new LindverDragonShadowFlight(point(origin), point(forward));
         shadow.entityData.set(LAUNCH_TIME, com.bich.shenron.temporal.TemporalEntityTime.time(shadow));
         shadow.moveTo(origin.x, origin.y, origin.z,
@@ -107,8 +110,11 @@ public final class LindverEnderDragonShadowEntity extends Entity implements com.
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(DATA_TEMPORAL_OFFSET,0L);
         builder.define(LAUNCH_TIME, 0L);
+        builder.define(INHERITED, false);
         builder.define(DISSOLVE_TIME, -1L);
     }
+
+    public boolean isInherited() { return entityData.get(INHERITED); }
 
     public boolean isDissolving() { return entityData.get(DISSOLVE_TIME) >= 0L; }
     public boolean isOwnedBy(LindverEntity owner) { return caster == owner; }
@@ -156,7 +162,7 @@ public final class LindverEnderDragonShadowEntity extends Entity implements com.
                         getZ() + (lerpZ - getZ()) / lerpSteps);
                 --lerpSteps;
             }
-            emitClientParticles();
+            if (!isInherited()) emitClientParticles();
             return;
         }
         if (!(level() instanceof ServerLevel server)) return;
@@ -235,7 +241,7 @@ public final class LindverEnderDragonShadowEntity extends Entity implements com.
                 LindverRageSystem.onSkillHit(caster);
             }
             Vec3 hit = victim.getBoundingBox().getCenter();
-            level.sendParticles(ParticleTypes.DRAGON_BREATH,
+            if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.DRAGON_BREATH,
                     hit.x, hit.y, hit.z, 12, 0.6D, 0.6D, 0.6D, 0.06D);
         }
     }

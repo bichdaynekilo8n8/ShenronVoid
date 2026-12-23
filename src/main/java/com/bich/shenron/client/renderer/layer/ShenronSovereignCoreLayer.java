@@ -58,7 +58,8 @@ public final class ShenronSovereignCoreLayer extends GeoRenderLayer<ShenronBossE
         deferred.enqueue(stack, pose -> {
             if(boss.isPhase5()&&(boss.isDeathCharging()||boss.isDeathCinematic()))
                 com.bich.shenron.client.renderer.ShenronSovereignDeathRenderer.core(pose,buffers,boss,partial);
-            else ShenronSovereignRenderer.core(pose,buffers,time,ritual);
+            else if (!com.bich.shenron.client.renderer.ShenronFinalRageAuraRenderer.core(pose, boss, partial))
+                ShenronSovereignRenderer.core(pose,buffers,time,ritual);
         });
         stack.popPose();
     }

@@ -1,27 +1,25 @@
 package com.bich.shenron.client.renderer;
 
+import static com.bich.shenron.client.renderer.PhotonSkillVfx.*;
+import static com.bich.shenron.client.renderer.PhotonSkillVfx.Asset.*;
+import static com.bich.shenron.client.renderer.PhotonSkillVfx.Priority.*;
+
 import com.bich.shenron.ShenronMod;
-import com.bich.shenron.client.animation.Sandstorm_Animation;
 import com.bich.shenron.combat.AbyssVortexRules;
 import com.bich.shenron.entity.ShenronAbyssVortexEntity;
-import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
-import org.joml.Matrix4f;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /** Skill 35: giant ground-anchored 3D funnel, rotating ribbons and harmless lightning. */
 public final class AbyssVortexRenderer extends EntityRenderer<ShenronAbyssVortexEntity> {
     private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
             ShenronMod.MODID, "textures/entity/sandstorm_silver.png");
-    private static final int FULL_BRIGHT = 0xF000F0;
-    private static final int HEIGHT_STEPS = 48;
     private static final float HEIGHT = (float) AbyssVortexRules.HEIGHT;
 
     public AbyssVortexRenderer(EntityRendererProvider.Context context) { super(context); }
@@ -30,139 +28,36 @@ public final class AbyssVortexRenderer extends EntityRenderer<ShenronAbyssVortex
     public boolean shouldRender(ShenronAbyssVortexEntity tornado, Frustum frustum,
                                 double cameraX, double cameraY, double cameraZ) {
         double distanceSqr = tornado.distanceToSqr(cameraX, cameraY, cameraZ);
-        // The ribbon is taller/wider than the visual entity's small hitbox.
+        double radius = AbyssVortexRules.coreRadius(HEIGHT) * 1.05;
+        Vec3 at = tornado.position();
         return tornado.shouldRenderAtSqrDistance(distanceSqr)
-                && frustum.isVisible(tornado.getBoundingBox().inflate(30D, 4D, 30D));
+                && frustum.isVisible(new AABB(at.subtract(radius, .05, radius), at.add(radius, HEIGHT, radius)));
     }
 
     @Override
-    public void render(ShenronAbyssVortexEntity tornado, float yaw, float partialTick,
-                       PoseStack poseStack, MultiBufferSource buffers, int light) {
-        float age = (float)tornado.age(partialTick);
-        float visible = (float)tornado.visibility(partialTick);
-        if (visible <= 0.0F || ShaderPackState.shadowPass()) return;
-        poseStack.pushPose();
-        double renderX = net.minecraft.util.Mth.lerp(partialTick, tornado.xOld, tornado.getX());
-        double renderZ = net.minecraft.util.Mth.lerp(partialTick, tornado.zOld, tornado.getZ());
-        double renderY = net.minecraft.util.Mth.lerp(partialTick, tornado.yOld, tornado.getY());
-        double floor = ShenronAbyssVortexEntity.ground(tornado.level(), renderX, renderZ);
-        if (Double.isFinite(floor)) poseStack.translate(0, floor - renderY, 0);
-        int steps = CinematicMaterials.reduced() || tornado.distanceToSqr(entityRenderDispatcher.camera.getPosition()) > 96D * 96D
-                ? 24 : HEIGHT_STEPS;
-        VertexConsumer consumer = buffers.getBuffer(CinematicMaterials.VORTEX);
-        Matrix4f position = poseStack.last().pose();
-        for (int strand = 0; strand < 4; strand++) {
-            double base = Sandstorm_Animation.rotation(age, strand);
-            float rise = Sandstorm_Animation.rise(age, strand);
-            int alpha = Math.round(164.0F * visible * (strand % 2 == 0 ? 1.0F : 0.85F));
-            for (int i = 0; i < steps; i++) {
-                float h0 = i / (float) steps;
-                float h1 = (i + 1) / (float) steps;
-                drawRibbon(consumer, position, base, h0, h1, visible, rise, strand, alpha, false, light);
-            }
+    public void render(ShenronAbyssVortexEntity vortex, float yaw, float partial, PoseStack pose,
+                       MultiBufferSource buffers, int light) {
+        double age = vortex.age(partial);
+        double scale = AbyssVortexRules.envelope(age, AbyssVortexRules.DURATION - age);
+        Vec3 at = vortex.getPosition(partial);
+        double radius = AbyssVortexRules.coreRadius(HEIGHT) * scale;
+        model(VORTEX_CORE, vortex.getUUID(), at, FORWARD, radius, HEIGHT * scale, radius, .92 * scale, age, BODY);
+        model(VORTEX_PLASMA, vortex.getUUID(), at, Vec3.directionFromRotation(0, (float) (age * 4)),
+                radius * 1.04, HEIGHT * scale, radius * 1.04, .7 * scale, age, BODY);
+        for (int lane = 0; lane < 3; lane++) {
+            double work = ((age + lane * 11) % 33) / 33;
+            double height = HEIGHT * work;
+            double reach = AbyssVortexRules.coreRadius(height) + (1 - work) * 10;
+            double angle = age * .22 + lane * 2.094;
+            Vec3 fragment = at.add(Math.cos(angle) * reach * scale, height * scale, Math.sin(angle) * reach * scale);
+            double fade = Math.sin(Math.PI * work) * scale;
+            model(VORTEX_FRAGMENTS, new Key(vortex.getUUID(), 0, lane), fragment,
+                    Vec3.directionFromRotation((float) (angle * 8), (float) (angle * 50)),
+                    .75, .58, .7, fade, age, DECORATION);
         }
-        // The opposing strands give the wider funnel a dark hollow eye.
-        for (int strand = 0; strand < (CinematicMaterials.layered() ? 2 : 1); strand++) {
-            double base = -Sandstorm_Animation.rotation(age * 0.71F, strand);
-            float rise = Sandstorm_Animation.rise(age, strand + 4);
-            int alpha = Math.round(94.0F * visible);
-            for (int i = 0; i < steps; i++) {
-                float h0 = i / (float) steps;
-                float h1 = (i + 1) / (float) steps;
-                drawRibbon(consumer, position, base, h0, h1, visible, rise, strand, alpha, true, light);
-            }
-        }
-        // The ground sigil marks the actual hazardous column.
-        VertexConsumer runes = buffers.getBuffer(CinematicMaterials.VORTEX_RUNE);
-        rune(runes, position, 3.15F * visible, 0.11F, age * 0.052F,
-                Math.round(118.0F * visible));
-        // A faint outer sigil communicates the 40-block pull boundary.
-        rune(runes, position, 40F, .04F, age * .003F, Math.round(16F * visible));
-        if (((int)age % 70) < 4 && !CinematicMaterials.reduced() && !CovenantClientConfig.REALITY_REDUCED_FLASH.get())
-            lightning(buffers.getBuffer(RenderType.lightning()), position, age, visible * .48F);
-        poseStack.popPose();
-        super.render(tornado, yaw, partialTick, poseStack, buffers, light);
+        FractureLens.skill(at.add(0, HEIGHT * scale * .42, 0), radius, .53 * scale, age, true);
+        super.render(vortex, yaw, partial, pose, buffers, light);
     }
 
-    private static void drawRibbon(VertexConsumer consumer, Matrix4f pose,
-                                   double rotation, float h0, float h1,
-                                   float visible, float rise, int strand, int alpha,
-                                   boolean inner, int light) {
-        double twist = inner ? -Math.PI * 5.1D : Math.PI * 7.3D;
-        double theta0 = rotation + h0 * twist + Math.sin(h0 * 9.0D + strand) * 0.14D;
-        double theta1 = rotation + h1 * twist + Math.sin(h1 * 9.0D + strand) * 0.14D;
-        float r0 = (inner ? .7F + 2F * h0 : (float)AbyssVortexRules.coreRadius(h0 * HEIGHT) - (.65F + .7F * h0)) * visible;
-        float r1 = (inner ? .7F + 2F * h1 : (float)AbyssVortexRules.coreRadius(h1 * HEIGHT) - (.65F + .7F * h1)) * visible;
-        float y0 = (h0 * HEIGHT + (float)Math.sin(h0 * Math.PI) * rise) * visible;
-        float y1 = (h1 * HEIGHT + (float)Math.sin(h1 * Math.PI) * rise) * visible;
-        float width0 = (inner ? 0.19F + 0.12F * h0 : .65F + .7F * h0) * visible;
-        float width1 = (inner ? 0.19F + 0.12F * h1 : .65F + .7F * h1) * visible;
-        float x00 = (float) (Math.cos(theta0) * (r0 - width0));
-        float z00 = (float) (Math.sin(theta0) * (r0 - width0));
-        float x01 = (float) (Math.cos(theta0) * (r0 + width0));
-        float z01 = (float) (Math.sin(theta0) * (r0 + width0));
-        float x10 = (float) (Math.cos(theta1) * (r1 - width1));
-        float z10 = (float) (Math.sin(theta1) * (r1 - width1));
-        float x11 = (float) (Math.cos(theta1) * (r1 + width1));
-        float z11 = (float) (Math.sin(theta1) * (r1 + width1));
-        float u0 = (strand & 1) * 0.5F;
-        float u1 = u0 + 0.5F;
-        float v0 = (strand >> 1) * 0.5F + h0 * 0.5F;
-        float v1 = (strand >> 1) * 0.5F + h1 * 0.5F;
-        vertex(consumer, pose, x00, y0, z00, u0, v0, alpha, inner, light);
-        vertex(consumer, pose, x10, y1, z10, u0, v1, alpha, inner, light);
-        vertex(consumer, pose, x11, y1, z11, u1, v1, alpha, inner, light);
-        vertex(consumer, pose, x01, y0, z01, u1, v0, alpha, inner, light);
-    }
-
-    private static void rune(VertexConsumer consumer, Matrix4f pose,
-                             float size, float y, float angle, int alpha) {
-        if (size <= 0.01F || alpha <= 0) return;
-        float c = (float) Math.cos(angle);
-        float s = (float) Math.sin(angle);
-        float ax = (-c + s) * size, az = (-s - c) * size;
-        float bx = (-c - s) * size, bz = (-s + c) * size;
-        float cx = (c - s) * size, cz = (s + c) * size;
-        float dx = (c + s) * size, dz = (s - c) * size;
-        vertex(consumer, pose, ax, y, az, 0, 0, alpha, false, FULL_BRIGHT);
-        vertex(consumer, pose, bx, y, bz, 0, 1, alpha, false, FULL_BRIGHT);
-        vertex(consumer, pose, cx, y, cz, 1, 1, alpha, false, FULL_BRIGHT);
-        vertex(consumer, pose, dx, y, dz, 1, 0, alpha, false, FULL_BRIGHT);
-    }
-
-    private static void vertex(VertexConsumer consumer, Matrix4f pose,
-                               float x, float y, float z, float u, float v,
-                               int alpha, boolean inner, int light) {
-        consumer.addVertex(pose, x, y, z)
-                .setColor(inner ? 34 : 149, inner ? 29 : 159,
-                        inner ? 53 : 185, alpha)
-                .setUv(u, v)
-                .setOverlay(OverlayTexture.NO_OVERLAY)
-                .setLight(light)
-                .setNormal(0.0F, 1.0F, 0.0F);
-    }
-
-    private static void lightning(VertexConsumer out, Matrix4f pose, float age, float visible) {
-        int seed = (int)age / 70;
-        for (int branch = 0; branch < 2; branch++) {
-            float oldX = 0, oldY = HEIGHT * visible, oldZ = 0;
-            for (int i = 1; i <= 12; i++) {
-                float y = (1F - i / 12F) * HEIGHT * visible;
-                double a = seed * 2.399D + i * 1.7D + branch * Math.PI;
-                float r = (1 + i * .25F) * visible;
-                float x = (float)Math.cos(a) * r, z = (float)Math.sin(a) * r;
-                for (int plane = 0; plane < 2; plane++) {
-                    float w = .07F * visible, wx = plane == 0 ? w : 0, wz = plane == 1 ? w : 0;
-                    out.addVertex(pose, oldX-wx, oldY, oldZ-wz).setColor(185, 209, 255, 200);
-                    out.addVertex(pose, x-wx, y, z-wz).setColor(185, 209, 255, 200);
-                    out.addVertex(pose, x+wx, y, z+wz).setColor(235, 245, 255, 230);
-                    out.addVertex(pose, oldX+wx, oldY, oldZ+wz).setColor(235, 245, 255, 230);
-                }
-                oldX=x; oldY=y; oldZ=z;
-            }
-        }
-    }
-
-    @Override
-    public ResourceLocation getTextureLocation(ShenronAbyssVortexEntity tornado) { return TEXTURE; }
+    @Override public ResourceLocation getTextureLocation(ShenronAbyssVortexEntity entity) { return TEXTURE; }
 }

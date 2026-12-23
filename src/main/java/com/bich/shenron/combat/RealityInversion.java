@@ -3,7 +3,6 @@ package com.bich.shenron.combat;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.*;
 import net.minecraft.core.Holder;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.*;
 import net.minecraft.server.level.*;
 import net.minecraft.world.damagesource.*;
@@ -144,11 +143,17 @@ public final class RealityInversion {
     private static double finite(double v){return Double.isFinite(v)?v:0;}
     public static void healAttack(LivingEntity target,float amount){
         if(!target.isAlive()||!Float.isFinite(amount)||amount<=0)return;
+        float before = target.getHealth();
         bypass(()->{
             if (target instanceof ShenronBossEntity boss) boss.healFromDesignedMechanic(amount);
             else target.heal(amount);
             return null;
         });
+        if (target.getHealth() > before && target.level() instanceof ServerLevel level) {
+            Vec3 center = target.getBoundingBox().getCenter();
+            SkillMomentPacket.instant(level, SkillMomentPacket.Kind.ATTACK_HEALED, target.getId(),
+                    center, center, target.getBbWidth());
+        }
     }
     public static DamageSource reversedHealing(LivingEntity e){return new DamageSource(e.level().registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.DAMAGE_TYPE).getHolderOrThrow(DAMAGE));}
     @SubscribeEvent(priority=EventPriority.HIGHEST)public static void attack(AttackEntityEvent e){
@@ -164,7 +169,14 @@ public final class RealityInversion {
         bypass(()->{
             // Use the ordinary damage pipeline so invulnerability and other mods still work.
             LivingEntity victim=e.getEntity();
-            victim.hurt(reversedHealing(victim),amount);
+            float before = victim.getHealth() + victim.getAbsorptionAmount();
+            if (victim.hurt(reversedHealing(victim),amount)
+                    && victim.getHealth() + victim.getAbsorptionAmount() < before
+                    && victim.level() instanceof ServerLevel level) {
+                Vec3 center = victim.getBoundingBox().getCenter();
+                SkillMomentPacket.instant(level, SkillMomentPacket.Kind.HEAL_DAMAGED, victim.getId(),
+                        center, center, victim.getBbWidth());
+            }
             return null;
         });
     }
@@ -254,7 +266,7 @@ public final class RealityInversion {
                 // Entity position is already synced by vanilla. Send at most
                 // one heartbeat per 40 world ticks, or after a 2-block move.
                 if(positionNeedsSync(server,moved,now))broadcast(server,moved,true);
-                if(now%4==0)server.sendParticles(ParticleTypes.REVERSE_PORTAL,b.getX(),b.getY()+1,b.getZ(),12,2,2,2,.1);
+
                 for(Entity subject:server.getEntities(b,b.getBoundingBox().inflate(18),v->!(v instanceof LivingEntity)&&affected(v))){
                     if(!subject.getPersistentData().getBoolean(TURN)){
                         subject.setDeltaMovement(subject.getDeltaMovement().scale(-1));subject.hasImpulse=true;subject.getPersistentData().putBoolean(TURN,true);

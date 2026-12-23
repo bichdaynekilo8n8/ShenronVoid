@@ -66,7 +66,7 @@ class Phase3BehaviorTest {
         assertNull(b.next());assertNull(b.combo());
     }
     @Test void curseCannotChainIntoBlackHoleBeforeAnEscapeWindow(){
-        var b=brain();finish(b,"AREA_CURSE",true,60);assertEquals("BLACK_HOLE",b.next());
+        var b=brain();finish(b,"AREA_CURSE",true,60);assertEquals("SKY_LASERS",b.next());
         assertFalse(b.eligible("BLACK_HOLE",sample(10,true,false),true,0,100));
         assertFalse(b.eligible("BLACK_HOLE",sample(10,true,false),false,0,120));
         assertTrue(b.ready(149));

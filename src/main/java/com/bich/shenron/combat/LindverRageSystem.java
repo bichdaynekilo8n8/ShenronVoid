@@ -90,7 +90,7 @@ public final class LindverRageSystem {
     public static void onLindverTick(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof LindverEntity lindver)
                 || !(lindver.level() instanceof ServerLevel level)
-                || !lindver.isAlive() || getRage(lindver) < RAGE_LIMIT
+                || !lindver.isAlive() || lindver.isPhaseFiveShadow() || getRage(lindver) < RAGE_LIMIT
                 || lindver.tickCount % 3 != 0) return;
 
         double y = lindver.getY() + lindver.getBbHeight() * 0.54D;

@@ -149,9 +149,9 @@ public final class LindverEnderDragonShadowSystem {
                 LindverCombatController.recordNativeRelease(caster,13);
                 data.putLong(DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(caster) + LindverEnderDragonShadowEntity.MAX_LIFETIME);
                 Vec3 release = shadow.position();
-                level.sendParticles(ParticleTypes.DRAGON_BREATH,
+                if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.DRAGON_BREATH,
                         release.x, release.y, release.z, 64, 2.8D, 2.2D, 2.8D, 0.12D);
-                level.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.REVERSE_PORTAL,
                         release.x, release.y, release.z, 40, 2.5D, 1.9D, 2.5D, 0.16D);
                 level.playSound(null, shadow.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL,
                         SoundSource.HOSTILE, 1.8F, 0.72F);
@@ -170,12 +170,12 @@ public final class LindverEnderDragonShadowSystem {
         double radius = 3.0D - progress * 2.35D;
         for (int i = 0; i < 6; i++) {
             double angle = elapsed * 0.34D + i * Math.PI / 3.0D;
-            level.sendParticles((i & 1) == 0 ? SHADOW_VIOLET : CORE_VIOLET,
+            if (!caster.isPhaseFiveShadow()) level.sendParticles((i & 1) == 0 ? SHADOW_VIOLET : CORE_VIOLET,
                     caster.getX() + Math.cos(angle) * radius,
                     centerY + Math.sin(angle * 2.0D) * (1.05D - progress * 0.45D),
                     caster.getZ() + Math.sin(angle) * radius, 1, 0.05D, 0.05D, 0.05D, 0.0D);
         }
-        level.sendParticles(ParticleTypes.REVERSE_PORTAL, caster.getX(), centerY, caster.getZ(),
+        if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.REVERSE_PORTAL, caster.getX(), centerY, caster.getZ(),
                 6, radius * 0.5D, 0.7D, radius * 0.5D, 0.025D);
     }
 

@@ -4,8 +4,7 @@ import com.bich.shenron.world.altar.ArenaResonance;
 import com.bich.shenron.world.altar.ArenaResonanceProfile;
 
 import com.bich.shenron.entity.ShenronBossEntity;
-import com.bich.shenron.particle.AbyssSlashOptions;
-import com.bich.shenron.registry.ModParticles;
+import com.bich.shenron.world.altar.AltarEncounter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -19,6 +18,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -32,9 +32,21 @@ import java.util.UUID;
 public final class ShenronPhase1ProjectileSystem {
     private static final java.util.Map<ShenronBossEntity, ShenronPhase1ProjectileSystem> ACTIVE = new java.util.WeakHashMap<>();
 
+    private static final Set<ShenronBossEntity> POSE_UPDATES =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    public static void queueSlashPose(ShenronBossEntity boss) {
+        POSE_UPDATES.add(boss);
+    }
+
     @net.neoforged.bus.api.SubscribeEvent
     public static void worldTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post event) {
         if (!(event.getLevel() instanceof ServerLevel)) return;
+        for (var owner : List.copyOf(POSE_UPDATES)) {
+            if (owner.level() != event.getLevel()) continue;
+            POSE_UPDATES.remove(owner);
+            if (!owner.isRemoved()) owner.syncInheritedSlashPose();
+        }
         for (var entry : java.util.List.copyOf(ACTIVE.entrySet())) {
             ShenronBossEntity owner = entry.getKey();
             if (owner.level() != event.getLevel()) continue;
@@ -48,6 +60,7 @@ public final class ShenronPhase1ProjectileSystem {
     @net.neoforged.bus.api.SubscribeEvent
     public static void ownerLeft(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent event) {
         if (event.getEntity() instanceof ShenronBossEntity owner && !event.getLevel().isClientSide) {
+            POSE_UPDATES.remove(owner);
             var system = ACTIVE.remove(owner);
             if (system != null) system.clear(owner);
         }
@@ -96,9 +109,10 @@ public final class ShenronPhase1ProjectileSystem {
         private final Vec3 velocity;
         private final boolean slash;
         private final float roll;
-        private boolean inherited;
+        private final InheritedSlashCut.Axes cut;
         private int ownerId, visualId, phase;
-        private long lastBulletSync;
+        private boolean resolvingSlashDamage;
+        private long lastVisualSync = Long.MIN_VALUE;
         private final Set<UUID> hitEntities = new HashSet<>();
         private int ticksLeft = MAX_FLIGHT_TICKS;
 
@@ -107,13 +121,15 @@ public final class ShenronPhase1ProjectileSystem {
             this.velocity = velocity;
             this.slash = slash;
             this.roll = roll;
+            this.cut = slash ? InheritedSlashCut.Axes.of(velocity, roll) : null;
         }
     }
 
     public void clear(ShenronBossEntity owner) {
         if (owner.level() instanceof ServerLevel level) {
-            for (Shot shot : shots)
-                if (!shot.slash) emitBullet(level, shot, shot.position, shot.position, VoidBulletPacket.Stage.END, null);
+            for (Shot shot : shots) {
+                if (!shot.resolvingSlashDamage) end(level, shot);
+            }
         }
         shots.clear();
     }
@@ -174,16 +190,17 @@ public final class ShenronPhase1ProjectileSystem {
         if (!canLaunch(boss, target)) return false;
         ServerLevel level = (ServerLevel) boss.level();
 
-        int inheritedAge = slash ? com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.activeCastAge(boss, "INHERITED_SLASH") : -1;
-        double tick = inheritedAge >= 0 ? inheritedAge : 14;
-        String clip = slash ? "abyss_strike" : "void_pulse";
+        double tick = slash ? InheritedSlashCut.RELEASE : CastingSockets.BULLET_RELEASE;
+        String clip = slash ? InheritedSlashCut.CLIP : "void_pulse";
         Vec3 torso = CastingSockets.shenron(boss, clip, tick, CastingSockets.Socket.CHEST).point();
-        Vec3 origin = CastingSockets.shenron(boss, clip, tick, CastingSockets.Socket.PALM_R).point();
+        Vec3 origin = CastingSockets.shenron(boss, clip, tick,
+                slash ? InheritedSlashCut.HAND : CastingSockets.Socket.PALM_R).point();
         Vec3 committed=boss.usesTacticalController()?boss.getPhase2CommittedAim():boss.getPhase1CommittedAim();
         Vec3 predicted = committed;
         if (slash) {
             if (predicted == null) {
                 Vec3 targetVelocity = target.getDeltaMovement();
+                if (!Double.isFinite(targetVelocity.lengthSqr())) targetVelocity = Vec3.ZERO;
                 if (targetVelocity.lengthSqr() > 0.65D * 0.65D)
                     targetVelocity = targetVelocity.normalize().scale(0.65D);
                 double leadTicks = Math.min(5.0D, boss.distanceTo(target) / SLASH_SPEED);
@@ -197,7 +214,7 @@ public final class ShenronPhase1ProjectileSystem {
             predicted = predictBulletAim(boss, target, 0);
         }
         Vec3 direction = predicted.subtract(origin);
-        if (direction.lengthSqr() < 0.0001D)
+        if (!Double.isFinite(direction.lengthSqr()) || direction.lengthSqr() < 0.0001D)
             direction = Vec3.directionFromRotation(boss.getXRot(), boss.getYRot());
         direction = direction.normalize();
         if (!com.bich.shenron.world.altar.AltarEncounter.clipFlight(boss, torso, origin).equals(origin))
@@ -208,23 +225,14 @@ public final class ShenronPhase1ProjectileSystem {
 
         // This projectile never re-targets after launch. Keeping a LivingEntity
         // reference served no purpose and could pin an unloaded level in RAM.
-        CastingDebug.trace(boss, origin, origin.add(direction), slash ? 0 : VoidBulletPacket.RADIUS);
+        if (!slash) CastingDebug.trace(boss, origin, origin.add(direction), VoidBulletPacket.RADIUS);
         Shot shot = new Shot(origin, direction.scale(slash ? SLASH_SPEED : BULLET_SPEED), slash, roll);
-        // Skill 01's original Phase-1 cast and inherited casts share this launcher.
-        // Selecting the mesh by phase left autonomous Phase-1 attacks on the old gold VFX.
-        shot.inherited = slash;
         shot.ownerId = boss.getId();
         shot.visualId = ++nextVisualId;
         shot.phase = boss.getCombatPhase();
         shots.add(shot);
         ACTIVE.put(boss, this);
-        if (slash) {
-            // Draw the release frame too; otherwise the first visible mesh is
-            // already three blocks away from the caster's hands.
-            emitAbyssSlashVisual(level, shot, origin, false);
-        } else {
-            emitBullet(level, shot, origin, origin, VoidBulletPacket.Stage.FLIGHT, null);
-        }
+        if (!slash) emitBullet(level, shot, origin, origin, VoidBulletPacket.Stage.FLIGHT, null);
         if (playSound) {
             level.playSound(null, boss.getX(), boss.getY(), boss.getZ(),
                     SoundEvents.BLAZE_SHOOT, SoundSource.HOSTILE,
@@ -247,96 +255,129 @@ public final class ShenronPhase1ProjectileSystem {
         for (Shot shot : List.copyOf(shots)) {
             if (!shots.contains(shot)) continue;
             if (shot.phase != boss.getCombatPhase()) {
-                if (!shot.slash) emitBullet(level, shot, shot.position, shot.position, VoidBulletPacket.Stage.END, null);
+                end(level, shot);
                 shots.remove(shot);
                 continue;
             }
             if (!shot.clock.advance(boss, shot.position)) {
-                if (!shot.slash && level.getGameTime() - shot.lastBulletSync >= VoidBulletPacket.IDLE_SYNC)
-                    emitBullet(level, shot, shot.position, shot.position, VoidBulletPacket.Stage.FLIGHT, null);
+                boolean initial = shot.lastVisualSync == Long.MIN_VALUE;
+                if (initial || level.getGameTime() - shot.lastVisualSync >= VoidBulletPacket.IDLE_SYNC) {
+                    if (!shot.slash) emitBullet(level, shot, shot.position, shot.position, VoidBulletPacket.Stage.FLIGHT, null);
+                    else if (!initial || firstBlock(level, boss,
+                            new InheritedSlashCut.Sweep(shot.position, shot.position, shot.cut)) == null)
+                        emitSlash(level, shot, shot.position, false, List.of());
+                }
                 continue;
             }
             if (--shot.ticksLeft <= 0) {
-                if (shot.inherited) emitInherited(level, shot, shot.position, AbyssSlashOptions.INHERITED_END, MAX_FLIGHT_TICKS);
-                if (!shot.slash) emitBullet(level, shot, shot.position, shot.position, VoidBulletPacket.Stage.END, null);
+                end(level, shot);
                 shots.remove(shot);
                 continue;
             }
-
-            // Not tagged Truy sat: keep direction fixed after launch.
 
             Vec3 from = shot.position;
             Vec3 next = from.add(shot.velocity);
-            Vec3 clipped = com.bich.shenron.world.altar.AltarEncounter.clipFlight(boss, from, next);
+            Vec3 clipped = AltarEncounter.clipFlight(boss, from, next);
             boolean boundary = !next.equals(clipped);
-            next = clipped;
-            Vec3 end = next;
-            Vec3 traceStart = from;
-            boolean blocked = false;
-            Direction face = null;
-            for (int blockCheck = 0; blockCheck < 5; blockCheck++) {
-                BlockHitResult blockHit = level.clip(new ClipContext(traceStart, next,
+            if (shot.slash) {
+                resolveSlashStep(level, boss, shot, clipped, boundary);
+            } else {
+                BlockHitResult blockHit = level.clip(new ClipContext(from, clipped,
                         ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
-                if (blockHit.getType() != HitResult.Type.BLOCK) break;
-                end = blockHit.getLocation();
-                blocked = true;
-                if (!shot.slash) face = blockHit.getDirection();
-                if (shot.slash && tryBreakSoftBlock(level, boss, blockHit)) {
-                    blocked = false;
-                    traceStart = end.add(shot.velocity.normalize().scale(0.05D));
-                    end = next;
-                    continue;
-                }
-                break;
+                boolean blocked = blockHit.getType() == HitResult.Type.BLOCK;
+                resolveBulletStep(level, boss, shot, from, blocked ? blockHit.getLocation() : clipped,
+                        boundary, blocked, blocked ? blockHit.getDirection() : null);
             }
-            if (!shots.contains(shot)) return;
-            if (!shot.slash) {
-                resolveBulletStep(level, boss, shot, from, end, boundary, blocked, face);
-                continue;
-            }
-
-            double radius = 1.10D;
-            AABB corridor = new AABB(from, end).inflate(radius);
-            List<LivingEntity> victims = level.getEntitiesOfClass(
-                    LivingEntity.class, corridor,
-                    entity -> entity.isAlive() && entity != boss
-                            && com.bich.shenron.world.altar.AltarEncounter.affects(boss, entity)
-                            && !boss.isAlliedTo(entity)
-                            && !(entity instanceof Player player
-                            && (player.isCreative() || player.isSpectator())));
-            victims.sort(Comparator.comparingDouble(victim -> from.distanceToSqr(victim.position())));
-            for (LivingEntity victim : victims) {
-                if (shot.hitEntities.contains(victim.getUUID())) continue;
-                Vec3 contact = visibleContact(level, boss, victim, from, end, radius);
-                if (contact == null) continue;
-                Vec3 center = victim.getBoundingBox().getCenter();
-                boolean landed = ShenronCombatDamage.hitPhase1Mixed(boss, victim, 12.0D, 0.10D, 12.0D, 0.05D);
-                if (!shots.contains(shot)) return;
-                ArenaResonance.impact(boss, ArenaResonanceProfile.INHERITED_SLASH, contact);
-                shot.hitEntities.add(victim.getUUID());
-                if (landed) boss.markSilverAfterglow(victim, 48, 0.8F);
-                if (shot.inherited) {
-                    if (landed) emitInherited(level, shot, center, AbyssSlashOptions.INHERITED_HIT, victim.getId());
-                } else {
-                    level.sendParticles(ModParticles.ABYSS_SHARD.get(),
-                            victim.getX(), victim.getY() + victim.getBbHeight() * 0.5D,
-                            victim.getZ(), 8, 0.32D, 0.38D, 0.32D, 0.09D);
-                    level.sendParticles(ModParticles.ABYSS_SPARK.get(),
-                            victim.getX(), victim.getY() + victim.getBbHeight() * 0.5D,
-                            victim.getZ(), 4, 0.24D, 0.24D, 0.24D, 0.07D);
-                }
-            }
-            if (boundary) {
-                shots.remove(shot);
-                continue;
-            }
-
-            emitAbyssSlashVisual(level, shot, end, blocked);
-            if (blocked) {
-                ArenaResonance.impact(boss, ArenaResonanceProfile.INHERITED_SLASH, end);
-                shots.remove(shot);
-            } else shot.position = next;
         }
+    }
+
+    private record BlockContact(BlockPos pos, InheritedSlashCut.Contact contact, boolean loaded) {}
+    private record VictimContact(LivingEntity victim, InheritedSlashCut.Contact contact) {}
+
+    private void resolveSlashStep(ServerLevel level, ShenronBossEntity boss, Shot shot, Vec3 next, boolean boundary) {
+        var sweep = new InheritedSlashCut.Sweep(shot.position, next, shot.cut);
+        BlockContact block = firstBlock(level, boss, sweep);
+        for (int broken = 0; block != null && block.loaded && broken < 5; broken++) {
+            if (!tryBreakSoftBlock(level, boss, block.pos)) break;
+            if (!shots.contains(shot)) return;
+            block = firstBlock(level, boss, sweep);
+        }
+
+        double cutoff = block == null ? 1 : block.contact.fraction();
+        Vec3 end = block == null ? next : block.contact.center();
+        List<VictimContact> contacts = new ArrayList<>();
+        for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, sweep.bounds,
+                entity -> entity.isAlive() && entity != boss && AltarEncounter.affects(boss, entity)
+                        && !boss.isAlliedTo(entity) && !shot.hitEntities.contains(entity.getUUID())
+                        && !(entity instanceof Player player && (player.isCreative() || player.isSpectator())))) {
+            var contact = sweep.contact(victim.getBoundingBox());
+            if (contact == null || block != null && contact.fraction() >= cutoff - 1e-7) continue;
+            if (level.clip(new ClipContext(contact.center(), contact.point(), ClipContext.Block.COLLIDER,
+                    ClipContext.Fluid.NONE, boss)).getType() == HitResult.Type.BLOCK) continue;
+            contacts.add(new VictimContact(victim, contact));
+        }
+        contacts.sort(Comparator.comparingDouble(hit -> hit.contact.fraction()));
+        List<InheritedSlashPacket.Impact> impacts = new ArrayList<>();
+        for (VictimContact hit : contacts) {
+            LivingEntity victim = hit.victim;
+            if (!victim.isAlive()) continue;
+            boolean landed;
+            shot.resolvingSlashDamage = true;
+            try {
+                landed = ShenronCombatDamage.hitPhase1Mixed(boss, victim, 12.0D, 0.10D, 12.0D, 0.05D);
+            } finally {
+                shot.resolvingSlashDamage = false;
+            }
+            if (!shots.contains(shot)) {
+                // Damage callbacks can end this phase. Keep contacts already resolved on this segment.
+                double stop = hit.contact.fraction();
+                var settled = new ArrayList<InheritedSlashPacket.Impact>(impacts.size() + 1);
+                for (var impact : impacts) {
+                    float fraction = stop > 0 && cutoff > 0 ? (float) (impact.fraction() * cutoff / stop) : 0;
+                    settled.add(new InheritedSlashPacket.Impact(fraction, impact.point(), impact.normal(), impact.block()));
+                }
+                if (landed) settled.add(new InheritedSlashPacket.Impact(stop == 0 ? 0 : 1,
+                        hit.contact.point(), hit.contact.normal(), false));
+                emitSlash(level, shot, hit.contact.center(), true, settled);
+                return;
+            }
+            shot.hitEntities.add(victim.getUUID());
+            if (!landed) continue;
+            boss.markInheritedSlashAfterglow(victim, 48, 0.8F);
+            ArenaResonance.impact(boss, ArenaResonanceProfile.INHERITED_SLASH, hit.contact.point());
+            if (impacts.size() < InheritedSlashPacket.MAX_IMPACTS - 1) {
+                impacts.add(new InheritedSlashPacket.Impact((float) (hit.contact.fraction() / cutoff),
+                        hit.contact.point(), hit.contact.normal(), false));
+            }
+        }
+        if (block != null && block.loaded) {
+            ArenaResonance.impact(boss, ArenaResonanceProfile.INHERITED_SLASH, block.contact.point());
+            impacts.add(new InheritedSlashPacket.Impact(cutoff == 0 ? 0 : 1, block.contact.point(), block.contact.normal(), true));
+        }
+
+        boolean terminal = boundary || block != null;
+        emitSlash(level, shot, end, terminal, impacts);
+        if (terminal) shots.remove(shot);
+        else shot.position = end;
+    }
+
+    private static BlockContact firstBlock(ServerLevel level, ShenronBossEntity boss, InheritedSlashCut.Sweep sweep) {
+        AABB bounds = sweep.bounds.inflate(1);
+        BlockContact earliest = null;
+        CollisionContext context = CollisionContext.of(boss);
+        for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(bounds.minX, bounds.minY, bounds.minZ),
+                BlockPos.containing(bounds.maxX, bounds.maxY, bounds.maxZ))) {
+            if (level.isOutsideBuildHeight(pos)) continue;
+            boolean loaded = level.hasChunkAt(pos);
+            var boxes = loaded ? level.getBlockState(pos).getCollisionShape(level, pos, context).toAabbs()
+                    : List.of(new AABB(0, 0, 0, 1, 1, 1));
+            for (AABB box : boxes) {
+                var contact = sweep.contact(box.move(pos.getX(), pos.getY(), pos.getZ()));
+                if (contact != null && (earliest == null || contact.fraction() < earliest.contact.fraction()))
+                    earliest = new BlockContact(pos.immutable(), contact, loaded);
+            }
+        }
+        return earliest;
     }
 
     private void resolveBulletStep(ServerLevel level, ShenronBossEntity boss, Shot shot, Vec3 from, Vec3 end,
@@ -388,81 +429,33 @@ public final class ShenronPhase1ProjectileSystem {
 
     private static void emitBullet(ServerLevel level, Shot shot, Vec3 from, Vec3 to,
                                    VoidBulletPacket.Stage stage, Direction face) {
-        shot.lastBulletSync = level.getGameTime();
+        shot.lastVisualSync = level.getGameTime();
         new VoidBulletPacket(level.dimension().location(), shot.ownerId, shot.visualId,
                 MAX_FLIGHT_TICKS - shot.ticksLeft, stage, from, to, shot.velocity, face).send(level);
     }
 
-    /** Render-only layers follow the same direction as the server collision ray. */
-    private static void emitAbyssSlashVisual(ServerLevel level, Shot shot,
-                                              Vec3 position, boolean blocked) {
-        if (shot.inherited) {
-            emitInherited(level, shot, position, blocked ? AbyssSlashOptions.INHERITED_END
-                    : AbyssSlashOptions.INHERITED_FLIGHT, MAX_FLIGHT_TICKS - shot.ticksLeft);
-            return;
-        }
-        Vec3 direction = shot.velocity;
-        double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
-        float yaw = (float) Math.toDegrees(Math.atan2(direction.x, direction.z));
-        float pitch = (float) -Math.toDegrees(Math.atan2(direction.y, horizontal));
-        float scale = 0.86F;
-        level.sendParticles(new AbyssSlashOptions(scale, yaw, pitch, shot.roll, 0),
-                position.x, position.y, position.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-        // The halo and wake must be emitted every tick: alternating layers
-        // made 3-block-per-tick projectiles look like flickering billboards.
-        level.sendParticles(new AbyssSlashOptions(scale, yaw, pitch, shot.roll, 1),
-                position.x, position.y, position.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-        level.sendParticles(new AbyssSlashOptions(scale, yaw, pitch, shot.roll, 2),
-                position.x, position.y, position.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-        if (shot.ticksLeft % 3 == 0) {
-            double yawRad = Math.toRadians(yaw);
-            double rollRad = Math.toRadians(shot.roll);
-            Vec3 right = new Vec3(Math.cos(yawRad), 0.0D, -Math.sin(yawRad));
-            Vec3 up = direction.normalize().cross(right);
-            Vec3 tip = right.scale(Math.cos(rollRad)).add(up.scale(Math.sin(rollRad)))
-                    .scale(1.10D);
-            Vec3 leftTip = position.subtract(tip);
-            Vec3 rightTip = position.add(tip);
-            level.sendParticles(ModParticles.ABYSS_SPARK.get(),
-                    leftTip.x, leftTip.y, leftTip.z, 1, .035D, .035D, .035D, .012D);
-            level.sendParticles(ModParticles.ABYSS_SPARK.get(),
-                    rightTip.x, rightTip.y, rightTip.z, 1, .035D, .035D, .035D, .012D);
-            Vec3 wake = position.subtract(direction.normalize().scale(0.65D));
-            level.sendParticles(ModParticles.ABYSS_MIST.get(),
-                    wake.x, wake.y, wake.z, 1, .08D, .08D, .08D, .008D);
-        }
-        if (blocked) {
-            level.sendParticles(ModParticles.ABYSS_SHARD.get(),
-                    position.x, position.y, position.z, 7, .22D, .22D, .22D, .07D);
-        }
+    private static void end(ServerLevel level, Shot shot) {
+        if (shot.slash) emitSlash(level, shot, shot.position, true, List.of());
+        else emitBullet(level, shot, shot.position, shot.position, VoidBulletPacket.Stage.END, null);
     }
 
-    private static boolean tryBreakSoftBlock(ServerLevel level, ShenronBossEntity boss,
-                                             BlockHitResult hit) {
-        BlockPos pos = hit.getBlockPos();
+    private static void emitSlash(ServerLevel level, Shot shot, Vec3 to, boolean terminal,
+                                  List<InheritedSlashPacket.Impact> impacts) {
+        shot.lastVisualSync = level.getGameTime();
+        new InheritedSlashPacket(level.dimension().location(), shot.ownerId, shot.visualId,
+                MAX_FLIGHT_TICKS - shot.ticksLeft, shot.position, to, shot.cut.forward(),
+                shot.roll, terminal, impacts).send(level);
+    }
+
+    private static boolean tryBreakSoftBlock(ServerLevel level, ShenronBossEntity boss, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
         float hardness = state.getDestroySpeed(level, pos);
         return !state.isAir() && hardness >= 0.0F && hardness < STONE_HARDNESS
-                && level.destroyBlock(pos, false, boss);
+                && AltarEncounter.canBreak(boss, level, pos) && level.destroyBlock(pos, false, boss);
     }
 
     public static Vec3 slashHand(Vec3 feet, float bodyYaw, float scale) {
-        return CastingSockets.shenron(feet, bodyYaw, scale, "abyss_strike", 14, CastingSockets.Socket.PALM_R).point();
-    }
-
-    private static void emitInherited(ServerLevel level, Shot shot, Vec3 position, int stage, int step) {
-        Vec3 d = shot.velocity;
-        float yaw = (float)Math.toDegrees(Math.atan2(d.x, d.z));
-        float pitch = (float)-Math.toDegrees(Math.atan2(d.y, d.horizontalDistance()));
-        level.sendParticles(new AbyssSlashOptions(.86F, yaw, pitch, shot.roll, stage,
-                shot.ownerId, shot.visualId, step), position.x, position.y, position.z, 1, 0, 0, 0, 0);
-    }
-
-    /** Cosmetic clock only; the Goal still owns animation, release tick and damage. */
-    public static void inheritedCastVisual(ShenronBossEntity boss, int castId, int elapsed, boolean cancel) {
-        if (!(boss.level() instanceof ServerLevel level)) return;
-        level.sendParticles(new AbyssSlashOptions(boss.getCombatPlaybackRate(), boss.getYRot(), boss.getXRot(), 0,
-                cancel ? AbyssSlashOptions.INHERITED_CANCEL : AbyssSlashOptions.INHERITED_CAST,
-                boss.getId(), castId, elapsed), boss.getX(), boss.getY(), boss.getZ(), 1, 0, 0, 0, 0);
+        return CastingSockets.shenron(feet, bodyYaw, scale, InheritedSlashCut.CLIP,
+                InheritedSlashCut.RELEASE, InheritedSlashCut.HAND).point();
     }
 }

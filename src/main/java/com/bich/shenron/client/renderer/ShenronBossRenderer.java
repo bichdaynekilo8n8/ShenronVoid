@@ -189,16 +189,58 @@ public class ShenronBossRenderer
     }
 
     private final CastingSocketLayer<ShenronBossEntity> socketLayer = new CastingSocketLayer<>(this);
+    private final InheritedHealLayer inheritedHeal = new InheritedHealLayer(this);
 
     @Override
     public void render(ShenronBossEntity entity, float entityYaw, float partialTick,
                        PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
         if (entity.punishmentActive()) HeavenlyPunishmentRenderer.render(entity,partialTick,poseStack,buffers);
         if (entity.isPhase4() && !entity.isPhaseFourSummoning()) return;
+        if (!entity.isInvisible() && entity.isAlive() && !entity.isCombatSuppressed()) {
+            Vec3 feet = entity.getPosition(partialTick);
+            if (entity.isShadowClone() && !entity.isPhase5Mirror()) {
+                double age = entity.tickCount + partialTick;
+                double fade = Math.clamp(1 - age / 36, 0, 1);
+                boolean advanced = entity.isPhase3Clone();
+                var gate = advanced ? PhotonSkillVfx.Asset.CLONE_BIRTH : PhotonSkillVfx.Asset.SHADOW_GATE;
+                if (advanced) PhotonSkillVfx.model(gate, entity.getUUID(), feet, PhotonSkillVfx.FORWARD,
+                        .9 + fade, entity.getBbHeight(), .9 + fade, fade, age, PhotonSkillVfx.Priority.CUE);
+                else PhotonSkillVfx.ground(gate, entity.getUUID(), feet.add(0, .047, 0),
+                        1 + fade, 1 + fade, fade, age, PhotonSkillVfx.Priority.CUE);
+                PhotonSkillVfx.model(advanced ? PhotonSkillVfx.Asset.CLONE_FOG : PhotonSkillVfx.Asset.SHADOW_MANTLE,
+                        entity.getUUID(), feet, PhotonSkillVfx.FORWARD, .67, entity.getBbHeight() * .95,
+                        .67, .38 + .36 * fade, age, PhotonSkillVfx.Priority.BODY);
+            }
+            double grab = entity.throatGrabAge(entity.temporalRenderPartial(partialTick));
+            if (grab >= 0 && grab < com.bich.shenron.combat.ThroatGrabPose.THROW && !entity.getPassengers().isEmpty()) {
+                float yaw = net.minecraft.util.Mth.rotLerp(partialTick, entity.yRotO, entity.getYRot());
+                Vec3 palm = entity.throatGrabPalm(feet, yaw, grab);
+                var passenger = entity.getFirstPassenger();
+                if (passenger instanceof net.minecraft.world.entity.LivingEntity victim) {
+                    Vec3 neck = victim.getPosition(partialTick).add(0, com.bich.shenron.combat.ThroatGrabPose.throatHeight(victim), 0);
+                    PhotonSkillVfx.beam(PhotonSkillVfx.Asset.GRASP_LINK, entity.getUUID(), palm, neck,
+                            .15, .85, grab, PhotonSkillVfx.Priority.CUE);
+                    double grip = .28 * entity.getScale();
+                    PhotonSkillVfx.surface(PhotonSkillVfx.Asset.GRASP_CONTACT, entity.getUUID(), neck,
+                            entity.getLookAngle().reverse(), grip, grip, .84, grab, PhotonSkillVfx.Priority.CUE);
+                }
+            }
+            if (entity.isAnnihilationCharging()) {
+                double age = entity.getAnnihilationChargeTicks() + entity.temporalRenderPartial(partialTick);
+                var socket = CastingSocketLayer.point(entity, com.bich.shenron.combat.CastingSockets.Socket.PALM_R,
+                        partialTick, feet.add(0, entity.getBbHeight() * .64, 0));
+                double t = Math.clamp(age / com.bich.shenron.combat.ShenronPhase5AbsoluteAnnihilation.CHARGE_TICKS, 0, 1);
+                double r = .20 + 3.6 * t * t;
+                PhotonSkillVfx.model(PhotonSkillVfx.Asset.ANNIHILATION_CORE, entity.getUUID(), socket,
+                        entity.getLookAngle(), r, r, r, .96, age, PhotonSkillVfx.Priority.CUE);
+                PhotonSkillVfx.model(PhotonSkillVfx.Asset.ANNIHILATION_INTAKE, entity.getUUID(), socket,
+                        Vec3.directionFromRotation(31, (float) (age * 6)), 1.8 + r, 1.9 + r, 1.8 + r,
+                        .8 * t, age, PhotonSkillVfx.Priority.BODY);
+            }
+        }
         this.deathPartial=partialTick;
         this.deathModelInverse.set(poseStack.last().pose()).invert();
         this.shadowRadius=entity.isCovenantSummoning()||entity.isPhaseFourSummoning()||entity.isDeathCinematic()?0:ordinaryShadowRadius;
-        if (entity.isPhase5Mirror()) Phase5MirrorRenderer.collect(entity);
         if (entity.isShadowClone()) buffers = ShadowOpacity.translucent(buffers);
 
         com.bich.shenron.client.temporal.TemporalAfterimages.render(entity, partialTick, buffers);
@@ -207,6 +249,7 @@ public class ShenronBossRenderer
         MultiBufferSource bodyBuffers = capture == null ? buffers : capture.buffers(buffers,
                 getRenderType(entity, getTextureLocation(entity), buffers, partialTick));
         deferredBoneRender.beginFrame();
+        inheritedHeal.begin(entity, poseStack, entity.getPosition(partialTick).add(getRenderOffset(entity, partialTick)));
         socketLayer.begin(entity, poseStack, partialTick, entity.isAnnihilationCharging()
                 ? com.bich.shenron.combat.CastingSockets.Socket.PALM_R : entity.socketCast().socket);
         silverVfx.begin(entity,partialTick,poseStack,buffers);
@@ -226,6 +269,7 @@ public class ShenronBossRenderer
         try {
             if (!entity.isPhaseFiveAwakening() || entity.getPhaseFiveAwakeningTicks() >= 60)
                 super.render(entity, entityYaw, partialTick, poseStack, bodyBuffers, packedLight);
+            inheritedHeal.finish(partialTick);
             socketLayer.finish(partialTick, poseStack, buffers);
             if (capture != null) capture.finish();
         } catch (RuntimeException | Error exception) {
@@ -233,6 +277,7 @@ public class ShenronBossRenderer
             throw exception;
         } finally {
             clippingCovenant = false;
+            inheritedHeal.reset();
             socketLayer.reset();
         }
         // Only now may extra bone geometry switch RenderTypes and close batches.
@@ -241,7 +286,17 @@ public class ShenronBossRenderer
             return;
         }
         deferredBoneRender.flush();
-        CastingChargeRenderer.render(entity, partialTick, poseStack, buffers);
+        CastingChargeRenderer.render(entity, partialTick);
+        if (entity.isAlive() && !entity.isInvisible() && !entity.isCombatSuppressed() && entity.hasShield()) {
+            Vec3 body = CastingSocketLayer.point(entity, com.bich.shenron.combat.CastingSockets.Socket.BODY, partialTick, null);
+            if (body != null) {
+                double radius = entity.getBbWidth() * .70;
+                double time = entity.level().getGameTime() + partialTick;
+                PhotonSkillVfx.model(PhotonSkillVfx.Asset.SILVER_WARD, entity.getUUID(), body,
+                        Vec3.directionFromRotation(0, (float) (time * 3)), radius, entity.getBbHeight() * .38, radius,
+                        .21 * entity.getShieldRatio(), time, PhotonSkillVfx.Priority.DECORATION);
+            }
+        }
         ShenronFinalRageAuraRenderer.render(entity, partialTick, poseStack, buffers);
         ShenronSovereignRenderer.render(entity, partialTick, poseStack, buffers);
         ShenronOrbitalShieldRenderer.render(entity, partialTick, poseStack, buffers);
@@ -318,6 +373,7 @@ public class ShenronBossRenderer
 
         this.withScale(1.2F, 1.2F);
         this.addRenderLayer(socketLayer);
+        this.addRenderLayer(inheritedHeal);
         this.addRenderLayer(new com.bich.shenron.client.renderer.layer.CovenantGripLayer(this, deferredBoneRender));
         silverVfx=new com.bich.shenron.client.renderer.layer.SilverAwakeningVfx(this,deferredBoneRender);
         this.addRenderLayer(silverVfx);

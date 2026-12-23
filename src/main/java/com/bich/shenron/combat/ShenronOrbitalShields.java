@@ -30,11 +30,6 @@ public final class ShenronOrbitalShields {
         for (int i = 0; i < ShenronOrbitalShieldRules.COUNT; i++)
             boss.setOrbitalShieldDurability(i, ShenronOrbitalShieldRules.MAX_DURABILITY);
         boss.setOrbitalShieldBorn(level.getGameTime());
-        for (int i = 0; i < ShenronOrbitalShieldRules.COUNT; i++) {
-            Vec3 p = position(boss, com.bich.shenron.temporal.TemporalEntityTime.time(boss), i);
-            level.sendParticles(ParticleTypes.END_ROD, p.x, p.y, p.z,
-                    10, 0.45D, 0.8D, 0.45D, 0.045D);
-        }
         level.playSound(null, boss.blockPosition(), SoundEvents.BEACON_ACTIVATE,
                 SoundSource.HOSTILE, 1.2F, 0.8F);
         return true;
@@ -82,14 +77,12 @@ public final class ShenronOrbitalShields {
         boss.setOrbitalShieldDurability(slot, after);
         boss.setOrbitalShieldHit(level.getGameTime() * 8L + slot);
         boss.rememberLastAttacker(source);
-        // At most one ordinary impact burst per boss/tick; each real shatter still gets its own FX.
+        Vec3 p = position(boss, com.bich.shenron.temporal.TemporalEntityTime.time(boss), slot);
+        SkillMomentPacket.send(level, after == 0 ? SkillMomentPacket.Kind.ORBITAL_SHATTER
+                : SkillMomentPacket.Kind.ORBITAL_HIT, boss.getId(), level.getGameTime() * 8 + slot,
+                0, boss.position().add(0, p.y - boss.getY(), 0), p, 1);
+        // Keep the native sound cadence while retaining the distinct receipt for every hit slot.
         if (after == 0.0F || previousHit < 0L || previousHit / 8L != level.getGameTime()) {
-            Vec3 p = position(boss, com.bich.shenron.temporal.TemporalEntityTime.time(boss), slot);
-            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z,
-                    after == 0.0F ? 24 : 7, 0.5D, 0.8D, 0.5D, after == 0.0F ? 0.13D : 0.035D);
-            if (after == 0.0F)
-                level.sendParticles(ParticleTypes.END_ROD, p.x, p.y, p.z,
-                        16, 0.6D, 0.9D, 0.6D, 0.12D);
             level.playSound(null, p.x, p.y, p.z,
                     after == 0.0F ? SoundEvents.AMETHYST_BLOCK_BREAK : SoundEvents.SHIELD_BLOCK,
                     SoundSource.HOSTILE, after == 0.0F ? 1.0F : 0.55F,

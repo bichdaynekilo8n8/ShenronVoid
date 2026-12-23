@@ -3,8 +3,6 @@ package com.bich.shenron.combat;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.particle.ShenronDeathWaveOptions;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -14,7 +12,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
 import java.util.HashSet;
 import java.util.Map;
@@ -48,8 +45,6 @@ public final class ShenronPhase5AbsoluteAnnihilation {
     // Weak keys plus onLeave/phase checks prevent abandoned waves from retaining bosses.
     private static final Map<ShenronBossEntity, Wave> WAVES = new WeakHashMap<>();
     private static final Map<ShenronBossEntity, ChargeState> CHARGES = new WeakHashMap<>();
-    private static final DustParticleOptions VIOLET = new DustParticleOptions(
-            new Vector3f(0.54F, 0.19F, 0.99F), 1.6F);
 
     private ShenronPhase5AbsoluteAnnihilation() { }
     public static boolean active(ShenronBossEntity boss){return CHARGES.containsKey(boss)||WAVES.containsKey(boss);}
@@ -82,9 +77,6 @@ public final class ShenronPhase5AbsoluteAnnihilation {
         boss.setDeltaMovement(Vec3.ZERO);
         int rate = boss.isFinalRage() ? RealityRules.ragePlayback("ABSOLUTE_ANNIHILATION") : 1;
         int presentationTicks = (remainingCharge(boss) + rate - 1) / rate;
-        level.sendParticles(new ShenronDeathWaveOptions(boss.getId(),
-                        ShenronDeathWaveOptions.ANNIHILATION_CHARGE, presentationTicks, 0.0F, 6.0F),
-                boss.getX(), boss.getY(), boss.getZ(), 1, 0, 0, 0, 0);
         level.playSound(null, boss.blockPosition(), SoundEvents.BEACON_ACTIVATE,
                 SoundSource.HOSTILE, 2.0F, 0.42F);
     }
@@ -106,13 +98,6 @@ public final class ShenronPhase5AbsoluteAnnihilation {
         boss.setDeltaMovement(Vec3.ZERO);
         pull(level, boss, tick);
 
-        if (tick % 10 == 0) {
-            double intensity = tick / (double) CHARGE_TICKS;
-            Vec3 palm = CastingSockets.shenron(boss, "absolute_annihilation", tick,
-                    CastingSockets.Socket.PALM_R).point();
-            level.sendParticles(VIOLET, palm.x, palm.y, palm.z, 6 + (int) (12 * intensity),
-                    .12 * boss.getScale(), .12 * boss.getScale(), .12 * boss.getScale(), .02D);
-        }
         if (tick % 40 == 0) {
             level.playSound(null, boss.blockPosition(), SoundEvents.WARDEN_HEARTBEAT,
                     SoundSource.HOSTILE, 1.3F + tick / 240.0F,
@@ -147,18 +132,19 @@ public final class ShenronPhase5AbsoluteAnnihilation {
         WAVES.put(boss, new Wave(boss.position().add(0, boss.getBbHeight() * 0.5D, 0), level));
         com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(boss,"ABSOLUTE_ANNIHILATION");
         Wave wave = WAVES.get(boss);
-        Vec3 center = wave.center;
-        level.sendParticles(new ShenronDeathWaveOptions(boss.getId(),
-                        ShenronDeathWaveOptions.ANNIHILATION_WAVE, WAVE_TICKS, 0.0F, (float) RADIUS),
-                center.x, center.y, center.z, 1, 0, 0, 0, 0);
-        level.sendParticles(ParticleTypes.FLASH, center.x, center.y, center.z, 2, 0, 0, 0, 0);
+        SkillMomentPacket.instant(level, SkillMomentPacket.Kind.ANNIHILATION_RELEASE, boss.getId(),
+                wave.center, wave.center, (float) (boss.getScale() * 1.5));
         level.playSound(null, boss.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(),
                 SoundSource.HOSTILE, 4.0F, 0.45F);
         level.playSound(null, boss.blockPosition(), SoundEvents.WARDEN_SONIC_BOOM,
                 SoundSource.HOSTILE, 3.0F, 0.58F);
     }
 
-    /** Invoked after the entity tick independently of the AI Goal's lifetime. */
+    private static void waveVisual(ServerLevel level, ShenronBossEntity boss, Wave wave, int step) {
+        SkillMomentPacket.send(level, SkillMomentPacket.Kind.ANNIHILATION_WAVE, boss.getId(), wave.visualStart,
+                step, wave.center, wave.center, (float) RADIUS);
+    }
+
     public static void tickWave(ShenronBossEntity boss) {
         Wave wave = WAVES.get(boss);
         if (wave == null) return;
@@ -169,8 +155,12 @@ public final class ShenronPhase5AbsoluteAnnihilation {
             WAVES.remove(boss);
             return;
         }
-        if (!boss.isFinalRage() && !wave.clock.advance(boss, wave.center)) return;
+        if (!boss.isFinalRage() && !wave.clock.advance(boss, wave.center)) {
+            if (level.getGameTime() % 4 == 0) waveVisual(level, boss, wave, wave.ticks);
+            return;
+        }
         int step = ++wave.ticks;
+        waveVisual(level, boss, wave, step);
         double outer = RADIUS * step / WAVE_TICKS;
         double inner = RADIUS * (step - 1) / WAVE_TICKS;
         for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class,
@@ -258,6 +248,7 @@ public final class ShenronPhase5AbsoluteAnnihilation {
     private static final class Wave {
         private final com.bich.shenron.temporal.TemporalWorkClock clock = new com.bich.shenron.temporal.TemporalWorkClock();
         private final Vec3 center;
+        private final long visualStart;
         // A WeakHashMap value must not strongly retain its boss's ServerLevel:
         // Level -> loaded boss -> weak-map key would otherwise form a GC cycle.
         private final java.lang.ref.WeakReference<ServerLevel> level;
@@ -265,7 +256,7 @@ public final class ShenronPhase5AbsoluteAnnihilation {
         private int ticks;
 
         private Wave(Vec3 center, ServerLevel level) {
-            this.center = center;
+            this.center = center; this.visualStart = level.getGameTime();
             this.level = new java.lang.ref.WeakReference<>(level);
         }
     }

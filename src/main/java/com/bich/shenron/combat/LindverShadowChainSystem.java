@@ -147,7 +147,7 @@ public final class LindverShadowChainSystem {
         aim.putFloat("Yaw",target.getYRot());caster.getPersistentData().put(STAGE_AIM+stage,aim);
         for(int i=0;i<8;i++){
             double angle=i*Math.PI/4;
-            level.sendParticles(EDGE,point.x+Math.cos(angle)*1.25,point.y+.15,point.z+Math.sin(angle)*1.25,1,0,0,0,0);
+            if (!caster.isPhaseFiveShadow()) level.sendParticles(EDGE,point.x+Math.cos(angle)*1.25,point.y+.15,point.z+Math.sin(angle)*1.25,1,0,0,0,0);
         }
     }
 
@@ -394,9 +394,9 @@ public final class LindverShadowChainSystem {
             blades.add(blade);
         }
         caster.getPersistentData().put(BLADES, blades);
-        level.sendParticles(ParticleTypes.EXPLOSION,
+        if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.EXPLOSION,
                 center.x, center.y, center.z, 3, 1.0D, 0.7D, 1.0D, 0.04D);
-        level.sendParticles(EDGE, center.x, center.y, center.z,
+        if (!caster.isPhaseFiveShadow()) level.sendParticles(EDGE, center.x, center.y, center.z,
                 14, 1.0D, 0.8D, 1.0D, 0.1D);
         level.playSound(null, center.x, center.y, center.z,
                 SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.HOSTILE, 1.8F, 0.68F);
@@ -459,7 +459,7 @@ public final class LindverShadowChainSystem {
                         caster.damageSources().source(DamageTypes.MAGIC, caster), magic)) {
                     rewardFirstHit(caster, data, blade.getInt(CAST));
                     Vec3 spot = victim.getBoundingBox().getCenter();
-                    level.sendParticles(ParticleTypes.ENCHANTED_HIT,
+                    if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.ENCHANTED_HIT,
                             spot.x, spot.y, spot.z, 18, 0.4D, 0.45D, 0.4D, 0.08D);
                 }
             }

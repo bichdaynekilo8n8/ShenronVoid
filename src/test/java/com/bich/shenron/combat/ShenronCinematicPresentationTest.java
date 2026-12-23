@@ -1,6 +1,10 @@
 package com.bich.shenron.combat;
 
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
+import java.util.UUID;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class ShenronCinematicPresentationTest {
@@ -25,5 +29,20 @@ class ShenronCinematicPresentationTest {
         assertEquals(4,count);
         assertEquals(132,ShenronCinematicPresentation.soulInterval(135,-1),"late join emits only current interval");
         assertEquals(-1,ShenronCinematicPresentation.soulInterval(100,132));
+    }
+
+    @Test void lifecycleReceiptsStayBoundedAndIdentifyEachRewardWave() {
+        var dimension = ResourceLocation.withDefaultNamespace("overworld");
+        var boss = new UUID(24, 87);
+        var reward = ShenronLifecycleVfxPacket.Beat.REWARD;
+        var a = new ShenronLifecycleVfxPacket(dimension, boss, reward, 80, Vec3.ZERO, 0);
+        var b = new ShenronLifecycleVfxPacket(dimension, boss, reward, 80, Vec3.ZERO, 1);
+        var retransmit = new ShenronLifecycleVfxPacket(dimension, boss, reward, 80, Vec3.ZERO, 0);
+        assertEquals(a.key(), retransmit.key());
+        assertNotEquals(a.key(), b.key());
+        assertFalse(a.liveAt(75));
+        assertTrue(a.liveAt(76));
+        assertTrue(a.liveAt(103));
+        assertFalse(a.liveAt(104));
     }
 }

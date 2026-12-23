@@ -122,14 +122,14 @@ public final class LindverFallingSwordSystem {
                         sword.getChargeProgress(), LindverFallingSwordEntity.FULL_SCALE);
                 Vec3 center = sword.position().add(0.0D,
                         LindverWeaponDefinition.fallingCenterOffset(visualScale), 0.0D);
-                level.sendParticles(CHARGE_COLOR, center.x, center.y, center.z,
+                if (!caster.isPhaseFiveShadow()) level.sendParticles(CHARGE_COLOR, center.x, center.y, center.z,
                         8, 2.1D, 2.5D, 2.1D, 0.03D);
-                level.sendParticles(ParticleTypes.ENCHANT,
+                if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.ENCHANT,
                         center.x, center.y, center.z, 6,
                         2.5D, 2.0D, 2.5D, 0.02D);
                 // Lindver is visibly channeling rather than simply idling
                 // while the giant blade forms over its victim.
-                level.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.REVERSE_PORTAL,
                         caster.getX(), caster.getY() + 1.35D, caster.getZ(),
                         5, 0.7D, 0.85D, 0.7D, 0.025D);
             }
@@ -199,17 +199,17 @@ public final class LindverFallingSwordSystem {
                     Math.max(1.15D, velocity.y + 1.05D), velocity.z * 0.6D);
             victim.hurtMarked = true;
             Vec3 at = victim.getBoundingBox().getCenter();
-            level.sendParticles(ParticleTypes.CRIT, at.x, at.y, at.z,
+            if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.CRIT, at.x, at.y, at.z,
                     25, 0.5D, 0.8D, 0.5D, 0.12D);
         }
         com.bich.shenron.ShenronMod.LOGGER.debug("[Skill] skillId=L6 castId={} phase={} caster={} target=area state=IMPACT reason={} targetCount={} blockedReason=occlusion:{} damageAttempted={} damageApplied={}",
                 castNumber,caster.isPhaseFourBoss()?4:0,caster.getUUID(),applied>0?"hit":"miss_or_blocked",targetCount,blocked,attempted,applied);
         // Never call explode()/destroyBlock(): fully cosmetic shockwave.
-        level.sendParticles(ParticleTypes.EXPLOSION,
+        if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.EXPLOSION,
                 point.x, point.y + 0.2D, point.z, 10, 1.6D, 0.1D, 1.6D, 0.1D);
-        level.sendParticles(IMPACT_COLOR,
+        if (!caster.isPhaseFiveShadow()) level.sendParticles(IMPACT_COLOR,
                 point.x, point.y + 0.45D, point.z, 72, 4.6D, 0.65D, 4.6D, 0.12D);
-        level.sendParticles(ParticleTypes.CLOUD,
+        if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.CLOUD,
                 point.x, point.y + 0.35D, point.z, 40, 4.6D, 0.32D, 4.6D, 0.14D);
         level.playSound(null, point.x, point.y, point.z,
                 SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 2.0F, 0.58F);

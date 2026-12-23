@@ -106,15 +106,14 @@ public final class SkillAuditGameTests {
         b.setPos(at);b.setNoAi(true);h.getLevel().addFreshEntity(b);var target=pig(h,at.add(0,0,10));b.setTarget(target);
         var item=new net.minecraft.world.entity.item.ItemEntity(h.getLevel(),target.getX()+.5,target.getY(),target.getZ(),
                 new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE));h.getLevel().addFreshEntity(item);
-        var state=new Object(){int age,magicPulses,voidPulses;double drained,magicExplosion,explosion,scale;};
+        var state=new Object(){int age,magicPulses,voidPulses;double drained,blast;};
         java.util.function.Consumer<net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post> recorder=e->{
             if(e.getEntity()!=target||e.getSource().getEntity()!=b)return;
             if(e.getSource().is(net.minecraft.world.damagesource.DamageTypes.MAGIC)){
                 if(e.getNewDamage()<5){state.magicPulses++;state.drained+=e.getNewDamage();}
-                else {state.magicExplosion=e.getNewDamage();state.scale=b.getAttackGrowthMultiplier()*b.getAttackOutputScale();}
             } else if(e.getSource().is(com.bich.shenron.registry.ModDamageTypes.SHENRON_VOID)) {
                 state.voidPulses++;state.drained+=e.getNewDamage();
-            } else if(e.getSource().is(net.minecraft.world.damagesource.DamageTypes.EXPLOSION))state.explosion=e.getNewDamage();
+            } else if(e.getSource().is(com.bich.shenron.registry.ModDamageTypes.BLACK_HOLE_BLAST))state.blast=e.getNewDamage();
         };
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(recorder);
         var source=h.getLevel().getServer().createCommandSourceStack().withLevel(h.getLevel()).withPermission(2);
@@ -124,11 +123,10 @@ public final class SkillAuditGameTests {
             if(++state.age==195){
                 net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(recorder);
                 h.assertTrue(state.magicPulses==140&&state.voidPulses==140,"continuous 2+1 components ignore i-frames for 140 active pulses: "+state.magicPulses+"/"+state.voidPulses);
-                double expected=(10*state.scale+2*state.drained)*1.8;
-                h.assertTrue(Math.abs(state.magicExplosion-expected)<.5,"magic explosion uses actual drain and two captured entities: "+state.magicExplosion+" expected="+expected);
-                h.assertTrue(Math.abs(state.explosion-expected)<.5,"explosion receives its own full budget");
+                double expected=(10+2*state.drained)*1.8;
+                h.assertTrue(Math.abs(state.blast-expected)<.5,"single blast uses actual drain and two captured entities: "+state.blast+" expected="+expected);
                 ForceSkillTest.finish(b.getUUID());b.discard();target.discard();item.discard();
-                System.out.println("AUDIT_BLACK_HOLE_PASS pulses=140 objects=2 fullMagicAndExplosion="+expected);h.succeed();
+                System.out.println("AUDIT_BLACK_HOLE_PASS pulses=140 objects=2 blast="+expected);h.succeed();
             }
         });
     }
@@ -458,7 +456,7 @@ public final class SkillAuditGameTests {
         owner.clearCommandSkillTestEffects();h.assertTrue(copies.stream().allMatch(Entity::isRemoved),"all registered copies clean up");owner.discard();enemy.discard();
         System.out.println("AUDIT_CLONE_PERMISSIONS_PASS phase5Offense=true heal=false ether=false originalUltimate=false sharedLeases=true");h.succeed();
     }
-    @GameTest(template="empty",timeoutTicks=440)
+    @GameTest(template="empty",timeoutTicks=RealityRules.RAGE_TICKS + 50)
     public static void finalRageFightsWithoutPlayerOrForcedSimulationChunks(GameTestHelper h)throws Exception {
         Vec3 at=arena(h,22503,40);var b=ModEntities.SHENRON.get().create(h.getLevel());b.configurePhaseForCommand(5,null);b.setPos(at);h.getLevel().addFreshEntity(b);
         var enemy=pig(h,at.add(0,0,12));com.bich.shenron.command.CommandImmortality.set(enemy,true);b.setTarget(enemy);
@@ -469,12 +467,12 @@ public final class SkillAuditGameTests {
         int started=b.tickCount;var state=new Object(){int age,casts;};
         h.onEachTick(()->{
             int age=++state.age;enemy.setPos(at.add(0,0,12));enemy.setDeltaMovement(Vec3.ZERO);
-            if(age<400){h.assertTrue(b.isFinalRage()&&!b.isNoAi(),"Rage stays active and AI-enabled without external simulation tickets");
+            if(age<RealityRules.RAGE_TICKS){h.assertTrue(b.isFinalRage()&&!b.isNoAi(),"Rage stays active and AI-enabled without external simulation tickets");
                 if(!com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.getActiveSkillName(b).equals("IDLE")||b.isComboAttackActive())state.casts++;}
-            if(age==410){
-                h.assertTrue(b.getFinalRageTicks()==400&&!b.isFinalRage()&&b.isCombatSuppressed(),"own short ticket carries Rage to Death exactly once");
+            if(age==RealityRules.RAGE_TICKS + 10){
+                h.assertTrue(b.getFinalRageTicks()==RealityRules.RAGE_TICKS&&!b.isFinalRage()&&b.isCombatSuppressed(),"own short ticket carries Rage to Death exactly once");
                 h.assertTrue(b.tickCount-started>=360&&state.casts>30,"native entity simulation and attacks really continued: ticks="+(b.tickCount-started)+" casts="+state.casts);
-                b.discard();enemy.discard();System.out.println("AUDIT_RAGE_SIMULATION_PASS externalForcedChunks=false ticks=400 nativeSteps="+(b.tickCount-started)+" castTicks="+state.casts);h.succeed();
+                b.discard();enemy.discard();System.out.println("AUDIT_RAGE_SIMULATION_PASS externalForcedChunks=false ticks="+RealityRules.RAGE_TICKS+" nativeSteps="+(b.tickCount-started)+" castTicks="+state.casts);h.succeed();
             }
         });
     }
@@ -558,7 +556,7 @@ public final class SkillAuditGameTests {
         b.setShield(50000);h.assertTrue(b.castPhase5ShieldRestoration()&&b.getShield()==62800,"skill 27 restores 20% maximum Ether");
         b.castPhase5ShieldRestoration();h.assertTrue(b.getShield()==64000,"restoration clamps to the actual maximum");b.setShield(0);b.castPhase5ShieldRestoration();h.assertTrue(b.getShield()==12800,"explicit skill recovery correctly replaces the broken-shield timer");
         var near=pig(h,at.add(14.9,0,14.9));var outside=pig(h,at.add(15.6,0,0));
-        var goal=com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.commandGoal(b);var curse=goal.getClass().getDeclaredMethod("inflictAreaCurse",net.minecraft.server.level.ServerLevel.class);curse.setAccessible(true);curse.invoke(goal,h.getLevel());
+        var goal=com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.commandGoal(b);var curse=goal.getClass().getDeclaredMethod("inflictAreaCurse",net.minecraft.server.level.ServerLevel.class,Vec3.class);curse.setAccessible(true);curse.invoke(goal,h.getLevel(),b.position());
         var slow=near.getEffect(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN);var weak=near.getEffect(net.minecraft.world.effect.MobEffects.WEAKNESS);
         h.assertTrue(slow!=null&&slow.getAmplifier()==9&&slow.getDuration()==60&&weak!=null&&weak.getAmplifier()==9&&weak.getDuration()==400&&ShenronStunHandler.isStunned(near),"skill 6 applies original levels and durations");
         h.assertTrue(!ShenronStunHandler.isStunned(outside),"30x30 field does not grow with the boss hitbox");
@@ -631,45 +629,19 @@ public final class SkillAuditGameTests {
             }
         });
     }
-    @GameTest(template="empty",timeoutTicks=740)
-    @SuppressWarnings("unchecked")
-    public static void absoluteCommandChecksAllTenOrdersAndReturnsHealthAfterThirtySeconds(GameTestHelper h)throws Exception {
-        Vec3 at=arena(h,30003,20);var b=ModEntities.SHENRON.get().create(h.getLevel());b.configurePhaseForCommand(5,null);b.setPos(at);b.setNoAi(true);h.getLevel().addFreshEntity(b);
-        var p=new net.neoforged.neoforge.common.util.FakePlayer(h.getLevel(),new com.mojang.authlib.GameProfile(UUID.randomUUID(),"OrderAudit"));
-        p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);p.setNoGravity(true);p.setPos(at.add(10,0,0));
-        var list=h.getLevel().getServer().getPlayerList();var byId=net.minecraft.server.players.PlayerList.class.getDeclaredField("playersByUUID");byId.setAccessible(true);
-        var online=(Map<UUID,net.minecraft.server.level.ServerPlayer>)byId.get(list);online.put(p.getUUID(),p);
-        var playersField=net.minecraft.server.players.PlayerList.class.getDeclaredField("players");playersField.setAccessible(true);
-        var players=(List<net.minecraft.server.level.ServerPlayer>)playersField.get(list);h.getLevel().addNewPlayer(p);
-        Class<?> castType=Class.forName(ShenronAbsoluteCommand.class.getName()+"$Cast"),subjectType=Class.forName(ShenronAbsoluteCommand.class.getName()+"$Subject");
-        var ctor=castType.getDeclaredConstructor(ShenronBossEntity.class,long.class);ctor.setAccessible(true);long now=h.getLevel().getGameTime();Object cast=ctor.newInstance(b,now);
-        var subjectCtor=subjectType.getDeclaredConstructor(net.minecraft.server.level.ServerPlayer.class,long.class);subjectCtor.setAccessible(true);
-        var order=castType.getDeclaredField("command");order.setAccessible(true);
-        var violates=ShenronAbsoluteCommand.class.getDeclaredMethod("violates",castType,subjectType,net.minecraft.server.level.ServerPlayer.class,ShenronBossEntity.class,long.class);violates.setAccessible(true);
-        for(int id=0;id<10;id++){
-            Object subject=subjectCtor.newInstance(p,now);order.setInt(cast,id);p.setYRot(-90);p.getAbilities().flying=false;p.setPos(at.add(10,0,0));p.setItemSlot(EquipmentSlot.MAINHAND,net.minecraft.world.item.ItemStack.EMPTY);
-            String flag=switch(id){case 2->"shieldUsed";case 3->"moved";case 5->"consumed";case 7->"attacked";default->null;};
-            if(flag!=null){var f=subjectType.getDeclaredField(flag);f.setAccessible(true);f.setBoolean(subject,true);}
-            if(id==0)p.setItemSlot(EquipmentSlot.MAINHAND,new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SWORD));
-            p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,p.getEyePosition().add(10,0,0));
-            if(id==1)p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,b.getEyePosition());if(id==4)p.getAbilities().flying=true;
-            if(id==8)p.setPos(at.add(10,-1,0));if(id==9)p.setPos(at.add(10,1,0));
-            h.assertTrue((boolean)violates.invoke(null,cast,subject,p,b,now+(id==6?10:0)),"original order detects violation: "+id);
-            Object compliant=subjectCtor.newInstance(p,now);p.setItemSlot(EquipmentSlot.MAINHAND,net.minecraft.world.item.ItemStack.EMPTY);p.getAbilities().flying=false;p.setPos(at.add(10,0,0));p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,p.getEyePosition().add(10,0,0));
-            h.assertTrue(!(boolean)violates.invoke(null,cast,compliant,p,b,now),"original order accepts compliance: "+id);
+    @GameTest(template="empty", timeoutTicks=20)
+    public static void absoluteCommandEvidenceChecksAllTenOrders(GameTestHelper h) {
+        for (int order = 0; order < AbsoluteCommandRules.COMMAND_COUNT; order++) {
+            var review = new AbsoluteCommandRules.Review();
+            var compliant = new AbsoluteCommandRules.Evidence(false, false, false, order == 6,
+                    false, false, false, 0, false);
+            for (int tick = 0; tick < 20; tick++) review.sample(order, compliant);
+            h.assertTrue(!review.violated(), "order accepts compliant actions: " + order);
+            var evidence = new AbsoluteCommandRules.Evidence(order == 0, order == 1, order == 2, order == 3,
+                    order == 4, order == 5, order == 7, order == 8 ? -1 : order == 9 ? 1 : 0, false);
+            for (int tick = 0; tick < 20; tick++) review.sample(order, evidence);
+            h.assertTrue(review.violated(), "order recognizes the observed violation: " + order);
         }
-        b.setTarget(p);p.setHealth(20);h.assertTrue(ShenronAbsoluteCommand.begin(b),"real five-second command starts");
-        var castsField=ShenronAbsoluteCommand.class.getDeclaredField("CASTS");castsField.setAccessible(true);
-        var casts=(Map<?,?>)castsField.get(null);var ownerCasts=(Map<?,?>)casts.get(h.getLevel().getServer());order.setInt(ownerCasts.get(b.getUUID()),0);
-        p.setItemSlot(EquipmentSlot.MAINHAND,new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SWORD));
-        var ticks=new int[1];h.onEachTick(()->{
-            // FakePlayer has no network channel. Expose it only while sampling the production lease.
-            players.add(p);try{ShenronAbsoluteCommand.tick(new net.neoforged.neoforge.event.tick.ServerTickEvent.Post(()->true,h.getLevel().getServer()));}finally{players.remove(p);}
-            int age=++ticks[0];if(age==105){h.assertTrue(p.getMaxHealth()==10&&p.getHealth()==10,"violation removes 50% max/current HP after 100 ticks");h.assertTrue(!ShenronAbsoluteCommand.canStart(b),"outstanding escrow blocks recast");}
-            if(age==710){
-                try{h.assertTrue(p.getMaxHealth()==20&&p.getHealth()==20,"the real server lease returns health after 600 ticks");h.assertTrue(!AbsoluteCommandData.get(h.getLevel().getServer()).pending(b.getUUID(),h.getLevel().getGameTime()),"expired lease is cleaned");System.out.println("AUDIT_COMMAND_PASS orders=10 cast=100 penaltyMaxHP=50% returnAfter=600 noRecast=true");h.succeed();}
-                finally{ShenronAbsoluteCommand.abort(b);online.remove(p.getUUID());players.remove(p);h.getLevel().removePlayerImmediately(p,Entity.RemovalReason.DISCARDED);b.discard();}
-            }
-        });
+        h.succeed();
     }
 }

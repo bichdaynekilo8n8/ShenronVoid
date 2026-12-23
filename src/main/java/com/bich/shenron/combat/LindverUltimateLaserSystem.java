@@ -254,7 +254,7 @@ public final class LindverUltimateLaserSystem {
             CastingDebug.trace(caster, beam.origin, end, LindverUltimateLaserRules.RADIUS);
             pulse(level, caster, beam, end);
         }
-        if (age % 10 == 0)
+        if (age % 10 == 0 && !caster.isPhaseFiveShadow())
             level.sendParticles(ParticleTypes.ELECTRIC_SPARK, beam.origin.x, beam.origin.y, beam.origin.z,
                     8, .12D, .12D, .12D, 0.04D);
     }

@@ -4,6 +4,19 @@ package com.bich.shenron.client.renderer;
 public final class ShenronVisualBudget {
     private ShenronVisualBudget() { }
 
+    static int skillLimit(PhotonSkillVfx.Priority priority) {
+        return switch (priority) {
+            case DECORATION -> 100;
+            case BODY -> 384;
+            case CUE -> 448;
+        };
+    }
+
+    static boolean visible(PhotonSkillVfx.Priority priority, boolean reduced, double distance, double reach) {
+        if (priority == PhotonSkillVfx.Priority.DECORATION) return !reduced && distance <= 48 + reach;
+        return distance <= 116 + reach;
+    }
+
     /** Distant effects retain their silhouette without rendering every detail. */
     public static int segments(double distanceSquared) {
         if (!Double.isFinite(distanceSquared) || distanceSquared < 0) return 0;

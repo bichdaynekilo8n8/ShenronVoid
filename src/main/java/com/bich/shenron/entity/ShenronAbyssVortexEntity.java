@@ -1,10 +1,7 @@
 package com.bich.shenron.entity;
 
 import com.bich.shenron.combat.AbyssVortexRules;
-import com.bich.shenron.registry.ModParticles;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -70,29 +67,6 @@ public final class ShenronAbyssVortexEntity extends Entity {
             double ground = ground(level(), x, z);
             setPos(x, Double.isFinite(ground) ? ground : getY() + (targetY - getY()) / lerpSteps, z);
             lerpSteps--;
-        }
-        double visible = visibility(0); if (visible <= 0 || tickCount % 2 != 0) return;
-        for (int i = 0; i < 3; i++) {
-            double h = random.nextDouble() * AbyssVortexRules.HEIGHT;
-            double radius = AbyssVortexRules.coreRadius(h) * visible;
-            double a = age(0) * .17D + i * 2.1D + random.nextDouble();
-            level().addParticle(ModParticles.SANDSTORM_MIST.get(),
-                    getX() + Math.cos(a) * radius, getY() + h * visible, getZ() + Math.sin(a) * radius,
-                    -Math.sin(a) * .3D, .12D, Math.cos(a) * .3D);
-            if (i == 0) level().addParticle(ParticleTypes.ELECTRIC_SPARK,
-                    getX() + Math.cos(a) * radius, getY() + h * visible, getZ() + Math.sin(a) * radius,
-                    -Math.sin(a) * .1D, .06D, Math.cos(a) * .1D);
-        }
-        double a = age(0) * .21D, r = (4 + random.nextDouble() * 32) * visible;
-        level().addParticle(ParticleTypes.CLOUD, getX() + Math.cos(a) * r,
-                getY() + .6D + random.nextDouble() * 2, getZ() + Math.sin(a) * r,
-                -Math.cos(a) * .35D - Math.sin(a) * .1D, .03D, -Math.sin(a) * .35D + Math.cos(a) * .1D);
-        if (tickCount % 4 == 0) {
-            BlockPos floor = BlockPos.containing(getX(), getY() - .1D, getZ());
-            var state = level().getBlockState(floor);
-            if (!state.isAir()) level().addParticle(new BlockParticleOption(ParticleTypes.BLOCK, state),
-                    getX() + Math.cos(a) * 2.8D, getY() + .2D, getZ() + Math.sin(a) * 2.8D,
-                    -Math.sin(a) * .25D, .15D, Math.cos(a) * .25D);
         }
     }
     @Override public boolean isPickable() { return false; }

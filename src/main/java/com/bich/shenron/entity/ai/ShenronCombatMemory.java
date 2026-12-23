@@ -15,6 +15,10 @@ public final class ShenronCombatMemory {
     public record Habits(double lateralBias,double retreating,double healing,double still) {
         public static final Habits EMPTY=new Habits(0,0,0,0);
     }
+    /** Observable rates in blocks per tick, relative to the caster and target line. */
+    public record Motion(double radial, double lateral, double vertical) {
+        public static final Motion STILL = new Motion(0, 0, 0);
+    }
     private static final class Entry {
         long seen, sampled = Long.MIN_VALUE, lastDodge = Long.MIN_VALUE, meleeUntil;
         int dodges;
@@ -24,6 +28,8 @@ public final class ShenronCombatMemory {
         double blocking, ranged, airborne;
         long phase1Sample=Long.MIN_VALUE;
         double lateral,retreating,healing,still;
+        long motionSample = Long.MIN_VALUE;
+        Motion motion = Motion.STILL;
     }
     private final Map<UUID, Entry> entries = new LinkedHashMap<>(16, 0.75F, true);
 
@@ -63,13 +69,29 @@ public final class ShenronCombatMemory {
         if(fade<=0)return Habits.EMPTY;
         return new Habits(e.lateral*fade,e.retreating*fade,e.healing*fade,e.still*fade);
     }
+    public Motion observeMotion(UUID id, long now, boolean visible, double radial, double lateral, double vertical) {
+        if (!visible || !Double.isFinite(radial + lateral + vertical)) return Motion.STILL;
+        Entry entry = entry(id, now);
+        Motion measured = new Motion(Math.clamp(radial, -1.25, 1.25), Math.clamp(lateral, -1.25, 1.25),
+                Math.clamp(vertical, -1.25, 1.25));
+        long elapsed = entry.motionSample == Long.MIN_VALUE ? 32 : now - entry.motionSample;
+        if (elapsed >= 2) {
+            double blend = elapsed >= 12 ? 1 : .55;
+            Motion previous = entry.motion;
+            entry.motion = new Motion(previous.radial() + (measured.radial() - previous.radial()) * blend,
+                    previous.lateral() + (measured.lateral() - previous.lateral()) * blend,
+                    previous.vertical() + (measured.vertical() - previous.vertical()) * blend);
+            entry.motionSample = now;
+        }
+        return entry.motion;
+    }
+
     public void incomingRanged(UUID id, long now) {
         Entry e = entry(id, now);
+        if (now == e.lastRanged) return;
         if(e.lastRanged==Long.MIN_VALUE||now-e.lastRanged>RANGED_HIT_WINDOW){e.rangedHits=0;e.rangedStarted=now;}
-        if(now!=e.lastRanged){
-            e.rangedOldest=e.rangedPrevious;e.rangedPrevious=e.lastRanged;
-            e.rangedHits=Math.min(6,e.rangedHits+1);
-        }
+        e.rangedOldest=e.rangedPrevious;e.rangedPrevious=e.lastRanged;
+        e.rangedHits=Math.min(6,e.rangedHits+1);
         e.lastRanged=now;
         e.ranged = Math.min(1, e.ranged + 0.25D);
     }

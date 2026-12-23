@@ -73,7 +73,7 @@ public final class ShenronShieldDamageHandler {
         // Shield does not receive the HP damage-reduction passive.
         if (boss.hasShield()) {
             float before = boss.getShield();
-            boss.tryAbsorbIncomingDamage(incomingDamage);
+            boss.tryAbsorbIncomingDamage(incomingDamage, event.getSource().getSourcePosition());
             float actualShieldDamage = Math.max(0.0F, before - boss.getShield());
             if (actualShieldDamage > 0.0F) boss.recordIncomingAttack(event.getSource(), actualShieldDamage);
             // Shield du chi 1 diem cung hap thu tron don danh, khong tran sang HP.

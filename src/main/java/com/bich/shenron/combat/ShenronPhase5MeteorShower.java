@@ -6,7 +6,6 @@ import com.bich.shenron.world.altar.ArenaResonanceProfile;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.particle.DarkMeteorOptions;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -77,22 +76,15 @@ public final class ShenronPhase5MeteorShower {
                 .put(boss.getUUID(), new Shower(end, now, boss.getId()));
         level.playSound(null, boss.blockPosition(), SoundEvents.WITHER_SPAWN,
                 SoundSource.HOSTILE, 1.6F, 0.65F);
-        level.sendParticles(ParticleTypes.FLASH, boss.getX(), boss.getEyeY(), boss.getZ(),
-                1, 0, 0, 0, 0);
+        Vec3 rift = boss.getEyePosition().add(0, .8 * boss.getScale(), 0);
+        SkillMomentPacket.instant(level, SkillMomentPacket.Kind.METEOR_RELEASE, boss.getId(),
+                rift, rift, boss.getScale() * 3);
         return true;
     }
 
     /** The brief summoning pose ends normally; the rain then shares no Goal/animation locks. */
     public static void castTick(ServerLevel level, ShenronBossEntity boss, int elapsed) {
         if (!valid(boss)) return;
-        if (elapsed < RELEASE_TICK && elapsed % 4 == 0) {
-            level.sendParticles(ParticleTypes.REVERSE_PORTAL,
-                    boss.getX(), boss.getEyeY() + 1.0D, boss.getZ(),
-                    12, 0.6D, 0.5D, 0.6D, 0.04D);
-            level.sendParticles(ParticleTypes.FLAME,
-                    boss.getX(), boss.getEyeY() + 1.0D, boss.getZ(),
-                    6, 0.35D, 0.25D, 0.35D, 0.025D);
-        }
         if (elapsed == RELEASE_TICK) begin(boss);
     }
 

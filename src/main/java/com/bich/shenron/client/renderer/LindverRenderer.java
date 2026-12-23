@@ -5,6 +5,7 @@ import com.bich.shenron.combat.LindverEarlySkillRules;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverWeaponDefinition;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -93,6 +94,20 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
             MultiBufferSource buffers,
             int packedLight
     ) {
+        if (entity.isPhaseFiveShadow()) {
+            Vec3 at = entity.getPosition(partialTick);
+            boolean ultimate = entity.isPhaseFiveUltimateShadow();
+            double age = entity.getPhantomBorn() >= 0
+                    ? entity.level().getGameTime() - entity.getPhantomBorn() + partialTick : entity.tickCount + partialTick;
+            double arrival = 1 - Math.clamp(age / (ultimate ? 50 : 24), 0, 1);
+            if (ultimate) PhotonSkillVfx.model(PhotonSkillVfx.Asset.ULTIMATE_GATE, entity.getUUID(),
+                    at, PhotonSkillVfx.FORWARD, 3.8, 4.5, 3.8, arrival, age, PhotonSkillVfx.Priority.CUE);
+            else PhotonSkillVfx.ground(PhotonSkillVfx.Asset.LINDVER_GATE, entity.getUUID(),
+                    at.add(0, .041, 0), 2.8, 2.8, arrival, age, PhotonSkillVfx.Priority.CUE);
+            PhotonSkillVfx.model(PhotonSkillVfx.Asset.SHADOW_COAT, entity.getUUID(), at,
+                    PhotonSkillVfx.FORWARD, 1.08, entity.getBbHeight() * 1.02, 1.08,
+                    .32 + .45 * arrival, age, PhotonSkillVfx.Priority.BODY);
+        }
         boolean abyssalPhantom = LindverPhantomRenderer.applies(entity);
         if (entity.isPhaseFiveShadow() && !abyssalPhantom) buffers = ShadowOpacity.translucent(buffers);
         float progress = entity.getSummonProgress(partialTick);

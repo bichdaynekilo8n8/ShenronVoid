@@ -7,7 +7,6 @@ import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ai.ShenronPhase2CombatGoal;
 import com.bich.shenron.registry.ModDamageTypes;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.core.particles.*;
 import net.minecraft.sounds.*;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
@@ -26,8 +25,6 @@ public final class ShenronScythe {
     public static final int CHARGE=ScythePose.CHARGE,SWING_END=ScythePose.IMPACT,END=ScythePose.END;
     private static final String GRAVITY="ShenronScythePreviousGravity";
     private static final Map<ShenronBossEntity,State> STATES=new WeakHashMap<>();
-    private static final DustParticleOptions VOID=new DustParticleOptions(new Vector3f(.40F,.10F,.67F),1.3F);
-    private static final DustParticleOptions SILVER=new DustParticleOptions(new Vector3f(.86F,.81F,1),1.0F);
     private static final class State {
         final Vec3 anchor;final boolean gravity;final Set<UUID> hit=new HashSet<>();
         LivingEntity focus;int last=-1;boolean armed,lost,locked,hitSound;
@@ -80,26 +77,12 @@ public final class ShenronScythe {
         boss.setYRot(boss.getScytheYaw());boss.setYBodyRot(boss.getScytheYaw());boss.setYHeadRot(boss.getScytheYaw());
         if(state.last==age)return END-age;
         ServerLevel level=(ServerLevel)boss.level();
-        if(age>=8&&age<CHARGE&&age%8==0){
-            Vec3 eye=sample(boss,state,age).world(ScythePose.EYE);
-            level.sendParticles(ParticleTypes.REVERSE_PORTAL,eye.x,eye.y,eye.z,4,.45,.45,.45,.03);
-        }
         if(age>=CHARGE&&age<=SWING_END) {
             var frame=sample(boss,state,age);
             if(age>=CHARGE+3&&state.last<CHARGE+3){
                 Vec3 origin=frame.pivot().lerp(frame.world(ScythePose.TIP),.5);
                 level.playSound(null,origin.x,origin.y,origin.z,SoundEvents.PLAYER_ATTACK_SWEEP,SoundSource.HOSTILE,2F,.65F);
             }
-            if(age%2==0&&ScythePose.speed(age)>.08) {
-                var previous=sample(boss,state,age-1);
-                emitWake(level, CastingSockets.scythe(CastingSockets.Socket.WEAPON_TIP, previous),
-                        CastingSockets.scythe(CastingSockets.Socket.WEAPON_TIP, frame));
-                emitWake(level, CastingSockets.scythe(CastingSockets.Socket.WEAPON_EDGE, previous),
-                        CastingSockets.scythe(CastingSockets.Socket.WEAPON_EDGE, frame));
-            }
-        } else if(age>SWING_END&&age%4==0) {
-            Vec3 p=sample(boss,state,age).world(ScythePose.EYE);
-            level.sendParticles(ParticleTypes.REVERSE_PORTAL,p.x,p.y,p.z,3,.3,.3,.3,.03);
         }
         if(state.armed&&age>=CHARGE&&state.last<SWING_END){
             if(state.last<CHARGE)ShenronPhase2CombatGoal.nativeReleased(boss,"ABYSS_SCYTHE");
@@ -118,11 +101,6 @@ public final class ShenronScythe {
 
     private static boolean allied(ShenronBossEntity boss,LivingEntity entity){
         return entity.isAlliedTo(boss)||boss.isAlliedTo(entity);
-    }
-
-    private static void emitWake(ServerLevel level,Vec3 from,Vec3 to){
-        Vec3 motion=to.subtract(from).normalize();
-        level.sendParticles(ParticleTypes.REVERSE_PORTAL,from.x,from.y,from.z,0,motion.x,motion.y,motion.z,.22);
     }
 
     private record BladeSample(ScythePose.Frame frame,AABB bounds) { }
@@ -158,8 +136,8 @@ public final class ShenronScythe {
                 finally{if(v.isAlive()&&!v.isRemoved())v.invulnerableTime=Math.max(old,v.invulnerableTime);}
                 if(landed){
                     Vec3 p=box.getCenter();
-                    level.sendParticles(VOID,p.x,p.y,p.z,5,.22,.25,.22,.035);
-                    level.sendParticles(SILVER,p.x,p.y,p.z,2,.16,.18,.16,.025);
+                    SkillMomentPacket.instant(level, SkillMomentPacket.Kind.SCYTHE_IMPACT,
+                            boss.getId(), p, p, 1.55F);
                     if(!state.hitSound){
                         state.hitSound=true;
                         level.playSound(null,p.x,p.y,p.z,SoundEvents.PLAYER_ATTACK_STRONG,SoundSource.HOSTILE,1.15F,.76F);
@@ -171,7 +149,8 @@ public final class ShenronScythe {
                 if(!blade.bounds.intersects(block)||!ScytheBladeGeometry.intersects(blade.frame,block))continue;
                 boss.setScytheGroundImpact(true);
                 Vec3 p=block.getCenter();
-                level.sendParticles(VOID,p.x,p.y,p.z,10,.28,.28,.28,.04);
+                SkillMomentPacket.instant(level, SkillMomentPacket.Kind.SCYTHE_IMPACT,
+                        boss.getId(), p, p, 2.35F);
                 level.playSound(null,p.x,p.y,p.z,SoundEvents.ANVIL_HIT,SoundSource.HOSTILE,.85F,.85F);
                 break;
             }

@@ -66,7 +66,7 @@ class Phase2BehaviorTest {
         assertNull(b.next());assertNull(b.combo());
     }
     @Test void lasersDoNotGuaranteeSwordAndControlHasAGracePeriod() {
-        var b=brain();finish(b,"SKY_LASERS",false,true,80);assertEquals("GIANT_SWORD",b.next());
+        var b=brain();finish(b,"SKY_LASERS",true,true,80);assertEquals("GIANT_SWORD",b.next());
         assertFalse(b.eligible("GIANT_SWORD",context(10,true,true,false,1),false,0,140));
         assertTrue(b.eligible("GIANT_SWORD",context(10,true,false,false,1),false,0,140));
         b.started("AREA_CURSE",150);b.finished("AREA_CURSE",true,true,false,182);

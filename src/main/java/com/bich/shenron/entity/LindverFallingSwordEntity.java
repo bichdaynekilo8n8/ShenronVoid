@@ -152,7 +152,7 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
             entityData.set(DISSOLVE_AGE, age);
             float fade = Math.max(0.01F, 1.0F - age / (float) DISSOLVE_TICKS);
             if (age % 2 == 0)
-                server.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                if (!caster.isPhaseFiveShadow()) server.sendParticles(ParticleTypes.REVERSE_PORTAL,
                         getX(), getY() - BLADE_LENGTH
                                 + (LindverWeaponDefinition.NATIVE_TIP + LindverWeaponDefinition.NATIVE_HEEL)
                                 * FULL_SCALE * LindverWeaponDefinition.FALLING_VISUAL_MULTIPLIER
@@ -195,7 +195,7 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
                 || tipTo.y <= groundHeight;
         double tipHeight = first!=null?first.y : Math.max(tipTo.y, groundHeight);
         setPos(getX(), tipHeight + BLADE_LENGTH, getZ());
-        server.sendParticles(ParticleTypes.END_ROD,
+        if (!caster.isPhaseFiveShadow()) server.sendParticles(ParticleTypes.END_ROD,
                 getX(), tipHeight + 2.1D, getZ(),
                 12, 0.5D, 2.6D, 0.5D, 0.06D);
         if (madeContact) {

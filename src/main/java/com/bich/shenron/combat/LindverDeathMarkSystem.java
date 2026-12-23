@@ -104,6 +104,7 @@ public final class LindverDeathMarkSystem {
 
         CompoundTag mark = new CompoundTag();
         mark.putUUID(CASTER_KEY, lindver.getUUID());
+        if (lindver.isPhaseFiveShadow()) mark.putBoolean("InheritedVisual", true);
         var arena = AltarEncounter.owner(lindver);
         if (arena != null) mark.putUUID(ARENA_KEY, arena);
         mark.putLong(LAST_HIT_KEY, now);
@@ -123,10 +124,13 @@ public final class LindverDeathMarkSystem {
         root.put(MARK_KEY, mark);
 
         double cy = target.getY() + target.getBbHeight() * 0.65D;
-        level.sendParticles(ParticleTypes.PORTAL, target.getX(), cy, target.getZ(),
-                5 + stacks * 2, 0.35D, 0.45D, 0.35D, 0.07D);
-        level.sendParticles(ParticleTypes.SOUL, target.getX(), cy, target.getZ(),
-                Math.min(5, stacks), 0.25D, 0.35D, 0.25D, 0.01D);
+        if (lindver.isPhaseFiveShadow()) publishMark(level, target, stacks);
+        else {
+            level.sendParticles(ParticleTypes.PORTAL, target.getX(), cy, target.getZ(),
+                    5 + stacks * 2, 0.35D, 0.45D, 0.35D, 0.07D);
+            level.sendParticles(ParticleTypes.SOUL, target.getX(), cy, target.getZ(),
+                    Math.min(5, stacks), 0.25D, 0.35D, 0.25D, 0.01D);
+        }
         if (target instanceof ServerPlayer player) {
             player.displayClientMessage(Component.literal(
                     "☠ Dấu Ấn Tử Vong " + stacks + "/7 — 10s")
@@ -142,15 +146,20 @@ public final class LindverDeathMarkSystem {
         double damage = LindverPassiveRules.burstDamage(maxHp, currentHp);
 
         double cy = target.getY() + target.getBbHeight() * 0.5D;
-        level.sendParticles(ParticleTypes.REVERSE_PORTAL,
-                target.getX(), cy, target.getZ(), 48,
-                0.65D, 0.8D, 0.65D, 0.13D);
-        level.sendParticles(ParticleTypes.SOUL,
-                target.getX(), cy, target.getZ(), 25,
-                0.5D, 0.7D, 0.5D, 0.08D);
-        level.sendParticles(ParticleTypes.EXPLOSION,
-                target.getX(), cy, target.getZ(), 2,
-                0.35D, 0.5D, 0.35D, 0.0D);
+        if (lindver.isPhaseFiveShadow()) {
+            var at = target.getBoundingBox().getCenter();
+            SkillMomentPacket.instant(level, SkillMomentPacket.Kind.SHADE_BURST, target.getId(), at, at, target.getBbWidth());
+        } else {
+            level.sendParticles(ParticleTypes.REVERSE_PORTAL,
+                    target.getX(), cy, target.getZ(), 48,
+                    0.65D, 0.8D, 0.65D, 0.13D);
+            level.sendParticles(ParticleTypes.SOUL,
+                    target.getX(), cy, target.getZ(), 25,
+                    0.5D, 0.7D, 0.5D, 0.08D);
+            level.sendParticles(ParticleTypes.EXPLOSION,
+                    target.getX(), cy, target.getZ(), 2,
+                    0.35D, 0.5D, 0.35D, 0.0D);
+        }
         level.playSound(null, target.getX(), target.getY(), target.getZ(),
                 SoundEvents.WITHER_SHOOT, SoundSource.HOSTILE, 1.5F, 0.6F);
         if (target instanceof ServerPlayer player) {
@@ -196,11 +205,17 @@ public final class LindverDeathMarkSystem {
         }
 
         if (stacks > 0 && target.tickCount % 10 == 0) {
-            level.sendParticles(ParticleTypes.PORTAL,
+            if (mark.getBoolean("InheritedVisual")) publishMark(level, target, stacks);
+            else level.sendParticles(ParticleTypes.PORTAL,
                     target.getX(), target.getY() + target.getBbHeight() * 0.75D,
                     target.getZ(), Math.min(7, stacks + 1),
                     0.32D, 0.45D, 0.32D, 0.015D);
         }
+    }
+
+    private static void publishMark(ServerLevel level, LivingEntity target, int stacks) {
+        var at = target.getBoundingBox().getCenter();
+        SkillMomentPacket.instant(level, SkillMomentPacket.Kind.SHADE_MARK, target.getId(), at, at, .32F + stacks * .055F);
     }
 
     private static boolean active(LivingEntity target, CompoundTag mark) {

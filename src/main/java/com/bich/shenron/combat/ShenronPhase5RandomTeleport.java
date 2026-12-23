@@ -4,7 +4,6 @@ import com.bich.shenron.world.altar.ArenaResonance;
 import com.bich.shenron.world.altar.ArenaResonanceProfile;
 
 import com.bich.shenron.entity.ShenronBossEntity;
-import com.bich.shenron.particle.VoidTeleportOptions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -57,10 +56,8 @@ public final class ShenronPhase5RandomTeleport {
         target.hasImpulse = true;
         if (target instanceof Mob mob) mob.getNavigation().stop();
         ShenronInjuryEffect.apply(boss, target, 200);
-        visual(level, departure, target, VoidTeleportOptions.DEPARTURE);
-        visual(level, departure, target, VoidTeleportOptions.AFTERIMAGE);
-        visual(level, target.position(), target, VoidTeleportOptions.ARRIVAL_RING);
-        visual(level, target.position(), target, VoidTeleportOptions.RIBBON);
+        SkillMomentPacket.instant(level, SkillMomentPacket.Kind.TELEPORT, target.getId(),
+                departure, target.position(), target.getBbHeight());
         level.playSound(null, departure.x, departure.y, departure.z, SoundEvents.ENDERMAN_TELEPORT,
                 SoundSource.HOSTILE, 0.9F, 0.85F);
         level.playSound(null, target.blockPosition(), SoundEvents.ENDERMAN_TELEPORT,
@@ -129,10 +126,5 @@ public final class ShenronPhase5RandomTeleport {
         return level.noCollision(target, box);
     }
 
-    private static void visual(ServerLevel level, Vec3 point, LivingEntity target, int style) {
-        level.sendParticles(new VoidTeleportOptions(style,
-                        Mth.clamp(target.getBbWidth() * 1.4F, 0.7F, 3.0F),
-                        Mth.clamp(target.getBbHeight(), 1.0F, 6.0F)),
-                point.x, point.y, point.z, 1, 0, 0, 0, 0);
-    }
+
 }

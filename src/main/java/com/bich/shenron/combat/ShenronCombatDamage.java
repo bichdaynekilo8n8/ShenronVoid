@@ -196,8 +196,10 @@ public final class ShenronCombatDamage {
         victim.invulnerableTime = 0;
         boolean registered = victim.hurt(boss.damageSources().source(DamageTypes.MAGIC, boss),
                 (float) Math.min(Float.MAX_VALUE, raw));
-        return registered && (com.bich.shenron.command.CommandImmortality.enabled(victim)
+        boolean landed = registered && (com.bich.shenron.command.CommandImmortality.enabled(victim)
                 || (double) victim.getHealth() + victim.getAbsorptionAmount() < before);
+        if (landed) com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.confirmedTacticalHit(boss, "SKY_LASERS", victim);
+        return landed;
     }
 
     /** Skill 26: fixed 240 physical + 120 magic; no capped or percentage-damage helper. */

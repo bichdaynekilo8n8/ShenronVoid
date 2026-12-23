@@ -74,7 +74,6 @@ public final class ShenronTacticalRules {
                 lostTarget(now);return;
             }
             if(!id.equals(target)){cancelPlan();opportunity.cancel(now);target=id;casts=0;nextSample=now;
-                opportunity.cancel(now);
                 if(!busy){state=ShenronPhase1TacticalRules.State.APPROACH;until=Math.max(until,now+OBSERVE_TICKS);}}
             if(now<nextSample)return;nextSample=now+SAMPLE_TICKS;
             this.context=sample;this.habits=memory;this.controlled=controlled;this.counter=counter;
@@ -154,14 +153,18 @@ public final class ShenronTacticalRules {
                 switch(skill){
                     case "DARK_METEOR" -> {if(reacted){plan("MOVEMENT_TRAP","VOID_GRASP",now);comboReady=now+COMBO_COOLDOWN;}}
                     case "SHADOW_CLONES" -> {plan("RANGED_COUNTER","VOID_TELEPORT",now);comboReady=now+COMBO_COOLDOWN;}
-                    case "SKY_LASERS" -> {plan("HEAVY_RISK","GIANT_SWORD",now);comboReady=now+COMBO_COOLDOWN;}
+                    case "AREA_CURSE" -> {if(landed){plan("CURSE_WINDOW","SKY_LASERS",now);comboReady=now+COMBO_COOLDOWN;}}
+                    case "SKY_LASERS" -> {if(landed){plan("HEAVY_RISK","GIANT_SWORD",now);comboReady=now+COMBO_COOLDOWN;}}
                     case "VOID_TELEPORT" -> {if(landed&&"RANGED_COUNTER".equals(combo))plan(combo,"INHERITED_SLASH",now);}
                     default -> cancelPlan();
                 }
             }
             if(skill.equals("VOID_TELEPORT")&&landed&&"RANGED_COUNTER".equals(combo))plan(combo,"INHERITED_SLASH",now);
             if(skill.equals("VOID_TELEPORT")&&!landed)cancelPlan();
-            if(skill.equals("AREA_CURSE"))cancelPlan();
+            if(skill.equals("SKY_LASERS")&&"CURSE_WINDOW".equals(combo)){
+                cancelPlan();
+                if(landed)plan("HEAVY_RISK","GIANT_SWORD",now);
+            }
             if(skill.equals("INHERITED_SLASH")||skill.equals("GIANT_SWORD")||skill.equals("ABYSS_NOVA"))cancelPlan();
             // The previous cast already supplied its windup and execution window.
             // Reuse the sampled context for a prompt, fully gated director decision.
@@ -257,9 +260,9 @@ public final class ShenronTacticalRules {
                 case "TORNADO_FIELD" -> {cancelPlan();if(landed&&"ENCIRCLE".equals(previousCombo))plan("ENCIRCLE","AIR_SLASH_BARRAGE",now);}
                 case "THROAT_GRAB" -> {cancelPlan();controlReady=Math.max(controlReady,now+THROW_RECOVERY);
                     if(landed&&canOpen){plan("THROW","AIR_SLASH_BARRAGE",now);comboReady=now+COMBO_COOLDOWN;}}
-                case "AREA_CURSE" -> {cancelPlan();
-                    controlReady=now+CURSE_RECOVERY;
-                    if(landed&&canOpen){plan("ZONE","BLACK_HOLE",now);comboReady=now+COMBO_COOLDOWN;}}
+                case "AREA_CURSE" -> controlReady=now+CURSE_RECOVERY;
+                case "REFLECT_SHIELD" -> {if(landed&&canOpen&&absorption){plan("REFLECT_PUNISH","ABSORPTION_PUNISH",now);comboReady=now+COMBO_COOLDOWN;}}
+                case "ABSORPTION_PUNISH" -> {if(landed&&"REFLECT_PUNISH".equals(previousCombo))plan("REFLECT_PUNISH","PHASE3_BEAM",now);}
                 case "AIR_SLASH_BARRAGE","BLACK_HOLE" -> cancelPlan();
                 default -> { }
             }
@@ -324,14 +327,27 @@ public final class ShenronTacticalRules {
         }
         @Override public void finished(String skill,boolean completed,boolean landed,boolean reacted,long now){
             String previous=combo;boolean mayOpen=now>=comboReady;
-            super.finished(skill,completed,landed,reacted,now);cancelPlan();step=Step.EVALUATE;
+            super.finished(skill,completed,landed,reacted,now);
+            String reflectedFollowUp = "REFLECT_PUNISH".equals(combo) ? next : null;
+            cancelPlan();step=Step.EVALUATE;
             if(!completed)return;
             // Observed outcome only; delayed projectiles report through the shared hit callback.
             if(switch(skill){case "INHERITED_SLASH","THROAT_GRAB","INJURY_PUNCH","AIR_SLASH_BARRAGE","GIANT_ARROW","PHASE3_BEAM" -> true;default -> false;})
-                failures.merge(skill,landed?-.5:reacted?1D:.5,(a,b)->Math.max(0,Math.min(4,a+b)));
+                failures.compute(skill,(key,count)->Math.clamp((count==null?0:count)+(landed?-.5:reacted?1D:.5),0,4));
             String follow=switch(skill){
-                case "VOID_ORB" -> !landed?null:"TIME".equals(previous)?"PHASE3_BEAM":"MIRROR".equals(previous)?null:"AIR_SLASH_BARRAGE";
-                case "AIR_SLASH_BARRAGE" -> "CHASE".equals(previous)&&landed?"INHERITED_SLASH":null;
+                case "VOID_ORB" -> !landed?null:switch(previous==null?"":previous){
+                    case "TIME" -> "PHASE3_BEAM";
+                    case "MIRROR" -> null;
+                    case "GRAVITY" -> "RADIAL_SLASH";
+                    default -> "AIR_SLASH_BARRAGE";
+                };
+                case "AIR_SLASH_BARRAGE" -> !landed?null:"VORTEX".equals(previous)?"GIANT_ARROW":
+                        "CHASE".equals(previous)?"INHERITED_SLASH":null;
+                case "ABYSS_VORTEX" -> mayOpen&&landed?"AIR_SLASH_BARRAGE":null;
+                case "BLACK_HOLE" -> mayOpen&&landed?"VOID_ORB":null;
+                case "AREA_CURSE" -> mayOpen&&landed?"SKY_LASERS":null;
+                case "SKY_LASERS" -> "CURSE_WINDOW".equals(previous)&&landed?"GIANT_SWORD":null;
+                case "REFLECT_SHIELD","ABSORPTION_PUNISH" -> reflectedFollowUp;
                 case "LINDVER_SHADOW" -> mayOpen&&landed?"TORNADO_FIELD":null;
                 case "TORNADO_FIELD" -> "FORMATION".equals(previous)&&landed?"SKY_LASERS":null;
                 case "TEMPORAL_DOMINION","PHASE5_MIRROR" -> mayOpen&&landed?"VOID_ORB":null;
@@ -341,7 +357,7 @@ public final class ShenronTacticalRules {
                 default -> null;
             };
             if(follow!=null&&(mayOpen||previous!=null)){
-                String name=previous!=null?previous:switch(skill){case "LINDVER_SHADOW" -> "FORMATION";case "TEMPORAL_DOMINION" -> "TIME";case "PHASE5_MIRROR" -> "MIRROR";case "ORBITAL_SHIELDS" -> "DEFENSE_BREAK";case "REALITY_INVERSION" -> "INVERT";default -> "CHASE";};
+                String name=previous!=null?previous:switch(skill){case "LINDVER_SHADOW" -> "FORMATION";case "TEMPORAL_DOMINION" -> "TIME";case "PHASE5_MIRROR" -> "MIRROR";case "ORBITAL_SHIELDS" -> "DEFENSE_BREAK";case "REALITY_INVERSION" -> "INVERT";case "BLACK_HOLE" -> "GRAVITY";case "ABYSS_VORTEX" -> "VORTEX";case "AREA_CURSE" -> "CURSE_WINDOW";case "REFLECT_SHIELD" -> "REFLECT_PUNISH";default -> "CHASE";};
                 plan(name,follow,now);comboUntil=now+com.bich.shenron.combat.ShenronPhase5Rules.PLAN_TIMEOUT;
                 if(mayOpen)comboReady=now+com.bich.shenron.combat.ShenronPhase5Rules.PLAN_COOLDOWN;
             }
@@ -353,7 +369,14 @@ public final class ShenronTacticalRules {
     public record Situation(double distance, double horizontal, double height, boolean sight,
                             double health, double shield, boolean blocking, boolean moving,
                             boolean airborne, int nearbyEnemies,
-                            ShenronCombatMemory.Profile learned) {
+                            ShenronCombatMemory.Profile learned, ShenronCombatMemory.Motion motion,
+                            double facing, boolean clearCastSpace) {
+        public Situation(double distance, double horizontal, double height, boolean sight,
+                         double health, double shield, boolean blocking, boolean moving,
+                         boolean airborne, int nearbyEnemies, ShenronCombatMemory.Profile learned) {
+            this(distance, horizontal, height, sight, health, shield, blocking, moving, airborne,
+                    nearbyEnemies, learned, ShenronCombatMemory.Motion.STILL, 0, true);
+        }
         /** Preserve the signature used by older tactical tests/integrations. */
         public Situation(double distance, double horizontal, double height, boolean sight,
                          double health, double shield, boolean blocking, boolean moving,
@@ -399,12 +422,12 @@ public final class ShenronTacticalRules {
         double factor = switch (skill) {
             case "INHERITED_HEAL" -> s.health < 0.40 ? 1.8 : s.health < 0.65 ? 1.3 : 1;
             case "AREA_CURSE", "VOID_GRASP", "BLACK_HOLE" -> dodging || blocking ? 1.75 : 1;
-            case "SKY_LASERS", "DARK_METEOR" -> flying || dodging ? 1.6 : 1;
+            case "SKY_LASERS", "DARK_METEOR", "METEOR_SHOWER", "THUNDERSTORM" -> flying || dodging ? 1.6 : 1;
             case "GIANT_SWORD", "GIANT_ARROW" -> dodging || s.moving ? 0.55 : 1.2;
             case "REFLECT_SHIELD" -> ranged ? 1.8 : 0.65;
-            case "VOID_TELEPORT" -> !s.sight || ranged || s.distance > 12 ? 1.7 : 1;
+            case "VOID_TELEPORT", "RANDOM_TELEPORT" -> !s.sight || ranged || s.distance > 12 ? 1.7 : 1;
             case "THROAT_GRAB" -> blocking || dodging ? 1.5 : 1;
-            case "ABYSS_NOVA", "RADIAL_SLASH" -> s.horizontal <= 4 ? 1.5 : 1;
+            case "ABYSS_NOVA", "RADIAL_SLASH", "COUNTER_BURST", "INJURY_PUNCH" -> s.horizontal <= 4 ? 1.5 : 1;
             case "AIR_SLASH_BARRAGE", "PHASE3_BEAM", "INHERITED_SLASH" -> flying || ranged ? 1.25 : 1;
             case "SHADOW_CLONES", "PHASE3_CLONES" -> s.shield < 0.3 || s.health < 0.5 ? 1.45 : 1;
             default -> 1;
@@ -412,19 +435,33 @@ public final class ShenronTacticalRules {
         // A crowd is a good reason to control space; a single opponent is not.
         if (s.nearbyEnemies >= 2 && switch (skill) {
             case "AREA_CURSE", "ABYSS_NOVA", "COUNTER_BURST", "TORNADO_FIELD",
-                 "BLACK_HOLE", "SKY_LASERS", "RADIAL_SLASH" -> true;
+                 "BLACK_HOLE", "SKY_LASERS", "RADIAL_SLASH", "ABYSS_VORTEX", "THUNDERSTORM", "METEOR_SHOWER" -> true;
             default -> false;
         }) factor *= 1.0D + Math.min(0.75D, 0.25D * (s.nearbyEnemies - 1));
         // A low shield should encourage safe control/recovery, not long casts
         // that leave Shenron surrounded without defensive options.
         if (s.shield < 0.30D) {
             if (skill.equals("VOID_TELEPORT") && (s.distance < 7 || !s.sight)) factor *= 1.35D;
-            if (skill.equals("INHERITED_HEAL") || skill.equals("REFLECT_SHIELD")) factor *= 1.4D;
+            if (skill.equals("INHERITED_HEAL") || skill.equals("REFLECT_SHIELD")
+                    || skill.equals("SHIELD_RESTORATION") || skill.equals("ORBITAL_SHIELDS")) factor *= 1.4D;
             if (skill.equals("THROAT_GRAB") && s.nearbyEnemies > 1) factor *= 0.65D;
         }
         if (!s.sight && (skill.equals("DARK_METEOR") || skill.equals("TORNADO_FIELD")))
             factor *= 1.35D;
         if (s.shield < 0.3 && (skill.equals("GIANT_SWORD") || skill.equals("GIANT_ARROW"))) factor *= 0.6;
+        double crossing = Math.min(1, s.motion.lateral() * 3);
+        double closing = Math.clamp(-s.motion.radial() * 4, 0, 1);
+        double climbing = Math.clamp(Math.abs(s.motion.vertical()) * 3, 0, 1);
+        double turning = Math.clamp((s.facing - 25) / 100, 0, 1);
+        factor *= switch (skill) {
+            case "GIANT_SWORD", "GIANT_ARROW", "ABYSS_SCYTHE" ->
+                    (1 - .32 * crossing - .15 * turning) * (s.clearCastSpace ? 1 : .65);
+            case "THROAT_GRAB", "INJURY_PUNCH" -> 1 + .22 * closing - .35 * turning;
+            case "PHASE3_BEAM", "THUNDERSTORM" -> 1 + .35 * climbing;
+            case "AIR_SLASH_BARRAGE", "VOID_ORB", "TORNADO_FIELD" -> 1 + .32 * crossing;
+            case "COUNTER_BURST", "ABYSS_NOVA" -> 1 + .35 * closing;
+            default -> 1;
+        };
         return factor;
     }
     public static boolean canChain(int phase, int castPhase, boolean sameTarget, boolean ready,
