@@ -186,12 +186,15 @@ public final class ShenronThroatGrabParticle extends TextureSheetParticle {
         Entity victim = level.getEntity(victimId);
         if (!(owner instanceof ShenronBossEntity boss) || !(victim instanceof LivingEntity living)) return;
 
-        Vec3 bossPos = interpolated(owner, partialTick);
         Vec3 victimPos = interpolated(victim, partialTick);
         Vec3 throat = victimPos.add(0, ThroatGrabPose.throatHeight(living), 0);
-        float yaw = Mth.rotLerp(partialTick, boss.yRotO, boss.getYRot());
-        Vec3 palm = boss.throatGrabPalm(bossPos, yaw, boss.throatGrabAge(boss.temporalRenderPartial(partialTick) - 1));
-        Vec3 heart = bossPos.add(0.0D, owner.getBbHeight() * 0.57D, 0.0D);
+        var palmFrame = com.bich.shenron.combat.CastingSockets.interpolated(boss,
+                com.bich.shenron.combat.CastingSockets.Socket.PALM_R, partialTick);
+        var chestFrame = com.bich.shenron.combat.CastingSockets.interpolated(boss,
+                com.bich.shenron.combat.CastingSockets.Socket.CHEST, partialTick);
+        if (boss.throatGrabAge(0) < 0 || palmFrame == null || chestFrame == null) return;
+        Vec3 palm = palmFrame.point();
+        Vec3 heart = chestFrame.point();
 
         if (stage == ThroatGrabOptions.HOLD) {
             float appear = Mth.clamp(time / 6.0F, 0.0F, 1.0F);

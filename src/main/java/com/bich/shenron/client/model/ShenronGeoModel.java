@@ -226,31 +226,19 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         } finally {
             // Run after P3/P4 entry blending and the absolute P5 pose, including early returns.
             awakeningGaze.apply(this, entity, partial);
-            if (!entity.isCombatSuppressed() && entity.throatGrabAge(0) >= 0) {
-                double age = entity.throatGrabAge(entity.temporalRenderPartial(partial) - 1);
-                if (age < ThroatGrabPose.DURATION) applyThroatGrab(age);
-            }
+            com.bich.shenron.combat.CastingSockets.applyShenronPose(entity, partial, this::applyCastingBone);
             if (entity.isPhase5() && (entity.isDeathCharging() || entity.isDeathCinematic()))
                 sovereignDeath.apply(this, entity, partial);
         }
     }
 
-    private void applyThroatGrab(double age) {
-        var frame = ThroatGrabPose.sample(age);
-        float weight = frame.weight();
-        for (var joint : frame.joints()) {
-            var bone = getAnimationProcessor().getBone(joint.name());
-            if (bone == null) continue;
-            bone.setRotX(blendAngle(bone.getRotX(), joint.pitch(), weight));
-            bone.setRotY(blendAngle(bone.getRotY(), joint.yaw(), weight));
-            bone.setRotZ(blendAngle(bone.getRotZ(), joint.roll(), weight));
-            bone.setPosX(bone.getPosX() * (1 - weight));
-            bone.setPosY(bone.getPosY() * (1 - weight));
-            bone.setPosZ(bone.getPosZ() * (1 - weight));
-            bone.setScaleX(Mth.lerp(weight, bone.getScaleX(), 1));
-            bone.setScaleY(Mth.lerp(weight, bone.getScaleY(), 1));
-            bone.setScaleZ(Mth.lerp(weight, bone.getScaleZ(), 1));
-        }
+    private void applyCastingBone(String name, net.minecraft.world.phys.Vec3 position,
+                                  net.minecraft.world.phys.Vec3 rotation, net.minecraft.world.phys.Vec3 scale) {
+        var bone = getAnimationProcessor().getBone(name);
+        if (bone == null) return;
+        bone.setPosX((float) position.x); bone.setPosY((float) position.y); bone.setPosZ((float) position.z);
+        bone.setRotX((float) rotation.x); bone.setRotY((float) rotation.y); bone.setRotZ((float) rotation.z);
+        bone.setScaleX((float) scale.x); bone.setScaleY((float) scale.y); bone.setScaleZ((float) scale.z);
     }
 
     @Override
@@ -349,7 +337,6 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         if (entity.isPhase5() && !entity.isDeathCinematic() && !entity.isDeathLanding())
             applySovereignArmor(entity, partial);
         // Synced charge age provides a stable hand pose even for late-tracking clients.
-        if (entity.isAnnihilationCharging()) applyAnnihilationPose(entity, partial);
         var celestial=com.bich.shenron.combat.CelestialAnnihilation.scene(entity);
         if(celestial!=null&&celestial.active(entity.level().getGameTime())){
             double age=entity.level().getGameTime()-celestial.start()+partial;
@@ -413,32 +400,6 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
 
     private static float blendAngle(float from, float to, float weight) {
         return from + Mth.wrapDegrees((to - from) * Mth.RAD_TO_DEG) * Mth.DEG_TO_RAD * weight;
-    }
-
-    private void applyAnnihilationPose(ShenronBossEntity entity, float partialTick) {
-        float tick = entity.getAnnihilationChargeTicks() + partialTick;
-        float lift = ShenronPhase5Rules.between(tick, 0.0F, 23.0F);
-        float pressure = ShenronPhase5Rules.between(tick, 30.0F, 210.0F);
-        float breathing = (float) Math.sin(tick * 0.085F) * 0.035F;
-        float gather = ShenronPhase5Rules.between(tick, 55, 125);
-        float resolve = ShenronPhase5Rules.between(tick, 180, 238);
-        // Baked Gecko rotations negate Bedrock X/Y. Keep the raised hand in
-        // front of the body; the old negative pitch bent the arm behind it.
-        poseRotation("right_shoulder", 0.16F * lift, -0.13F * lift, -0.22F * lift);
-        poseRotation("right_arm", (2.20F + 0.12F * pressure + breathing) * lift,
-                (0.08F + 0.07F * gather - 0.06F * resolve) * lift, -0.18F * lift);
-        poseRotation("right_elbow", -0.19F * lift, 0.0F, 0.0F);
-        poseRotation("right_forearm", -0.15F * lift, 0.0F, -0.03F * lift);
-        poseRotation("right_wrist", 0.28F * lift, 0.0F, 0.0F);
-        poseRotation("right_hand", -0.08F * lift, 0.0F, 0.0F);
-        poseRotation("left_shoulder", 0.10F * lift, 0.0F, 0.20F * lift);
-        poseRotation("left_arm", (-0.31F - 0.26F * gather + 0.18F * resolve - breathing) * lift,
-                -0.10F * lift, (0.18F + 0.12F * gather) * lift);
-        poseRotation("left_elbow", (-0.18F - 0.48F * gather + 0.24F * resolve) * lift, 0, 0);
-        poseRotation("chest", (-0.08F - 0.075F * pressure + breathing * 0.35F) * lift,
-                0.05F * gather * (1-resolve), -0.025F * gather);
-        poseRotation("head", (-0.20F - 0.16F * pressure) * lift, -0.05F * gather, 0.0F);
-        poseRotation("body", -0.045F * lift, 0.0F, 0.0F);
     }
 
     private void applySovereignArmor(ShenronBossEntity entity, float partial) {

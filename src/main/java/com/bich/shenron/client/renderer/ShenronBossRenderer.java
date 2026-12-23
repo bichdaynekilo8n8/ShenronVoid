@@ -26,8 +26,6 @@ public class ShenronBossRenderer
         extends GeoEntityRenderer<ShenronBossEntity> {
     @Override public boolean shouldShowName(ShenronBossEntity entity){return !entity.isCovenantSummoning()&&!entity.isPhaseFourSummoning()&&super.shouldShowName(entity);}
     private final DeferredBoneRender deferredBoneRender = new DeferredBoneRender();
-    private final com.bich.shenron.client.renderer.layer.InheritedSlashVfx inheritedSlashVfx;
-    private final InjuryPunchRenderer injuryPunch;
     private final com.bich.shenron.client.renderer.layer.ShenronScytheLayer scytheLayer;
     private final float ordinaryShadowRadius;
     private final com.bich.shenron.client.renderer.layer.SilverAwakeningVfx silverVfx;
@@ -209,12 +207,11 @@ public class ShenronBossRenderer
         MultiBufferSource bodyBuffers = capture == null ? buffers : capture.buffers(buffers,
                 getRenderType(entity, getTextureLocation(entity), buffers, partialTick));
         deferredBoneRender.beginFrame();
-        socketLayer.begin(entity, poseStack, partialTick, entity.socketCast().socket);
+        socketLayer.begin(entity, poseStack, partialTick, entity.isAnnihilationCharging()
+                ? com.bich.shenron.combat.CastingSockets.Socket.PALM_R : entity.socketCast().socket);
         silverVfx.begin(entity,partialTick,poseStack,buffers);
         invocationAnchors.begin(entity,partialTick,poseStack);
         abyssalVfx.begin(entity,partialTick,poseStack,buffers);
-        inheritedSlashVfx.begin(entity,partialTick,poseStack);
-        injuryPunch.begin(entity,partialTick,poseStack);
         scytheLayer.begin(entity,partialTick,poseStack,buffers);
         if (entity.isCovenantSummoning()) {
             double age = entity.covenantAge(partialTick);
@@ -368,10 +365,6 @@ public class ShenronBossRenderer
         // The giant sword is rendered on the right_item hand bone, so it can
         // never drift or launch out of Shenron's grip during the vertical cleave.
         this.addRenderLayer(new ShenronHeldSwordLayer(this, deferredBoneRender));
-        this.inheritedSlashVfx = new com.bich.shenron.client.renderer.layer.InheritedSlashVfx(this);
-        this.addRenderLayer(inheritedSlashVfx);
-        this.injuryPunch = new InjuryPunchRenderer(this);
-        this.addRenderLayer(injuryPunch);
         this.scytheLayer=new com.bich.shenron.client.renderer.layer.ShenronScytheLayer(this,deferredBoneRender);
         this.addRenderLayer(scytheLayer);
         this.addRenderLayer(new ShenronDragonDeathLayer(this));

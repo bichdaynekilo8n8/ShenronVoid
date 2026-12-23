@@ -26,6 +26,7 @@ import com.bich.shenron.particle.VoidGraspOptions;
 import com.bich.shenron.particle.ThroatGrabOptions;
 import com.bich.shenron.combat.ThroatGrabPose;
 import com.bich.shenron.combat.AreaCurseRules;
+import com.bich.shenron.combat.CastingSockets;
 import com.bich.shenron.combat.AreaCurseVisualPacket;
 import com.bich.shenron.particle.Phase3CloneOptions;
 import com.bich.shenron.registry.ModEntities;
@@ -1677,8 +1678,9 @@ public class ShenronPhase2CombatGoal extends Goal {
                 boss.setYRot(Mth.approachDegrees(boss.getYRot(),yaw,(float)ShenronPhase1TacticalRules.TURN_RATE));
                 boss.setYHeadRot(boss.getYRot());boss.setYBodyRot(boss.getYRot());
                 boss.getLookControl().setLookAt(aim.x,aim.y,aim.z,18,18);
-                if(remainingTicks%3==0&&activeSkill==Skill.GIANT_ARROW&&remainingTicks>10)
-                    ShenronPhase3SkillSystem.warnGiantArrow(serverLevel,boss,aim);
+                int elapsed = activeSkill.duration - remainingTicks;
+                if (remainingTicks % 3 == 0 && activeSkill == Skill.GIANT_ARROW && elapsed < CastingSockets.ARROW_RELEASE)
+                    ShenronPhase3SkillSystem.warnGiantArrow(serverLevel, boss, aim, elapsed);
                 if(activeSkill==Skill.BLACK_HOLE&&remainingTicks>15&&remainingTicks%5==0)
                     spawnSilverRing(serverLevel,aim.add(0,-target.getBbHeight()*.45,0),4,20);
             }
@@ -1855,7 +1857,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                 }
             }
             case AIR_SLASH_BARRAGE -> {
-                if (remainingTicks == 44) {
+                if (Skill.AIR_SLASH_BARRAGE.duration - remainingTicks == CastingSockets.barrageRelease(0)) {
                     ShenronPhase3SkillSystem.launchAirSlashBarrage(boss, target);
                 }
             }
@@ -1867,10 +1869,8 @@ public class ShenronPhase2CombatGoal extends Goal {
                             boss.getX(), boss.getY() + 2.0D, boss.getZ(),
                             42, 1.2D, 1.2D, 1.2D, 0.08D);
                 } else {
-                    if (remainingTicks % 4 == 0) {
-                        particles(serverLevel, boss.getEyePosition(), 18);
-                    }
-                    if (remainingTicks == 10 && !giantArrowInterrupted) {
+                    int elapsed = Skill.GIANT_ARROW.duration - remainingTicks;
+                    if (elapsed == CastingSockets.ARROW_RELEASE && !giantArrowInterrupted) {
                         ShenronPhase3SkillSystem.launchGiantArrow(boss, target);
                     }
                 }
@@ -1897,11 +1897,12 @@ public class ShenronPhase2CombatGoal extends Goal {
                 }
             }
             case VOID_ORB -> {
-                if (remainingTicks % 4 == 0 || remainingTicks > 1 && remainingTicks <= 16) {
-                    ShenronPhase3SkillSystem.chargeVoidOrb(boss, target,
-                            (Skill.VOID_ORB.duration - remainingTicks) / (double) (Skill.VOID_ORB.duration - 1));
+                int elapsed = Skill.VOID_ORB.duration - remainingTicks;
+                if (elapsed < CastingSockets.ORB_RELEASE
+                        && (remainingTicks % 4 == 0 || remainingTicks <= 16)) {
+                    ShenronPhase3SkillSystem.chargeVoidOrb(boss, target, elapsed / (double) CastingSockets.ORB_RELEASE);
                 }
-                if (remainingTicks == 1) {
+                if (elapsed == CastingSockets.ORB_RELEASE) {
                     int before=ShenronPhase3SkillSystem.tacticalZones(boss);
                     ShenronPhase3SkillSystem.launchVoidOrb(boss, target);
                     ShenronPhase3SkillSystem.cancelVoidOrbCharge(boss);

@@ -61,7 +61,7 @@
           ]
         },
         {
-          "name": "body",
+          "name": "body", "locators": {"cast_body": [0, 16, 0]},
           "parent": "waist",
           "pivot": [
             0,
@@ -153,7 +153,7 @@
             20,
             0
           ],
-          "locators": {
+          "locators": { "cast_chest": [0, 20, -2],
             "chest_center": [
               0,
               20,
@@ -254,7 +254,7 @@
               }
             }
           ],
-          "locators": {
+          "locators": { "cast_mouth": [0, 25, -4],
             "eyes": [
               0,
               28,
@@ -605,7 +605,7 @@
             13,
             0
           ],
-          "locators": {
+          "locators": { "cast_palm_r": [-6, 11.65, 0], "cast_fist_r": [-6, 11.5, 0], "cast_finger_r": [-6, 11.5, -1.5], "cast_weapon_grip": [-6, 12.5, 0],
             "right_hand_locator": [
               -6,
               14,
@@ -941,7 +941,7 @@
             13,
             0
           ],
-          "locators": {
+          "locators": { "cast_palm_l": [6, 11.65, 0], "cast_fist_l": [6, 11.5, 0], "cast_finger_l": [6, 11.5, -1.5],
             "left_hand_locator": [
               6,
               14,

@@ -108,10 +108,10 @@ public final class ShenronPhase5AbsoluteAnnihilation {
 
         if (tick % 10 == 0) {
             double intensity = tick / (double) CHARGE_TICKS;
-            level.sendParticles(VIOLET, boss.getX(), boss.getY() + 3.05D,
-                    boss.getZ(), 6 + (int) (12 * intensity),
-                    0.5D + 2.0D * intensity, 0.7D + 1.2D * intensity,
-                    0.5D + 2.0D * intensity, 0.02D);
+            Vec3 palm = CastingSockets.shenron(boss, "absolute_annihilation", tick,
+                    CastingSockets.Socket.PALM_R).point();
+            level.sendParticles(VIOLET, palm.x, palm.y, palm.z, 6 + (int) (12 * intensity),
+                    .12 * boss.getScale(), .12 * boss.getScale(), .12 * boss.getScale(), .02D);
         }
         if (tick % 40 == 0) {
             level.playSound(null, boss.blockPosition(), SoundEvents.WARDEN_HEARTBEAT,

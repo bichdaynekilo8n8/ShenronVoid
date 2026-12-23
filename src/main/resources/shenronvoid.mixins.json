@@ -36,6 +36,7 @@
     "ReincarnatedWitherMixin",
     "GuardianMobAiMixin",
     "GuardianFlightMixin",
+    "RelicBindingMixin",
     "RelicHopperMixin",
     "RelicMenuMixin",
     "TemporalBlockEntitiesMixin",

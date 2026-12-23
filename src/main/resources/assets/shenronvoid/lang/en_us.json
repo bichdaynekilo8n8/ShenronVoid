@@ -27,7 +27,7 @@
   "item.shenronvoid.skyfracture_relic.hint.abyssal": "Awaken and defeat a Warden in the Overworld",
   "item.shenronvoid.skyfracture_relic.hint.destruction": "Awaken and defeat a Wither in the Nether",
   "item.shenronvoid.skyfracture_relic.hint.eternity": "Awaken and defeat the respawned Ender Dragon",
-  "item.shenronvoid.skyfracture_relic.detection": "Hold the relic to sense a nearby Guardian. Right-click it to awaken it.",
+  "item.shenronvoid.skyfracture_relic.detection": "Hold the relic in either hand to sense a Guardian. Hold right-click for 10 seconds to awaken it.",
   "guardian.shenronvoid.abyssal": "The Abyssal Warden",
   "hud.shenronvoid.abyssal.phase_1": "Phase I",
   "hud.shenronvoid.abyssal.phase_2": "Phase II",

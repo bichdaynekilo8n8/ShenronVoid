@@ -138,7 +138,7 @@ public final class ShenronPhase1ProjectileSystem {
     }
 
     private static Vec3 bulletOrigin(ShenronBossEntity boss) {
-        return CastingSockets.shenron(boss, "void_pulse", 14, CastingSockets.Socket.PALM_R).point();
+        return CastingSockets.shenron(boss, "void_pulse", CastingSockets.BULLET_RELEASE, CastingSockets.Socket.PALM_R).point();
     }
 
     public static Vec3 predictBulletAim(ShenronBossEntity boss, LivingEntity target, int releaseDelay) {

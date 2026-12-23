@@ -51,7 +51,8 @@ public final class ShenronAnnihilationParticle extends TextureSheetParticle {
         }
         if (charging) {
             Entity owner = level.getEntity(ownerId);
-            if (owner == null || owner.isRemoved() || !owner.isAlive()) {
+            if (!(owner instanceof com.bich.shenron.entity.ShenronBossEntity boss) || !boss.isAlive()
+                    || !boss.isAnnihilationCharging()) {
                 remove();
                 return;
             }
@@ -67,17 +68,18 @@ public final class ShenronAnnihilationParticle extends TextureSheetParticle {
         if (progress >= 1.0F) return;
         Vec3 anchor = new Vec3(Mth.lerp(partial, xo, x),
                 Mth.lerp(partial, yo, y), Mth.lerp(partial, zo, z));
-        if (charging) renderCharge(out, camera, anchor, time, progress);
-        else renderWave(out, camera, anchor, time, progress);
+        if (charging) {
+            if (!(level.getEntity(ownerId) instanceof com.bich.shenron.entity.ShenronBossEntity boss)
+                    || !boss.isAnnihilationCharging()) return;
+            var palm = com.bich.shenron.combat.CastingSockets.interpolated(boss,
+                    com.bich.shenron.combat.CastingSockets.Socket.PALM_R, partial);
+            if (palm != null) renderCharge(out, camera, palm.point(), time,
+                    Mth.clamp((boss.getAnnihilationChargeTicks() + boss.temporalRenderPartial(partial)
+                            * boss.getCombatPlaybackRate()) / 240F, 0, 1));
+        } else renderWave(out, camera, anchor, time, progress);
     }
 
-    private void renderCharge(VertexConsumer out, Camera camera, Vec3 anchor,
-                              float time, float progress) {
-        Entity owner = level.getEntity(ownerId);
-        if (owner == null) return;
-        double yaw = Math.toRadians(owner.getYRot());
-        Vec3 hand = anchor.add(Math.cos(yaw) * 0.67D, 3.05D,
-                Math.sin(yaw) * 0.67D);
+    private void renderCharge(VertexConsumer out, Camera camera, Vec3 hand, float time, float progress) {
         double gather = progress * progress * (3.0D - 2.0D * progress);
         double pulse = 1.0D + Math.sin(time * (0.13D + 0.08D * progress)) * 0.065D;
         double sphereRadius = (0.28D + gather * 2.85D) * pulse;

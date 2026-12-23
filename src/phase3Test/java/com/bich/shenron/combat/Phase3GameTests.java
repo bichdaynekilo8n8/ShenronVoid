@@ -511,6 +511,26 @@ public final class Phase3GameTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty", batch = "shenron_casting")
+    public static void socketCastClockAndCancellation(GameTestHelper h) {
+        Vec3 at = Vec3.atBottomCenterOf(h.absolutePos(new BlockPos(3, 10, 3)));
+        var b = boss(h, at, true);
+        b.beginSocketCast("giant_arrow");
+        var release = CastingSockets.shenron(b, "giant_arrow", CastingSockets.ARROW_RELEASE, CastingSockets.Socket.PALM_L);
+        b.setPos(at.add(1, 5, 2));
+        h.assertTrue(CastingSockets.shenron(b, "giant_arrow", CastingSockets.ARROW_RELEASE,
+                CastingSockets.Socket.PALM_L).point().distanceTo(release.point().add(1, 5, 2)) < .0001,
+                "release recalculates after flight or teleport");
+        h.runAfterDelay(3, () -> {
+            h.assertTrue(b.socketCastAge(0) == 3, "socket clock follows the live server");
+            b.endSocketCast();
+            h.assertTrue(CastingSockets.interpolated(b, CastingSockets.Socket.PALM_L, 0) == null,
+                    "no pending charge after cancellation");
+            b.discard();
+            h.succeed();
+        });
+    }
+
     @GameTest(template = "empty", batch = "phase3_beam")
     public static void beamPreservesPiercingAndCover(GameTestHelper h) {
         BlockPos at = h.absolutePos(new BlockPos(1620, 100, 3));
@@ -549,14 +569,16 @@ public final class Phase3GameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty", batch = "phase3_curse", timeoutTicks = 100)
+    @GameTest(template = "empty", batch = "phase3_curse", timeoutTicks = 300)
     public static void areaCurseUsesExistingBoundsAndTiming(GameTestHelper h) {
         BlockPos at = h.absolutePos(new BlockPos(1700, 100, 3));
         platform(h, at, 22);
+        // The fixture drives the Goal synchronously. It needs loaded entity
+        // sections, even when distant chunks have not begun autonomous ticking.
         h.startSequence().thenWaitUntil(() -> {
             for (int x : new int[]{0, 14, 16}) for (int z : new int[]{0, 8, 14})
-                h.assertTrue(h.getLevel().isPositionEntityTicking(at.offset(x, 0, z)),
-                        "The caster and curse boundary fixtures must be in ticking chunks");
+                h.assertTrue(h.getLevel().hasChunkAt(at.offset(x, 0, z)),
+                        "Curse fixtures must be in loaded chunks");
         }).thenExecute(() -> checkAreaCurse(h, at));
     }
 

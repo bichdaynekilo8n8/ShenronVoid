@@ -47,15 +47,23 @@ public final class ShenronPhase5InjuryPunch {
         var charge = CHARGES.remove(boss);
         UUID cast = charge == null ? UUID.randomUUID() : charge.cast;
         var bounds = target == null ? null : target.getBoundingBox();
-        Vec3 contact = bounds == null ? null : new Vec3(Math.clamp(fist.x, bounds.minX, bounds.maxX),
-                Math.clamp(fist.y, bounds.minY, bounds.maxY), Math.clamp(fist.z, bounds.minZ, bounds.maxZ));
+        Vec3 previousFist = CastingSockets.shenron(boss, "injury_punch", elapsed - 1, CastingSockets.Socket.FIST).point();
+        double fistRadius = .15 * boss.getScale();
+        Vec3 swept = bounds == null ? null : bounds.inflate(fistRadius).clip(previousFist, fist).orElse(null);
+        boolean direct = swept != null && clear(level, boss, previousFist, swept)
+                && clear(level, boss, swept, bounds.getCenter());
+        Vec3 contact = bounds == null ? null : new Vec3(
+                Math.clamp(direct ? swept.x : fist.x, bounds.minX, bounds.maxX),
+                Math.clamp(direct ? swept.y : fist.y, bounds.minY, bounds.maxY),
+                Math.clamp(direct ? swept.z : fist.z, bounds.minZ, bounds.maxZ));
+        CastingDebug.trace(boss, previousFist, fist, fistRadius);
         CastingDebug.trace(boss, fist, contact, 0);
         // Existing Injury can amplify this hit. The newly earned stack follows the hit.
         boolean hit = bounds != null && ShenronPhase5AbsoluteAnnihilation.distanceSquaredToBox(
                         attackOrigin, bounds) <= ShenronInjuryRules.REACH * ShenronInjuryRules.REACH
                 && (!boss.usesPhase5Tactics() || forward.dot(bounds.getCenter().subtract(attackOrigin).normalize())
                         >= Math.cos(ShenronInjuryRules.HIT_HALF_ANGLE))
-                && clear(level, boss, attackOrigin, fist) && clear(level, boss, fist, contact)
+                && clear(level, boss, attackOrigin, fist) && (direct || clear(level, boss, fist, contact))
                 && ShenronCombatDamage.hitInjuryPunch(boss, target);
         if (hit) {
             com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.confirmedPhase5Hit(boss,"INJURY_PUNCH",target);

@@ -198,7 +198,7 @@ public final class ShenronPhase3SkillSystem {
                 if (projectile.castOwned) {
                     int age = com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.activeCastAge(owner, "AIR_SLASH_BARRAGE");
                     delay = projectile.launched ? 0
-                            : Math.max(0, 8 + projectile.barrageSlot * 2 - age) / owner.getCombatPlaybackRate();
+                            : Math.max(0, CastingSockets.barrageRelease(projectile.barrageSlot) - age) / owner.getCombatPlaybackRate();
                 }
                 if(arrival+1.5<delay)continue;
                 double speed=projectile.speed(),flight=Math.max(0,arrival-delay);
@@ -284,6 +284,7 @@ public final class ShenronPhase3SkillSystem {
         private final int barrageSlot, visualId;
         private Vec3[] barrageLanes;
         private Vec3 barrageAim;
+        private long socketCastId;
         private final RadialRay radial;
         private long visualUpdate;
         private boolean launched;
@@ -479,9 +480,10 @@ public final class ShenronPhase3SkillSystem {
         Vec3 aim = tacticalAim(boss, target);
         boolean castOwned = com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.activeCastAge(boss, "AIR_SLASH_BARRAGE") >= 0;
         for (int i = 0; i < AirSlashBarrageProfile.COUNT; i++) {
-            var blade = new VirtualProjectile(origin, barrageDirection(baseDirection, i), boss.tickCount + i * 2,
+            var blade = new VirtualProjectile(origin, barrageDirection(baseDirection, i), boss.tickCount + CastingSockets.barrageRelease(i) - CastingSockets.barrageRelease(0),
                     ProjectileKind.AIR_SLASH, AirSlashBarrageProfile.RANGE, i, null);
             blade.castOwned = castOwned;
+            blade.socketCastId = boss.socketCastId();
             blade.barrageAim = aim;
             list.add(blade);
         }
@@ -515,8 +517,8 @@ public final class ShenronPhase3SkillSystem {
         com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(boss,"RADIAL_SLASH");
     }
 
-    public static void warnGiantArrow(ServerLevel level, ShenronBossEntity boss, Vec3 aim) {
-        Vec3 from = CastingSockets.shenron(boss, "giant_arrow", 160, CastingSockets.Socket.PALM_L).point();
+    public static void warnGiantArrow(ServerLevel level, ShenronBossEntity boss, Vec3 aim, int age) {
+        Vec3 from = CastingSockets.shenron(boss, "giant_arrow", age, CastingSockets.Socket.PALM_L).point();
         Vec3 heading = aim.subtract(from).normalize();
         if (heading.lengthSqr() < .5) return;
         GiantArrowPacket.send(level, boss, 0, GiantArrowPacket.Cue.AIM, from, aim, heading, 0, null);
@@ -524,7 +526,7 @@ public final class ShenronPhase3SkillSystem {
 
     public static void launchGiantArrow(ShenronBossEntity boss, LivingEntity target) {
         if (!canCast(boss) || !isValidTarget(boss, target)) return;
-        Vec3 origin = CastingSockets.shenron(boss, "giant_arrow", 160, CastingSockets.Socket.PALM_L).point();
+        Vec3 origin = CastingSockets.shenron(boss, "giant_arrow", CastingSockets.ARROW_RELEASE, CastingSockets.Socket.PALM_L).point();
         Vec3 predicted = target.getEyePosition().add(target.getDeltaMovement().scale(3.0D));
         if(boss.usesBattlefieldTactics()){
             if(!boss.hasLineOfSight(target)||!tacticalCapacity(boss,"GIANT_ARROW"))return;
@@ -533,9 +535,10 @@ public final class ShenronPhase3SkillSystem {
         Vec3 direction = predicted.subtract(origin);
         if (direction.lengthSqr() < 0.001D) direction = boss.getLookAngle();
         if (!(boss.level() instanceof ServerLevel level)) return;
-        Vec3 chest = CastingSockets.shenron(boss, "giant_arrow", 160, CastingSockets.Socket.CHEST).point();
+        Vec3 chest = CastingSockets.shenron(boss, "giant_arrow", CastingSockets.ARROW_RELEASE, CastingSockets.Socket.CHEST).point();
         if (!voidOrbChunksLoaded(level, chest, origin)
                 || voidOrbWall(level, boss, chest, origin).getType() == HitResult.Type.BLOCK) return;
+        CastingDebug.trace(boss, origin, origin.add(direction.normalize()), 0);
         PROJECTILES.computeIfAbsent(boss, ignored -> new ArrayList<>())
                 .add(new VirtualProjectile(origin, direction, boss.tickCount,
                         ProjectileKind.GIANT_ARROW, GIANT_ARROW_RANGE));
@@ -544,8 +547,8 @@ public final class ShenronPhase3SkillSystem {
 
     public static void chargeVoidOrb(ShenronBossEntity boss, LivingEntity target, double progress) {
         if (!(boss.level() instanceof ServerLevel level) || !canCast(boss) || !isValidTarget(boss, target)) return;
-        double tick = progress * 79;
-        Vec3 muzzle = CastingSockets.shenron(boss, "void_orb", tick, CastingSockets.Socket.DUAL_PALM).point();
+        double tick = progress * CastingSockets.ORB_RELEASE;
+        Vec3 muzzle = CastingSockets.shenron(boss, "void_orb", tick, CastingSockets.Socket.DUAL_CAST).point();
         Vec3 heading = voidOrbHeading(boss, target, muzzle);
         var previous = VOID_ORB_CHARGES.get(boss);
         var charge = new VoidOrbCharge(previous == null ? UUID.randomUUID() : previous.cast,
@@ -564,7 +567,7 @@ public final class ShenronPhase3SkillSystem {
     public static void launchVoidOrb(ShenronBossEntity boss, LivingEntity target) {
         if (!canCast(boss) || !(boss.level() instanceof ServerLevel level) || !isValidTarget(boss, target)) return;
         if(boss.usesBattlefieldTactics()&&(!tacticalCapacity(boss,"VOID_ORB")||prepareEscape(boss,target,true)==null))return;
-        Vec3 start = CastingSockets.shenron(boss, "void_orb", 79, CastingSockets.Socket.DUAL_PALM).point();
+        Vec3 start = CastingSockets.shenron(boss, "void_orb", CastingSockets.ORB_RELEASE, CastingSockets.Socket.DUAL_CAST).point();
         Vec3 direction = voidOrbHeading(boss, target, start);
         if(boss.usesBattlefieldTactics()){
             Vec3 escape=prepareEscape(boss,target,true),origin=start,segment=direction.scale(24);
@@ -576,7 +579,7 @@ public final class ShenronPhase3SkillSystem {
                         *ShenronTacticalRules.Phase3.ORB_ESCAPE_MARGIN)return;
             }
         }
-        Vec3 eye = CastingSockets.shenron(boss, "void_orb", 79, CastingSockets.Socket.CHEST).point();
+        Vec3 eye = CastingSockets.shenron(boss, "void_orb", CastingSockets.ORB_RELEASE, CastingSockets.Socket.CHEST).point();
         if (!voidOrbChunksLoaded(level, eye, start)) return;
         var wall = voidOrbWall(level, boss, eye, start);
         boolean blocked = wall.getType() == HitResult.Type.BLOCK;
@@ -585,7 +588,7 @@ public final class ShenronPhase3SkillSystem {
         var orb = new VoidOrb(charge == null ? UUID.randomUUID() : charge.cast, start, direction, blocked);
         VOID_ORBS.computeIfAbsent(boss, ignored -> new ArrayList<>()).add(orb);
         CastingDebug.trace(boss, start, start.add(direction), voidOrbRadius(0));
-        syncVoidOrb(level, boss, orb, VoidOrbPacket.Stage.FLIGHT, start);
+        if (!blocked) syncVoidOrb(level, boss, orb, VoidOrbPacket.Stage.FLIGHT, start);
     }
 
     private static Vec3 voidOrbHeading(ShenronBossEntity boss, LivingEntity target, Vec3 origin) {
@@ -689,7 +692,7 @@ public final class ShenronPhase3SkillSystem {
         if (!canCast(boss) || !isValidTarget(boss, target)
                 || !(boss.level() instanceof ServerLevel level)) return;
         Vec3 start = CastingSockets.shenron(boss, "phase3_beam", Phase3BeamPacket.DURATION - remaining,
-                CastingSockets.Socket.DUAL_PALM).point();
+                CastingSockets.Socket.DUAL_CAST).point();
         BlockHitResult warning = traceBeam(level, boss, target, start, remaining);
         visual.offer(level, beamPacket(level, boss, cast, remaining, start, warning.getLocation(), null, null));
         if (remaining == Phase3BeamPacket.DURATION) {
@@ -715,7 +718,7 @@ public final class ShenronPhase3SkillSystem {
         if (!canCast(boss) || !isValidTarget(boss, target)
                 || !(boss.level() instanceof ServerLevel level)) return;
         Vec3 start = CastingSockets.shenron(boss, "phase3_beam", Phase3BeamPacket.DURATION - remaining,
-                CastingSockets.Socket.DUAL_PALM).point();
+                CastingSockets.Socket.DUAL_CAST).point();
         BlockHitResult wall = traceBeam(level, boss, target, start, remaining);
         Vec3 end = wall.getLocation();
         if (remaining % 4 == 0) CastingDebug.trace(boss, start, end, Phase3BeamPacket.RADIUS);
@@ -1190,6 +1193,9 @@ public final class ShenronPhase3SkillSystem {
         if (list == null) return;
         List<AirSlashBarragePacket.Blade> frame = new ArrayList<>();
         Map<RadialCast, List<RadialSlashPacket.Ray>> nova = null;
+        int sampledRelease = -1;
+        long sampledCast = Long.MIN_VALUE;
+        Vec3 sampledPalm = null;
         // Damage callbacks may cancel the phase and clear this collection.
         for (VirtualProjectile projectile : List.copyOf(list)) {
             if (!canCast(boss) || PROJECTILES.get(boss) != list) return;
@@ -1198,19 +1204,23 @@ public final class ShenronPhase3SkillSystem {
             if (projectile.kind == ProjectileKind.AIR_SLASH) {
                 if (!projectile.launched) {
                     int age = com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.activeCastAge(boss, "AIR_SLASH_BARRAGE");
-                    int scheduled = 8 + projectile.barrageSlot * 2;
-                    if (projectile.castOwned && age < 0) {
+                    int scheduled = CastingSockets.barrageRelease(projectile.barrageSlot);
+                    if (projectile.castOwned && (age < 0 || projectile.socketCastId != boss.socketCastId())) {
                         list.remove(projectile);
                         continue;
                     }
                     if (projectile.castOwned && age <= scheduled) continue;
-                    age = projectile.castOwned ? age - 1 : scheduled;
-                    var hand = projectile.barrageSlot % 2 == 0
-                            ? CastingSockets.Socket.PALM_R : CastingSockets.Socket.PALM_L;
-                    Vec3 start = CastingSockets.shenron(boss, "air_slash_barrage", age, hand).point();
-                    Vec3 chest = CastingSockets.shenron(boss, "air_slash_barrage", age, CastingSockets.Socket.CHEST).point();
-                    if (!voidOrbChunksLoaded(level, chest, start)
-                            || voidOrbWall(level, boss, chest, start).getType() == HitResult.Type.BLOCK) {
+                    if (scheduled != sampledRelease || projectile.socketCastId != sampledCast) {
+                        sampledRelease = scheduled;
+                        sampledCast = projectile.socketCastId;
+                        var hand = CastingSockets.barrageHand(projectile.barrageSlot);
+                        Vec3 palm = CastingSockets.shenron(boss, "air_slash_barrage", scheduled, hand).point();
+                        Vec3 chest = CastingSockets.shenron(boss, "air_slash_barrage", scheduled, CastingSockets.Socket.CHEST).point();
+                        sampledPalm = voidOrbChunksLoaded(level, chest, palm)
+                                && voidOrbWall(level, boss, chest, palm).getType() == HitResult.Type.MISS ? palm : null;
+                    }
+                    Vec3 start = sampledPalm;
+                    if (start == null) {
                         list.remove(projectile);
                         continue;
                     }

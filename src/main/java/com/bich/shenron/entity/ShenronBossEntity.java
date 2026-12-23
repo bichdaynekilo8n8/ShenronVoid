@@ -230,9 +230,13 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
 
     public void beginSocketCast(String trigger) {
+        beginSocketCast(trigger, getCombatPlaybackRate());
+    }
+
+    private void beginSocketCast(String trigger, float rate) {
         var cast = com.bich.shenron.combat.CastingSockets.ShenronCast.fromTrigger(trigger);
         long tick = com.bich.shenron.temporal.TemporalEntityTime.time(this);
-        entityData.set(DATA_SOCKET_CAST, cast.ordinal() == 0 ? 0 : tick << 4 | cast.ordinal());
+        entityData.set(DATA_SOCKET_CAST, cast.ordinal() == 0 ? 0 : tick << 5 | (rate >= 3 ? 16 : 0) | cast.ordinal());
     }
 
     public void endSocketCast() {
@@ -243,11 +247,14 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         return com.bich.shenron.combat.CastingSockets.ShenronCast.fromClock(entityData.get(DATA_SOCKET_CAST));
     }
 
+    public long socketCastId() { return entityData.get(DATA_SOCKET_CAST); }
+
     public double socketCastAge(float partial) {
-        long start = entityData.get(DATA_SOCKET_CAST) >> 4;
+        long clock = socketCastId();
+        long start = clock >> 5;
         double age = com.bich.shenron.temporal.TemporalEntityTime.time(this) - start
                 + temporalRenderPartial(partial);
-        return Math.max(0, age * (isSpecialSkillCasting() ? getCombatPlaybackRate() : 1));
+        return Math.max(0, age * ((clock & 16) == 0 ? 1 : 3));
     }
 
     private static final EntityDataAccessor<Float> DATA_COMBAT_PLAYBACK =
@@ -2072,7 +2079,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             case VOID_PULSE -> "void_pulse";
             case PHASE1_HEAL -> "inherited_heal";
         };
-        beginSocketCast(animationTrigger);
+        beginSocketCast(animationTrigger, 1);
         this.triggerAnim("attack_controller", animationTrigger);
         if (attack == AttackType.PHASE1_HEAL && !finisher) {
             if(isPhase1())phase1HealCooldownTicks=PHASE1_HEAL_COOLDOWN;
@@ -3187,7 +3194,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     }
 
     public Vec3 throatGrabPalm(Vec3 origin, float yaw, double age) {
-        return com.bich.shenron.combat.ThroatGrabPose.palm(origin, yaw, getScale(), age);
+        return com.bich.shenron.combat.CastingSockets.shenron(com.bich.shenron.combat.CastingSockets.form(this),
+                origin, yaw, getScale(), "throat_grab", age,
+                com.bich.shenron.combat.CastingSockets.Socket.PALM_R).point();
     }
 
     public Vec3 throatGrabFeet(LivingEntity victim, double age) {
