@@ -33,6 +33,8 @@ public class ShenronBossRenderer
     private final com.bich.shenron.client.renderer.layer.AbyssalAwakeningVfx abyssalVfx;
     private final CovenantSwordRenderer.PortalClip covenantClip = new CovenantSwordRenderer.PortalClip();
     private boolean clippingCovenant;
+    private final com.bich.shenron.client.renderer.layer.CovenantGripLayer covenantGrip =
+            new com.bich.shenron.client.renderer.layer.CovenantGripLayer(this);
 
     @Override
     public boolean shouldRender(ShenronBossEntity entity, Frustum frustum,
@@ -256,6 +258,7 @@ public class ShenronBossRenderer
         invocationAnchors.begin(entity,partialTick,poseStack);
         abyssalVfx.begin(entity,partialTick,poseStack,buffers);
         scytheLayer.begin(entity,partialTick,poseStack,buffers);
+        covenantGrip.begin(entity, poseStack, partialTick, getRenderOffset(entity, partialTick));
         if (entity.isCovenantSummoning()) {
             double age = entity.covenantAge(partialTick);
             double feet = entity.getPosition(partialTick).y - com.bich.shenron.world.altar.AltarEncounter.anchor().y
@@ -374,7 +377,7 @@ public class ShenronBossRenderer
         this.withScale(1.2F, 1.2F);
         this.addRenderLayer(socketLayer);
         this.addRenderLayer(inheritedHeal);
-        this.addRenderLayer(new com.bich.shenron.client.renderer.layer.CovenantGripLayer(this, deferredBoneRender));
+        this.addRenderLayer(covenantGrip);
         silverVfx=new com.bich.shenron.client.renderer.layer.SilverAwakeningVfx(this,deferredBoneRender);
         this.addRenderLayer(silverVfx);
         invocationAnchors=new com.bich.shenron.client.renderer.layer.InvocationAnchorLayer<>(this,deferredBoneRender);
@@ -402,7 +405,7 @@ public class ShenronBossRenderer
                     ShenronBossEntity boss, MultiBufferSource bufferSource) {
                 if (boss.isLastCovenant()) return RenderType.entityTranslucentEmissive(
                         software.bernie.geckolib.cache.texture.AutoGlowingTexture.getEmissiveResource(getTextureResource(boss)));
-                if (boss.isPhase4()
+                if (boss.isCovenantSummoning() || boss.isPhase4()
                         || (!boss.hasShield() && !boss.isDeathCharging() && !boss.isPhaseFiveAwakening())
                         || boss.isDeathCinematic()
                         || (boss.isPhaseFiveAwakening() && boss.getPhaseFiveAwakeningTicks() < 100)) {

@@ -68,6 +68,7 @@ public final class VoidEnergyShaderLayer
         // Khong ve shader khi boss chet, vo giap hoac tang hinh.
         if (ShaderPackState.shadowPass() || baseBuffer == null
                 || !boss.isAlive()
+                || boss.isCovenantSummoning()
                 || boss.isPhase4()
                 || boss.isPhase5()
                 || boss.isDeathCinematic()

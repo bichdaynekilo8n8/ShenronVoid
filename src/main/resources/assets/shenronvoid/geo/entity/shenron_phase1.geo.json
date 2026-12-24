@@ -3431,6 +3431,16 @@
             12.5,
             0
           ]
+        },
+        {
+          "name": "covenant_eye_left",
+          "parent": "head",
+          "pivot": [2, 27.6, -4.16]
+        },
+        {
+          "name": "covenant_eye_right",
+          "parent": "head",
+          "pivot": [-2, 27.6, -4.16]
         }
       ]
     }
