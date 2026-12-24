@@ -28,6 +28,8 @@ public final class ShenronDeathCinematic {
     public static final int TREMBLE = 80, SWORD = 200, ECHOES = 300, FAREWELL = 420;
     public static final int SILENCE = 540, LAST_HEARTBEAT = 558, RELEASE = 570, DISSOLVE = 605, END = 700;
     public static final int AFTERGLOW = 28;
+    public static final int RECALL_DEPART = 22, RECALL_ARRIVE = 54;
+    public static final int SWORD_RELEASE = 248, SWORD_BREAK = 286;
     public static final int BATTLE_FADE = 64;
     public static final int XP_WAVES = 20, XP_INTERVAL = 5;
     public static final int EXPERIENCE = 10_000_000;
@@ -81,9 +83,18 @@ public final class ShenronDeathCinematic {
         return DISSOLVE + wave * XP_INTERVAL;
     }
 
-    public static float dissolve(float tick, int experiencePaid) {
-        float time = Math.clamp((tick - DISSOLVE) / (END - DISSOLVE), 0, 1);
-        return Math.min(time, experiencePaid / (float) EXPERIENCE);
+    public static float dissolve(float tick) {
+        return Math.clamp((tick - DISSOLVE) / (END - DISSOLVE), 0, 1);
+    }
+
+    public static Vec3 recallPosition(Vec3 departure, Vec3 destination, float age) {
+        double travel = smooth(age, 9, RECALL_ARRIVE);
+        return departure.lerp(destination, travel)
+                .add(0, Math.sin(travel * Math.PI) * Math.min(14, departure.distanceTo(destination) * .18), 0);
+    }
+
+    public static float recallBodyAlpha(float age) {
+        return smooth(age, RECALL_DEPART + 8, RECALL_ARRIVE + 9);
     }
 
     /** Keep rejected XP after the actor leaves. A later payout cannot spawn another orb. */

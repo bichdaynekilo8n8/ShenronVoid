@@ -174,27 +174,51 @@ public final class ShenronEndingScreen {
         int cy = this.height / 2;
         float fadeOut = 1 - (float) Mth.smoothstep(Mth.clamp((time - 126) / 34, 0, 1));
         float fadeIn = (float) Mth.smoothstep(Mth.clamp(time / 23, 0, 1));
-        int shade = (int) (228 * fadeIn * fadeOut);
-        graphics.fill(0, 0, this.width, this.height, shade << 24 | 0x03060D);
+        int shade = (int) (236 * fadeIn * fadeOut);
+        graphics.fillGradient(0, 0, this.width, this.height, shade << 24 | 0x080410,
+                shade << 24 | 0x1B102C);
         int alpha = (int) (255 * fadeIn * fadeOut);
         if (alpha < 5) return;
-        int span = Math.min(140, cx - 12);
-        int silver = alpha << 24 | 0xD3DBFF;
-        graphics.fill(cx - span, cy - 39, cx - 9, cy - 38, silver);
-        graphics.fill(cx + 9, cy - 39, cx + span, cy - 38, silver);
-        graphics.fill(cx - 1, cy - 40, cx + 2, cy - 37, silver);
-        float scale = Math.min(1.45F, (this.width - 20F) / this.font.width(COVENANT_TITLE));
+        int maxWidth = Math.max(1, this.width - 22);
+        float scale = Math.min(1.42F, maxWidth / (float) Math.max(1, this.font.width(COVENANT_TITLE)));
+        var defeated = this.font.split(COVENANT_DEFEATED, maxWidth);
+        var sovereign = this.font.split(COVENANT_SOVEREIGN, maxWidth);
+        var epitaph = this.font.split(COVENANT_EPITAPH, maxWidth);
+        int step = this.font.lineHeight + 3;
+        int textHeight = (defeated.size() + sovereign.size() + epitaph.size()) * step + 12;
+        int top = Math.max(5, cy - Math.round((textHeight + 29) * .5F));
+        int ink = alpha << 24 | 0xE3DBF4;
+        int span = Math.min(136, Math.max(0, cx - 12));
+        int accent = alpha * 3 / 4 << 24 | 0xAD87DE;
+        if (span > 11) {
+            graphics.fill(cx - span, top, cx - 10, top + 1, accent);
+            graphics.fill(cx + 10, top, cx + span, top + 1, accent);
+            graphics.fill(cx - 1, top - 1, cx + 2, top + 2, ink);
+        }
         graphics.pose().pushPose();
         try {
-            graphics.pose().translate(cx, cy - 25, 0);
+            graphics.pose().translate(cx, top + 9, 0);
             graphics.pose().scale(scale, scale, 1);
             graphics.drawCenteredString(this.font, COVENANT_TITLE, 0, 0, alpha << 24 | SILVER);
-        } finally {
-            graphics.pose().popPose();
-        }
-        graphics.drawCenteredString(this.font, COVENANT_DEFEATED, cx, cy + 1, silver);
-        graphics.drawCenteredString(this.font, COVENANT_SOVEREIGN, cx, cy + 17, silver);
-        graphics.drawCenteredString(this.font, COVENANT_EPITAPH, cx, cy + 41, alpha << 24 | QUIET);
+        } finally { graphics.pose().popPose(); }
+        int y = top + 13 + Math.round(this.font.lineHeight * scale);
+        graphics.enableScissor(0, 0, this.width, this.height);
+        try {
+            for (var line : defeated) {
+                graphics.drawCenteredString(this.font, line, cx, y, ink);
+                y += step;
+            }
+            y += 2;
+            for (var line : sovereign) {
+                graphics.drawCenteredString(this.font, line, cx, y, ink);
+                y += step;
+            }
+            y += 8;
+            for (var line : epitaph) {
+                graphics.drawCenteredString(this.font, line, cx, y, alpha << 24 | QUIET);
+                y += step;
+            }
+        } finally { graphics.disableScissor(); }
     }
 
     private void drawPoem(GuiGraphics graphics, float elapsed) {

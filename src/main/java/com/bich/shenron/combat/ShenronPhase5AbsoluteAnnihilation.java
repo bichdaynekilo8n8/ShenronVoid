@@ -2,7 +2,6 @@ package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
-import com.bich.shenron.particle.ShenronDeathWaveOptions;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;

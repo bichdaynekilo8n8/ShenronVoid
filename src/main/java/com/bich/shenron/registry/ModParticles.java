@@ -6,7 +6,6 @@ import com.bich.shenron.particle.AbyssNovaOptions;
 import com.bich.shenron.particle.DarkMeteorOptions;
 import com.bich.shenron.particle.CounterBurstOptions;
 import com.bich.shenron.particle.Phase3CloneOptions;
-import com.bich.shenron.particle.ShenronDeathWaveOptions;
 import com.bich.shenron.particle.AreaCurseOptions;
 import com.bich.shenron.particle.ShenronHealOptions;
 import com.bich.shenron.particle.VoidPulseOptions;
@@ -177,18 +176,7 @@ public final class ModParticles {
             });
 
     /** One client mesh for the final 10-second charge and 64-block shockwave. */
-    public static final Supplier<ParticleType<ShenronDeathWaveOptions>> SHENRON_DEATH_WAVE =
-            PARTICLES.register("shenron_death_wave", () -> new ParticleType<ShenronDeathWaveOptions>(false) {
-                @Override
-                public MapCodec<ShenronDeathWaveOptions> codec() {
-                    return ShenronDeathWaveOptions.MAP_CODEC;
-                }
 
-                @Override
-                public StreamCodec<? super RegistryFriendlyByteBuf, ShenronDeathWaveOptions> streamCodec() {
-                    return ShenronDeathWaveOptions.STREAM_CODEC;
-                }
-            });
 
     /** Seven-frame silver-white swing used by Void Slash only. */
     public static final Supplier<ParticleType<VoidSlashSwingOptions>> VOID_SLASH_SWING =

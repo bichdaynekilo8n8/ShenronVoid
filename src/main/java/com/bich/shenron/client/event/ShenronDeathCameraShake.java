@@ -94,21 +94,28 @@ public final class ShenronDeathCameraShake {
         }
 
         var scene = ShenronMusicPacket.lastCovenant(level);
-        if (scene != null && !CovenantClientConfig.REDUCED.get()) {
+        if (scene != null && !com.bich.shenron.client.renderer.CinematicMaterials.reduced()) {
             float age = scene.ticks(tick) + partial;
             var data = scene.packet().deathScene();
-            Vec3 offset = camera.subtract(data.origin());
+            Vec3 origin = age < ShenronDeathCinematic.RECALL_DEPART && data.departure() != null
+                    ? data.departure() : data.rewardOrigin();
+            Vec3 offset = camera.subtract(origin);
             double horizontal = offset.horizontalDistance();
             double arena = ShenronSovereignDeathRenderer.radius(data.layout());
             float height = Mth.clamp(1 - (float) Math.abs(offset.y) / 54, 0, 1);
             float distance = Mth.clamp(1 - (float) (horizontal / (arena + 26)), 0, 1);
             float tremble = ShenronDeathCinematic.smooth(age, 17, 40)
                     * (1 - ShenronDeathCinematic.smooth(age, 40, 67));
-            amplitude = Math.max(amplitude, .24F * tremble * distance * height);
+            float beat = ShenronDeathCinematic.smooth(age, ShenronDeathCinematic.LAST_HEARTBEAT - 1,
+                    ShenronDeathCinematic.LAST_HEARTBEAT + 2)
+                    * (1 - ShenronDeathCinematic.smooth(age, ShenronDeathCinematic.LAST_HEARTBEAT + 2,
+                    ShenronDeathCinematic.LAST_HEARTBEAT + 8));
+            amplitude = Math.max(amplitude, (.24F * tremble + .22F * beat) * distance * height);
             float release = (age - ShenronDeathCinematic.RELEASE)
                     / (ShenronDeathCinematic.DISSOLVE - ShenronDeathCinematic.RELEASE);
             if (release >= 0 && release < 1) {
-                float front = Mth.clamp(1 - (float) Math.abs(horizontal - arena * release) / 10, 0, 1);
+                double waveRadius = arena * (1 - Math.pow(1 - release, 2.3));
+                float front = Mth.clamp(1 - (float) Math.abs(horizontal - waveRadius) / 10, 0, 1);
                 amplitude = Math.max(amplitude, .52F * front * height * (.32F + .68F * distance));
             }
         }

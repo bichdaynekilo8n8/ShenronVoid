@@ -31,10 +31,9 @@ public final class ShenronPhase5SkyEvents {
                 ||!ordinaryFog(mc))return;
         var boss=ShenronAwakeningClientEvents.getRitualBoss();
         float partial=event.getPartialTick().getGameTimeDeltaPartialTick(false);
-        double dying=deathWeight(mc,partial);
-        if(boss==null&&dying<=0)return;
+        if (boss == null) return;
         if(mc.level.dimension().equals(UnknownRealm.KEY)&&mc.level.effects() instanceof UnknownRealmEffects effects){
-            float tint=(float)(dying>0?.72*dying:eclipseWeight(boss,partial));
+            float tint = (float) eclipseWeight(boss, partial);
             if(tint>0)effects.renderVeil(event.getModelViewMatrix(),tint);
             return;
         }

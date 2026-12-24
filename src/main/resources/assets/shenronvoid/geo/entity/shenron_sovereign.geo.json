@@ -3886,6 +3886,11 @@
             12.5,
             0
           ]
+        },
+        {
+          "name": "death_xp_origin",
+          "parent": "head",
+          "pivot": [0, 29, -1.1]
         }
       ]
     }
