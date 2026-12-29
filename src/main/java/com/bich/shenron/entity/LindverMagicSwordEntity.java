@@ -59,6 +59,11 @@ public final class LindverMagicSwordEntity extends Entity implements GeoEntity {
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private final Set<UUID> pierced = new HashSet<>();
+    private static final EntityDataAccessor<Boolean> SHENRON_VISUALS = SynchedEntityData.defineId(
+            LindverMagicSwordEntity.class, EntityDataSerializers.BOOLEAN);
+
+    public boolean usesShenronCombatVisuals() { return entityData.get(SHENRON_VISUALS); }
+
     private LindverEntity caster;
     private int castNumber;
     private Vec3 flightDirection = Vec3.ZERO;
@@ -77,6 +82,7 @@ public final class LindverMagicSwordEntity extends Entity implements GeoEntity {
         LindverMagicSwordEntity sword = ModEntities.LINDVER_MAGIC_SWORD.get().create(level);
         if (sword == null) return null;
         sword.caster = owner;
+        sword.entityData.set(SHENRON_VISUALS, owner.usesShenronCombatVisuals());
         sword.castNumber = cast;
         sword.entityData.set(SLOT, slot);
         sword.setPos(owner.getX(), owner.getY() + 1.7D, owner.getZ());
@@ -89,6 +95,7 @@ public final class LindverMagicSwordEntity extends Entity implements GeoEntity {
         builder.define(SLOT, 0);
         builder.define(YAW, 0.0F);
         builder.define(PITCH, 0.0F);
+        builder.define(SHENRON_VISUALS, false);
     }
 
     public boolean isLaunched() { return entityData.get(MODE) == 1; }
@@ -193,21 +200,21 @@ public final class LindverMagicSwordEntity extends Entity implements GeoEntity {
             if (hit) {
                 LindverSwordStormSystem.onSwordHit(caster, castNumber);
                 Vec3 impact = target.getBoundingBox().getCenter();
-                if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.ENCHANTED_HIT, impact.x, impact.y, impact.z,
+                level.sendParticles(ParticleTypes.ENCHANTED_HIT, impact.x, impact.y, impact.z,
                         20, 0.35D, 0.45D, 0.35D, 0.12D);
-                if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.CRIT, impact.x, impact.y, impact.z,
+                level.sendParticles(ParticleTypes.CRIT, impact.x, impact.y, impact.z,
                         7, 0.28D, 0.35D, 0.28D, 0.04D);
             }
         }
         if (flightTicks % 2 == 0) {
         Vec3 trail = from.lerp(to, 0.5D);
-        if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.END_ROD, trail.x, trail.y, trail.z,
+        level.sendParticles(ParticleTypes.END_ROD, trail.x, trail.y, trail.z,
                 5, 0.12D, 0.12D, 0.12D, 0.015D);
-        if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.REVERSE_PORTAL, trail.x, trail.y, trail.z,
+        level.sendParticles(ParticleTypes.REVERSE_PORTAL, trail.x, trail.y, trail.z,
                 3, 0.16D, 0.16D, 0.16D, 0.01D);
         }
         if (wall.getType() != HitResult.Type.MISS) {
-            if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.ENCHANTED_HIT, to.x, to.y, to.z,
+            level.sendParticles(ParticleTypes.ENCHANTED_HIT, to.x, to.y, to.z,
                     11, 0.22D, 0.22D, 0.22D, 0.06D);
             level.playSound(null, to.x, to.y, to.z, SoundEvents.AMETHYST_BLOCK_HIT,
                     SoundSource.HOSTILE, 0.7F, 1.12F);

@@ -94,6 +94,7 @@ public final class ShenronVoidCommands {
                 .then(Commands.literal("shenron").executes(ShenronVoidCommands::summonShenron))
                 .then(Commands.literal("lindver").executes(ShenronVoidCommands::summonLindver));
         GuardianCommands.register(root, summon);
+        com.bich.shenron.world.fracture.PhenomenonPreview.register(root);
         root.then(summon);
         root.then(Commands.literal("ritual")
                 .then(Commands.literal("start").executes(context -> startCovenant(context.getSource())))
@@ -202,7 +203,9 @@ public final class ShenronVoidCommands {
     }
 
     private static int help(CommandSourceStack source) {
-        source.sendSuccess(() -> Component.literal("/sv summon shenron|lindver; /sv summon warden|wither|ender_dragon [player]; /sv relic [player]; /sv ritual start|cancel; /sv phase <1-5> [boss]; "
+        source.sendSuccess(() -> Component.literal("/sv summon shenron|lindver; /sv summon warden|wither|ender_dragon [player]; "
+                + "/sv relic [player]; /sv relic full [player]; /sv ritual start|cancel; /sv phase <1-5> [boss]; "
+                + "/sv summon gateway [x y z]; /sv gateway open [x y z]; /sv gateway close; "
                 + "/sv boss info|reset|despawn [boss]; /sv skill <1-37|name> [boss]; "
                 + "/sv skill shenron <ID|name> [boss]; /sv skill lindver <1-14> [boss]; /sv skill list; "
                 + "/sv skill cooldown reset [boss]; /sv immortal [lindver|player] on|off [entity]; "
@@ -485,6 +488,7 @@ public final class ShenronVoidCommands {
         }
         if (boss instanceof ShenronBossEntity shenron) {
             shenron.resetAllSkillCooldownsForCommand();
+            shenron.restoration().resetCooldownForCommand();
             return success(source, "Đã reset toàn bộ cooldown Shenron.");
         }
         return fail(source, "Không tìm thấy boss.");

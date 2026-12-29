@@ -1,0 +1,13 @@
+{
+  "entries": [
+    {
+      "enum": "net/minecraft/world/damagesource/DamageEffects",
+      "name": "SHENRONVOID_NO_OXYGEN",
+      "constructor": "(Ljava/lang/String;Ljava/util/function/Supplier;)V",
+      "parameters": {
+        "class": "com/bich/shenron/registry/ModDamageTypes",
+        "field": "NO_OXYGEN_EFFECTS"
+      }
+    }
+  ]
+}

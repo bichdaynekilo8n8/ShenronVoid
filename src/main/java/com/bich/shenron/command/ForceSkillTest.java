@@ -79,10 +79,30 @@ public final class ForceSkillTest {
         copyDebugData(debug, entity.getPersistentData());
     }
 
+    public static boolean isRestorationSkill(String name) {
+        if (name == null) return false;
+        return switch (name.trim().replace('-', '_').toLowerCase(java.util.Locale.ROOT)) {
+            case "2", "heal", "phase1_heal", "inherited_heal" -> true;
+            default -> false;
+        };
+    }
+
     public static boolean start(CommandSourceStack source, ShenronBossEntity boss, String name) {
         if (!source.hasPermission(2)) return false;
         if(boss==null||!boss.isAlive()||boss.isRemoved()||boss.isCovenantSummoning()||boss.isDeathCharging()
                 ||boss.isDeathLanding()||boss.isDeathCinematic())return false;
+        // Skill 2 must retain the real phase, cooldown, damage, and NBT through reloads.
+        // The generic temporary Phase-5 snapshot would undo all four.
+        if (boss.isRestorationLocked()) {
+            source.sendFailure(Component.literal("Shenron đang duy trì nghi thức hoặc bị choáng."));
+            return false;
+        }
+        if (isRestorationSkill(name)) {
+            if (boss.restoration().begin(true)) return true;
+            source.sendFailure(Component.literal("Không thể mở nghi thức. Kiểm tra Phase, trạng thái, địa hình và hồi chiêu ("
+                    + boss.restoration().cooldown() + " tick)."));
+            return false;
+        }
         if (boss.punishmentActive() || ("heavenly_punishment".equalsIgnoreCase(name)
                 && (boss.isShadowClone() || boss.isFinalRage()))) {
             source.sendFailure(Component.literal("Test requires an available original Shenron."));
@@ -250,6 +270,10 @@ public final class ForceSkillTest {
                         || level.getGameTime() >= session.expires
                         || (!session.goal.commandTestRunning() && !session.boss.isComboAttackActive()
                             && (session.skill.equals("HEAVENLY_PUNISHMENT") ? !session.boss.punishmentActive()
+                                // The goal ends on release. Keep the test until the independent wave
+                                // finishes or is cancelled, including ticks held by Temporal Dominion.
+                                : session.skill.equals("ABSOLUTE_ANNIHILATION")
+                                    ? !com.bich.shenron.combat.ShenronPhase5AbsoluteAnnihilation.active(session.boss)
                                 : session.skill.equals("ORBITAL_SHIELDS") ? !session.boss.hasOrbitalShields()
                                 : level.getGameTime() >= session.keepUntil))) {
                     finish(session.boss.getUUID()); continue;

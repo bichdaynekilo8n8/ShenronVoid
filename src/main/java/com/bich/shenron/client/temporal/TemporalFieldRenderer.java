@@ -1,9 +1,11 @@
 package com.bich.shenron.client.temporal;
 
-import com.bich.shenron.client.renderer.PhotonSkillVfx;
+import com.bich.shenron.client.renderer.CinematicRenderPipeline;
+import com.bich.shenron.client.renderer.ShenronVisualBudget;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.temporal.TemporalClock;
 import com.bich.shenron.temporal.TemporalDominion;
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,6 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -18,10 +21,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
-import static com.bich.shenron.client.renderer.PhotonSkillVfx.Asset.*;
-import static com.bich.shenron.client.renderer.PhotonSkillVfx.Priority.*;
-import static com.bich.shenron.client.renderer.PhotonSkillVfx.*;
-
+import static com.bich.shenron.client.renderer.ShenronVfxGeometry.SILVER;
 
 /** Skill 23 presentation driven by the existing tracked end tick. */
 @EventBusSubscriber(modid = "shenronvoid", value = Dist.CLIENT)
@@ -96,6 +96,7 @@ public final class TemporalFieldRenderer {
             FIELDS.put(boss.getUUID(), new Field(boss));
         }
         CANDIDATES.clear();
+        TemporalGeometry.sample(level, player, ACTIVE, now);
         TemporalAfterimages.prune(level, now);
     }
 
@@ -105,25 +106,37 @@ public final class TemporalFieldRenderer {
         FIELDS.clear();
         ACTIVE.clear();
         CANDIDATES.clear();
+        TemporalGeometry.clear();
         TemporalAfterimages.clear();
     }
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (!frame(event) || level == null || level != Minecraft.getInstance().level) return;
+        if (!CinematicRenderPipeline.translucent(event) || FIELDS.isEmpty()
+                || level == null || Minecraft.getInstance().level != level) return;
+        long tick = level.getGameTime();
         float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
-        double now = level.getGameTime() + partial;
+        double now = tick + partial;
+        Vec3 camera = event.getCamera().getPosition();
+        var stack = new PoseStack();
+        stack.mulPose(event.getModelViewMatrix());
+        var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
+        var output = buffers.getBuffer(SILVER);
         for (Field field : FIELDS.values()) {
             if (field.actor.isRemoved() || !field.actor.isAlive()) continue;
-            double collapse = field.closing == Long.MAX_VALUE ? 0 : (now - field.closing) / COLLAPSE;
+            double collapse = field.closing == Long.MAX_VALUE ? -1 : (now - field.closing) / COLLAPSE;
             if (collapse >= 1) continue;
-            Vec3 at = field.closing == Long.MAX_VALUE ? field.actor.getPosition(partial) : field.center;
-            var key = new PhotonSkillVfx.Key(field.actor.getUUID(), field.end, 0);
-            double age = now - (field.end - TemporalClock.DURATION);
-            com.bich.shenron.client.renderer.FractureLens.skill(at.add(0, 1.8, 0), 17, .36 * (1 - collapse), age, false);
-            double r = TemporalClock.RADIUS;
-            ground(DOMINION_CLOCK, key, at.add(0, .048, 0), r, r, .82 * (1 - collapse), age, CUE);
-            model(DOMINION_FIELD, key, at, FORWARD, r, 3.8, r, .5 * (1 - collapse), age, BODY);
+            Vec3 center = collapse < 0 ? field.actor.getPosition(partial) : field.center;
+            int detail = ShenronVisualBudget.segments(center.distanceToSqr(camera));
+            if (detail == 0 || !event.getFrustum().isVisible(new AABB(center, center).inflate(TemporalClock.RADIUS + 2)))
+                continue;
+            stack.pushPose();
+            stack.translate(center.x - camera.x, center.y - camera.y, center.z - camera.z);
+            TemporalGeometry.field(output, stack, now - (field.end - TemporalClock.DURATION),
+                    Math.max(0, collapse), detail, field.phase);
+            stack.popPose();
         }
+        TemporalGeometry.render(output, stack, camera, tick, partial, event.getFrustum());
+        buffers.endBatch(SILVER);
     }
 }

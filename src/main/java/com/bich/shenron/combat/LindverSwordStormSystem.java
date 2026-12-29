@@ -106,7 +106,7 @@ public final class LindverSwordStormSystem {
         caster.setCombatAnimationActive(true);
         caster.setMidSkillPose(LindverMidSkillRules.STORM_RISE);
         LindverRageSystem.onSkillCast(caster);
-        if (!caster.isPhaseFiveShadow()) level.sendParticles(MAGIC, caster.getX(), caster.getY() + 1.9D, caster.getZ(),
+        level.sendParticles(MAGIC, caster.getX(), caster.getY() + 1.9D, caster.getZ(),
                 64, 1.6D, 1.25D, 1.6D, 0.035D);
         level.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
                 SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 1.4F, 0.73F);
@@ -180,12 +180,12 @@ public final class LindverSwordStormSystem {
 
         if (caster.tickCount % 5 == 0) {
             Vec3 center = caster.position().add(0.0D, 1.5D, 0.0D);
-            if (!caster.isPhaseFiveShadow()) level.sendParticles(MAGIC, center.x, center.y, center.z,
+            level.sendParticles(MAGIC, center.x, center.y, center.z,
                     5, 1.7D, 0.62D, 1.7D, 0.015D);
-            if (!caster.isPhaseFiveShadow()) level.sendParticles(HALO, center.x, center.y, center.z,
+            level.sendParticles(HALO, center.x, center.y, center.z,
                     3, 1.5D, 0.55D, 1.5D, 0.009D);
             if (elapsed < FIRST_SHOT_TICK)
-                if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.ENCHANT, center.x, center.y, center.z,
+                level.sendParticles(ParticleTypes.ENCHANT, center.x, center.y, center.z,
                         4, 1.6D, 0.65D, 1.6D, 0.02D);
         }
 
@@ -205,7 +205,7 @@ public final class LindverSwordStormSystem {
             if (sword.launch(direction)) {
                 ArenaResonance.impact(caster, ArenaResonanceProfile.LINDVER_SWORD_STORM, sword.position());
                 LindverCombatController.recordNativeRelease(caster,5);
-                if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.END_ROD,
+                level.sendParticles(ParticleTypes.END_ROD,
                         sword.getX(), sword.getY(), sword.getZ(),
                         5, 0.25D, 0.25D, 0.25D, 0.07D);
                 level.playSound(null, sword.getX(), sword.getY(), sword.getZ(),

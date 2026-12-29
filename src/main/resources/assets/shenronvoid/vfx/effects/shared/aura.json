@@ -1,0 +1,9 @@
+{
+  "primitive": "aura",
+  "profile": "shadow",
+  "duration": 104,
+  "fade_in": 13,
+  "fade_out": 16,
+  "size": 1.17,
+  "portal": true
+}

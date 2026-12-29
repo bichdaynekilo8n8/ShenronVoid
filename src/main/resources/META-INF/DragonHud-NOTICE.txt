@@ -1,0 +1,3 @@
+Dragon HUD adapted from the supplied EnderDragon-3D-HUD-Patch.
+The head and jaw mesh, skin and eye mask are from the supplied Beyond Bosses 1.2.0 (Caleb, MCreator).
+Source metadata lists the license as "Not specified". No redistribution license supplied.

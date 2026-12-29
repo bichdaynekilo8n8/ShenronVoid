@@ -1,0 +1,4 @@
+{
+  "entities": ["minecraft:player"],
+  "slots": ["shenron_odm_harness", "shenron_odm_boots"]
+}

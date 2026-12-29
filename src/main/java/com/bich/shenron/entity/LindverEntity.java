@@ -998,6 +998,10 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     }
 
     public boolean isLinkedMaterializing(){return entityData.get(DATA_INVOCATION_LINKED)&&!isPhaseFiveShadow()&&!isPhaseFourFarewell();}
+    public boolean usesShenronCombatVisuals() {
+        return isPhaseFiveShadow() || isPhaseFiveUltimateShadow() || getInvocationOwnerUUID() != null;
+    }
+
     public java.util.UUID getInvocationOwnerUUID(){return entityData.get(DATA_INVOCATION_OWNER).orElse(null);}
     public void publishInvocationOwner(ShenronBossEntity owner){
         entityData.set(DATA_INVOCATION_OWNER,java.util.Optional.of(owner.getUUID()));entityData.set(DATA_INVOCATION_OWNER_ID,owner.getId());

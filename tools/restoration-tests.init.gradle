@@ -1,0 +1,23 @@
+allprojects {
+    afterEvaluate { project ->
+        if (!project.plugins.hasPlugin('net.neoforged.moddev')) return
+
+        def restoration = project.sourceSets.create('restorationGameTest')
+        def main = project.sourceSets.main
+        restoration.compileClasspath += main.output + main.compileClasspath
+        restoration.runtimeClasspath += main.output + main.runtimeClasspath
+
+        def neoForge = project.neoForge
+        neoForge.mods.named('shenronvoid') { sourceSet(restoration) }
+        def gameTest = neoForge.runs.gameTestServer
+        gameTest.sourceSet = restoration
+        gameTest.gameDirectory = project.file('build/restoration-gametest')
+        def runtimeMods = project.tasks.register('prepareRestorationGameTestMods', Copy) {
+            from(project.file('run/mods')) {
+                include '*attributefix*.jar', '*bookshelf*.jar', '*prickle*.jar'
+            }
+            into(gameTest.gameDirectory.map { it.dir('mods') })
+        }
+        gameTest.taskBefore(runtimeMods)
+    }
+}

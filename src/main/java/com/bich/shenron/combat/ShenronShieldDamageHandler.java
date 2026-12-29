@@ -33,7 +33,7 @@ public final class ShenronShieldDamageHandler {
         if (event.getSource().is(DamageTypes.GENERIC_KILL)) {
             return;
         }
-        if (boss.isPhase4() || boss.isFinalRage()
+        if (boss.isRestoring() || boss.isAwakening() || boss.isPhase4() || boss.isFinalRage()
                 || boss.isDeathCharging() || boss.isDeathLanding() || boss.isDeathCinematic()) {
             event.setCanceled(true);
             return;
@@ -59,25 +59,21 @@ public final class ShenronShieldDamageHandler {
             return;
         }
 
-        if (ShenronPhase3SkillSystem.tryReflectDamage(
+        if (!boss.restorationStunned() && ShenronPhase3SkillSystem.tryReflectDamage(
                 boss, event.getSource(), incomingDamage)) {
             event.setCanceled(true);
             return;
         }
 
-        if (boss.tryPhase3Dodge(event.getSource())) {
+        if (!boss.restorationStunned() && boss.tryPhase3Dodge(event.getSource())) {
             event.setCanceled(true);
             return;
         }
 
         // Shield does not receive the HP damage-reduction passive.
         if (boss.hasShield()) {
-            float before = boss.getShield();
-            boss.tryAbsorbIncomingDamage(incomingDamage, event.getSource().getSourcePosition());
-            float actualShieldDamage = Math.max(0.0F, before - boss.getShield());
-            if (actualShieldDamage > 0.0F) boss.recordIncomingAttack(event.getSource(), actualShieldDamage);
-            // Shield du chi 1 diem cung hap thu tron don danh, khong tran sang HP.
             event.setCanceled(true);
+            boss.tryAbsorbIncomingDamage(incomingDamage, event.getSource().getSourcePosition(), event.getSource());
             return;
         }
 
@@ -106,7 +102,7 @@ public final class ShenronShieldDamageHandler {
             return;
         }
         // Lop chan cuoi: khong cho bat ky damage pipeline nao tru HP khi con giap.
-        if (boss.isAwakening() || boss.isPhase4() || boss.isFinalRage()
+        if (boss.isRestoring() || boss.isAwakening() || boss.isPhase4() || boss.isFinalRage()
                 || boss.isDeathCharging() || boss.isDeathLanding() || boss.isDeathCinematic()
                 || boss.hasShield() || boss.isHpDamageLocked()
                 || boss.hasSpecialHpProtection()) {
@@ -116,7 +112,7 @@ public final class ShenronShieldDamageHandler {
 
         // Toan bo quy tac rieng cua HP nam tai mot diem duy nhat:
         // Khong cong them mot lop khang damage an nao ngoai noi tai 1.
-        float cappedDamage = ShenronDamageRules.capIncomingDamage(event.getNewDamage());
+        float cappedDamage = ShenronDamageRules.healthBudget(event.getNewDamage(), boss.restorationStunned());
         float finalDamage = ShenronDamageRules.applyPassiveOneToHealth(
                 cappedDamage, boss.getHealth(), boss.getMaxHealth()
         );

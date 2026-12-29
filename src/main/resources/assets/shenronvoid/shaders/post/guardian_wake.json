@@ -1,0 +1,17 @@
+{
+  "targets": [
+    "impact"
+  ],
+  "passes": [
+    {
+      "name": "shenronvoid:guardian_wake",
+      "intarget": "minecraft:main",
+      "outtarget": "impact"
+    },
+    {
+      "name": "blit",
+      "intarget": "impact",
+      "outtarget": "minecraft:main"
+    }
+  ]
+}

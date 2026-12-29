@@ -1,0 +1,230 @@
+{
+  "animation.lindver.idle": {
+    "animation_length": 3,
+    "loop": true
+  },
+  "animation.lindver.walk": {
+    "animation_length": 1,
+    "loop": true
+  },
+  "animation.lindver.run": {
+    "animation_length": 0.666700005531311,
+    "loop": true
+  },
+  "animation.lindver.fly": {
+    "animation_length": 1.3333299160003662,
+    "loop": true
+  },
+  "animation.lindver.spear_attack": {
+    "animation_length": 0.5,
+    "loop": false
+  },
+  "animation.lindver.death": {
+    "animation_length": 1,
+    "loop": false
+  },
+  "animation.lindver.wing_parry": {
+    "animation_length": 0.5,
+    "loop": false
+  },
+  "animation.lindver.claw_1": {
+    "animation_length": 0.5,
+    "loop": false
+  },
+  "animation.lindver.claw_2": {
+    "animation_length": 0.5,
+    "loop": false
+  },
+  "animation.lindver.claw_3": {
+    "animation_length": 0.5,
+    "loop": false
+  },
+  "animation.lindver.claw_4": {
+    "animation_length": 1.08,
+    "loop": false
+  },
+  "animation.lindver.impale": {
+    "animation_length": 3.9,
+    "loop": false
+  },
+  "animation.lindver.power_buff": {
+    "animation_length": 0.6,
+    "loop": false
+  },
+  "animation.lindver.air_slash": {
+    "animation_length": 0.55,
+    "loop": false
+  },
+  "animation.lindver.dragon_charge": {
+    "animation_length": 2.5,
+    "loop": true
+  },
+  "animation.lindver.dragon_release": {
+    "animation_length": 0.55,
+    "loop": false
+  },
+  "animation.lindver.shadow_vanish": {
+    "animation_length": 0.25,
+    "loop": false
+  },
+  "animation.lindver.chain_dash_long": {
+    "animation_length": 0.6,
+    "loop": false
+  },
+  "animation.lindver.chain_dash_cross": {
+    "animation_length": 0.5,
+    "loop": false
+  },
+  "animation.lindver.chain_dive": {
+    "animation_length": 0.6,
+    "loop": false
+  },
+  "animation.lindver.storm_rise": {
+    "animation_length": 1.2,
+    "loop": false
+  },
+  "animation.lindver.storm_hover": {
+    "animation_length": 2,
+    "loop": true
+  },
+  "animation.lindver.falling_charge": {
+    "animation_length": 2,
+    "loop": true
+  },
+  "animation.lindver.falling_release": {
+    "animation_length": 0.5,
+    "loop": false
+  },
+  "animation.lindver.dive_flight": {
+    "animation_length": 1.25,
+    "loop": false
+  },
+  "animation.lindver.dive_strike": {
+    "animation_length": 0.35,
+    "loop": false
+  },
+  "animation.lindver.dive_land": {
+    "animation_length": 0.2,
+    "loop": false
+  },
+  "animation.lindver.frenzy_one": {
+    "animation_length": 0.6,
+    "loop": false
+  },
+  "animation.lindver.frenzy_two": {
+    "animation_length": 0.6,
+    "loop": false
+  },
+  "animation.lindver.frenzy_three": {
+    "animation_length": 0.55,
+    "loop": false
+  },
+  "animation.lindver.frenzy_pounce": {
+    "animation_length": 1.15,
+    "loop": false
+  },
+  "animation.lindver.frenzy_land": {
+    "animation_length": 0.35,
+    "loop": false
+  },
+  "animation.lindver.trap_step": {
+    "animation_length": 0.6,
+    "loop": false
+  },
+  "animation.lindver.trap_decoy": {
+    "animation_length": 1.5,
+    "loop": true
+  },
+  "animation.lindver.barrage_rise": {
+    "animation_length": 1,
+    "loop": false
+  },
+  "animation.lindver.barrage_hover": {
+    "animation_length": 0.5,
+    "loop": true
+  },
+  "animation.lindver.barrage_dive": {
+    "animation_length": 1.2,
+    "loop": false
+  },
+  "animation.lindver.barrage_land": {
+    "animation_length": 0.1,
+    "loop": false
+  },
+  "animation.lindver.impale_rush": {
+    "animation_length": 0.4,
+    "loop": false
+  },
+  "animation.lindver.impale_hold": {
+    "animation_length": 1,
+    "loop": true
+  },
+  "animation.lindver.impale_throw": {
+    "animation_length": 0.3,
+    "loop": false
+  },
+  "animation.lindver.aerial_orbit": {
+    "animation_length": 1.6,
+    "loop": true
+  },
+  "animation.lindver.aerial_dash": {
+    "animation_length": 0.6,
+    "loop": true
+  },
+  "animation.lindver.aerial_shot": {
+    "animation_length": 0.4,
+    "loop": true
+  },
+  "animation.lindver.aerial_land": {
+    "animation_length": 1.2,
+    "loop": false
+  },
+  "animation.lindver.ultimate_charge": {
+    "animation_length": 5,
+    "loop": "hold_on_last_frame"
+  },
+  "animation.lindver.ultimate_fire": {
+    "animation_length": 0.3,
+    "loop": true
+  },
+  "animation.lindver.wings_takeoff": {
+    "animation_length": 0.35,
+    "loop": false
+  },
+  "animation.lindver.wings_climb": {
+    "animation_length": 1.2,
+    "loop": true
+  },
+  "animation.lindver.wings_hover": {
+    "animation_length": 1.2,
+    "loop": true
+  },
+  "animation.lindver.wings_cruise": {
+    "animation_length": 1.2,
+    "loop": true
+  },
+  "animation.lindver.wings_dive": {
+    "animation_length": 1.2,
+    "loop": true
+  },
+  "animation.lindver.wings_brake": {
+    "animation_length": 1.2,
+    "loop": true
+  },
+  "animation.lindver.wings_land": {
+    "animation_length": 0.3,
+    "loop": false
+  },
+  "animation.lindver.wings_glide": {
+    "animation_length": 1.2,
+    "loop": true
+  },
+  "animation.lindver.phase4_farewell": {
+    "animation_length": 3,
+    "loop": "hold_on_last_frame"
+  },
+  "animation.lindver.phase4_materialize": {
+    "animation_length": 2,
+    "loop": false
+  }
+}

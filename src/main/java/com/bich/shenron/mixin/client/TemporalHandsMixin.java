@@ -1,6 +1,12 @@
 package com.bich.shenron.mixin.client;
 
 import com.bich.shenron.temporal.TemporalDominion;
+import com.bich.shenron.client.renderer.CinematicRenderPipeline;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -11,6 +17,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ItemInHandRenderer.class)
 public abstract class TemporalHandsMixin {
+    @WrapMethod(method = "renderHandsWithItems")
+    private void shenron$handView(float partial, PoseStack pose, MultiBufferSource.BufferSource buffers,
+                                  LocalPlayer player, int light, Operation<Void> original) {
+        CinematicRenderPipeline.beginHand();
+        try {
+            original.call(partial, pose, buffers, player, light);
+        } finally {
+            CinematicRenderPipeline.endHand();
+        }
+    }
+
     @Inject(method="tick",at=@At("HEAD"),cancellable=true)
     private void shenron$handsTick(CallbackInfo ci) {
         var player=Minecraft.getInstance().player;

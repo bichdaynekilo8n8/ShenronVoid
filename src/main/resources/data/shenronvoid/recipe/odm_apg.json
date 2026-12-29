@@ -1,0 +1,32 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "TGT",
+    "SCS",
+    "AUA"
+  ],
+  "key": {
+    "T": {
+      "item": "minecraft:tripwire_hook"
+    },
+    "G": {
+      "item": "shenronvoid:odm_gear"
+    },
+    "S": {
+      "item": "shenronvoid:odm_spring"
+    },
+    "C": {
+      "item": "shenronvoid:odm_cyllinder"
+    },
+    "A": {
+      "item": "shenronvoid:apg_cartridge"
+    },
+    "U": {
+      "item": "shenronvoid:ultrahard_steel_ingot"
+    }
+  },
+  "result": {
+    "id": "shenronvoid:odm_apg",
+    "count": 1
+  }
+}

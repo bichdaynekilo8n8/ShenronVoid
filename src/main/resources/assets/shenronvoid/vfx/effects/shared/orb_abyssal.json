@@ -1,0 +1,9 @@
+{
+  "primitive": "orb",
+  "profile": "abyssal",
+  "duration": 73,
+  "fade_in": 5,
+  "fade_out": 14,
+  "size": 0.7,
+  "portal": true
+}

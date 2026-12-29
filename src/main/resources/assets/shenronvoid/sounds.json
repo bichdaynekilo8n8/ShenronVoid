@@ -579,5 +579,267 @@
         "stream": true
       }
     ]
-  }
+  },
+  "relic_materialize": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/glass",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "relic_claim": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/laurel",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "relic_seal": {
+    "sounds": [
+      {
+        "name": "shenronvoid:ritual/sovereign_armor_lock",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "relic_pulse": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/pulse",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "relic_channel_start": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/charge",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "relic_channel_loop_abyssal": {
+    "sounds": [
+      {
+        "name": "shenronvoid:abyssal_warden/heartbeat",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "relic_channel_loop_destruction": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/vent",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "relic_channel_loop_eternity": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/wind",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "relic_channel_cancel": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/split",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "relic_extract_abyssal": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/heart",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "relic_extract_destruction": {
+    "sounds": [
+      {
+        "name": "shenronvoid:ritual/sovereign_fracture",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "relic_extract_eternity": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/other_side",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "relic_absorb_abyssal": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/weight",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "relic_absorb_destruction": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/rupture",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "relic_absorb_eternity": {
+    "sounds": [
+      {
+        "name": "shenronvoid:fracture/glass",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "relic_convergence": {
+    "sounds": [
+      {
+        "name": "shenronvoid:ritual/sovereign_charge",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "relic_awakened": {
+    "sounds": [
+      {
+        "name": "shenronvoid:ritual/sovereign_release",
+        "attenuation_distance": 112
+      }
+    ]
+  },
+  "gateway.ritual_begin": {"subtitle": "subtitles.shenronvoid.gateway.ritual_begin", "sounds": [{"name": "shenronvoid:gateway/ritual_begin", "attenuation_distance": 64}]},
+  "gateway.separation": {"subtitle": "subtitles.shenronvoid.gateway.separation", "sounds": [{"name": "shenronvoid:gateway/separation", "attenuation_distance": 64}]},
+  "gateway.pillar_abyssal": {"subtitle": "subtitles.shenronvoid.gateway.pillar_abyssal", "sounds": [{"name": "shenronvoid:gateway/pillar_abyssal", "attenuation_distance": 88}]},
+  "gateway.pillar_destruction": {"subtitle": "subtitles.shenronvoid.gateway.pillar_destruction", "sounds": [{"name": "shenronvoid:gateway/pillar_destruction", "attenuation_distance": 96}]},
+  "gateway.pillar_eternity": {"subtitle": "subtitles.shenronvoid.gateway.pillar_eternity", "sounds": [{"name": "shenronvoid:gateway/pillar_eternity", "attenuation_distance": 88}]},
+  "gateway.singularity": {"subtitle": "subtitles.shenronvoid.gateway.singularity", "sounds": [{"name": "shenronvoid:gateway/singularity", "attenuation_distance": 132}]},
+  "gateway.sky_strike": {"subtitle": "subtitles.shenronvoid.gateway.sky_strike", "sounds": [{"name": "shenronvoid:gateway/sky_strike", "attenuation_distance": 125, "preload": true}]},
+  "gateway.reality_tear": {"subtitle": "subtitles.shenronvoid.gateway.reality_tear", "sounds": [{"name": "shenronvoid:gateway/reality_tear", "attenuation_distance": 86}]},
+  "gateway.stabilize": {"subtitle": "subtitles.shenronvoid.gateway.stabilize", "sounds": [{"name": "shenronvoid:gateway/stabilize", "attenuation_distance": 72}]},
+  "gateway.ambient_loop": {"subtitle": "subtitles.shenronvoid.gateway.ambient_loop", "sounds": [{"name": "shenronvoid:gateway/ambient_loop", "attenuation_distance": 55}]},
+  "gateway.arc": {"subtitle": "subtitles.shenronvoid.gateway.arc", "sounds": [{"name": "shenronvoid:gateway/arc", "attenuation_distance": 44}]},
+  "gateway.thunder": {"subtitle": "subtitles.shenronvoid.gateway.thunder", "sounds": [{"name": "shenronvoid:gateway/thunder", "attenuation_distance": 108}]},
+  "gateway.cross": {"subtitle": "subtitles.shenronvoid.gateway.cross", "sounds": [{"name": "shenronvoid:gateway/cross", "attenuation_distance": 30}]},
+  "gateway.collapse": {"subtitle": "subtitles.shenronvoid.gateway.collapse", "sounds": [{"name": "shenronvoid:gateway/collapse", "attenuation_distance": 78}]},
+  "gateway.fail": {"subtitle": "subtitles.shenronvoid.gateway.fail", "sounds": [{"name": "shenronvoid:gateway/fail", "attenuation_distance": 80}]},
+  "gateway.abyssal_loop": {"subtitle": "subtitles.shenronvoid.gateway.abyssal_loop", "sounds": [{"name": "shenronvoid:gateway/pillars/abyssal", "attenuation_distance": 128}]},
+  "gateway.bass": {"subtitle": "subtitles.shenronvoid.gateway.bass", "sounds": [{"name": "shenronvoid:gateway/impact/bass", "attenuation_distance": 128, "preload": true}]},
+  "gateway.breath": {"subtitle": "subtitles.shenronvoid.gateway.breath", "sounds": [{"name": "shenronvoid:gateway/ambient/breath", "attenuation_distance": 128}]},
+  "gateway.contact_dirt": {"subtitle": "subtitles.shenronvoid.gateway.contact_dirt", "sounds": [{"name": "shenronvoid:gateway/lightning/contact_dirt_1", "attenuation_distance": 128}]},
+  "gateway.contact_ice": {"subtitle": "subtitles.shenronvoid.gateway.contact_ice", "sounds": [{"name": "shenronvoid:gateway/lightning/contact_ice_1", "attenuation_distance": 128}]},
+  "gateway.contact_metal": {"subtitle": "subtitles.shenronvoid.gateway.contact_metal", "sounds": [{"name": "shenronvoid:gateway/lightning/contact_metal_1", "attenuation_distance": 128}]},
+  "gateway.contact_sand": {"subtitle": "subtitles.shenronvoid.gateway.contact_sand", "sounds": [{"name": "shenronvoid:gateway/lightning/contact_sand_1", "attenuation_distance": 128}]},
+  "gateway.contact_stone": {"subtitle": "subtitles.shenronvoid.gateway.contact_stone", "sounds": [{"name": "shenronvoid:gateway/lightning/contact_stone_1", "attenuation_distance": 128}]},
+  "gateway.contact_water": {"subtitle": "subtitles.shenronvoid.gateway.contact_water", "sounds": [{"name": "shenronvoid:gateway/lightning/contact_water_1", "attenuation_distance": 128}]},
+  "gateway.contact_wood": {"subtitle": "subtitles.shenronvoid.gateway.contact_wood", "sounds": [{"name": "shenronvoid:gateway/lightning/contact_wood_1", "attenuation_distance": 128}]},
+  "gateway.crack": {"subtitle": "subtitles.shenronvoid.gateway.crack", "sounds": [{"name": "shenronvoid:gateway/opening/crack", "attenuation_distance": 128}]},
+  "gateway.debris": {"subtitle": "subtitles.shenronvoid.gateway.debris", "sounds": [{"name": "shenronvoid:gateway/impact/debris", "attenuation_distance": 128, "preload": true}]},
+  "gateway.destruction_loop": {"subtitle": "subtitles.shenronvoid.gateway.destruction_loop", "sounds": [{"name": "shenronvoid:gateway/pillars/destruction", "attenuation_distance": 128}]},
+  "gateway.dimensional_lightning": {"subtitle": "subtitles.shenronvoid.gateway.dimensional_lightning", "sounds": [{"name": "shenronvoid:gateway/lightning/dimensional_lightning_1", "attenuation_distance": 128}, {"name": "shenronvoid:gateway/lightning/dimensional_lightning_2", "attenuation_distance": 128}]},
+  "gateway.divine_strike": {"subtitle": "subtitles.shenronvoid.gateway.divine_strike", "sounds": [{"name": "shenronvoid:gateway/lightning/divine_strike_1", "attenuation_distance": 128, "preload": true}]},
+  "gateway.echo": {"subtitle": "subtitles.shenronvoid.gateway.echo", "sounds": [{"name": "shenronvoid:gateway/impact/echo", "attenuation_distance": 128}]},
+  "gateway.eternity_loop": {"subtitle": "subtitles.shenronvoid.gateway.eternity_loop", "sounds": [{"name": "shenronvoid:gateway/pillars/eternity", "attenuation_distance": 128}]},
+  "gateway.gravity": {"subtitle": "subtitles.shenronvoid.gateway.gravity", "sounds": [{"name": "shenronvoid:gateway/singularity/gravity", "attenuation_distance": 128}]},
+  "gateway.ground_arc": {"subtitle": "subtitles.shenronvoid.gateway.ground_arc", "sounds": [{"name": "shenronvoid:gateway/lightning/ground_arc_1", "attenuation_distance": 128}, {"name": "shenronvoid:gateway/lightning/ground_arc_2", "attenuation_distance": 128}, {"name": "shenronvoid:gateway/lightning/ground_arc_3", "attenuation_distance": 128}]},
+  "gateway.lightning_heavy": {"subtitle": "subtitles.shenronvoid.gateway.lightning_heavy", "sounds": [{"name": "shenronvoid:gateway/lightning/lightning_heavy_1", "attenuation_distance": 128}]},
+  "gateway.lightning_medium": {"subtitle": "subtitles.shenronvoid.gateway.lightning_medium", "sounds": [{"name": "shenronvoid:gateway/lightning/lightning_medium_1", "attenuation_distance": 128}, {"name": "shenronvoid:gateway/lightning/lightning_medium_2", "attenuation_distance": 128}]},
+  "gateway.lightning_small": {"subtitle": "subtitles.shenronvoid.gateway.lightning_small", "sounds": [{"name": "shenronvoid:gateway/lightning/lightning_small_1", "attenuation_distance": 128}, {"name": "shenronvoid:gateway/lightning/lightning_small_2", "attenuation_distance": 128}, {"name": "shenronvoid:gateway/lightning/lightning_small_3", "attenuation_distance": 128}]},
+  "gateway.orb_launch": {"subtitle": "subtitles.shenronvoid.gateway.orb_launch", "sounds": [{"name": "shenronvoid:gateway/ritual/orb_launch", "attenuation_distance": 128}]},
+  "gateway.pad_impact": {"subtitle": "subtitles.shenronvoid.gateway.pad_impact", "sounds": [{"name": "shenronvoid:gateway/ritual/pad_1", "attenuation_distance": 128}, {"name": "shenronvoid:gateway/ritual/pad_2", "attenuation_distance": 128}, {"name": "shenronvoid:gateway/ritual/pad_3", "attenuation_distance": 128}]},
+  "gateway.pulse": {"subtitle": "subtitles.shenronvoid.gateway.pulse", "sounds": [{"name": "shenronvoid:gateway/ambient/pulse", "attenuation_distance": 128}]},
+  "gateway.return": {"subtitle": "subtitles.shenronvoid.gateway.return", "sounds": [{"name": "shenronvoid:gateway/transition/return", "attenuation_distance": 128}]},
+  "gateway.rim_arc": {"subtitle": "subtitles.shenronvoid.gateway.rim_arc", "sounds": [{"name": "shenronvoid:gateway/lightning/rim_arc_1", "attenuation_distance": 128}, {"name": "shenronvoid:gateway/lightning/rim_arc_2", "attenuation_distance": 128}, {"name": "shenronvoid:gateway/lightning/rim_arc_3", "attenuation_distance": 128}]},
+  "gateway.runes": {"subtitle": "subtitles.shenronvoid.gateway.runes", "sounds": [{"name": "shenronvoid:gateway/ritual/runes", "attenuation_distance": 128}]},
+  "gateway.shockwave": {"subtitle": "subtitles.shenronvoid.gateway.shockwave", "sounds": [{"name": "shenronvoid:gateway/impact/shockwave", "attenuation_distance": 128, "preload": true}]},
+  "gateway.snap": {"subtitle": "subtitles.shenronvoid.gateway.snap", "sounds": [{"name": "shenronvoid:gateway/transition/snap", "attenuation_distance": 128}]},
+  "gateway.spark": {"subtitle": "subtitles.shenronvoid.gateway.spark", "sounds": [{"name": "shenronvoid:gateway/lightning/spark_1", "attenuation_distance": 128}, {"name": "shenronvoid:gateway/lightning/spark_2", "attenuation_distance": 128}, {"name": "shenronvoid:gateway/lightning/spark_3", "attenuation_distance": 128}]},
+  "gateway.static": {"subtitle": "subtitles.shenronvoid.gateway.static", "sounds": [{"name": "shenronvoid:gateway/ambient/static", "attenuation_distance": 128}]},
+  "gateway.suction": {"subtitle": "subtitles.shenronvoid.gateway.suction", "sounds": [{"name": "shenronvoid:gateway/opening/suction", "attenuation_distance": 128}]},
+  "gateway.thunder_far": {"subtitle": "subtitles.shenronvoid.gateway.thunder_far", "sounds": [{"name": "shenronvoid:gateway/lightning/thunder_far_1", "attenuation_distance": 128}, {"name": "shenronvoid:gateway/lightning/thunder_far_2", "attenuation_distance": 128}]},
+  "gateway.thunder_near": {"subtitle": "subtitles.shenronvoid.gateway.thunder_near", "sounds": [{"name": "shenronvoid:gateway/lightning/thunder_near_1", "attenuation_distance": 128}, {"name": "shenronvoid:gateway/lightning/thunder_near_2", "attenuation_distance": 128}]},
+  "gateway.thunder_rolling": {"subtitle": "subtitles.shenronvoid.gateway.thunder_rolling", "sounds": [{"name": "shenronvoid:gateway/lightning/thunder_rolling_1", "attenuation_distance": 128}, {"name": "shenronvoid:gateway/lightning/thunder_rolling_2", "attenuation_distance": 128}]},
+  "gateway.unfold": {"subtitle": "subtitles.shenronvoid.gateway.unfold", "sounds": [{"name": "shenronvoid:gateway/opening/unfold", "attenuation_distance": 128}]},
+  "gateway.vacuum": {"subtitle": "subtitles.shenronvoid.gateway.vacuum", "sounds": [{"name": "shenronvoid:gateway/singularity/vacuum", "attenuation_distance": 128}]},
+  "gateway.wind": {"subtitle": "subtitles.shenronvoid.gateway.wind", "sounds": [{"name": "shenronvoid:gateway/ritual/wind", "attenuation_distance": 128}]},
+  "relic.abyssal.absorption": {"subtitle": "subtitles.shenronvoid.relic.abyssal.absorption", "sounds": [{"name": "shenronvoid:relic/abyssal/absorption", "attenuation_distance": 80}]},
+  "relic.abyssal.breath": {"subtitle": "subtitles.shenronvoid.relic.abyssal.breath", "sounds": [{"name": "shenronvoid:relic/abyssal/breath", "attenuation_distance": 80}]},
+  "relic.abyssal.extract": {"subtitle": "subtitles.shenronvoid.relic.abyssal.extract", "sounds": [{"name": "shenronvoid:relic/abyssal/extract", "attenuation_distance": 80}]},
+  "relic.abyssal.heart": {"subtitle": "subtitles.shenronvoid.relic.abyssal.heart", "sounds": [{"name": "shenronvoid:relic/abyssal/heart", "attenuation_distance": 80}]},
+  "relic.abyssal.heartbeat": {"subtitle": "subtitles.shenronvoid.relic.abyssal.heartbeat", "sounds": [{"name": "shenronvoid:relic/abyssal/heartbeat_1", "attenuation_distance": 80}, {"name": "shenronvoid:relic/abyssal/heartbeat_2", "attenuation_distance": 80}, {"name": "shenronvoid:relic/abyssal/heartbeat_3", "attenuation_distance": 80}]},
+  "relic.abyssal.sculk": {"subtitle": "subtitles.shenronvoid.relic.abyssal.sculk", "sounds": [{"name": "shenronvoid:relic/abyssal/sculk", "attenuation_distance": 80}]},
+  "relic.abyssal.seal": {"subtitle": "subtitles.shenronvoid.relic.abyssal.seal", "sounds": [{"name": "shenronvoid:relic/abyssal/seal", "attenuation_distance": 80}]},
+  "relic.abyssal.soul": {"subtitle": "subtitles.shenronvoid.relic.abyssal.soul", "sounds": [{"name": "shenronvoid:relic/abyssal/soul", "attenuation_distance": 80}]},
+  "relic.abyssal.trail": {"subtitle": "subtitles.shenronvoid.relic.abyssal.trail", "sounds": [{"name": "shenronvoid:relic/abyssal/trail", "attenuation_distance": 80}]},
+  "relic.abyssal.wave": {"subtitle": "subtitles.shenronvoid.relic.abyssal.wave", "sounds": [{"name": "shenronvoid:relic/abyssal/wave", "attenuation_distance": 80}]},
+  "relic.abyssal.whisper": {"subtitle": "subtitles.shenronvoid.relic.abyssal.whisper", "sounds": [{"name": "shenronvoid:fracture/whisper", "attenuation_distance": 80}]},
+  "relic.awakened": {"subtitle": "subtitles.shenronvoid.relic.awakened", "sounds": [{"name": "shenronvoid:relic/awakened", "attenuation_distance": 80}]},
+  "relic.awakening_charge": {"subtitle": "subtitles.shenronvoid.relic.awakening_charge", "sounds": [{"name": "shenronvoid:relic/destruction/awakening_charge", "attenuation_distance": 80}]},
+  "relic.awakening_emerge": {"subtitle": "subtitles.shenronvoid.relic.awakening_emerge", "sounds": [{"name": "shenronvoid:relic/abyssal/awakening_emerge", "attenuation_distance": 80}]},
+  "relic.awakening_rebirth": {"subtitle": "subtitles.shenronvoid.relic.awakening_rebirth", "sounds": [{"name": "shenronvoid:relic/eternity/awakening_rebirth", "attenuation_distance": 80}]},
+  "relic.awakening_roar": {"subtitle": "subtitles.shenronvoid.relic.awakening_roar", "sounds": [{"name": "shenronvoid:relic/abyssal/awakening_roar", "attenuation_distance": 80}]},
+  "relic.awakening_sonic_boom": {"subtitle": "subtitles.shenronvoid.relic.awakening_sonic_boom", "sounds": [{"name": "shenronvoid:relic/abyssal/awakening_sonic_boom", "attenuation_distance": 80}]},
+  "relic.awakening_sonic_charge": {"subtitle": "subtitles.shenronvoid.relic.awakening_sonic_charge", "sounds": [{"name": "shenronvoid:relic/abyssal/awakening_sonic_charge", "attenuation_distance": 80}]},
+  "relic.awakening_spawn": {"subtitle": "subtitles.shenronvoid.relic.awakening_spawn", "sounds": [{"name": "shenronvoid:relic/destruction/awakening_spawn", "attenuation_distance": 80}]},
+  "relic.channel_beam": {"subtitle": "subtitles.shenronvoid.relic.channel_beam", "sounds": [{"name": "shenronvoid:relic/channel_beam", "attenuation_distance": 80}]},
+  "relic.channel_cancel": {"subtitle": "subtitles.shenronvoid.relic.channel_cancel", "sounds": [{"name": "shenronvoid:relic/channel_cancel", "attenuation_distance": 80}]},
+  "relic.channel_loop": {"subtitle": "subtitles.shenronvoid.relic.channel_loop", "sounds": [{"name": "shenronvoid:relic/channel_loop", "attenuation_distance": 80}]},
+  "relic.channel_start": {"subtitle": "subtitles.shenronvoid.relic.channel_start", "sounds": [{"name": "shenronvoid:fracture/charge", "attenuation_distance": 80}]},
+  "relic.claim": {"subtitle": "subtitles.shenronvoid.relic.claim", "sounds": [{"name": "shenronvoid:relic/claim", "attenuation_distance": 80}]},
+  "relic.convergence": {"subtitle": "subtitles.shenronvoid.relic.convergence", "sounds": [{"name": "shenronvoid:relic/convergence", "attenuation_distance": 80}]},
+  "relic.core_pulse": {"subtitle": "subtitles.shenronvoid.relic.core_pulse", "sounds": [{"name": "shenronvoid:relic/core_pulse", "attenuation_distance": 80}]},
+  "relic.crystal_vibrate": {"subtitle": "subtitles.shenronvoid.relic.crystal_vibrate", "sounds": [{"name": "shenronvoid:relic/crystal_vibrate", "attenuation_distance": 80}]},
+  "relic.destruction.absorption": {"subtitle": "subtitles.shenronvoid.relic.destruction.absorption", "sounds": [{"name": "shenronvoid:relic/destruction/absorption", "attenuation_distance": 80}]},
+  "relic.destruction.arc": {"subtitle": "subtitles.shenronvoid.relic.destruction.arc", "sounds": [{"name": "shenronvoid:relic/destruction/arc_1", "attenuation_distance": 80}, {"name": "shenronvoid:relic/destruction/arc_2", "attenuation_distance": 80}, {"name": "shenronvoid:relic/destruction/arc_3", "attenuation_distance": 80}]},
+  "relic.destruction.ash": {"subtitle": "subtitles.shenronvoid.relic.destruction.ash", "sounds": [{"name": "shenronvoid:relic/destruction/ash", "attenuation_distance": 80}]},
+  "relic.destruction.bones": {"subtitle": "subtitles.shenronvoid.relic.destruction.bones", "sounds": [{"name": "shenronvoid:relic/destruction/bones", "attenuation_distance": 80}]},
+  "relic.destruction.explosion": {"subtitle": "subtitles.shenronvoid.relic.destruction.explosion", "sounds": [{"name": "shenronvoid:entities/wither/projectile_explosion1", "attenuation_distance": 80}, {"name": "shenronvoid:entities/wither/projectile_explosion2", "attenuation_distance": 80}, {"name": "shenronvoid:entities/wither/projectile_explosion3", "attenuation_distance": 80}, {"name": "shenronvoid:entities/wither/projectile_explosion4", "attenuation_distance": 80}]},
+  "relic.destruction.extract": {"subtitle": "subtitles.shenronvoid.relic.destruction.extract", "sounds": [{"name": "shenronvoid:relic/destruction/extract", "attenuation_distance": 80}]},
+  "relic.destruction.flame": {"subtitle": "subtitles.shenronvoid.relic.destruction.flame", "sounds": [{"name": "shenronvoid:relic/destruction/flame", "attenuation_distance": 80}]},
+  "relic.destruction.growl": {"subtitle": "subtitles.shenronvoid.relic.destruction.growl", "sounds": [{"name": "shenronvoid:relic/destruction/growl", "attenuation_distance": 80}]},
+  "relic.destruction.lava": {"subtitle": "subtitles.shenronvoid.relic.destruction.lava", "sounds": [{"name": "shenronvoid:relic/destruction/lava", "attenuation_distance": 80}]},
+  "relic.destruction.merge": {"subtitle": "subtitles.shenronvoid.relic.destruction.merge", "sounds": [{"name": "shenronvoid:relic/destruction/merge", "attenuation_distance": 80}]},
+  "relic.destruction.seal": {"subtitle": "subtitles.shenronvoid.relic.destruction.seal", "sounds": [{"name": "shenronvoid:relic/destruction/seal", "attenuation_distance": 80}]},
+  "relic.destruction.trail": {"subtitle": "subtitles.shenronvoid.relic.destruction.trail", "sounds": [{"name": "shenronvoid:relic/destruction/trail", "attenuation_distance": 80}]},
+  "relic.energy_flow": {"subtitle": "subtitles.shenronvoid.relic.energy_flow", "sounds": [{"name": "shenronvoid:relic/energy_flow", "attenuation_distance": 80}]},
+  "relic.equip": {"subtitle": "subtitles.shenronvoid.relic.equip", "sounds": [{"name": "shenronvoid:relic/equip_1", "attenuation_distance": 80}, {"name": "shenronvoid:relic/equip_2", "attenuation_distance": 80}, {"name": "shenronvoid:relic/equip_3", "attenuation_distance": 80}]},
+  "relic.eternity.absorption": {"subtitle": "subtitles.shenronvoid.relic.eternity.absorption", "sounds": [{"name": "shenronvoid:relic/eternity/absorption", "attenuation_distance": 80}]},
+  "relic.eternity.chime": {"subtitle": "subtitles.shenronvoid.relic.eternity.chime", "sounds": [{"name": "shenronvoid:relic/eternity/chime", "attenuation_distance": 80}]},
+  "relic.eternity.distortion": {"subtitle": "subtitles.shenronvoid.relic.eternity.distortion", "sounds": [{"name": "shenronvoid:fracture/other_side", "attenuation_distance": 80}]},
+  "relic.eternity.dust": {"subtitle": "subtitles.shenronvoid.relic.eternity.dust", "sounds": [{"name": "shenronvoid:relic/eternity/dust", "attenuation_distance": 80}]},
+  "relic.eternity.echo": {"subtitle": "subtitles.shenronvoid.relic.eternity.echo", "sounds": [{"name": "shenronvoid:relic/eternity/echo", "attenuation_distance": 80}]},
+  "relic.eternity.extract": {"subtitle": "subtitles.shenronvoid.relic.eternity.extract", "sounds": [{"name": "shenronvoid:relic/eternity/extract", "attenuation_distance": 80}]},
+  "relic.eternity.glass": {"subtitle": "subtitles.shenronvoid.relic.eternity.glass", "sounds": [{"name": "shenronvoid:fracture/glass", "attenuation_distance": 80}]},
+  "relic.eternity.pulse": {"subtitle": "subtitles.shenronvoid.relic.eternity.pulse", "sounds": [{"name": "shenronvoid:fracture/pulse", "attenuation_distance": 80}]},
+  "relic.eternity.resume": {"subtitle": "subtitles.shenronvoid.relic.eternity.resume", "sounds": [{"name": "shenronvoid:relic/eternity/resume", "attenuation_distance": 80}]},
+  "relic.eternity.rift_close": {"subtitle": "subtitles.shenronvoid.relic.eternity.rift_close", "sounds": [{"name": "shenronvoid:relic/eternity/rift_close", "attenuation_distance": 80}]},
+  "relic.eternity.rift_open": {"subtitle": "subtitles.shenronvoid.relic.eternity.rift_open", "sounds": [{"name": "shenronvoid:fracture/split", "attenuation_distance": 80}]},
+  "relic.eternity.seal": {"subtitle": "subtitles.shenronvoid.relic.eternity.seal", "sounds": [{"name": "shenronvoid:relic/eternity/seal", "attenuation_distance": 80}]},
+  "relic.eternity.slow": {"subtitle": "subtitles.shenronvoid.relic.eternity.slow", "sounds": [{"name": "shenronvoid:relic/eternity/slow", "attenuation_distance": 80}]},
+  "relic.eternity.trail": {"subtitle": "subtitles.shenronvoid.relic.eternity.trail", "sounds": [{"name": "shenronvoid:relic/eternity/trail", "attenuation_distance": 80}]},
+  "relic.fragment_rotate": {"subtitle": "subtitles.shenronvoid.relic.fragment_rotate", "sounds": [{"name": "shenronvoid:relic/fragment_rotate", "attenuation_distance": 80}]},
+  "relic.materialize": {"subtitle": "subtitles.shenronvoid.relic.materialize", "sounds": [{"name": "shenronvoid:relic/materialize", "attenuation_distance": 80}]},
+  "relic.overload": {"subtitle": "subtitles.shenronvoid.relic.overload", "sounds": [{"name": "shenronvoid:fracture/rupture", "attenuation_distance": 80}]},
+  "relic.power_down": {"subtitle": "subtitles.shenronvoid.relic.power_down", "sounds": [{"name": "shenronvoid:relic/power_down", "attenuation_distance": 80}]},
+  "relic.shell_close": {"subtitle": "subtitles.shenronvoid.relic.shell_close", "sounds": [{"name": "shenronvoid:relic/shell_close", "attenuation_distance": 80}]},
+  "relic.shell_open": {"subtitle": "subtitles.shenronvoid.relic.shell_open", "sounds": [{"name": "shenronvoid:relic/shell_open", "attenuation_distance": 80}]},
+  "relic.socket_lock": {"subtitle": "subtitles.shenronvoid.relic.socket_lock", "sounds": [{"name": "shenronvoid:relic/socket_lock_1", "attenuation_distance": 80}, {"name": "shenronvoid:relic/socket_lock_2", "attenuation_distance": 80}, {"name": "shenronvoid:relic/socket_lock_3", "attenuation_distance": 80}]},
+  "relic.socket_unlock": {"subtitle": "subtitles.shenronvoid.relic.socket_unlock", "sounds": [{"name": "shenronvoid:relic/socket_unlock", "attenuation_distance": 80}]},
+  "relic.soul_binding": {"subtitle": "subtitles.shenronvoid.relic.soul_binding", "sounds": [{"name": "shenronvoid:relic/soul_binding", "attenuation_distance": 80}]},
+  "relic.suction": {"subtitle": "subtitles.shenronvoid.relic.suction", "sounds": [{"name": "shenronvoid:relic/suction", "attenuation_distance": 80}]},
+  "relic.unequip": {"subtitle": "subtitles.shenronvoid.relic.unequip", "sounds": [{"name": "shenronvoid:relic/unequip", "attenuation_distance": 80}]},
+  "unknown_realm.call": {"subtitle": "subtitles.shenronvoid.unknown_realm.call", "sounds": [{"name": "shenronvoid:unknown_realm/call", "attenuation_distance": 80}]},
+  "unknown_realm.islands": {"subtitle": "subtitles.shenronvoid.unknown_realm.islands", "sounds": [{"name": "shenronvoid:unknown_realm/islands", "attenuation_distance": 80}]},
+  "unknown_realm.roar": {"subtitle": "subtitles.shenronvoid.unknown_realm.roar", "sounds": [{"name": "shenronvoid:unknown_realm/roar", "attenuation_distance": 80}]},
+  "unknown_realm.void_echo": {"subtitle": "subtitles.shenronvoid.unknown_realm.void_echo", "sounds": [{"name": "shenronvoid:unknown_realm/void_echo", "attenuation_distance": 80}]},
+  "unknown_realm.whisper": {"subtitle": "subtitles.shenronvoid.unknown_realm.whisper", "sounds": [{"name": "shenronvoid:unknown_realm/whisper", "attenuation_distance": 80}]},
+  "unknown_realm.wind": {"subtitle": "subtitles.shenronvoid.unknown_realm.wind", "sounds": [{"name": "shenronvoid:unknown_realm/wind", "attenuation_distance": 80}]}
 }

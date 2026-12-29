@@ -1,0 +1,142 @@
+boss	skill_id	phase	renderer	marker	socket	migration	layers
+Shenron	VOID_TELEPORT	P1-P3 (AI/cue variant)	SkillMomentRenderer	SkillMomentPacket.TELEPORT	departure + arrival	hybrid	Shared rifts and existing pose afterimage
+Shenron	ABYSS_NOVA	P2	SkillMomentRenderer	SkillMomentPacket.NOVA_IMPACT	body and packet impact	hybrid	Shared pressure wave uses committed radius
+Shenron	VOID_GRASP	P2	SkillMomentRenderer	SkillMomentPacket.GRAB_CRUSH/GRAB_THROW	palm and target throat	hybrid	Shared contact, authored throw link
+Shenron	DARK_METEOR	P2	ShenronDarkMeteorParticle	RealityRules.DARK_METEOR_CAST	sky to committed surface	legacy	Meteor body and warnings
+Shenron	COUNTER_BURST	P2	SkillMomentRenderer	SkillMomentPacket.COUNTER_IMPACT	body and packet impact	hybrid	Shared pressure wave uses committed radius
+Shenron	INHERITED_SLASH	P2 / P5	InheritedSlashVfx	InheritedSlashCut.CLIP	palms and packet ray	legacy	Bespoke blade and flipbook
+Shenron	INHERITED_HEAL	P2 / P5	NativeHealEffects	InheritedHealVisual.RELEASE	chest and palms	hybrid	Two bone-local streams and confirmed chest flash; original heal rings
+Shenron	SKY_LASERS	P2 / P5	SkyLaserRenderer+VoidCelestialJudgmentRenderer	SkyLaserPacket.Stage / VoidCelestialJudgment.TELEGRAPH	sky and target column	hybrid	Shared active beams and impact flash, existing warning footprint
+Shenron	SHADOW_CLONES	P2	SkillMomentRenderer	SkillMomentPacket.CLONE_CHARGE/CLONE_DISSOLVE	clone feet	hybrid	Shared dissolve mist; legacy formation
+Shenron	GIANT_SWORD	P2 / P5	ShenronGiantSwordRenderer+SkillMomentRenderer	ShenronSwordRules.END; SWORD_IMPACT	weapon and packet contact	hybrid	Shared impact with material chips; held asset
+Shenron	AREA_CURSE	P2 / P5	AreaCurseRenderer	AreaCurseVisualPacket.step	center and volume height	legacy	Server-sized curse volume
+Shenron	THROAT_GRAB	P3 / P5	SkillMomentRenderer	ThroatGrabPose.DURATION; GRAB_CRUSH	palm / throat	hybrid	Shared contact, authored link
+Shenron	PHASE3_CLONES	P3 / P5	SkillMomentRenderer	SkillMomentPacket.CLONE_CHARGE/CLONE_DISSOLVE	clone feet	hybrid	Shared dissolve mist; legacy formation
+Shenron	TORNADO_FIELD	P3 / P5	Sandstorm_Renderer	ShenronPhase3HazardRules	vortex entity	legacy	Authored debris and storm
+Shenron	BLACK_HOLE	P3 / P5	ShenronBlackHoleRenderer	BlackHoleVisualPacket.remaining / DETONATED	center	hybrid	Dark OBJ core, two rotating disks, shared collapse
+Shenron	AIR_SLASH_BARRAGE	P3 / P5	AirSlashBarrageRenderer	CastingSockets.barrageSwing	dual palms and packet sweep	hybrid	Server-timed shared contacts; authored slash strips and hit geometry
+Shenron	GIANT_ARROW	P3 / P5	GiantArrowRenderer	CastingSockets.ARROW_RELEASE	left palm and packet ray	hybrid	Server-timed material-aware shared impact; authored arrow and bow
+Shenron	RADIAL_SLASH	P5 (phase-locked when required)	RadialSlashRenderer	RadialSlashPacket	body and packet arc	hybrid	Shared hit effect follows packet rays; authored radial shape
+Shenron	REFLECT_SHIELD	P3 / P5	ReflectShieldRenderer+SkillMomentRenderer	ReflectShieldVisualPacket; SHIELD_CONTACT	body and contact normal	hybrid	Direct reflection receipt and shared flash; legacy deploy and radial ripple
+Shenron	PHASE3_BEAM	P3 / P5	ShenronPhase3BeamRenderer	Phase3BeamPacket.FIRE_TICKS	dual palms then server origin/end	shared	Source charge, ray, confirmed wall/entity impact
+Shenron	ABSORPTION_PUNISH	P3 / P5	AbsorptionPunishRenderer	AbsorptionPunishPacket	victim center	hybrid	Shared transfer stream and interpolated chest; existing shard release
+Shenron	VOID_ORB	P3 / P5	VoidOrbRenderer	CastingSockets.ORB_RELEASE	dual cast and tracked orb	hybrid	Shared detonation at collapse beat; authored core and travel
+Shenron	INJURY_PUNCH	P5 (phase-locked when required)	InjuryPunchRenderer	CastingSockets.ShenronCast.PUNCH	fist to victim	legacy	Existing contact and injury mark
+Shenron	LINDVER_SHADOW	P5 (phase-locked when required)	LindverRenderer+LindverInvocationRenderer	LindverInvocationRules	summon anchor	hybrid	Uses migrated linked Lindver casts when active
+Shenron	GIANT_SHADOW	P5 (phase-locked when required)	ShenronGiantShadowRenderer+SkillMomentRenderer	SkillMomentPacket.GIANT_SHADOW_IMPACT	actor and contact	hybrid	Legacy silhouette and shared contact
+Shenron	LINDVER_SHADOW_ULTIMATE	P5 (phase-locked when required)	LindverUltimateLaserRenderer	LindverUltimateLaserRules.CHARGE_TICKS	mouth and server ray	hybrid	Shared beam and independent warning
+Shenron	ABSOLUTE_ANNIHILATION	P5 (phase-locked when required)	SkillMomentRenderer	ShenronPhase5AbsoluteAnnihilation.WAVE_TICKS	cast body and synchronized wave	legacy	Specialized volume visual
+Shenron	TEMPORAL_DOMINION	P5 (phase-locked when required)	TemporalFieldRenderer	TemporalDominion	field center	legacy	Temporal clock and field
+Shenron	THUNDERSTORM	P5 (phase-locked when required)	ThunderstormRenderer	ShenronPhase5Thunderstorm.CAST_TICKS	packet sky and ground	hybrid	Stable shared lightning and impact; original cloud and exact warning
+Shenron	PHASE5_MIRROR	P5 (phase-locked when required)	Phase5MirrorRenderer	ShenronPhase5Mirror	mirror origin	legacy	Glass and mirror lifecycle
+Shenron	METEOR_SHOWER	P5 (phase-locked when required)	SkillMomentRenderer	ShenronPhase5MeteorShower.CAST_TICKS; METEOR_RELEASE	sky and contact	legacy	Meteor launch and crater
+Shenron	SHIELD_RESTORATION	P5 (phase-locked when required)	ShieldRestorationRenderer	SkillMomentPacket.SHIELD_REFORM	body and broken ward	legacy	Existing reform and fragments
+Shenron	RANDOM_TELEPORT	P5 (phase-locked when required)	SkillMomentRenderer	SkillMomentPacket.TELEPORT	server departure and arrival	hybrid	Shared rifts when teleport receipt appears
+Shenron	ORBITAL_SHIELDS	P5 (phase-locked when required)	ShenronOrbitalShieldRenderer+SkillMomentRenderer	ShenronOrbitalShieldRules; ORBITAL_HIT	per-slot orbit and durability	hybrid	Textured beveled ward; shared ripple and sparks
+Shenron	TEMPORAL_DOMAIN	P5 (phase-locked when required)	TemporalDomainRenderer	TemporalDomain	domain origin	legacy	Existing warning and boundary
+Shenron	WARDEN_SUMMON	P5 (phase-locked when required)	WardenSummonRenderer+WardenMinionRenderer	WardenSummonVisualPacket	summon portal and minion	legacy	Existing minion rig and ritual
+Shenron	ABYSS_SCYTHE	P5 (phase-locked when required)	ShenronScytheRenderer+SkillMomentRenderer	ScythePose; SCYTHE_IMPACT	scythe bones and contact	hybrid	Authored weapon, shared contact
+Shenron	CELESTIAL_ANNIHILATION	P5 (phase-locked when required)	CelestialRenderer	VoidCelestialJudgment.TELEGRAPH / struckAt	confirmed columns and planet center	legacy	Original planet, atmosphere, timeline and collapse; VoidCelestialJudgment belongs to the P2 Sky Lasers variant
+Shenron	ABSOLUTE_COMMAND	P5 (phase-locked when required)	AbsoluteCommandRenderer	AbsoluteCommandRules.CAST_TICKS	server field and subjects	hybrid	Exact footprint and command seals with verdict flash
+Shenron	ABYSS_VORTEX	P5 (phase-locked when required)	AbyssVortexRenderer	ShenronAbyssVortex	vortex entity center	hybrid	Shared lightning on the authored vortex clock; original funnel and area cues
+Shenron	REALITY_INVERSION	P5 (phase-locked when required)	RealityInversionVisuals	RealityInversion	field center	legacy	Existing inversion
+Shenron	VOID_SLASH	P1	VoidStrikeRenderer	ShenronBossEntity.BASIC_RELEASE_TICK	FIST_R	hybrid	Existing swing and exact cue with shared contact
+Shenron	ABYSS_STRIKE	P1	InheritedSlashVfx	CastingSockets.ShenronCast.SLASH	PALM_R	legacy	Existing charge and release
+Shenron	VOID_PULSE	P1	CastingChargeRenderer+VoidBulletRenderer	CastingSockets.BULLET_RELEASE	PALM_R	legacy	Existing charge and tracked bolt
+Shenron	PHASE1_HEAL	P1	InheritedHealLayer	heal channel	CHEST	legacy	Existing healing presentation
+Shenron	VOID_ANNIHILATION	P2-P3	SkillMomentRenderer	SkillMomentPacket.ULTIMATE_WARN/IMPACT	BODY and server footprint	hybrid	Exact sigil and shared contact
+Shenron	ABYSS_AWAKENING	P1→P2	AbyssalAwakeningVfx+ShenronLifecycleVfxRenderer	ABYSS_SEED / ABYSS_RELEASE	body and beat origin	legacy	Authored phase transition
+Shenron	SILVER_AWAKENING	P2→P3	SilverAwakeningVfx+ShenronLifecycleVfxRenderer	SILVER_ROAR / SILVER_SHOCK	body and ground	hybrid	Shared terrain pressure and cinematic pose
+Shenron	LINDVER_INVOCATION	P3→P4	LindverInvocationRenderer	LindverInvocationRules	altar / actor	legacy	Authored summon and dialogue
+Shenron	SOVEREIGN_REBIRTH	P4→P5	ShenronSovereignRenderer	ShenronPhase5Rules.MATERIALIZE_END	body / armor anchors	legacy	Authored appearance
+Shenron	COVENANT_SUMMON	entry	CovenantRenderer	summon timeline	altar / body	legacy	Authored ritual
+Shenron	FINAL_RAGE	P5	ShenronFinalRageAuraRenderer	ShenronFinalRage progress	body	shared	Two restrained shared ribbons
+Shenron	DEATH_REWARD	death	ShenronSovereignDeathRenderer+ShenronLifecycleVfxRenderer	DEATH_LANDING / REWARD	server ground and reward origin	hybrid	Shared ground burst and reward flash
+Shenron	WEAPONS	P1-P5	ShenronSwordHeldLayer+ShenronScytheLayer	CastingSockets	BladeLocator / weapon edge	legacy	Authored held models and rig
+Shenron	HUD	P1-P5	ShenronHealthBarOverlay	LindverHudSyncPayload	GUI bar	hybrid	Shared hue; original HP, shield, phase and labels
+Lindver	POWER_BUFF	P4 / P5 linked (gated by skill)	LindverPowerAuraRenderer	LindverEarlySkillRules.POSE_POWER	wing and body sockets	legacy	Authored aura and wing ribbons
+Lindver	AIR_SLASH	P4 / P5 linked (gated by skill)	LindverAirSlashRenderer	LindverAirSlashPacket.age	BladeLocator / server span	hybrid	Authored geometry with shared impact
+Lindver	DRAGON_VOLLEY	P4 / P5 linked (gated by skill)	LindverDragonVolleyRenderer	LindverDragonVolleyPacket.CHARGE / RELEASE / FRAME	mouth and projectile rays	hybrid	Shared impact flash per committed projectile and finale; authored head silhouettes and lanes
+Lindver	SHADOW_CHAIN	P4 / P5 linked (gated by skill)	LindverShadowChainRenderer	LindverEarlySkillRules.stageSpawn/stageHit	hand and server anchors	hybrid	Shared impact on verified resolve; authored chain and finisher
+Lindver	SWORD_STORM	P4 / P5 linked (gated by skill)	LindverMagicSwordRenderer	LindverMidSkillRules.STORM_RISE / launch	tracked sword tip	hybrid	Textured wake, native sword body
+Lindver	FALLING_SWORD	P4 / P5 linked (gated by skill)	LindverFallingSwordRenderer	LindverMidSkillRules.FALL_CHARGE	weapon and exact ground mask	legacy	Authored weapon and split warning
+Lindver	DIVE_SLAM	P4 / P5 linked (gated by skill)	LindverDiveSlamRenderer	LindverDiveSlamPacket.Stage.IMPACT	landing receipt and tracked flight	hybrid	Shared material chips, original cracks and exact warning
+Lindver	CLAW_FRENZY	P4 / P5 linked (gated by skill)	LindverClawFrenzyRenderer+LindverClawTrailLayer	LindverMidSkillRules	claws and rendered blade joints	hybrid	Original bone-driven claw trails with shared hit cues
+Lindver	SHADOW_TRAP	P4 / P5 linked (gated by skill)	LindverShadowTrapRenderer	LindverLateSkillRules.TRAP_STEP	server footprint	hybrid	Shared dissolve mist around existing exact warning and obstruction trace
+Lindver	HOMING_BARRAGE	P4 / P5 linked (gated by skill)	LindverHomingOrbRenderer	LindverHomingBarragePacket.Stage	chest and entity trail samples	hybrid	Shared dark orb body; authored flight ribbon and cue overlays
+Lindver	IMPALE	P4 / P5 linked (gated by skill)	LindverImpaleRenderer+LindverImpaleLayer	LindverLateSkillRules	weapon and victim	hybrid	Shared hit, pulse and debris; authored dash and victim trail
+Lindver	AERIAL_ASSAULT	P4 / P5 linked (gated by skill)	LindverAerialAssaultRenderer	LindverAerialAssaultPacket	wing joints, tracked orb segments	hybrid	Shared impact on tracked server segments; authored wing and projectile trails
+Lindver	ENDER_DRAGON_SHADOW	P4 / P5 linked (gated by skill)	LindverEnderDragonShadowRenderer	LindverEnderDragonShadowSystem	summoned shadow rig	legacy	Authored silhouette and attack animation
+Lindver	ULTIMATE_LASER	P4 / P5 linked (gated by skill)	LindverUltimateLaserRenderer	LindverUltimateLaserRules.CHARGE_TICKS / TOTAL_TICKS	mouth visual; server hit prism	hybrid	Shared core, plasma, charge and contact flash; exact rails
+Lindver	MELEE	P4 / P5 linked	LindverRenderer	LindverCombatController melee	weapon grip	legacy	Native weapon and hand animation
+Lindver	MAGIC_SWORD	P4 / P5 linked	LindverMagicSwordRenderer	isLaunched	tracked leading tip	hybrid	Thin velocity-based ribbon on model
+Lindver	PHANTOM	P4 / P5 linked	LindverPhantomRenderer+LindverPhantomLayer	LindverPassiveRules	shadow pose	legacy	Authored silhouette
+Lindver	FALLEN_SUMMON	P4 / P5 linked	LindverInvocationRenderer	LindverInvocationRules	altar / hand sockets	legacy	Authored appearance and cues
+Lindver	DEATH_FAREWELL	P4 / P5 linked	LindverFarewellLayer+SkillMomentRenderer	ShenronPhase5Rules.FAREWELL_END / LINDVER_DISSOLVE	death pose and packet origin	hybrid	Shared dissolve montage layer on receipt
+Lindver	HUD	P4 / P5 linked	LindverGlassBossBarRenderer	LindverHudSyncPayload.laserPhase	GUI bar	hybrid	Shadow accent on original HP, shield and laser state
+Warden	SWIPE	1-3	GuardianWardenRenderer+AbyssalVisuals	AbyssalTiming.SWIPE / AbyssalCues.beat	RIGHT_HAND	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	ROAR	1-3	GuardianWardenRenderer+AbyssalVisuals	AbyssalTiming.ROAR / AbyssalCues.beat	JAW	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	SLAM	1-3	GuardianWardenRenderer+FxRenderer	AbyssalTiming.SLAM / AbyssalCues.beat	RIGHT_HAND	hybrid	Shared charge and pressure volume with existing terrain marker and hazard
+Warden	SONIC	1-3	GuardianWardenRenderer+FxRenderer	AbyssalTiming.SONIC / AbyssalCues.beat	HEART	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	SPIKES	1-3	GuardianWardenRenderer+AbyssalVisuals	AbyssalTiming.SPIKES / AbyssalCues.beat	ROOT	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	LEAP	1-3	GuardianWardenRenderer+AbyssalVisuals	AbyssalTiming.LEAP / AbyssalCues.beat	LEFT_FOOT	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	ECHO	2-3	GuardianWardenRenderer+AbyssalVisuals	AbyssalTiming.ECHO / AbyssalCues.beat	LEFT_HORN	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	SEIZE	2-3	GuardianWardenRenderer+AbyssalVisuals	AbyssalTiming.SEIZE / AbyssalCues.beat	RIGHT_HAND	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	BURROW	2-3	GuardianWardenRenderer+AbyssalVisuals	AbyssalTiming.BURROW / AbyssalCues.beat	ROOT	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	GRASP	2-3	GuardianWardenRenderer+AbyssalVisuals	AbyssalTiming.GRASP / AbyssalCues.beat	LEFT_HAND	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	HARVEST	2-3	GuardianWardenRenderer+AbyssalVisuals	AbyssalTiming.HARVEST / AbyssalCues.beat	HEART	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	SHRIEKER	2-3	GuardianWardenRenderer+AbyssalVisuals	AbyssalTiming.TOTEMS / AbyssalCues.beat	RIGHT_HORN	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	SOUL_BEAM	3	GuardianWardenRenderer+SoulBeamRenderer	AbyssalTiming.BEAM / AbyssalCues.beat	HEART	hybrid	Shared chest charge, rig to authoritative beam junction, synchronized ray and endpoint
+Warden	ABYSSAL_REND	1-3	GuardianWardenRenderer+FxRenderer	AbyssalTiming.REND / AbyssalCues.beat	RIGHT_HAND	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	SCULK_FISSURE	2-3	GuardianWardenRenderer+FxRenderer	AbyssalTiming.FISSURE / AbyssalCues.beat	RIGHT_HAND	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	SONIC_BARRAGE	2-3	GuardianWardenRenderer+FxRenderer	AbyssalTiming.BARRAGE / AbyssalCues.beat	HEART	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	GRAVE_ENCLOSURE	2-3	GuardianWardenRenderer+FxRenderer	AbyssalTiming.ENCLOSURE / AbyssalCues.beat	LEFT_HAND	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	RESONANCE_CASCADE	3	GuardianWardenRenderer+SoulBeamRenderer	AbyssalTiming.CASCADE / AbyssalCues.beat	HEART	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	HEART_OF_THE_ABYSS	3	GuardianWardenRenderer+AbyssalVisuals	AbyssalTiming.HEART / AbyssalCues.beat	HEART	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	PHASE	1-3	GuardianWardenRenderer+AbyssalVisuals	AbyssalTiming.PHASE_ROAR / AbyssalCues.beat	HEART	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	LEAP_LAND	1-3	GuardianWardenRenderer+FxRenderer	AbyssalTiming.LEAP_LAND / AbyssalCues.beat	ROOT	hybrid	Shared charge and pressure volume with existing terrain marker and hazard
+Warden	EMERGE_ATTACK	2-3	GuardianWardenRenderer+AbyssalVisuals	AbyssalTiming.EMERGE_ATTACK / AbyssalCues.beat	ROOT	hybrid	Shared socket charge / release layer with authored hazard geometry
+Warden	IDLE	1-3	GuardianWardenRenderer+AbyssalVisuals	GuardianAppearance.beat	HEART	hybrid	Chest glow from heartbeat
+Warden	STAGGER	1-3	GuardianWardenRenderer	AbyssalTiming.STAGGER	body	legacy	Original stagger clip
+Warden	SPAWN	1-3	SculkSpawnRenderer	GuardianAttack.SPAWN	ground	legacy	Original sculk/minion formation
+Warden	SCULK_SPIKE	1-3	SculkSpikeRenderer	tracked spike	terrain	legacy	Terrain-aligned authored geometry
+Warden	SOUL_ORB	1-3	FxRenderer	tracked SoulOrb	entity center	hybrid	Shared shell and original trail and cue
+Warden	AWAKENING	1-3	GuardianAwakeningVfx+GuardianWardenRenderer	GuardianAwakening.SCULK	rig anchor capture	hybrid	Shared chest core when sampled; authored morph
+Warden	DOMAIN	1-3	DomainScene	DomainClient	server domain center	legacy	Existing domain entry and cues
+Warden	DEATH	1-3	GuardianWardenRenderer+AbyssalVisuals	deathTime	HEART	hybrid	Shared energy release; authored death pose
+Warden	HUD	1-3	AbyssalBossBar+AbyssalHudRenderer	GuardianAppearance.AbyssalHud	GUI bar	hybrid	Shared phase accent
+Wither	IDLE	1-3	GuardianWitherRenderer	GuardianAppearance	three heads and center	legacy	Original rig and aura
+Wither	SKULLS	1-3	GuardianCombatVfx+BetterWitherSkullRenderer	WitherCast.windup / WitherVolley	WitherSockets 0/1/2	hybrid	Independent charge and textured projectiles
+Wither	CHARGE	1-3	GuardianCombatVfx	WitherCast.firing	body and locked lane	hybrid	Velocity ribbon, exact windup ray
+Wither	LASER	1-3	GuardianCombatVfx	WitherCast.activeEnd	center mouth, measured side heads charge	hybrid	Shared destructive beam and three head charge cues
+Wither	BARRAGE	1-3	GuardianCombatVfx+BetterWitherSkullRenderer	WitherVolley / Heads.firing	three independent mouth slots	hybrid	Shared muzzle layers, trail and ash motion
+Wither	POSSESSION	1-3	GuardianCombatVfx+ReincarnatedEffects	WitherCast.impact; WitherPulse	mouth and confirmed transfer endpoints	hybrid	Shared transfer; authored vortex and ritual terrain
+Wither	LIGHTNING	1-3	GuardianCombatVfx	WitherCast.windup	packet ground	legacy	Original placement and lightning
+Wither	PHASE	1-3	GuardianCombatVfx	GuardianAttack.PHASE	body	hybrid	Shared phase-dependent ash strands
+Wither	STAGGER	1-3	GuardianCombatVfx	GuardianAttack.STAGGER	body	hybrid	Shared accent and original clip
+Wither	IMPACT_ASH	1-3	ReincarnatedEffects	GuardianAppearance.WitherPulse	server impact	hybrid	Shared impact and smoke, sparse legacy ash
+Wither	MINIONS	1-3	GuardianCombatVfx	WitherCast.POSSESSION	ground	legacy	Authored summon and model
+Wither	AWAKENING	1-3	GuardianAwakeningVfx+GuardianWitherRenderer	GuardianAwakening.SOUL	heads and core	legacy	Authored morph and controlled eye opening
+Wither	DOMAIN	1-3	DomainScene	DomainClient	server domain center	legacy	Existing entry and environment
+Wither	DEATH	1-3	GuardianCombatVfx+ReincarnatedEffects	deathTime 90-200	body	hybrid	Shared death pillar and ash
+Wither	HUD	1-3	WitherBossHud+WitherHudRenderer	WitherCast.animation / phase	GUI bar	hybrid	Destruction palette and 16-tick phase accent
+Dragon	attack_fireball	1-3	DragonRenderer	Action release 11 / BEDState or entity tick	fx_mouth / fx_throat	hybrid	Shared charge; vanilla fireball impact retained
+Dragon	attack_charge	1-3	DragonRenderer	Action release 19 / BEDState or entity tick	head / neck	legacy	Native bite and contact
+Dragon	wing_buffet	1-3	DragonRenderer	Action release 9 / BEDState or entity tick	fx_wing_left / fx_wing_right	hybrid	Socket motion trail
+Dragon	tail_sweep	1-3	DragonRenderer	Action release 14 / BEDState or entity tick	fx_tail	hybrid	Socket motion trail
+Dragon	rapt	1-3	DragonRenderer	Action release 18 / BEDState or entity tick	wings and tail	hybrid	Motion ribbon overlay on authored dive
+Dragon	fracas	1-3	DragonRenderer+BurstParticles	Action release 23 / BEDState or entity tick	wings and tail; server impact	hybrid	Velocity ribbons and Eternity pressure/debris from the original burst receipt
+Dragon	wing_gale	1-3	DragonRenderer	Action release 20 / BEDState or entity tick	left and right wings	hybrid	Wing motion ribbons and original hit cue
+Dragon	plasma_barrage	1-3	DragonRenderer+PlasmaBoltRenderer+BurstParticles	Action release 20 / BEDState or entity tick	fx_mouth and projectile	hybrid	Shared charge, projectile core and impact from original burst receipt
+Dragon	crystal_laser	1-3	DragonRenderer	Action release 20 / BEDState or entity tick	fx_crystal -> server endpoint	shared	Shared charge, active beam and endpoint flash
+Dragon	void_orb	2-3	VoidOrbRenderer	Action release 19 / BEDState or entity tick	orb entity and synchronized targets	shared	Shared nucleus, shell, trail and per-target links
+Dragon	laser_rain	2-3	SkyBeamRenderer	Action release 30 / BEDState or entity tick	server cylinder center	hybrid	Exact warning radius and textured vertical beam
+Dragon	breath	1-3	DragonRenderer	DragonMotion.BREATH 12-54	fx_mouth minus fx_throat axis	hybrid	Shared textured exhale and existing hazard
+Dragon	perch_takeoff_dive	1-3	DragonRenderer	DragonMotion locomotion clips	wings and tail	hybrid	Socket travel ribbons on fast movement
+Dragon	crystal_heal	1-3	DragonRenderer	nearestCrystal	crystal endpoint to fx_crystal	shared	Shared incoming stream and vanilla fallback
+Dragon	phase_2	1-3	DragonRenderer	DragonPhase2.inTransition	fx_chest	hybrid	Shared chest aura plus authored phase effects
+Dragon	phase_3	1-3	DragonRenderer	DragonPhase3.inTransition	fx_chest	hybrid	Shared chest aura plus authored phase effects
+Dragon	awakening	1-3	GuardianAwakeningVfx+DragonRenderer	GuardianAwakening / DragonMotion.SPAWN	existing FX bones	legacy	Existing model morph and emission
+Dragon	domain	1-3	DomainScene	DomainClient	server domain center	legacy	Existing domain-entry cues
+Dragon	death	1-3	DragonRenderer	dragonDeathTime / DragonMotion.DEATH	body	legacy	Original death and energy release
+Dragon	hud	1-3	DragonBossHud+DragonHudRenderer	DragonPhase3.phase / activeAction	GUI bar	hybrid	Shared bounded phase accent

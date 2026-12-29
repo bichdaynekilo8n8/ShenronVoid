@@ -12,7 +12,10 @@ build/
 out/
 !**/src/**/out/
 
-.run/
+/.run/*
+!/.run/Minecraft Client.run.xml
+!/.run/Minecraft Client Shaders.run.xml
+!/.run/Minecraft Client Portals.run.xml
 
 ### Eclipse ###
 .apt_generated

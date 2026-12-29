@@ -2,6 +2,7 @@
 package com.bich.shenron.registry;
 
 import com.bich.shenron.ShenronMod;
+import com.bich.shenron.entity.ShenronRestorationSwordEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ShenronGiantSwordEntity;
 import com.bich.shenron.entity.ShenronGiantShadowEntity;
@@ -30,6 +31,14 @@ public class ModEntities {
                     BuiltInRegistries.ENTITY_TYPE,
                     ShenronMod.MODID
             );
+
+    // The owner saves the four slots atomically. Proxies never have independent chunk NBT.
+    public static final Supplier<EntityType<ShenronRestorationSwordEntity>> RESTORATION_SWORD =
+            ENTITY_TYPES.register("restoration_sword", () -> EntityType.Builder
+                    .<ShenronRestorationSwordEntity>of(ShenronRestorationSwordEntity::new, MobCategory.MISC)
+                    .sized(ShenronRestorationSwordEntity.WIDTH, ShenronRestorationSwordEntity.HEIGHT)
+                    .fireImmune().noSave().noSummon().clientTrackingRange(12).updateInterval(3)
+                    .build("restoration_sword"));
 
     public static final Supplier<EntityType<ShenronSummoningCageEntity>> SHENRON_SUMMONING_CAGE =
             ENTITY_TYPES.register("shenron_summoning_cage", () -> EntityType.Builder

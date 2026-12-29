@@ -43,6 +43,15 @@ public final class LindverMagicSwordRenderer
         stack.scale(scale, scale, scale);
         try { super.render(sword, yaw, partialTick, stack, buffers, light); }
         finally { stack.popPose(); }
+        if (sword.usesShenronCombatVisuals() || !CinematicRenderPipeline.mainView() || sword.isInvisible()) return;
+        var eye = BossCombatVfx.eye(sword, partialTick);
+        if (sword.isLaunched()) {
+            BossCombatVfx.projectileTrail(stack, buffers, sword, partialTick, eye, net.minecraft.world.phys.Vec3.ZERO,
+                    SharedVfx.Profile.SHADOW, .21);
+        } else {
+            BossCombatVfx.flash(stack, buffers, eye, net.minecraft.world.phys.Vec3.ZERO,
+                    SharedVfx.Profile.SHADOW, .28, .30);
+        }
     }
 
     @Override

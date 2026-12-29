@@ -81,7 +81,15 @@ public final class ShenronHealthBarOverlay {
                     : s.ritual() ? smooth(60,88,tick) : opacity;
             if (titleAlpha>.02f) renderGothicTitle(gui, event.getY(), s.titleAnimation.seconds(),
                     farewell ? 4 : p.phase(), titleAlpha);
-            if (last || death && tick<12 && p.phase()==5) {
+            if (p.restoring()) {
+                int seconds = p.restorationSeconds();
+                Component text = Component.translatable("hud.shenronvoid.restoration", seconds, p.restorationSwords());
+                Font font = Minecraft.getInstance().font;
+                int line = y + Math.round(40*scale);
+                gui.drawString(font, text, (gui.guiWidth()-font.width(text))/2, line,
+                        seconds <= 5 ? 0xffffc38a : 0xffead4ff, true);
+                event.setIncrement(Math.max(event.getIncrement(), Math.round(44*scale)+12));
+            } else if (last || death && tick<12 && p.phase()==5) {
                 countdown(gui, y + Math.round(38*scale),
                         last ? remaining(p.clock(), RealityRules.RAGE_TICKS) : 0);
             }

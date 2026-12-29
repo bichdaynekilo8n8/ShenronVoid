@@ -1,6 +1,7 @@
 package com.bich.shenron;
 
 import com.bich.shenron.client.event.ModClientEvents;
+import com.bich.shenron.odm.ODMClient;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
@@ -23,6 +24,7 @@ public class ShenronModClient {
         modEventBus.addListener(com.bich.shenron.client.renderer.GuardianModels::addLayers);
         modEventBus.addListener(com.bich.shenron.client.renderer.GuardianModels::registerReload);
         modEventBus.addListener(ModClientEvents::registerParticles);
+        ODMClient.register(modEventBus);
         modEventBus.addListener(ShenronModClient::onClientSetup);
         modEventBus.addListener(com.bich.shenron.client.renderer.layer.SilverAwakeningVfx::reloadListeners);
         modEventBus.addListener(com.bich.shenron.client.renderer.layer.AbyssalAwakeningVfx::reloadListeners);

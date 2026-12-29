@@ -1,0 +1,9 @@
+{
+  "primitive": "impact",
+  "profile": "silver",
+  "duration": 25,
+  "fade_in": 0,
+  "fade_out": 7,
+  "size": 1.0,
+  "portal": true
+}

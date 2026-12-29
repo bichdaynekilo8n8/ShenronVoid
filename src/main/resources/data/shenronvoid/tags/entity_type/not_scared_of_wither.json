@@ -1,0 +1,15 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:iron_golem",
+    "minecraft:snow_golem",
+    "minecraft:zoglin",
+    "minecraft:zombified_piglin",
+    "minecraft:enderman",
+    "minecraft:warden",
+    "minecraft:guardian",
+    "minecraft:elder_guardian",
+    "minecraft:wither",
+    "#c:bosses"
+  ]
+}

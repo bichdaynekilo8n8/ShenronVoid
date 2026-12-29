@@ -1,6 +1,6 @@
 package com.bich.shenron.client.temporal;
 
-import com.bich.shenron.client.renderer.ShaderPackState;
+import com.bich.shenron.client.renderer.CinematicRenderPipeline;
 import com.bich.shenron.client.renderer.Phase5MirrorRenderer;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.temporal.TemporalDominion;
@@ -33,6 +33,15 @@ public final class TemporalAfterimages {
     private static final class Trail {
         final ArrayDeque<Snapshot> frames = new ArrayDeque<>();
         long captured = Long.MIN_VALUE;
+        long rendered = Long.MIN_VALUE;
+        int generation = CinematicRenderPipeline.generation();
+        boolean valid() {
+            if (generation == CinematicRenderPipeline.generation()) return true;
+            generation = CinematicRenderPipeline.generation();
+            frames.clear();
+            captured = rendered = Long.MIN_VALUE;
+            return false;
+        }
         Vec3 position;
         float yaw, pitch;
     }
@@ -83,12 +92,13 @@ public final class TemporalAfterimages {
         }
     }
     public static Capture begin(ShenronBossEntity boss, float partial, ResourceLocation texture) {
-        if (ShaderPackState.shadowPass()) return null;
+        if (!CinematicRenderPipeline.mainView()) return null;
         if (!visible(boss)) { TRAILS.remove(boss); return null; }
         boolean mirror = boss.isPhase5Mirror();
         if (mirror && !TRAILS.containsKey(boss)
                 && TRAILS.keySet().stream().filter(ShenronBossEntity::isPhase5Mirror).count() >= 6) return null;
         Trail trail = TRAILS.computeIfAbsent(boss, ignored -> new Trail());
+        trail.valid();
         long tick = boss.level().getGameTime();
         if (trail.captured != Long.MIN_VALUE && tick - trail.captured < (mirror ? 3 : 2)) return null;
         if (trail.captured != Long.MIN_VALUE && tick - trail.captured >= LIFE) trail.frames.clear();
@@ -108,10 +118,12 @@ public final class TemporalAfterimages {
         return new Capture(boss, texture, tick + partial, at);
     }
     public static void render(ShenronBossEntity boss, float partial, MultiBufferSource buffers) {
-        if (ShaderPackState.shadowPass()) return;
+        if (!CinematicRenderPipeline.mainView()) return;
         if (!visible(boss)) { TRAILS.remove(boss); return; }
         Trail trail = TRAILS.get(boss);
-        if (trail == null || trail.frames.isEmpty()) return;
+        if (trail == null || !trail.valid() || trail.frames.isEmpty()
+                || trail.rendered == CinematicRenderPipeline.frameId()) return;
+        trail.rendered = CinematicRenderPipeline.frameId();
         double now = boss.level().getGameTime() + partial;
         Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         if (boss.isPhase5Mirror()) {

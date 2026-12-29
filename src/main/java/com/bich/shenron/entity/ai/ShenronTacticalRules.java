@@ -64,6 +64,14 @@ public final class ShenronTacticalRules {
         public boolean ready(long now){return context!=null&&(state==ShenronPhase1TacticalRules.State.OBSERVE
                 ||state==ShenronPhase1TacticalRules.State.APPROACH)&&now>=until;}
         public boolean basicReady(long now){return ready(now)&&next==null&&!opportunity.positioning()&&strategy==Strategy.PRESSURE;}
+        /** Phase 5 breaks out immediately without the usual interrupted-cast recovery. */
+        protected final void resumeRestorationDecision(long now) {
+            cancelPlan();
+            opportunity.cancel(now);
+            state = ShenronPhase1TacticalRules.State.OBSERVE;
+            casts = 0;
+            nextSample = until = now;
+        }
         public double desiredRange(){return opportunity.range(strategy==Strategy.RECOVER?SAFE_HEAL_RANGE+2
                 :strategy==Strategy.PRESSURE?ShenronPhase1TacticalRules.MELEE_SPACING:strategy==Strategy.TRAP?5.5:7);}
 
@@ -108,7 +116,7 @@ public final class ShenronTacticalRules {
             if(!suitable(skill,s))return false;
             if((skill.equals("AREA_CURSE")||skill.equals("VOID_GRASP"))&&(now<controlReady||controlled))return false;
             return switch(skill){
-                case "INHERITED_HEAL" -> s.health<=.75&&s.distance>=SAFE_HEAL_RANGE&&!controlled;
+                case "INHERITED_HEAL" -> s.health<1&&s.distance>=SAFE_HEAL_RANGE&&!controlled;
                 case "INHERITED_SLASH" -> now>=slashReady&&s.sight&&s.distance<=12&&angle<=45;
                 case "ABYSS_NOVA" -> s.sight&&s.horizontal<=5.8;
                 case "VOID_GRASP" -> s.sight&&s.horizontal>=3&&s.horizontal<=7;
@@ -277,6 +285,10 @@ public final class ShenronTacticalRules {
         private int defenses;
         private boolean rage, healing;
         private double targetArmor;
+        public void resumeAfterRestoration(long now) {
+            resumeRestorationDecision(now);
+            step = Step.EVALUATE;
+        }
         public Step step(){return step;}
         public int[] defenseCooldowns(long now){return new int[]{defenses,(int)Math.max(0,defenseUntil-now),(int)Math.max(0,defenseWindow-now)};}
         public void restoreDefense(long now,int[] saved){if(saved.length==3){defenses=Math.max(0,Math.min(2,saved[0]));defenseUntil=now+Math.max(0,Math.min(120,saved[1]));defenseWindow=now+Math.max(0,Math.min(240,saved[2]));}}

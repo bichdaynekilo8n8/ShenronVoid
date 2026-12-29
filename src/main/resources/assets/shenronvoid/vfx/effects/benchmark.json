@@ -1,0 +1,14 @@
+{
+  "duration": 1200,
+  "fade_in": 6,
+  "fade_out": 10,
+  "portal": true,
+  "layers": [
+    { "shape": "orb", "material": "energy_core", "offset": [-2.8, 0.6, 0], "size": 0.55, "argb": "ffb8d4ff", "from": 0, "until": 1200, "priority": "cue" },
+    { "shape": "orb", "material": "energy_glow", "offset": [-2.8, 0.6, -0.035], "size": 0.88, "argb": "a87a78ff", "from": 0, "until": 1200, "priority": "body" },
+    { "shape": "laser", "material": "plasma", "offset": [-1.7, 0.7, 0], "span": [4.2, 0.65, 0.9], "size": 0.14, "argb": "e5bc8fff", "from": 0, "until": 1200, "priority": "cue" },
+    { "shape": "smoke", "material": "soft_smoke", "offset": [-1.2, -1.2, 0.4], "size": 0.92, "argb": "b9b6a0bf", "from": 0, "until": 1200, "priority": "body" },
+    { "shape": "ribbon", "material": "magic_ribbon", "offset": [-0.3, -0.6, 0.15], "span": [3.0, 0.55, 1.0], "size": 0.27, "argb": "e56af0e0", "from": 0, "until": 1200, "priority": "body" },
+    { "shape": "halo", "material": "soul_energy", "offset": [-2.8, 0.6, 0.25], "size": 1.25, "argb": "667060ff", "from": 0, "until": 1200, "priority": "decoration" }
+  ]
+}

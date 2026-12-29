@@ -1,0 +1,9 @@
+{
+  "primitive": "debris",
+  "profile": "destruction",
+  "duration": 27,
+  "fade_in": 0,
+  "fade_out": 9,
+  "size": 0.77,
+  "portal": true
+}

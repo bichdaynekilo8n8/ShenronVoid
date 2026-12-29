@@ -1,0 +1,23 @@
+{
+  "parent": "shenronvoid:fracture/sovereign_of_three_realms",
+  "display": {
+    "icon": {
+      "id": "minecraft:end_portal_frame"
+    },
+    "title": {
+      "translate": "advancement.shenronvoid.fracture.defying_reality.title"
+    },
+    "description": {
+      "translate": "advancement.shenronvoid.fracture.defying_reality.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": true
+  },
+  "criteria": {
+    "event": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "parent": "shenronvoid:fracture/reality_is_breaking",
+  "display": {
+    "icon": {
+      "id": "shenronvoid:skyfracture_relic"
+    },
+    "title": {
+      "translate": "advancement.shenronvoid.fracture.the_chosen_fragment.title"
+    },
+    "description": {
+      "translate": "advancement.shenronvoid.fracture.the_chosen_fragment.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": true
+  },
+  "criteria": {
+    "event": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

@@ -48,14 +48,24 @@ public final class ShenronDeathCameraShake {
             lastLevel = level;
         }
         long now = level.getGameTime();
-        ACTIVE.removeIf(wave -> now - wave.startTick() >= wave.duration() || !wave.valid().getAsBoolean());
+        ACTIVE.removeIf(wave -> wave.work == null && now - wave.startTick() >= wave.duration() || !wave.valid().getAsBoolean());
         for (Wave wave : ACTIVE) {
             if (wave.origin().distanceToSqr(origin) < 0.01D
                     && now - wave.startTick() <= 2L) return;
         }
         if (ACTIVE.size() >= 6) ACTIVE.remove(0);
         ACTIVE.add(new Wave(origin, now, Mth.clamp(duration, 1, 400),
-                startRadius, endRadius, weight, valid));
+                startRadius, endRadius, weight, valid, null));
+    }
+
+    public static void track(ClientLevel level, Vec3 origin, int duration, float radius,
+                             BooleanSupplier valid, java.util.function.DoubleUnaryOperator work) {
+        if (lastLevel != level) {
+            ACTIVE.clear();
+            lastLevel = level;
+        }
+        if (ACTIVE.size() >= 6) ACTIVE.remove(0);
+        ACTIVE.add(new Wave(origin, level.getGameTime(), duration, 0, radius, 1, valid, work));
     }
 
     @SubscribeEvent
@@ -71,7 +81,7 @@ public final class ShenronDeathCameraShake {
         Iterator<Wave> iterator = ACTIVE.iterator();
         while (iterator.hasNext()) {
             Wave wave = iterator.next();
-            float elapsed = tick - wave.startTick() + partial;
+            float elapsed = wave.work == null ? tick - wave.startTick() + partial : (float) wave.work.applyAsDouble(partial);
             if (elapsed < 0.0F || elapsed >= wave.duration() || !wave.valid().getAsBoolean()) {
                 iterator.remove();
                 continue;
@@ -129,6 +139,6 @@ public final class ShenronDeathCameraShake {
     }
 
     private record Wave(Vec3 origin, long startTick, int duration,
-                        float startRadius, float endRadius, float weight, BooleanSupplier valid) {
+                        float startRadius, float endRadius, float weight, BooleanSupplier valid, java.util.function.DoubleUnaryOperator work) {
     }
 }

@@ -1,0 +1,17 @@
+{
+  "VOID_INTAKE": {"texture": "abyss_shard_1", "argb": "ddcf96ff", "fade": "442087", "count": 4, "ttl": 22, "radius": 0.74, "size": 0.36, "speed": 0.38, "gravity": 0.008, "spread": 9, "drift": 0.05, "alpha": false},
+  "VOID_WAKE": {"texture": "void_teleport_ribbon", "argb": "9cb576ff", "fade": "541bb8", "count": 2, "ttl": 19, "radius": 0.28, "size": 1.46, "speed": 0.12, "gravity": 0, "spread": 10, "drift": 0.065, "alpha": false},
+  "VOID_CRYSTAL": {"texture": "abyss_shard_3", "argb": "e3efd6ff", "fade": "852ddf", "count": 3, "ttl": 27, "radius": 0.2, "size": 0.42, "speed": 0.06, "gravity": -0.02, "spread": 47, "drift": 0.12, "alpha": false},
+  "VOID_BREAK": {"texture": "void_teleport_flash", "argb": "d2fcf3ff", "fade": "8226ce", "count": 6, "ttl": 21, "radius": 0.28, "size": 2.45, "speed": 0.54, "gravity": 0.05, "spread": 155, "drift": 0.08, "alpha": false},
+  "VOID_DUST": {"texture": "abyss_mist_3", "argb": "99402567", "fade": "241737", "count": 3, "ttl": 27, "radius": 1.2, "size": 3.9, "speed": 0.05, "gravity": -0.04, "spread": 65, "drift": 0.19, "alpha": true},
+  "DEATH_PALL": {"texture": "abyss_mist_2", "argb": "a724171d", "fade": "080508", "count": 4, "ttl": 34, "radius": 0.54, "size": 1.52, "speed": 0.065, "gravity": -0.075, "spread": 36, "drift": 0.21, "alpha": true},
+  "DEATH_SOUL": {"texture": "sovereign_soul", "argb": "c8eef8ff", "fade": "b6c4df", "count": 2, "ttl": 24, "radius": 0.18, "size": 0.33, "speed": 0.091, "gravity": -0.075, "spread": 36, "drift": 0.13, "alpha": false},
+  "DEATH_COAL": {"texture": "abyss_spark_2", "argb": "d9ec243d", "fade": "67040f", "count": 4, "ttl": 18, "radius": 0.29, "size": 0.17, "speed": 0.087, "gravity": -0.065, "spread": 40, "drift": 0.06, "alpha": false},
+  "DEATH_FALLOUT": {"texture": "abyss_shard_0", "argb": "acb5a9a7", "fade": "3a3134", "count": 5, "ttl": 32, "radius": 1.76, "size": 0.14, "speed": 0.07, "gravity": 0.12, "spread": 90, "drift": 0.26, "alpha": true},
+  "DEATH_RUPTURE": {"texture": "shenron_sword_impact_2", "argb": "ddff697a", "fade": "85071d", "count": 5, "ttl": 17, "radius": 0.16, "size": 1.62, "speed": 0.28, "gravity": -0.055, "spread": 160, "drift": 0.135, "alpha": false},
+  "SCULK_FOG": {"texture": "abyss_mist_0", "argb": "91122932", "fade": "010b14", "count": 3, "ttl": 32, "radius": 0.63, "size": 1.22, "speed": 0.035, "gravity": -0.013, "spread": 80, "drift": 0.19, "alpha": true},
+  "SCULK_SOUL": {"texture": "soul_wisp_1", "argb": "cd92fff7", "fade": "188f9f", "count": 2, "ttl": 24, "radius": 0.17, "size": 0.29, "speed": 0.075, "gravity": -0.05, "spread": 34, "drift": 0.1, "alpha": false},
+  "SCULK_BLOOM": {"texture": "soul_wisp_2", "argb": "f3aafff8", "fade": "09b7b7", "count": 5, "ttl": 19, "radius": 0.35, "size": 0.48, "speed": 0.22, "gravity": 0.075, "spread": 122, "drift": 0.17, "alpha": false},
+  "SCULK_RESONANCE": {"texture": "area_curse_shockwave", "argb": "c599fff3", "fade": "03c9df", "count": 1, "ttl": 15, "radius": 0.01, "size": 2.9, "speed": 0.105, "gravity": 0, "spread": 1, "drift": 0, "alpha": false},
+  "SCULK_ECHO": {"texture": "area_curse_shockwave", "argb": "8d56ffea", "fade": "028897", "count": 1, "ttl": 16, "radius": 0.02, "size": 5.9, "speed": 0.14, "gravity": 0, "spread": 1, "drift": 0, "alpha": false}
+}

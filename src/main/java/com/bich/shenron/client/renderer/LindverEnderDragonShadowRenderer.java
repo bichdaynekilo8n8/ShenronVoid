@@ -5,13 +5,13 @@ import com.bich.shenron.entity.LindverEnderDragonShadowEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.model.geom.ModelLayers;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.client.renderer.LightTexture;
 
 /** Translucent violet/black dragon energy. Does not delegate to EnderDragonRenderer. */
 public final class LindverEnderDragonShadowRenderer extends EntityRenderer<LindverEnderDragonShadowEntity> {
@@ -44,19 +44,11 @@ public final class LindverEnderDragonShadowRenderer extends EntityRenderer<Lindv
         model.render(poses, buffers.getBuffer(RenderType.entityTranslucent(DRAGON)),
                 packedLight, (alpha << 24) | 0x7D6B91, age);
         // Use a translucent emissive pass so eyes fade with the body instead of remaining opaque.
-        model.render(poses, buffers.getBuffer(RenderType.entityTranslucentEmissive(EYES)),
-                LightTexture.FULL_BRIGHT, ((int)(alpha * CinematicMaterials.emission()) << 24) | 0xBCA8D3, age);
-        if (shadow.isInherited()) {
-            Vec3 at = shadow.getPosition(partialTick);
-            Vec3 axis = Vec3.directionFromRotation(shadow.getXRot(), shadow.getYRot());
-            if (shadow.isDissolving()) {
-                PhotonSkillVfx.model(PhotonSkillVfx.Asset.VORTEX_FRAGMENTS, shadow.getUUID(), at, axis,
-                        4.4, 2.8, 5.4, opacity * 2, age, PhotonSkillVfx.Priority.BODY);
-            } else {
-                PhotonSkillVfx.model(PhotonSkillVfx.Asset.SHADOW_WEAPON, shadow.getUUID(), at, axis,
-                        3.4, 1.4, 5.5, opacity * 1.6, age, PhotonSkillVfx.Priority.BODY);
-            }
-        } else if (!CinematicMaterials.reduced() && shadow.distanceToSqr(
+        var eyes = shadow.isInherited() ? RenderType.entityTranslucentEmissive(EYES) : CinematicMaterials.glow(EYES);
+        int light = shadow.isInherited() ? LightTexture.FULL_BRIGHT : CinematicMaterials.emissiveLight();
+        model.render(poses, buffers.getBuffer(eyes), light,
+                ((int) (alpha * CinematicMaterials.emission()) << 24) | 0xBCA8D3, age);
+        if (!CinematicMaterials.reduced() && shadow.distanceToSqr(
                 net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()) < 48 * 48) {
             var wind = buffers.getBuffer(ShenronVfxGeometry.SILVER);
             for (int side = -1; side <= 1; side += 2) {

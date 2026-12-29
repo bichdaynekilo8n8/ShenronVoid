@@ -20,6 +20,7 @@ public final class InvocationAnchorLayer<T extends Entity & GeoAnimatable> exten
     public InvocationAnchorLayer(GeoRenderer<T> renderer,DeferredBoneRender deferred){super(renderer);this.deferred=deferred;}
     public void begin(T entity,float partial,PoseStack stack){
         actor=null;hand=null;chest=null;normal=null;
+        if (!com.bich.shenron.client.renderer.CinematicRenderPipeline.mainView()) return;
         if(!(entity instanceof ShenronBossEntity s&&s.isPhaseFourSummoning())
                 &&!(entity instanceof LindverEntity l&&l.isLinkedMaterializing()))return;
         this.actor=entity;inverse=new Matrix4f(stack.last().pose()).invert();origin=entity.getPosition(partial);

@@ -1,0 +1,14 @@
+{
+  "primitive": "stream",
+  "profile": "abyssal",
+  "duration": 86,
+  "fade_in": 8,
+  "fade_out": 16,
+  "size": 1,
+  "portal": true,
+  "span": [
+    0,
+    0,
+    5
+  ]
+}

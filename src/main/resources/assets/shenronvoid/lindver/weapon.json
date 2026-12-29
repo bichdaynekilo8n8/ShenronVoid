@@ -1,0 +1,27 @@
+{
+  "source": "geo/entity/lindver.geo.json",
+  "root": "Weapen",
+  "gripBone": "BladeLocator",
+  "texture": "textures/entity/lindver.png",
+  "grip": [
+    0,
+    19.5,
+    0.5
+  ],
+  "modelBounds": {
+    "min": [
+      -4.658558753844586,
+      -28.550000190734863,
+      -1.230359029852429
+    ],
+    "max": [
+      4.6585588262477735,
+      34.80561822348314,
+      0.9499999284744263
+    ]
+  },
+  "nativeTip": 2.175351138967696,
+  "nativeHeel": 1.784375011920929,
+  "bones": 15,
+  "cubes": 109
+}

@@ -1,0 +1,14 @@
+{
+  "primitive": "aerial_slash",
+  "profile": "abyssal",
+  "duration": 31,
+  "fade_in": 2,
+  "fade_out": 11,
+  "size": 1.9,
+  "portal": true,
+  "span": [
+    0,
+    0,
+    1
+  ]
+}

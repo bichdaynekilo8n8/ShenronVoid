@@ -17,6 +17,8 @@ public class ModEntityEvents {
                 ModEntities.SHENRON.get(),
                 ShenronBossEntity.createAttributes().build()
         );
+        event.put(ModEntities.RESTORATION_SWORD.get(),
+                com.bich.shenron.entity.ShenronRestorationSwordEntity.attributes().build());
         event.put(ModEntities.LINDVER.get(), LindverEntity.createAttributes().build());
         event.put(ModEntities.WARDEN_MINION.get(), Warden.createAttributes().build());
     }

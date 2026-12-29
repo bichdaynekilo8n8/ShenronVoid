@@ -25,9 +25,12 @@ public final class LindverHudClientState {
         private float partial;
         private long lastSeenTick;
         private double lastFrame;
+        private double phaseEntry = Double.NEGATIVE_INFINITY;
         private State(LindverHudSyncPayload p) { seed = p.ownerId().hashCode(); }
 
         private void acceptSample(LindverHudSyncPayload p, long tick) {
+            if (sample != null && (sample.phase() != p.phase() || sample.has(GLASS) != p.has(GLASS)))
+                phaseEntry = lastFrame;
             boolean reset = sample == null || sample.phase() != p.phase()
                     || ((sample.flags() ^ p.flags()) & (CINEMATIC | FINAL | DEATH | GLASS)) != 0;
             if (reset || sample.clock() != p.clock() || sample.laserPhase() != p.laserPhase()) partial = 0;
@@ -56,6 +59,7 @@ public final class LindverHudClientState {
             motion.advance(dt, sample.has(VOID_RAGE), sample.has(FINAL), charge, sample.phase());
         }
         public float clock() { return sample.clock()+partial; }
+        public float phaseLight() { return BossHudStyle.phaseGlow((lastFrame - phaseEntry) * 20); }
         public boolean ritual() { return sample.phase()==5 && sample.has(CINEMATIC); }
     }
 

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "shenronvoid:ultrahard_steel_ingot"
+    }
+  ],
+  "result": {
+    "id": "shenronvoid:ultrahard_steel_nugget",
+    "count": 9
+  }
+}

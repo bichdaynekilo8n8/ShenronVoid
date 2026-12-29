@@ -61,7 +61,7 @@ public final class ShenronStunHandler {
     /** Move a pinned target without fighting the shared stun anchor. */
     public static void moveStunnedAnchor(LivingEntity victim, Vec3 anchor) {
         if (victim == null || victim.level().isClientSide
-                || !isStunned(victim) || !victim.isAlive()) return;
+                || victim instanceof ShenronBossEntity || !isStunned(victim) || !victim.isAlive()) return;
         victim.getPersistentData().putDouble(STUN_X, anchor.x);
         victim.getPersistentData().putDouble(STUN_Y, anchor.y);
         victim.getPersistentData().putDouble(STUN_Z, anchor.z);
@@ -69,7 +69,7 @@ public final class ShenronStunHandler {
     }
 
     public static boolean isStunned(LivingEntity victim) {
-        if (victim instanceof ShenronBossEntity) return false;
+        if (victim instanceof ShenronBossEntity boss) return boss.restorationStunned();
         if (victim != null && !victim.level().isClientSide && victim.getPersistentData().hasUUID(ALTAR)
                 && !com.bich.shenron.world.altar.AltarEncounter.activeFor(victim, victim.getPersistentData().getUUID(ALTAR))) {
             clearStun(victim);
@@ -86,7 +86,7 @@ public final class ShenronStunHandler {
     @SubscribeEvent
     public static void onEntityTickPre(EntityTickEvent.Pre event) {
         if (event.getEntity() instanceof LivingEntity victim
-                && !victim.level().isClientSide && isStunned(victim)) {
+                && !(victim instanceof ShenronBossEntity) && !victim.level().isClientSide && isStunned(victim)) {
             lockVictim(victim);
         }
     }
@@ -94,7 +94,7 @@ public final class ShenronStunHandler {
     @SubscribeEvent
     public static void onEntityTickPost(EntityTickEvent.Post event) {
         if (!(event.getEntity() instanceof LivingEntity victim)
-                || victim.level().isClientSide || !isStunned(victim)) return;
+                || victim instanceof ShenronBossEntity || victim.level().isClientSide || !isStunned(victim)) return;
 
         lockVictim(victim);
         int remaining = victim.getPersistentData().getInt(STUN_TICKS) - 1;

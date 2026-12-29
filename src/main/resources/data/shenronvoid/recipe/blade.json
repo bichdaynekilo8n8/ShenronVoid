@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "  H",
+    " HS",
+    "UW "
+  ],
+  "key": {
+    "H": {
+      "item": "shenronvoid:hardened_iron_bamboo"
+    },
+    "S": {
+      "item": "shenronvoid:odm_spring"
+    },
+    "U": {
+      "item": "shenronvoid:ultrahard_steel_ingot"
+    },
+    "W": {
+      "item": "shenronvoid:odm_wires"
+    }
+  },
+  "result": {
+    "id": "shenronvoid:blade",
+    "count": 1
+  }
+}

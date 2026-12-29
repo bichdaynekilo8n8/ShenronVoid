@@ -72,7 +72,7 @@ public final class LindverHomingOrbRenderer extends EntityRenderer<LindverHoming
     @Override
     public void render(LindverHomingOrbEntity orb, float yaw, float partial, PoseStack pose,
                        MultiBufferSource buffers, int light) {
-        if (ShaderPackState.shadowPass() || orb.isRemoved() || orb.isInvisible() || level != orb.level()
+        if (!CinematicRenderPipeline.mainView() || orb.isRemoved() || orb.isInvisible() || level != orb.level()
                 || CUES.containsKey(new Key(orb.getUUID(), Long.MIN_VALUE))) return;
         FRAME_ORBS.add(new Orb(orb, orb.getPosition(partial), orb.visualDirection(partial),
                 orb.tickCount + partial + (orb.getId() & 15)));
@@ -81,7 +81,7 @@ public final class LindverHomingOrbRenderer extends EntityRenderer<LindverHoming
     static void observeCharge(LindverEntity caster, float partial) {
         int pose = caster.getLateSkillPose();
         if ((pose != LindverLateSkillRules.BARRAGE_RISE && pose != LindverLateSkillRules.BARRAGE_HOVER)
-                || level != caster.level() || !caster.isAlive() || caster.isInvisible() || ShaderPackState.shadowPass()) return;
+                || level != caster.level() || !caster.isAlive() || caster.isInvisible() || !CinematicRenderPipeline.mainView()) return;
         var eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         if (caster.distanceToSqr(eye) > 48 * 48) return;
         long now = level.getGameTime();
@@ -89,8 +89,9 @@ public final class LindverHomingOrbRenderer extends EntityRenderer<LindverHoming
         var last = CHARGES.get(actor);
         if (last == null && CHARGES.size() >= 16) CHARGES.pollFirstEntry();
         Vec3 heading = caster.getViewVector(partial);
-        Vec3 position = CastingSocketLayer.point(caster, com.bich.shenron.combat.CastingSockets.Socket.CHEST,
-                partial, null);
+        Vec3 position = caster.usesShenronCombatVisuals()
+                ? caster.getPosition(partial).add(0, caster.getBbHeight() * .72, 0)
+                : CastingSocketLayer.point(caster, com.bich.shenron.combat.CastingSockets.Socket.CHEST, partial, null);
         if (position == null) return;
         CHARGES.put(actor, new Charge(position, heading, last == null ? now : last.start, now,
                 last == null ? Long.MIN_VALUE : last.released));
@@ -166,6 +167,11 @@ public final class LindverHomingOrbRenderer extends EntityRenderer<LindverHoming
 
         for (var orb : FRAME_ORBS) {
             if (orb.position.distanceToSqr(eye) < .14) continue;
+            if (!orb.entity().usesShenronCombatVisuals()) {
+                BossCombatVfx.orb(pose, batches, Vec3.ZERO, orb.position.subtract(eye), SharedVfx.Profile.SHADOW,
+                        orb.time, .445, .9, orb.entity.getId());
+                continue;
+            }
             push(pose, orb.position.subtract(eye));
             VoidOrbMesh.orient(pose, orb.heading);
             pose.mulPose(Axis.ZP.rotation((float) (orb.time * .20)));
@@ -181,6 +187,7 @@ public final class LindverHomingOrbRenderer extends EntityRenderer<LindverHoming
         var halo = batches.getBuffer(VoidOrbMesh.ORB_HALO);
         for (var orb : FRAME_ORBS) {
             if (orb.position.distanceToSqr(eye) < .14) continue;
+            if (!orb.entity().usesShenronCombatVisuals()) continue;
             var at = orb.position.subtract(eye);
             CinematicMaterials.mistCard(halo, pose, at, Vec3.ZERO, .61, .61, orb.time * .15,
                     color(.46, INK), LightTexture.FULL_BRIGHT);
@@ -192,6 +199,7 @@ public final class LindverHomingOrbRenderer extends EntityRenderer<LindverHoming
         var mesh = batches.getBuffer(SILVER);
         for (var orb : FRAME_ORBS) {
             tail(mesh, pose, orb, eye, reduced, true);
+            if (!orb.entity().usesShenronCombatVisuals()) continue;
             if (orb.position.distanceToSqr(eye) < .14) continue;
             push(pose, orb.position.subtract(eye));
             VoidOrbMesh.orient(pose, orb.heading);

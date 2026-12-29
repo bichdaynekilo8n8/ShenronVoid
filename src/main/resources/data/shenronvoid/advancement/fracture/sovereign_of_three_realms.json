@@ -1,0 +1,26 @@
+{
+  "parent": "shenronvoid:fracture/conqueror_of_eternity",
+  "display": {
+    "icon": {
+      "id": "shenronvoid:skyfracture_relic",
+      "components": {
+        "shenronvoid:skyfracture_energy": 7
+      }
+    },
+    "title": {
+      "translate": "advancement.shenronvoid.fracture.sovereign_of_three_realms.title"
+    },
+    "description": {
+      "translate": "advancement.shenronvoid.fracture.sovereign_of_three_realms.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": true
+  },
+  "criteria": {
+    "event": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

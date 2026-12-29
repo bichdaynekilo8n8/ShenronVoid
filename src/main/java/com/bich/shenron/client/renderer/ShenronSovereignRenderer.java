@@ -23,7 +23,7 @@ public final class ShenronSovereignRenderer {
         if (!boss.shouldRenderSovereign() || boss.isDeathCinematic()
                 || boss.isDeathLanding() || boss.isDeathCharging()) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null) return;
+        if (mc.player == null || boss.level() != mc.level || boss.isRemoved() || boss.isInvisible()) return;
         boolean ritual = boss.isPhaseFiveAwakening();
         if(ritual&&!boss.canRenderRebirth())return;
         if (!ritual && !boss.hasShield()) return;

@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "   ",
+    "CLC",
+    "SAS"
+  ],
+  "key": {
+    "C": {
+      "item": "shenronvoid:odm_cyllinder"
+    },
+    "L": {
+      "item": "minecraft:leather"
+    },
+    "S": {
+      "item": "shenronvoid:odm_spring"
+    },
+    "A": {
+      "item": "minecraft:anvil"
+    }
+  },
+  "result": {
+    "id": "shenronvoid:odm_gear",
+    "count": 1
+  }
+}

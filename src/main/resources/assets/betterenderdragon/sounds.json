@@ -1,0 +1,8 @@
+{
+  "orb_fire": { "sounds": [ { "name": "betterenderdragon:orb_fire" } ], "subtitle": "subtitles.betterenderdragon.orb_fire" },
+  "plasma_burst": { "sounds": [ { "name": "betterenderdragon:plasma_burst" } ], "subtitle": "subtitles.betterenderdragon.plasma_burst" },
+  "phase3": { "sounds": [ { "name": "betterenderdragon:phase3" } ], "subtitle": "subtitles.betterenderdragon.phase3" },
+  "music_phase1": { "sounds": [ { "name": "betterenderdragon:music/phase1", "stream": true } ] },
+  "music_phase2": { "sounds": [ { "name": "betterenderdragon:music/phase2", "stream": true } ] },
+  "music_phase3": { "sounds": [ { "name": "betterenderdragon:music/phase3", "stream": true } ] }
+}

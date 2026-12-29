@@ -1,0 +1,38 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.requiem.summon": {
+      "animation_length": 1.6,
+      "bones": {
+        "void_eye": {"scale": {"0.0": [0.25,0.25,0.25], "0.8": [1.08,1.08,1.08], "1.6": [1,1,1]}},
+        "void_eye_iris": {"rotation": {"0.0": [0,0,-90], "1.6": [0,0,0]}}
+      }
+    },
+    "animation.requiem.charge": {
+      "loop": true,
+      "animation_length": 4.4,
+      "bones": {
+        "void_eye_iris": {"rotation": {"0.0": [0,0,0], "4.4": [0,0,360]}},
+        "void_eye": {"scale": {"0.0": [1,1,1], "1.1": [1.05,1.05,1.05], "2.2": [1,1,1], "3.3": [1.05,1.05,1.05], "4.4": [1,1,1]}}
+      }
+    },
+    "animation.requiem.diagonal_slash": {
+      "animation_length": 0.8,
+      "bones": {
+        "void_eye_iris": {"rotation": {"0.0": [0,0,0], "0.8": [0,0,-90]}},
+        "void_eye": {"scale": {"0.0": [1,1,1], "0.5": [1.12,1.12,1.12], "0.8": [1,1,1]}}
+      }
+    },
+    "animation.requiem.impact": {
+      "animation_length": 0.2,
+      "bones": {"void_eye": {"scale": {"0.0": [1.12,1.12,1.12], "0.2": [1,1,1]}}}
+    },
+    "animation.requiem.dissolve": {
+      "animation_length": 0.4,
+      "bones": {
+        "void_eye": {"scale": {"0.0": [1,1,1], "0.4": [0.2,0.2,0.2]}},
+        "void_eye_iris": {"scale": {"0.0": [1,1,1], "0.4": [0.1,0.1,0.1]}}
+      }
+    }
+  }
+}

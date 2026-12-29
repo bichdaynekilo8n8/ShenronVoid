@@ -79,6 +79,7 @@ public final class ShenronMod {
         // Register MOD-bus listeners explicitly to avoid deprecated automatic bus selection.
         modEventBus.addListener(ModEntityEvents::registerAttributes);
         modEventBus.addListener(com.bich.shenron.world.fracture.GuardianCombatConfig::addAttributes);
+        com.bich.shenron.world.fracture.AbyssalTiming.register(modEventBus);
         modEventBus.addListener(CelestialPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.BlackHoleVisualPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.Phase3BeamPacket::register);
@@ -90,7 +91,6 @@ public final class ShenronMod {
         modEventBus.addListener(com.bich.shenron.combat.VoidStrikePacket::register);
         modEventBus.addListener(com.bich.shenron.combat.VoidBulletPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.InheritedSlashPacket::register);
-        modEventBus.addListener(com.bich.shenron.combat.InheritedHealVisual::register);
         modEventBus.addListener(com.bich.shenron.combat.SkillMomentPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.ShenronLifecycleVfxPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.ThunderstormVisualPacket::register);

@@ -1,0 +1,8 @@
+{
+  "type": "shenronvoid:sovereign_vault",
+  "generator": {
+    "type": "shenronvoid:sovereign_vault",
+    "biome": "minecraft:the_void",
+    "ruin": false
+  }
+}

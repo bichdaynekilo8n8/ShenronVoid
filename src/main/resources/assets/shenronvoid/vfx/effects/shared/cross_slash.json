@@ -1,0 +1,14 @@
+{
+  "primitive": "cross_slash",
+  "profile": "shadow",
+  "duration": 28,
+  "fade_in": 2,
+  "fade_out": 11,
+  "size": 1.75,
+  "portal": true,
+  "span": [
+    0,
+    0,
+    1
+  ]
+}

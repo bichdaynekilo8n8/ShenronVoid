@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "WUW",
+    "UIU",
+    "WUW"
+  ],
+  "key": {
+    "W": {
+      "item": "shenronvoid:odm_wires"
+    },
+    "U": {
+      "item": "shenronvoid:ultrahard_steel_ingot"
+    },
+    "I": {
+      "item": "shenronvoid:ice_burst_cluster"
+    }
+  },
+  "result": {
+    "id": "shenronvoid:odm_cyllinder",
+    "count": 1
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "primitive": "rift",
+  "profile": "shadow",
+  "duration": 112,
+  "fade_in": 8,
+  "fade_out": 17,
+  "size": 1.65,
+  "portal": true
+}

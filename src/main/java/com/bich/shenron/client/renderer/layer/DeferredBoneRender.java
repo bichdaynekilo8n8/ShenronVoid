@@ -12,7 +12,7 @@ import java.util.function.Consumer;
  * while GeckoLib is still writing vertices to its original VertexConsumer.
  */
 public final class DeferredBoneRender {
-    private record Draw(PoseStack pose, Consumer<PoseStack> action) { }
+    private record Draw(PoseStack pose, Consumer<PoseStack> action, boolean castsShadow) { }
 
     private final List<Draw> pending = new ArrayList<>();
     private boolean flushing;
@@ -23,21 +23,31 @@ public final class DeferredBoneRender {
     }
 
     public void enqueue(PoseStack current, Consumer<PoseStack> action) {
+        enqueue(current, action, false);
+    }
+
+    void weapon(PoseStack current, Consumer<PoseStack> action) {
+        enqueue(current, action, true);
+    }
+
+    private void enqueue(PoseStack current, Consumer<PoseStack> action, boolean castsShadow) {
         if (flushing) return;
         // Do not retain the mutable pose stack owned by GeckoLib's bone walk.
         PoseStack snapshot = new PoseStack();
         snapshot.last().pose().set(current.last().pose());
         snapshot.last().normal().set(current.last().normal());
-        pending.add(new Draw(snapshot, action));
+        pending.add(new Draw(snapshot, action, castsShadow));
     }
 
     public void flush() {
         if (pending.isEmpty()) return;
-        List<Draw> draws = List.copyOf(pending);
-        pending.clear();
+        boolean shadow = com.bich.shenron.client.renderer.ShaderPackState.shadowPass();
         flushing = true;
         try {
-            for (Draw draw : draws) draw.action().accept(draw.pose());
+            for (int i = 0; i < pending.size(); i++) {
+                Draw draw = pending.get(i);
+                if (!shadow || draw.castsShadow()) draw.action().accept(draw.pose());
+            }
         } finally {
             pending.clear();
             flushing = false;

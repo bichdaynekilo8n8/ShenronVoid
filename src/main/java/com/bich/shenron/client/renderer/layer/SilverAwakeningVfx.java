@@ -1,6 +1,6 @@
 package com.bich.shenron.client.renderer.layer;
 
-import com.bich.shenron.client.renderer.ShaderPackState;
+import com.bich.shenron.client.renderer.CinematicRenderPipeline;
 import com.bich.shenron.client.renderer.CinematicRenderPipeline;
 import com.bich.shenron.client.renderer.ShenronVfxGeometry;
 import com.bich.shenron.combat.SilverAwakeningReceipt;
@@ -89,7 +89,7 @@ public final class SilverAwakeningVfx extends GeoRenderLayer<ShenronBossEntity> 
 
     public void begin(ShenronBossEntity boss,float partial,PoseStack stack,MultiBufferSource buffers){
         frame=null;var mc=Minecraft.getInstance();
-        if (ShaderPackState.shadowPass()) return;
+        if (!CinematicRenderPipeline.mainView()) return;
         if(!boss.isSilverAwakening()||!DETAILS.containsKey(boss.getUUID())||mc.player==null)return;
         int q=quality(mc,boss.distanceToSqr(mc.gameRenderer.getMainCamera().getPosition()));if(q<0)return;
         Frame captured=new Frame(boss,partial,stack,q);frame=captured;

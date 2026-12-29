@@ -1,0 +1,23 @@
+{
+  "parent": "shenronvoid:fracture/end_of_an_era",
+  "display": {
+    "icon": {
+      "id": "minecraft:crying_obsidian"
+    },
+    "title": {
+      "translate": "advancement.shenronvoid.fracture.reality_is_breaking.title"
+    },
+    "description": {
+      "translate": "advancement.shenronvoid.fracture.reality_is_breaking.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": true
+  },
+  "criteria": {
+    "event": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

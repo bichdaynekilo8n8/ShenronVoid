@@ -1,0 +1,8 @@
+{
+  "size": 1,
+  "operation": "SET",
+  "order": 231,
+  "add_cosmetic": false,
+  "icon": "shenronvoid:slot/empty_odm_boots",
+  "validators": ["shenronvoid:odm_boots"]
+}

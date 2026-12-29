@@ -97,7 +97,7 @@ config="shenronvoid.mixins.json"
 [[dependencies.shenronvoid]]
 modId="geckolib"
 type="required"
-versionRange="[4.8.4,5.0.0)"
+versionRange="[${geckolib_version},5.0.0)"
 ordering="NONE"
 side="BOTH"
 
@@ -107,13 +107,6 @@ modId="attributefix"
 type="optional"
 versionRange="[21.1.0,)"
 ordering="NONE"
-side="BOTH"
-
-[[dependencies.${mod_id}]]
-modId="ldlib2"
-type="required"
-versionRange="[${ldlib2_version},)"
-ordering="AFTER"
 side="BOTH"
 
 [[dependencies.${mod_id}]]
@@ -129,6 +122,20 @@ type="required"
 versionRange="[1.1.6+mc.1.21.1,2)"
 ordering="AFTER"
 side="CLIENT"
+
+[[dependencies.${mod_id}]]
+modId="immersive_portals_core"
+type="optional"
+ordering="AFTER"
+side="BOTH"
+
+
+[[dependencies.${mod_id}]]
+modId="ldlib2"
+type="required"
+versionRange="[${ldlib2_version},)"
+ordering="AFTER"
+side="BOTH"
 
 [[dependencies.${mod_id}]]
 modId="photon"

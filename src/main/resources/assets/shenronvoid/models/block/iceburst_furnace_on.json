@@ -1,0 +1,6 @@
+{
+  "parent": "shenronvoid:block/iceburst_furnace",
+  "textures": {
+    "atlas": "shenronvoid:block/iceburst_furnace_on"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "parent": "shenronvoid:fracture/defying_reality",
+  "display": {
+    "icon": {
+      "id": "minecraft:ender_pearl"
+    },
+    "title": {
+      "translate": "advancement.shenronvoid.fracture.into_the_unknown.title"
+    },
+    "description": {
+      "translate": "advancement.shenronvoid.fracture.into_the_unknown.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": true
+  },
+  "criteria": {
+    "event": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

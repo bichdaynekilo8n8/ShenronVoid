@@ -4,6 +4,8 @@ import com.bich.shenron.world.altar.ArenaResonance;
 import com.bich.shenron.world.altar.ArenaResonanceProfile;
 
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.particle.AbyssSlashOptions;
+import com.bich.shenron.registry.ModParticles;
 import com.bich.shenron.world.altar.AltarEncounter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -442,9 +444,53 @@ public final class ShenronPhase1ProjectileSystem {
     private static void emitSlash(ServerLevel level, Shot shot, Vec3 to, boolean terminal,
                                   List<InheritedSlashPacket.Impact> impacts) {
         shot.lastVisualSync = level.getGameTime();
-        new InheritedSlashPacket(level.dimension().location(), shot.ownerId, shot.visualId,
-                MAX_FLIGHT_TICKS - shot.ticksLeft, shot.position, to, shot.cut.forward(),
-                shot.roll, terminal, impacts).send(level);
+        if (!terminal || !impacts.isEmpty()) {
+            emitAbyssSlashVisual(level, shot, to, impacts.stream().anyMatch(InheritedSlashPacket.Impact::block));
+        }
+        for (var impact : impacts) {
+            if (impact.block()) continue;
+            Vec3 at = impact.point();
+            level.sendParticles(ModParticles.ABYSS_SHARD.get(), at.x, at.y, at.z, 5, .18D, .25D, .18D, .065D);
+            level.sendParticles(ModParticles.ABYSS_SPARK.get(), at.x, at.y, at.z, 6, .22D, .25D, .22D, .08D);
+        }
+    }
+
+    private static void emitAbyssSlashVisual(ServerLevel level, Shot shot,
+                                              Vec3 position, boolean blocked) {
+        Vec3 direction = shot.velocity;
+        double horizontal = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
+        float yaw = (float) Math.toDegrees(Math.atan2(direction.x, direction.z));
+        float pitch = (float) -Math.toDegrees(Math.atan2(direction.y, horizontal));
+        float scale = 0.86F;
+        level.sendParticles(new AbyssSlashOptions(scale, yaw, pitch, shot.roll, 0),
+                position.x, position.y, position.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+        // The halo and wake must be emitted every tick: alternating layers
+        // made 3-block-per-tick projectiles look like flickering billboards.
+        level.sendParticles(new AbyssSlashOptions(scale, yaw, pitch, shot.roll, 1),
+                position.x, position.y, position.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+        level.sendParticles(new AbyssSlashOptions(scale, yaw, pitch, shot.roll, 2),
+                position.x, position.y, position.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+        if (shot.ticksLeft % 3 == 0) {
+            double yawRad = Math.toRadians(yaw);
+            double rollRad = Math.toRadians(shot.roll);
+            Vec3 right = new Vec3(Math.cos(yawRad), 0.0D, -Math.sin(yawRad));
+            Vec3 up = direction.normalize().cross(right);
+            Vec3 tip = right.scale(Math.cos(rollRad)).add(up.scale(Math.sin(rollRad)))
+                    .scale(1.10D);
+            Vec3 leftTip = position.subtract(tip);
+            Vec3 rightTip = position.add(tip);
+            level.sendParticles(ModParticles.ABYSS_SPARK.get(),
+                    leftTip.x, leftTip.y, leftTip.z, 1, .035D, .035D, .035D, .012D);
+            level.sendParticles(ModParticles.ABYSS_SPARK.get(),
+                    rightTip.x, rightTip.y, rightTip.z, 1, .035D, .035D, .035D, .012D);
+            Vec3 wake = position.subtract(direction.normalize().scale(0.65D));
+            level.sendParticles(ModParticles.ABYSS_MIST.get(),
+                    wake.x, wake.y, wake.z, 1, .08D, .08D, .08D, .008D);
+        }
+        if (blocked) {
+            level.sendParticles(ModParticles.ABYSS_SHARD.get(),
+                    position.x, position.y, position.z, 7, .22D, .22D, .22D, .07D);
+        }
     }
 
     private static boolean tryBreakSoftBlock(ServerLevel level, ShenronBossEntity boss, BlockPos pos) {

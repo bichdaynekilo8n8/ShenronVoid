@@ -175,6 +175,28 @@ public final class ShenronDeathEndingOverlay {
                 return;
             }
 
+            if (com.bich.shenron.client.renderer.CinematicMaterials.reduced()) return;
+            // The dragon rays finish at death tick 400. Add a quick white
+            // flash for nearby players, without using an input-capturing Screen.
+            ShenronBossEntity boss = minecraft.level.getEntitiesOfClass(
+                    ShenronBossEntity.class,
+                    minecraft.player.getBoundingBox().inflate(WATCH_RANGE),
+                    entity -> !entity.isShadowClone()
+                            && !entity.isPhase5()
+                            && entity.isDeathCinematic()
+                            && entity.getDeathCinematicTicks() >= 396
+                            && entity.getDeathCinematicTicks() < 404
+            ).stream().findFirst().orElse(null);
+            if (boss != null) {
+                int ticks = boss.getDeathCinematicTicks() - 396;
+                float intensity = ticks < 2 ? (ticks + 1) / 2.0F
+                        : (8 - ticks) / 6.0F;
+                int alpha = Math.max(0, Math.min(190,
+                        Math.round(190.0F * intensity)));
+                GuiGraphics graphics = event.getGuiGraphics();
+                graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(),
+                        (alpha << 24) | 0xF8FCFF);
+            }
         }
     }
 

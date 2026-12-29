@@ -97,6 +97,12 @@ public final class ShenronDamageRules {
                 || name.equals("out_of_world") || name.equals("out_of_bounds");
     }
 
+    /** Same hit budget for the outer integrity floor and final Pre calculation.
+     * The floor only bounds a write. It never feeds scaled damage into another stage. */
+    public static float healthBudget(float damage, boolean stunned) {
+        return ShenronRestorationRules.amplify(capIncomingDamage(damage), stunned);
+    }
+
     /** Gioi han sat thuong bat ke damage type (tru lenh quan tri /kill). */
     public static float capIncomingDamage(float damage) {
         if (!Float.isFinite(damage) || damage <= 0.0F) {

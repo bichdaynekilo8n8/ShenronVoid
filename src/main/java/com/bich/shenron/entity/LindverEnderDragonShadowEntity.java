@@ -241,7 +241,7 @@ public final class LindverEnderDragonShadowEntity extends Entity implements com.
                 LindverRageSystem.onSkillHit(caster);
             }
             Vec3 hit = victim.getBoundingBox().getCenter();
-            if (!caster.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.DRAGON_BREATH,
+            level.sendParticles(ParticleTypes.DRAGON_BREATH,
                     hit.x, hit.y, hit.z, 12, 0.6D, 0.6D, 0.6D, 0.06D);
         }
     }

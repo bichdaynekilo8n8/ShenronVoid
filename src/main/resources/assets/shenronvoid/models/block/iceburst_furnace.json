@@ -1,0 +1,61 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "atlas": "shenronvoid:block/iceburst_furnace",
+    "particle": "shenronvoid:block/iceburst_furnace_particle"
+  },
+  "elements": [
+    {
+      "from": [0, 0, 2],
+      "to": [16, 16, 16],
+      "faces": {
+        "south": {"uv": [4.0, 0.0, 8.0, 4.0], "texture": "#atlas", "cullface": "south"},
+        "west": {"uv": [0.5, 4.0, 4.0, 8.0], "texture": "#atlas", "cullface": "west"},
+        "east": {"uv": [4.0, 4.0, 7.5, 8.0], "texture": "#atlas", "cullface": "east"},
+        "up": {"uv": [0.0, 8.5, 4.0, 12.0], "texture": "#atlas", "cullface": "up"},
+        "down": {"uv": [8.0, 0.0, 12.0, 3.5], "texture": "#atlas", "cullface": "down"},
+        "north": {"uv": [0.0, 0.0, 4.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "from": [0, 12, 0],
+      "to": [16, 16, 2],
+      "faces": {
+        "north": {"uv": [0.0, 0.0, 4.0, 1.0], "texture": "#atlas", "cullface": "north"},
+        "west": {"uv": [0.0, 4.0, 0.5, 5.0], "texture": "#atlas", "cullface": "west"},
+        "east": {"uv": [7.5, 4.0, 8.0, 5.0], "texture": "#atlas", "cullface": "east"},
+        "up": {"uv": [0.0, 8.0, 4.0, 8.5], "texture": "#atlas", "cullface": "up"},
+        "down": {"uv": [8.0, 3.5, 12.0, 4.0], "texture": "#atlas"}
+      }
+    },
+    {
+      "from": [0, 0, 0],
+      "to": [16, 3, 2],
+      "faces": {
+        "north": {"uv": [0.0, 3.25, 4.0, 4.0], "texture": "#atlas", "cullface": "north"},
+        "west": {"uv": [0.0, 7.25, 0.5, 8.0], "texture": "#atlas", "cullface": "west"},
+        "east": {"uv": [7.5, 7.25, 8.0, 8.0], "texture": "#atlas", "cullface": "east"},
+        "down": {"uv": [8.0, 3.5, 12.0, 4.0], "texture": "#atlas", "cullface": "down"},
+        "up": {"uv": [0.0, 8.0, 4.0, 8.5], "texture": "#atlas"}
+      }
+    },
+    {
+      "from": [0, 3, 0],
+      "to": [3, 12, 2],
+      "faces": {
+        "north": {"uv": [3.25, 1.0, 4.0, 3.25], "texture": "#atlas", "cullface": "north"},
+        "west": {"uv": [0.0, 5.0, 0.5, 7.25], "texture": "#atlas", "cullface": "west"},
+        "east": {"uv": [7.5, 5.0, 8.0, 7.25], "texture": "#atlas"}
+      }
+    },
+    {
+      "from": [13, 3, 0],
+      "to": [16, 12, 2],
+      "faces": {
+        "north": {"uv": [0.0, 1.0, 0.75, 3.25], "texture": "#atlas", "cullface": "north"},
+        "east": {"uv": [7.5, 5.0, 8.0, 7.25], "texture": "#atlas", "cullface": "east"},
+        "west": {"uv": [0.0, 5.0, 0.5, 7.25], "texture": "#atlas"}
+      }
+    }
+  ]
+}

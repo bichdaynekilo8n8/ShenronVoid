@@ -11,6 +11,8 @@ import com.bich.shenron.combat.LindverMidSkillSupport;
 import com.bich.shenron.combat.LindverLateSkillRules;
 import com.bich.shenron.registry.ModEntities;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -41,7 +43,11 @@ public final class LindverHomingOrbEntity extends Entity {
     private static final int MAX_LIFETIME = 76;
     private static final int MAX_TRAIL_POINTS = 7;
 
+    private static final EntityDataAccessor<Boolean> SHENRON_VISUALS = SynchedEntityData.defineId(
+            LindverHomingOrbEntity.class, EntityDataSerializers.BOOLEAN);
     private LindverEntity caster;
+
+    public boolean usesShenronCombatVisuals() { return entityData.get(SHENRON_VISUALS); }
     private UUID targetId;
     private Vec3 direction = Vec3.ZERO;
     private int cast;
@@ -72,6 +78,7 @@ public final class LindverHomingOrbEntity extends Entity {
         LindverHomingOrbEntity orb = ModEntities.LINDVER_HOMING_ORB.get().create(level);
         if (orb == null) return false;
         orb.caster = owner;
+        orb.entityData.set(SHENRON_VISUALS, owner.usesShenronCombatVisuals());
         orb.targetId = target.getUUID();
         orb.direction = initialDirection.normalize();
         orb.cast = cast;
@@ -85,7 +92,9 @@ public final class LindverHomingOrbEntity extends Entity {
     public boolean isOwnedBy(LindverEntity owner) { return caster == owner; }
 
     @Override
-    protected void defineSynchedData(SynchedEntityData.Builder builder) { }
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        builder.define(SHENRON_VISUALS, false);
+    }
 
     @Override
     public void lerpTo(double x, double y, double z, float yaw, float pitch, int steps) {

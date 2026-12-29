@@ -1,0 +1,7 @@
+{
+  "message_id": "shenronvoid.no_oxygen",
+  "scaling": "never",
+  "exhaustion": 0.0,
+  "effects": "shenronvoid:no_oxygen",
+  "death_message_type": "default"
+}

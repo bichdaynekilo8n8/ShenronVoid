@@ -1,0 +1,7 @@
+{
+  "targets": ["impact"],
+  "passes": [
+    {"name": "shenronvoid:celestial_impact", "intarget": "minecraft:main", "outtarget": "impact"},
+    {"name": "blit", "intarget": "impact", "outtarget": "minecraft:main"}
+  ]
+}

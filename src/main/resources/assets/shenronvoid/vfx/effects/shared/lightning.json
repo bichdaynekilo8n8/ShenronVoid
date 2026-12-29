@@ -1,0 +1,14 @@
+{
+  "primitive": "lightning",
+  "profile": "abyssal",
+  "duration": 23,
+  "fade_in": 1,
+  "fade_out": 12,
+  "size": 0.23,
+  "portal": true,
+  "span": [
+    0,
+    0,
+    12
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "primitive": "portal_surface",
+  "profile": "eternity",
+  "duration": 116,
+  "fade_in": 9,
+  "fade_out": 19,
+  "size": 1.29,
+  "portal": true
+}

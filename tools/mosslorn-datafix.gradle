@@ -1,0 +1,36 @@
+// Opt-in converter uses the bootstrapped NeoForge registries and vanilla DFU.
+allprojects {
+    afterEvaluate { project ->
+        if (project.plugins.hasPlugin('net.neoforged.moddev')) {
+            project.sourceSets.main.java.srcDir('tools')
+            def runtime = project.file('build/mosslorn/converter-server')
+            def prepare = project.tasks.register('prepareMosslornConverter', Copy) {
+                from(project.file('run/mods')) { include '*attributefix*.jar', '*bookshelf*.jar', '*prickle*.jar' }
+                into(new File(runtime, 'mods'))
+                doLast {
+                    runtime.mkdirs()
+                    new File(runtime, 'eula.txt').text = 'eula=true\n'
+                    new File(runtime, 'server.properties').text = 'online-mode=false\nserver-ip=127.0.0.1\nserver-port=25591\nview-distance=2\nsimulation-distance=2\nmax-tick-time=180000\n'
+                }
+            }
+            project.neoForge.runs {
+                mosslornConverter {
+                    server()
+                    gameDirectory = runtime
+                    systemProperty 'shenron.mosslornBuildRoot', project.projectDir.absolutePath
+                    jvmArgument '-Xmx1500m'
+                    programArgument '--nogui'
+                }
+            }
+            project.tasks.named('runMosslornConverter').configure {
+                dependsOn(prepare)
+                doLast {
+                    def log = new File(runtime, 'logs/latest.log')
+                    if (!log.exists() || !log.text.contains('MOSSLORN_DATAFIX_PASS')) {
+                        throw new GradleException('Mosslorn conversion failed. See ' + log)
+                    }
+                }
+            }
+        }
+    }
+}

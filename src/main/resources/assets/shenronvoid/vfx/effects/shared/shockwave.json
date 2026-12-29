@@ -1,0 +1,10 @@
+{
+  "primitive": "shockwave",
+  "profile": "destruction",
+  "duration": 38,
+  "fade_in": 1,
+  "fade_out": 12,
+  "size": 4.8,
+  "portal": true,
+  "terrain": true
+}

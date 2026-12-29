@@ -1,0 +1,25 @@
+{
+  "display": {
+    "icon": {
+      "id": "shenronvoid:odm_gear"
+    },
+    "title": "Gear up",
+    "description": "Obtained ODM Gear",
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "got_odm_gear": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": ["shenronvoid:odm_gear"]
+          }
+        ]
+      }
+    }
+  }
+}

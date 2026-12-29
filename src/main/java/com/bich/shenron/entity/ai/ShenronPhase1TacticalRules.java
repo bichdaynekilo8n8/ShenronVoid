@@ -77,7 +77,7 @@ public final class ShenronPhase1TacticalRules {
         if(state==State.REPOSITION){if(now<until)return;enter(State.APPROACH,now,0);}
         if(c.healReady&&c.health<=.65&&combo==Combo.NONE){combo=Combo.SURVIVAL;expires=now+COMBO_TIMEOUT;comboStep=0;}
         if(combo==Combo.SURVIVAL){
-            if(c.healReady&&c.distance>=SAFE_HEAL_RANGE){offer(Action.PHASE1_HEAL);return;}
+            if(c.healReady&&c.distance>=SAFE_HEAL_RANGE&&c.distance<=RANGED_RANGE){offer(Action.PHASE1_HEAL);return;}
             if(now>=teleportReady&&comboStep==0&&c.distance<=TELEPORT_RANGE){teleport=Teleport.ESCAPE;return;}
             if(!c.healReady){combo=Combo.NONE;comboStep=0;}
         }
@@ -112,10 +112,12 @@ public final class ShenronPhase1TacticalRules {
         if(previous==Action.VOID_PULSE)pulse=(int)(pulse*.55);
         if (followUp && slash > 0) slash += 35;
         // Context dominates; a small weighted choice among competitive candidates avoids a script.
-        int best=Math.max(slash,Math.max(strike,pulse));
+        int heal = c.healReady && combo == Combo.NONE && c.distance >= SAFE_HEAL_RANGE
+                && c.distance <= RANGED_RANGE ? 12 + (int) (64 * (1 - c.health)) : 0;
+        int best=Math.max(Math.max(heal,slash),Math.max(strike,pulse));
         if(best==0){state=State.APPROACH;return;}
-        int covered=coverage.choose(new String[]{"VOID_SLASH","ABYSS_STRIKE","VOID_PULSE"},
-                new int[]{slash,strike,pulse},new boolean[3],roll,followUp?"VOID_SLASH":opportunity.skill());
+        int covered=coverage.choose(new String[]{"VOID_SLASH","ABYSS_STRIKE","VOID_PULSE","PHASE1_HEAL"},
+                new int[]{slash,strike,pulse,heal},new boolean[4],roll,followUp?"VOID_SLASH":opportunity.skill());
         if(covered>=0){offer(Action.values()[covered]);return;}
         state=State.APPROACH;
     }
@@ -164,7 +166,7 @@ public final class ShenronPhase1TacticalRules {
                 + (moving && distance <= 16.0D ? 15 : 0);
         int pulse = distance >= 12.0D || height > 2.0D ? 130
                 : distance > 4.0D ? 95 : 25;
-        int heal = healReady && distance >= SAFE_HEAL_RANGE && missingHealth >= 0.10D
+        int heal = healReady && distance >= SAFE_HEAL_RANGE && missingHealth > 0.0D
                 ? (missingHealth >= 0.5D ? 200
                 : missingHealth >= 0.3D ? 145
                 : missingHealth >= 0.2D && shieldRatio < 0.4D ? 125 : 50)

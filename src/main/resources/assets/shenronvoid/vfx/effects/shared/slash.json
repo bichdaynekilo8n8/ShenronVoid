@@ -1,0 +1,14 @@
+{
+  "primitive": "slash",
+  "profile": "silver",
+  "duration": 24,
+  "fade_in": 1,
+  "fade_out": 9,
+  "size": 1.85,
+  "portal": true,
+  "span": [
+    0,
+    0,
+    1
+  ]
+}

@@ -12,6 +12,14 @@ public record LindverHudSyncPayload(UUID barId, UUID ownerId, float hp, float ar
     public static final int GLASS = 1, LOCKED = 2, VOID_RAGE = 4, CAST = 8,
             CINEMATIC = 16, FINAL = 32, DEATH = 64, COMPLETED = 128;
     public boolean has(int mask) { return (flags & mask) != 0; }
+    // LOCKED previously had meaning only on the GLASS (Lindver) bar.
+    // On Shenron's regular bar the existing clock carries whole seconds and a 3-bit count.
+    public boolean restoring() { return !has(GLASS) && has(LOCKED); }
+    public static int restorationClock(long ticks, int survivors) {
+        return (int)((ticks + 19) / 20) << 3 | (survivors & 7);
+    }
+    public int restorationSeconds() { return clock >>> 3; }
+    public int restorationSwords() { return clock & 7; }
     public boolean visible() { return phase > 0; }
 
     public static final Type<LindverHudSyncPayload> TYPE = new Type<>(

@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "L L",
+    "LNL",
+    "L L"
+  ],
+  "key": {
+    "L": {
+      "item": "shenronvoid:ultrahard_leather"
+    },
+    "N": {
+      "item": "shenronvoid:ultrahard_steel_nugget"
+    }
+  },
+  "result": {
+    "id": "shenronvoid:odm_harness",
+    "count": 1
+  }
+}

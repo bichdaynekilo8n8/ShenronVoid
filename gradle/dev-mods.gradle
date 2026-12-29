@@ -1,0 +1,119 @@
+import java.nio.file.Files
+
+// ModDevGradle launches each run with its source set's runtime classpath.
+// Keep extra mods out of main's published variants, data generation and JUnit.
+configurations {
+    devPrickle { canBeConsumed = false; canBeResolved = true; transitive = false }
+    devCommonMods { canBeConsumed = false; canBeResolved = false }
+    devClientMods { canBeConsumed = false; canBeResolved = false }
+    devShaderMods { canBeConsumed = false; canBeResolved = false }
+}
+
+dependencies {
+    // Modrinth project ID + immutable NeoForge 1.21.1 version ID.
+    devCommonMods 'maven.modrinth:lOOpEntO:TyNITLDY' // AttributeFix 21.1.3
+    devCommonMods 'maven.modrinth:uy4Cnpcm:1sdJl7J1' // Bookshelf 21.1.81
+    devPrickle 'maven.modrinth:aaRl8GiW:EE1FHDyD' // Prickle 21.1.11
+
+    devClientMods 'maven.modrinth:u6dRKJwZ:Eynzc0hl' // JEI 19.76.1.484
+    devClientMods 'maven.modrinth:7tEfOcA7:SRjy4ICI' // MezzConfig 0.7.6
+    devClientMods 'maven.modrinth:XeEZ3fK2:ROfcbxxe' // Freecam 1.3.0
+    devCommonMods 'maven.modrinth:Adega8YN:DldwQTMc' // MmmMmmMmmMmm 2.1.2
+    devCommonMods 'maven.modrinth:twkfQtEc:fAIfWX6M' // Moonlight 3.7.2
+    devCommonMods 'maven.modrinth:LbrJcAlI:jN0Gh0z4' // Mob Battle 2.8.0
+
+    // IP 6.0.7 targets Sodium's 0.6 occlusion API. 0.8 removed OcclusionCuller.Visitor.
+    devShaderMods 'maven.modrinth:YL57xq9U:t3ruzodq' // Iris 1.8.12
+    devShaderMods 'maven.modrinth:AANobbMI:Pb3OXVqC' // Sodium 0.6.13
+}
+
+def withPortals = providers.gradleProperty('withImmersivePortals').map { it.toBoolean() }
+// Existing -I smoke tests use the main runtime and opt into IP explicitly.
+if (withPortals.getOrElse(false)) {
+    configurations.localRuntime.extendsFrom(configurations.portalsRuntime, configurations.clothRuntime)
+}
+
+def devSource = { String name, boolean client, boolean shaders, boolean portals ->
+    def source = sourceSets.create("dev${name.capitalize()}")
+    def runtime = configurations.getByName(source.runtimeClasspathConfigurationName)
+    runtime.extendsFrom(configurations.runtimeClasspath, configurations.devCommonMods)
+    if (client) runtime.extendsFrom(configurations.devClientMods)
+    if (shaders) runtime.extendsFrom(configurations.devShaderMods)
+    if (portals && withPortals.getOrElse(true)) {
+        runtime.extendsFrom(configurations.portalsRuntime)
+        // Freecam includes Cloth Config 15.0.128 as Jar-in-Jar on client only.
+        if (!client || providers.gradleProperty('immersiveClothJar').isPresent()) {
+            runtime.extendsFrom(configurations.clothRuntime)
+        }
+    }
+    source.runtimeClasspath += sourceSets.main.output
+    return source
+}
+
+// Prickle uses ServiceLoader.load(Class) on a Minecraft worker. A second copy on the
+// DEV application classpath can create a provider incompatible with the GAME module.
+// Let NeoForge discover this one jar exclusively through the selected profile's mods/.
+def installPrickle = { profile, String name ->
+    profile.taskBefore(tasks.register("prepare${name.capitalize()}Prickle") {
+        inputs.files(configurations.devPrickle)
+        doLast {
+            def source = configurations.devPrickle.singleFile
+            def mods = new File(profile.gameDirectory.get().asFile, 'mods')
+            mods.mkdirs()
+            def candidates = (mods.listFiles() ?: []).findAll { f ->
+                f.name.endsWith('.jar') && new java.util.zip.ZipFile(f).withCloseable { z ->
+                    z.getEntry('net/darkhax/pricklemc/common/api/services/Services.class') != null
+                }
+            }
+            if (candidates.size() == 1 && Files.mismatch(source.toPath(), candidates.first().toPath()) == -1L) return
+            if (!candidates.empty) throw new GradleException("Conflicting Prickle jars in ${mods}: ${candidates*.name}")
+            Files.copy(source.toPath(), new File(mods, source.name).toPath())
+        }
+    })
+}
+
+// Do not scan run/mods or write saves/options into an existing personal game.
+def clientProfiles = [client: [true, true], clientShaders: [true, false], clientPortals: [false, true]]
+clientProfiles.each { String name, flags ->
+    def (shaders, portals) = flags
+    def gameDir = file("run/dev/${name}")
+    def runtimeSource = devSource(name, true, shaders, portals)
+    def profile = neoForge.runs.create(name) {
+        client()
+        sourceSet = runtimeSource
+        gameDirectory = gameDir
+        jvmArgument '-Xmx16G'
+        systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+    }
+    installPrickle(profile, name)
+    if (!shaders) return
+    def packs = fileTree('run/shaderpacks') { include '*.zip' }
+    profile.taskBefore(tasks.register("prepare${name.capitalize()}Shaderpacks") {
+        doLast {
+            def dir = profile.gameDirectory.get().asFile
+            def target = new File(dir, 'shaderpacks')
+            target.mkdirs()
+            packs.each { pack ->
+                def dest = new File(target, pack.name)
+                if (!dest.exists()) Files.copy(pack.toPath(), dest.toPath())
+            }
+            // Only the dedicated shader profile opts in to an existing local pack.
+            def sample = new File(target, 'MakeUp-UltraFast-9.5e.zip')
+            if (!portals && sample.isFile()) {
+                def iris = new File(dir, 'config/iris.properties')
+                iris.parentFile.mkdirs()
+                if (iris.createNewFile()) iris.text = "enableShaders=true\nshaderPack=${sample.name}\n"
+            }
+            // IP's normal Iris framebuffer depth blit fails on NeoForge with MakeUp.
+            // Use the supported single-layer renderer up front for the combined profile.
+            // The portal-only run keeps IP's native renderer. Preserve all existing settings.
+            if (portals && withPortals.getOrElse(true)) {
+                def config = new File(dir, 'config/immersive_portals.json')
+                config.parentFile.mkdirs()
+                if (config.createNewFile()) config.text = '{"compatibilityRenderMode":true,"maxPortalLayer":1,"netherPortalMode":"vanilla","endPortalMode":"vanilla","lightVanillaNetherPortalWhenCrouching":false}\n'
+            }
+        }
+    })
+}
+neoForge.runs.server.sourceSet = devSource('server', false, false, true)
+installPrickle(neoForge.runs.server, 'server')

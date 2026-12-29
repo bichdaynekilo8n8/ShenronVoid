@@ -24,8 +24,19 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
     private final LindverClawTrailLayer clawTrail = new LindverClawTrailLayer(this);
     private final LindverImpaleLayer impaleTrail = new LindverImpaleLayer(this);
     private final LindverPhantomLayer phantom = new LindverPhantomLayer(this, invocationDeferred);
+    private static final class Model extends LindverGeoModel {
+        private final com.bich.shenron.client.animation.FramePoseCache poses = new com.bich.shenron.client.animation.FramePoseCache();
+
+        @Override public void handleAnimations(LindverEntity entity, long id,
+                software.bernie.geckolib.animation.AnimationState<LindverEntity> state, float partial) {
+            if (poses.replay(entity, getAnimationProcessor().getRegisteredBones())) return;
+            super.handleAnimations(entity, id, state, partial);
+            poses.save(entity);
+        }
+    }
+
     public LindverRenderer(EntityRendererProvider.Context context) {
-        super(context, new LindverGeoModel());
+        super(context, new Model());
         this.shadowRadius = 0.8F;
         this.addRenderLayer(socketLayer);
         invocationAnchors=new com.bich.shenron.client.renderer.layer.InvocationAnchorLayer<>(this,invocationDeferred);this.addRenderLayer(invocationAnchors);
@@ -94,20 +105,8 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
             MultiBufferSource buffers,
             int packedLight
     ) {
-        if (entity.isPhaseFiveShadow()) {
-            Vec3 at = entity.getPosition(partialTick);
-            boolean ultimate = entity.isPhaseFiveUltimateShadow();
-            double age = entity.getPhantomBorn() >= 0
-                    ? entity.level().getGameTime() - entity.getPhantomBorn() + partialTick : entity.tickCount + partialTick;
-            double arrival = 1 - Math.clamp(age / (ultimate ? 50 : 24), 0, 1);
-            if (ultimate) PhotonSkillVfx.model(PhotonSkillVfx.Asset.ULTIMATE_GATE, entity.getUUID(),
-                    at, PhotonSkillVfx.FORWARD, 3.8, 4.5, 3.8, arrival, age, PhotonSkillVfx.Priority.CUE);
-            else PhotonSkillVfx.ground(PhotonSkillVfx.Asset.LINDVER_GATE, entity.getUUID(),
-                    at.add(0, .041, 0), 2.8, 2.8, arrival, age, PhotonSkillVfx.Priority.CUE);
-            PhotonSkillVfx.model(PhotonSkillVfx.Asset.SHADOW_COAT, entity.getUUID(), at,
-                    PhotonSkillVfx.FORWARD, 1.08, entity.getBbHeight() * 1.02, 1.08,
-                    .32 + .45 * arrival, age, PhotonSkillVfx.Priority.BODY);
-        }
+        partialTick = com.bich.shenron.client.animation.FramePoseCache.partial(entity, partialTick);
+        boolean primary = CinematicRenderPipeline.mainView();
         boolean abyssalPhantom = LindverPhantomRenderer.applies(entity);
         if (entity.isPhaseFiveShadow() && !abyssalPhantom) buffers = ShadowOpacity.translucent(buffers);
         float progress = entity.getSummonProgress(partialTick);
@@ -130,11 +129,11 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
                 : entity.getLateSkillPose() == com.bich.shenron.combat.LindverLateSkillRules.BARRAGE_HOVER
                     || entity.getLateSkillPose() == com.bich.shenron.combat.LindverLateSkillRules.BARRAGE_RISE
                     ? com.bich.shenron.combat.CastingSockets.Socket.CHEST : null;
-        socketLayer.begin(entity, poseStack, partialTick, socket);
+        if (!shenronEncounter(entity)) socketLayer.begin(entity, poseStack, partialTick, socket, getRenderOffset(entity, partialTick));
         phantom.begin(entity, partialTick, poseStack);
-        chainHand.begin(entity, partialTick, poseStack, entity.getEarlySkillPose() == LindverEarlySkillRules.POSE_SHADOW_CHAIN);
-        var aura = LindverPowerAuraRenderer.visibleAura(entity);
-        boolean aerial = LindverAerialAssaultRenderer.collectWings(entity);
+        chainHand.begin(entity, partialTick, poseStack, primary && entity.getEarlySkillPose() == LindverEarlySkillRules.POSE_SHADOW_CHAIN);
+        var aura = primary ? LindverPowerAuraRenderer.visibleAura(entity) : null;
+        boolean aerial = primary && LindverAerialAssaultRenderer.collectWings(entity);
         powerAura.begin(entity, poseStack, aura != null || aerial);
         clawTrail.begin(entity, partialTick, poseStack);
         impaleTrail.begin(entity, partialTick, poseStack);
@@ -154,7 +153,7 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
                 packedLight
         );
         socketLayer.finish(partialTick, poseStack, buffers);
-        LindverHomingOrbRenderer.observeCharge(entity, partialTick);
+        if (primary) LindverHomingOrbRenderer.observeCharge(entity, partialTick);
         phantom.finish();
         clawTrail.finish(partialTick);
         } catch(RuntimeException|Error error){invocationDeferred.discard();powerAura.take();clawTrail.reset();throw error;}
@@ -168,11 +167,6 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
             return;
         }
         invocationDeferred.flush();
-        if (entity.isSummoning() || abyssalPhantom) {
-            long visualTick = com.bich.shenron.temporal.TemporalEntityTime.time(entity);
-            if (visualTick % 14 == 0) PhotonCombatVfx.play(PhotonCombatVfx.Cue.AURA, entity.getUUID(), visualTick,
-                    entity.getPosition(partialTick).add(0, 0.45, 0), null);
-        }
         if (entity.getEarlySkillPose() == LindverEarlySkillRules.POSE_AIR_SLASH) {
             var weapon = getGeoModel().getAnimationProcessor()
                     .getBone(LindverWeaponDefinition.ROOT_BONE);
@@ -181,6 +175,14 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
         LindverUltimateLaserRenderer.render(entity, partialTick, poseStack, buffers);
         if (entity.isPhaseFourFarewell())
             ShenronSovereignRenderer.renderFarewell(entity, partialTick, poseStack, buffers);
+    }
+
+    static boolean shenronEncounter(LindverEntity entity) {
+        return entity.usesShenronCombatVisuals();
+    }
+
+    static boolean standalone(net.minecraft.client.multiplayer.ClientLevel level, int id) {
+        return level.getEntity(id) instanceof LindverEntity lindver && !shenronEncounter(lindver);
     }
 
     @Override

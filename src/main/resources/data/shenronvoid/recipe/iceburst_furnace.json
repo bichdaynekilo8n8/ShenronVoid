@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ICI",
+    "IBI",
+    "IOI"
+  ],
+  "key": {
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "C": {
+      "item": "shenronvoid:ice_burst_cluster"
+    },
+    "B": {
+      "item": "minecraft:blast_furnace"
+    },
+    "O": {
+      "item": "shenronvoid:block_of_iceburst"
+    }
+  },
+  "result": {
+    "id": "shenronvoid:iceburst_furnace",
+    "count": 1
+  }
+}

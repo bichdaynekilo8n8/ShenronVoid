@@ -1,0 +1,14 @@
+{
+  "primitive": "beam",
+  "profile": "silver",
+  "duration": 64,
+  "fade_in": 4,
+  "fade_out": 12,
+  "size": 0.55,
+  "portal": true,
+  "span": [
+    0,
+    0,
+    14
+  ]
+}

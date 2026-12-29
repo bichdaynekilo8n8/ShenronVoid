@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [" A ", "OEO", " A "],
+  "key": {
+    "A": { "item": "minecraft:amethyst_shard" },
+    "O": { "item": "minecraft:crying_obsidian" },
+    "E": { "item": "minecraft:echo_shard" }
+  },
+  "result": { "id": "shenronvoid:shattered_void_sigil", "count": 1 }
+}

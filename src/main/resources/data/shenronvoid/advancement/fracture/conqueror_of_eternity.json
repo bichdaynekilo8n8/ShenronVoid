@@ -1,0 +1,23 @@
+{
+  "parent": "shenronvoid:fracture/the_chosen_fragment",
+  "display": {
+    "icon": {
+      "id": "minecraft:end_crystal"
+    },
+    "title": {
+      "translate": "advancement.shenronvoid.fracture.conqueror_of_eternity.title"
+    },
+    "description": {
+      "translate": "advancement.shenronvoid.fracture.conqueror_of_eternity.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": true
+  },
+  "criteria": {
+    "event": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}

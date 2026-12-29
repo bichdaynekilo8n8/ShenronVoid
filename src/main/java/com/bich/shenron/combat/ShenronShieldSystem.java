@@ -30,13 +30,18 @@ public final class ShenronShieldSystem {
     }
 
     public static float calculateShieldDamage(float incomingDamage, float maximum, float capPercent) {
+        return calculateShieldDamage(incomingDamage, maximum, capPercent, false);
+    }
+
+    public static float calculateShieldDamage(float incomingDamage, float maximum, float capPercent, boolean stunned) {
         if (!Float.isFinite(incomingDamage) || incomingDamage <= 0.0F
                 || !Float.isFinite(maximum) || maximum <= 0.0F
                 || !Float.isFinite(capPercent) || capPercent <= 0.0F) {
             return 0.0F;
         }
-        return Math.min(incomingDamage,
-                maximum * Math.min(DAMAGE_CAP_PERCENT, capPercent));
+        // Scaling the lesser value scales damage and cap exactly once.
+        float capped = Math.min(incomingDamage, maximum * Math.min(DAMAGE_CAP_PERCENT, capPercent));
+        return ShenronRestorationRules.amplify(capped, stunned);
     }
 
     public static float getShieldRatio(float shield) {

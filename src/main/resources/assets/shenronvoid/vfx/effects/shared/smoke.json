@@ -1,0 +1,9 @@
+{
+  "primitive": "smoke",
+  "profile": "destruction",
+  "duration": 70,
+  "fade_in": 6,
+  "fade_out": 17,
+  "size": 0.67,
+  "portal": true
+}

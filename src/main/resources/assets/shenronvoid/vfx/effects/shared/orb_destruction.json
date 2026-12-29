@@ -1,0 +1,9 @@
+{
+  "primitive": "orb",
+  "profile": "destruction",
+  "duration": 55,
+  "fade_in": 3,
+  "fade_out": 12,
+  "size": 0.73,
+  "portal": true
+}

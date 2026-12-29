@@ -132,6 +132,15 @@ public final class UnknownRealm {
                 && !player.level().dimension().equals(KEY) && !rememberOrigin(player))event.setCanceled(true);
     }
 
+    public static boolean gatewayArrivalReady(ServerLevel level) {
+        var center = arrival(level);
+        if (!level.hasChunkAt(center)) return false;
+        if (safe(level, Vec3.atBottomCenterOf(center))) return true;
+        for (int x : new int[]{-8, 8}) for (int z : new int[]{-8, 8})
+            if (!level.hasChunkAt(center.offset(x, 0, z))) return false;
+        return nearby(level, Vec3.atBottomCenterOf(center), 8) != null;
+    }
+
     public static boolean enter(ServerPlayer player) {
         return enter(player, null);
     }
@@ -151,6 +160,16 @@ public final class UnknownRealm {
         boolean moved = teleport(player,level,spawn,0,0);
         if (moved && preferred != null) player.getPersistentData().put(PLAYER_DATA, preferred.save());
         return moved;
+    }
+
+    public static void gatewayCrossed(ServerPlayer player, ServerLevel origin, Vec3 landing) {
+        if (origin.dimension().equals(KEY)) {
+            player.getPersistentData().remove(PLAYER_DATA);
+        } else if (landing != null && safe(origin, landing)) {
+            player.getPersistentData().put(PLAYER_DATA,
+                    new ReturnPoint(origin.dimension(), landing, player.getYRot(), player.getXRot()).save());
+        }
+        player.fallDistance = 0;
     }
 
     public static boolean leave(ServerPlayer player) {

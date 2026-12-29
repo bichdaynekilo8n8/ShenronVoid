@@ -2,6 +2,8 @@ package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -11,6 +13,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 
 import java.util.HashSet;
 import java.util.Map;
@@ -44,6 +47,8 @@ public final class ShenronPhase5AbsoluteAnnihilation {
     // Weak keys plus onLeave/phase checks prevent abandoned waves from retaining bosses.
     private static final Map<ShenronBossEntity, Wave> WAVES = new WeakHashMap<>();
     private static final Map<ShenronBossEntity, ChargeState> CHARGES = new WeakHashMap<>();
+    private static final DustParticleOptions VIOLET = new DustParticleOptions(
+            new Vector3f(0.54F, 0.19F, 0.99F), 1.6F);
 
     private ShenronPhase5AbsoluteAnnihilation() { }
     public static boolean active(ShenronBossEntity boss){return CHARGES.containsKey(boss)||WAVES.containsKey(boss);}
@@ -74,8 +79,6 @@ public final class ShenronPhase5AbsoluteAnnihilation {
         boss.setAnnihilationChargeTicks(CHARGE_TICKS - remainingCharge(boss) + 1);
         boss.setNoGravity(true);
         boss.setDeltaMovement(Vec3.ZERO);
-        int rate = boss.isFinalRage() ? RealityRules.ragePlayback("ABSOLUTE_ANNIHILATION") : 1;
-        int presentationTicks = (remainingCharge(boss) + rate - 1) / rate;
         level.playSound(null, boss.blockPosition(), SoundEvents.BEACON_ACTIVATE,
                 SoundSource.HOSTILE, 2.0F, 0.42F);
     }
@@ -97,6 +100,13 @@ public final class ShenronPhase5AbsoluteAnnihilation {
         boss.setDeltaMovement(Vec3.ZERO);
         pull(level, boss, tick);
 
+        if (tick % 10 == 0) {
+            double intensity = tick / (double) CHARGE_TICKS;
+            level.sendParticles(VIOLET, boss.getX(), boss.getY() + 3.05D,
+                    boss.getZ(), 6 + (int) (12 * intensity),
+                    0.5D + 2.0D * intensity, 0.7D + 1.2D * intensity,
+                    0.5D + 2.0D * intensity, 0.02D);
+        }
         if (tick % 40 == 0) {
             level.playSound(null, boss.blockPosition(), SoundEvents.WARDEN_HEARTBEAT,
                     SoundSource.HOSTILE, 1.3F + tick / 240.0F,
@@ -131,12 +141,18 @@ public final class ShenronPhase5AbsoluteAnnihilation {
         WAVES.put(boss, new Wave(boss.position().add(0, boss.getBbHeight() * 0.5D, 0), level));
         com.bich.shenron.entity.ai.ShenronPhase2CombatGoal.nativeReleased(boss,"ABSOLUTE_ANNIHILATION");
         Wave wave = WAVES.get(boss);
-        SkillMomentPacket.instant(level, SkillMomentPacket.Kind.ANNIHILATION_RELEASE, boss.getId(),
-                wave.center, wave.center, (float) (boss.getScale() * 1.5));
+        level.sendParticles(ParticleTypes.FLASH, wave.center.x, wave.center.y, wave.center.z, 2, 0, 0, 0, 0);
+        waveVisual(level, boss, wave, 0);
         level.playSound(null, boss.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(),
                 SoundSource.HOSTILE, 4.0F, 0.45F);
         level.playSound(null, boss.blockPosition(), SoundEvents.WARDEN_SONIC_BOOM,
                 SoundSource.HOSTILE, 3.0F, 0.58F);
+    }
+
+    private static void stopWave(ShenronBossEntity boss) {
+        Wave wave = WAVES.remove(boss);
+        ServerLevel level = wave == null ? null : wave.level.get();
+        if (level != null) waveVisual(level, boss, wave, -1);
     }
 
     private static void waveVisual(ServerLevel level, ShenronBossEntity boss, Wave wave, int step) {
@@ -151,7 +167,7 @@ public final class ShenronPhase5AbsoluteAnnihilation {
         if (level == null || !boss.isAlive() || boss.isRemoved() || !boss.isPhase5()
                 || boss.isDeathCharging() || boss.isDeathLanding() || boss.isDeathCinematic()
                 || boss.isAwakening() || boss.level() != level) {
-            WAVES.remove(boss);
+            stopWave(boss);
             return;
         }
         if (!boss.isFinalRage() && !wave.clock.advance(boss, wave.center)) {
@@ -235,13 +251,13 @@ public final class ShenronPhase5AbsoluteAnnihilation {
     /** Fatal transitions cancel the independent 40-tick wave as well as its charge. */
     public static void cancelAll(ShenronBossEntity boss) {
         if (boss == null) return;
-        WAVES.remove(boss);
+        stopWave(boss);
         abortCharge(boss);
     }
 
     public static void onLeave(ShenronBossEntity boss) {
         abortCharge(boss);
-        WAVES.remove(boss);
+        stopWave(boss);
     }
 
     private static final class Wave {

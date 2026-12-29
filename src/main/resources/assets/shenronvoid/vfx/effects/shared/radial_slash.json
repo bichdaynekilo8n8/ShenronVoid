@@ -1,0 +1,14 @@
+{
+  "primitive": "radial_slash",
+  "profile": "destruction",
+  "duration": 24,
+  "fade_in": 1,
+  "fade_out": 8,
+  "size": 2.25,
+  "portal": true,
+  "span": [
+    0,
+    0,
+    1
+  ]
+}

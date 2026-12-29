@@ -1,0 +1,8 @@
+The nebula and star textures in this directory come from Team BetterX's BetterEnd.
+The sky renderer adapts BetterEndSkyRenderer's seeded celestial layers, horizon
+mapping, and texture atlas approach for NeoForge. The accompanying LICENSE
+contains BetterEnd's original MIT notice. The four textures are outside the
+separate list of CC BY-NC-SA assets in BetterEnd's LICENSE.ASSETS.
+
+Source snapshot https://github.com/Reijin2312/BetterEnd-New-Dawn
+Upstream https://github.com/quiqueck/BetterEnd

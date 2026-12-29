@@ -17,7 +17,7 @@ import software.bernie.geckolib.constant.DataTickets;
 import software.bernie.geckolib.loading.math.MolangQueries;
 
 /** The extracted, dedicated YSM body/polearm rig, with a GeckoLib controller. */
-public final class LindverGeoModel extends GeoModel<LindverEntity> {
+public class LindverGeoModel extends GeoModel<LindverEntity> {
     static {
         // GeckoLib 4.8.4's life_time uses GeoModel.animTime. The wing curves need the motion of this actor.
         MolangQueries.setActorVariable("query.lindver_flight_time", actor ->

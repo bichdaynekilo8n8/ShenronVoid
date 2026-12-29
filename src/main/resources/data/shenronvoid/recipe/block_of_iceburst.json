@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": {
+      "item": "shenronvoid:ice_burst_cluster"
+    }
+  },
+  "result": {
+    "id": "shenronvoid:block_of_iceburst",
+    "count": 1
+  }
+}

@@ -1,0 +1,77 @@
+[
+  {
+    "file": "animations/arm.animation.json",
+    "bytes": 230891,
+    "sha256": "6767c4f601e13fced8192212f8b14e83160d4af35a774c7f233890ae06e26ad1"
+  },
+  {
+    "file": "animations/carryon.animation.json",
+    "bytes": 2637,
+    "sha256": "163e0bf40d05132b554c58f85924604b17087bf9a5ed359719a98a5e2bbd41aa"
+  },
+  {
+    "file": "animations/extra.animation.json",
+    "bytes": 11765910,
+    "sha256": "0daffc5ec875fad57845e8f9ab8e6d024745fc753eff35ddfa6474bbc6c1cc58"
+  },
+  {
+    "file": "animations/main.animation.json",
+    "bytes": 31710943,
+    "sha256": "ffb5c5ecab655303657225b2effde2b30b3972d47163e953efcc84d6fdd7b06e"
+  },
+  {
+    "file": "animations/parcool.animation.json",
+    "bytes": 132742,
+    "sha256": "41694c051f9d36e7a2431bd9732f42680e1ac0ae2ffae641079b05f348dae18f"
+  },
+  {
+    "file": "animations/slashblade.animation.json",
+    "bytes": 2061531,
+    "sha256": "aa74685156c318dae44a87be2e121d7c7a20e8ce39c4fda90abf5895210e13e1"
+  },
+  {
+    "file": "animations/swem.animation.json",
+    "bytes": 39851,
+    "sha256": "34363af6c345d5c8427de40406d33ebbc1adf59300fdce92f3ebca9fb68ab904"
+  },
+  {
+    "file": "animations/tac.animation.json",
+    "bytes": 319837,
+    "sha256": "3aa00dc9712aff0822cbd416f898cf56de284a15a662afec9f0680c5669b9ab4"
+  },
+  {
+    "file": "animations/projectiles/arrow.animation.json",
+    "bytes": 1176,
+    "sha256": "9eef6fcbcba862c417a4fdc07f3c97bb0bc1eace8ffde458a6b6d75aad7369cf"
+  },
+  {
+    "file": "models/main.json",
+    "bytes": 672929,
+    "sha256": "fce1f125950f96f119136956977cd3b2ffdf3ee11f8c75a64253faa7a8842765"
+  },
+  {
+    "file": "models/arm.json",
+    "bytes": 22332,
+    "sha256": "8fd524d6fcfaffba69ffda90c7a5e76fa8e3dc3cf55d100a4079a65a8fe6183c"
+  },
+  {
+    "file": "models/arrow.json",
+    "bytes": 9999,
+    "sha256": "5ecc5c93c95c3023dc375ce74bb363b38014a7795d588ab9a1f3fec57d5757f7"
+  },
+  {
+    "file": "controller/controller_ender_dragon.json",
+    "bytes": 18867,
+    "sha256": "cf7a6e9561b3b62e06d04b18b2c8f324d0dc73ed5b585a60f44480ca62a28f49"
+  },
+  {
+    "file": "controller/projectiles/arrow.json",
+    "bytes": 559,
+    "sha256": "d82fd7498146c937549f534750c66b7d1086ecb8363c34f5d264c4898be4bd71"
+  },
+  {
+    "file": "ysm.json",
+    "bytes": 13917,
+    "sha256": "285b3044e828ef382fb4d5cb20d7a42ae675cf34530ca52fce3a9375b6cc9e32"
+  }
+]

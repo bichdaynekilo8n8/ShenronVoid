@@ -1,7 +1,7 @@
 package com.bich.shenron.entity;
 
 import com.bich.shenron.ShenronMod;
-import com.bich.shenron.combat.ShenronLifecycleVfxPacket;
+import net.minecraft.core.particles.ParticleTypes;
 import com.bich.shenron.registry.ModSounds;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -57,9 +57,28 @@ public final class ShenronDeathCinematic {
             cue(level,boss,ModSounds.SOVEREIGN_HEARTBEAT.get(),.5F*(1-tick/400F),.8F);
     }
 
-    /** Follow committed physical XP waves without adding more entities. */
-    public static void spawnRewardBurst(ServerLevel level, ShenronBossEntity boss, Vec3 origin, int wave) {
-        ShenronLifecycleVfxPacket.send(level, boss, ShenronLifecycleVfxPacket.Beat.REWARD, origin, wave);
+    /** Bright airborne showers accompany all fifty physical XP bursts. */
+    public static void spawnRewardBurst(ServerLevel level, Vec3 origin, int wave) {
+        double x = origin.x, y = origin.y, z = origin.z;
+        level.sendParticles(ParticleTypes.END_ROD, x, y, z,
+                wave == 0 ? 100 : 26,
+                2.0D, 1.6D, 2.0D, 0.18D);
+        level.sendParticles(ParticleTypes.FIREWORK, x, y, z,
+                wave == 0 ? 45 : 8,
+                1.2D, 1.0D, 1.2D, 0.17D);
+        // A small cloud of vanilla green/gold totem specks supplements the
+        // real XP orb renderer, at much lower network and entity cost.
+        level.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, x, y, z,
+                wave == 0 ? 36 : 6,
+                1.4D, 1.1D, 1.4D, 0.12D);
+        if (wave % 5 == 0) {
+            level.sendParticles(ParticleTypes.EXPLOSION, x, y, z,
+                    4, 1.1D, 1.1D, 1.1D, 0.05D);
+        }
+        if (wave == 0) {
+            level.sendParticles(ParticleTypes.FLASH, x, y, z,
+                    2, 0.0D, 0.0D, 0.0D, 0.0D);
+        }
     }
 
     public static float smooth(float tick, int from, int to) {

@@ -526,11 +526,7 @@ public final class LindverTacticalAI {
             body.setDeltaMovement(Vec3.ZERO);body.setZza(0);body.setXxa(0);body.fallDistance=0;
             if(air){body.getPersistentData().putLong(HOVER_UNTIL,level.getGameTime()+40);body.setNoGravity(true);}
             else{body.getPersistentData().remove(HOVER_UNTIL);body.refreshMovementOwnership();}
-            if (body.isPhaseFiveShadow()) {
-                Vec3 at = body.position();
-                SkillMomentPacket.instant(level, SkillMomentPacket.Kind.BOSS_ARRIVAL,
-                        body.getId(), at, at, body.getBbHeight());
-            } else level.sendParticles(ParticleTypes.PORTAL,x,arrivalY+1,z,18,.4,.8,.4,.09);
+            level.sendParticles(ParticleTypes.PORTAL,x,arrivalY+1,z,18,.4,.8,.4,.09);
             aimAt(body,target,0,false);return true;
         }
         return false;
@@ -582,8 +578,7 @@ public final class LindverTacticalAI {
                         ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
                 if (wall.getType() != HitResult.Type.MISS) continue;
 
-                Vec3 departure = boss.position();
-                if (showBlink && !boss.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.PORTAL, boss.getX(),
+                if (showBlink) level.sendParticles(ParticleTypes.PORTAL, boss.getX(),
                         boss.getY() + 1.0D, boss.getZ(),
                         attackBlink ? 20 : 16, 0.45D, 0.75D, 0.45D, 0.08D);
                 boss.getNavigation().stop();
@@ -592,14 +587,7 @@ public final class LindverTacticalAI {
                 boss.setZza(0.0F);
                 boss.setXxa(0.0F);
                 boss.fallDistance = 0.0F;
-                if (showBlink && boss.isPhaseFiveShadow() && boss.position().distanceToSqr(x, y, z) < .01) {
-                    Vec3 arrival = boss.position();
-                    SkillMomentPacket.instant(level, SkillMomentPacket.Kind.BOSS_DEPARTURE,
-                            boss.getId(), arrival, departure, boss.getBbHeight());
-                    SkillMomentPacket.instant(level, SkillMomentPacket.Kind.BOSS_ARRIVAL,
-                            boss.getId(), departure, arrival, boss.getBbHeight());
-                }
-                if (showBlink && !boss.isPhaseFiveShadow()) level.sendParticles(ParticleTypes.PORTAL, x, y + 1.0D, z,
+                if (showBlink) level.sendParticles(ParticleTypes.PORTAL, x, y + 1.0D, z,
                         attackBlink ? 26 : 18, 0.4D, 0.8D, 0.4D, 0.09D);
                 if (showBlink && attackBlink) {
                     level.playSound(null, x, y, z, SoundEvents.ENDERMAN_TELEPORT,

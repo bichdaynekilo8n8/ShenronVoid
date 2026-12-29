@@ -1,0 +1,9 @@
+{
+  "primitive": "orb",
+  "profile": "eternity",
+  "duration": 82,
+  "fade_in": 6,
+  "fade_out": 16,
+  "size": 0.78,
+  "portal": true
+}

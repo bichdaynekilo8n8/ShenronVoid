@@ -1,0 +1,721 @@
+[
+  {
+    "state": "idle",
+    "animation": "animation.lindver.idle",
+    "source": "animation.lindver.import.main.69646c65",
+    "sourceName": "main/idle",
+    "seconds": 3,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "walk",
+    "animation": "animation.lindver.walk",
+    "source": "animation.lindver.import.main.77616c6b",
+    "sourceName": "main/walk",
+    "seconds": 1,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "run",
+    "animation": "animation.lindver.run",
+    "source": "animation.lindver.import.main.72756e",
+    "sourceName": "main/run",
+    "seconds": 0.666700005531311,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "fly",
+    "animation": "animation.lindver.fly",
+    "source": "animation.lindver.import.main.666c79",
+    "sourceName": "main/fly",
+    "seconds": 1.3333299160003662,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "death",
+    "animation": "animation.lindver.death",
+    "source": "animation.lindver.import.main.6465617468",
+    "sourceName": "main/death",
+    "seconds": 1,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "spear_attack",
+    "animation": "animation.lindver.spear_attack",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f31",
+    "sourceName": "main/hold_sword_attack_1",
+    "seconds": 0.5,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "claw_1",
+    "animation": "animation.lindver.claw_1",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f31",
+    "sourceName": "main/hold_sword_attack_1",
+    "seconds": 0.5,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "claw_2",
+    "animation": "animation.lindver.claw_2",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f32",
+    "sourceName": "main/hold_sword_attack_2",
+    "seconds": 0.5,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "claw_3",
+    "animation": "animation.lindver.claw_3",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f33",
+    "sourceName": "main/hold_sword_attack_3",
+    "seconds": 0.5,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "claw_4",
+    "animation": "animation.lindver.claw_4",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f66616c6c5f61747461636b",
+    "sourceName": "main/hold_sword_fall_attack",
+    "seconds": 1.08,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "impale",
+    "animation": "animation.lindver.impale",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f33",
+    "sourceName": "main/hold_sword_attack_3",
+    "seconds": 3.9,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "power_buff",
+    "animation": "animation.lindver.power_buff",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f315f7265736574",
+    "sourceName": "main/hold_sword_attack_1_reset",
+    "seconds": 0.6,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "air_slash",
+    "animation": "animation.lindver.air_slash",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f32",
+    "sourceName": "main/hold_sword_attack_2",
+    "seconds": 0.55,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "dragon_charge",
+    "animation": "animation.lindver.dragon_charge",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f69646c65",
+    "sourceName": "main/hold_sword_idle",
+    "seconds": 2.5,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "dragon_release",
+    "animation": "animation.lindver.dragon_release",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f335f7265736574",
+    "sourceName": "main/hold_sword_attack_3_reset",
+    "seconds": 0.55,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "shadow_vanish",
+    "animation": "animation.lindver.shadow_vanish",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f69646c65",
+    "sourceName": "main/hold_sword_idle",
+    "seconds": 0.25,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "chain_dash_long",
+    "animation": "animation.lindver.chain_dash_long",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f31",
+    "sourceName": "main/hold_sword_attack_1",
+    "seconds": 0.6,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "chain_dash_cross",
+    "animation": "animation.lindver.chain_dash_cross",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f32",
+    "sourceName": "main/hold_sword_attack_2",
+    "seconds": 0.5,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "chain_dive",
+    "animation": "animation.lindver.chain_dive",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f66616c6c5f61747461636b",
+    "sourceName": "main/hold_sword_fall_attack",
+    "seconds": 0.6,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "storm_rise",
+    "animation": "animation.lindver.storm_rise",
+    "source": "animation.lindver.import.main.6a756d705f7570",
+    "sourceName": "main/jump_up",
+    "seconds": 1.2,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "storm_hover",
+    "animation": "animation.lindver.storm_hover",
+    "source": "animation.lindver.import.main.666c79",
+    "sourceName": "main/fly",
+    "seconds": 2,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "falling_charge",
+    "animation": "animation.lindver.falling_charge",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f69646c65",
+    "sourceName": "main/hold_sword_idle",
+    "seconds": 2,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "falling_release",
+    "animation": "animation.lindver.falling_release",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f335f7265736574",
+    "sourceName": "main/hold_sword_attack_3_reset",
+    "seconds": 0.5,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "dive_flight",
+    "animation": "animation.lindver.dive_flight",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f666c79",
+    "sourceName": "main/hold_sword_fly",
+    "seconds": 1.25,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "dive_strike",
+    "animation": "animation.lindver.dive_strike",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f66616c6c5f61747461636b",
+    "sourceName": "main/hold_sword_fall_attack",
+    "seconds": 0.35,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "dive_land",
+    "animation": "animation.lindver.dive_land",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f335f7265736574",
+    "sourceName": "main/hold_sword_attack_3_reset",
+    "seconds": 0.2,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "frenzy_one",
+    "animation": "animation.lindver.frenzy_one",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f31",
+    "sourceName": "main/hold_sword_attack_1",
+    "seconds": 0.6,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "frenzy_two",
+    "animation": "animation.lindver.frenzy_two",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f32",
+    "sourceName": "main/hold_sword_attack_2",
+    "seconds": 0.6,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "frenzy_three",
+    "animation": "animation.lindver.frenzy_three",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f33",
+    "sourceName": "main/hold_sword_attack_3",
+    "seconds": 0.55,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "frenzy_pounce",
+    "animation": "animation.lindver.frenzy_pounce",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f66616c6c5f61747461636b",
+    "sourceName": "main/hold_sword_fall_attack",
+    "seconds": 1.15,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "frenzy_land",
+    "animation": "animation.lindver.frenzy_land",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f335f7265736574",
+    "sourceName": "main/hold_sword_attack_3_reset",
+    "seconds": 0.35,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "trap_step",
+    "animation": "animation.lindver.trap_step",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f77616c6b",
+    "sourceName": "main/hold_sword_walk",
+    "seconds": 0.6,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "trap_decoy",
+    "animation": "animation.lindver.trap_decoy",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f69646c65",
+    "sourceName": "main/hold_sword_idle",
+    "seconds": 1.5,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "barrage_rise",
+    "animation": "animation.lindver.barrage_rise",
+    "source": "animation.lindver.import.main.6a756d705f7570",
+    "sourceName": "main/jump_up",
+    "seconds": 1,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "barrage_hover",
+    "animation": "animation.lindver.barrage_hover",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f69646c65",
+    "sourceName": "main/hold_sword_idle",
+    "seconds": 0.5,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "barrage_dive",
+    "animation": "animation.lindver.barrage_dive",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f66616c6c5f61747461636b",
+    "sourceName": "main/hold_sword_fall_attack",
+    "seconds": 1.2,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "barrage_land",
+    "animation": "animation.lindver.barrage_land",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f335f7265736574",
+    "sourceName": "main/hold_sword_attack_3_reset",
+    "seconds": 0.1,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "impale_rush",
+    "animation": "animation.lindver.impale_rush",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f31",
+    "sourceName": "main/hold_sword_attack_1",
+    "seconds": 0.4,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "impale_hold",
+    "animation": "animation.lindver.impale_hold",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f69646c65",
+    "sourceName": "main/hold_sword_idle",
+    "seconds": 1,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "impale_throw",
+    "animation": "animation.lindver.impale_throw",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f33",
+    "sourceName": "main/hold_sword_attack_3",
+    "seconds": 0.3,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "aerial_orbit",
+    "animation": "animation.lindver.aerial_orbit",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f666c79",
+    "sourceName": "main/hold_sword_fly",
+    "seconds": 1.6,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "aerial_dash",
+    "animation": "animation.lindver.aerial_dash",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f666c79",
+    "sourceName": "main/hold_sword_fly",
+    "seconds": 0.6,
+    "sourceStatus": "partial",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "aerial_shot",
+    "animation": "animation.lindver.aerial_shot",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f69646c65",
+    "sourceName": "main/hold_sword_idle",
+    "seconds": 0.4,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "aerial_land",
+    "animation": "animation.lindver.aerial_land",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f335f7265736574",
+    "sourceName": "main/hold_sword_attack_3_reset",
+    "seconds": 1.2,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "ultimate_charge",
+    "animation": "animation.lindver.ultimate_charge",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f61747461636b5f315f7265736574",
+    "sourceName": "main/hold_sword_attack_1_reset",
+    "seconds": 5,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "ultimate_fire",
+    "animation": "animation.lindver.ultimate_fire",
+    "source": "animation.lindver.import.main.686f6c645f73776f72645f69646c65",
+    "sourceName": "main/hold_sword_idle",
+    "seconds": 0.3,
+    "sourceStatus": "converted",
+    "visualVerification": false,
+    "limitations": [
+      "Contact timing and collision require client review",
+      "Root/head/tail excursions bounded; YSM events not executed"
+    ]
+  },
+  {
+    "state": "wing_parry",
+    "animation": "animation.lindver.wing_parry",
+    "source": null,
+    "seconds": 0.5,
+    "retained": true,
+    "visualVerification": false,
+    "limitations": [
+      "Existing synchronized/procedural pose retained; source replacement incomplete"
+    ]
+  },
+  {
+    "state": "wings_takeoff",
+    "animation": "animation.lindver.wings_takeoff",
+    "source": null,
+    "seconds": 0.35,
+    "retained": true,
+    "visualVerification": false,
+    "limitations": [
+      "Existing synchronized/procedural pose retained; source replacement incomplete"
+    ]
+  },
+  {
+    "state": "wings_climb",
+    "animation": "animation.lindver.wings_climb",
+    "source": null,
+    "seconds": 1.2,
+    "retained": true,
+    "visualVerification": false,
+    "limitations": [
+      "Existing synchronized/procedural pose retained; source replacement incomplete"
+    ]
+  },
+  {
+    "state": "wings_hover",
+    "animation": "animation.lindver.wings_hover",
+    "source": null,
+    "seconds": 1.2,
+    "retained": true,
+    "visualVerification": false,
+    "limitations": [
+      "Existing synchronized/procedural pose retained; source replacement incomplete"
+    ]
+  },
+  {
+    "state": "wings_cruise",
+    "animation": "animation.lindver.wings_cruise",
+    "source": null,
+    "seconds": 1.2,
+    "retained": true,
+    "visualVerification": false,
+    "limitations": [
+      "Existing synchronized/procedural pose retained; source replacement incomplete"
+    ]
+  },
+  {
+    "state": "wings_dive",
+    "animation": "animation.lindver.wings_dive",
+    "source": null,
+    "seconds": 1.2,
+    "retained": true,
+    "visualVerification": false,
+    "limitations": [
+      "Existing synchronized/procedural pose retained; source replacement incomplete"
+    ]
+  },
+  {
+    "state": "wings_brake",
+    "animation": "animation.lindver.wings_brake",
+    "source": null,
+    "seconds": 1.2,
+    "retained": true,
+    "visualVerification": false,
+    "limitations": [
+      "Existing synchronized/procedural pose retained; source replacement incomplete"
+    ]
+  },
+  {
+    "state": "wings_land",
+    "animation": "animation.lindver.wings_land",
+    "source": null,
+    "seconds": 0.3,
+    "retained": true,
+    "visualVerification": false,
+    "limitations": [
+      "Existing synchronized/procedural pose retained; source replacement incomplete"
+    ]
+  },
+  {
+    "state": "wings_glide",
+    "animation": "animation.lindver.wings_glide",
+    "source": null,
+    "seconds": 1.2,
+    "retained": true,
+    "visualVerification": false,
+    "limitations": [
+      "Existing synchronized/procedural pose retained; source replacement incomplete"
+    ]
+  },
+  {
+    "state": "phase4_farewell",
+    "animation": "animation.lindver.phase4_farewell",
+    "source": null,
+    "seconds": 3,
+    "retained": true,
+    "visualVerification": false,
+    "limitations": [
+      "Existing synchronized/procedural pose retained; source replacement incomplete"
+    ]
+  },
+  {
+    "state": "phase4_materialize",
+    "animation": "animation.lindver.phase4_materialize",
+    "source": null,
+    "seconds": 2,
+    "retained": true,
+    "visualVerification": false,
+    "limitations": [
+      "Existing synchronized/procedural pose retained; source replacement incomplete"
+    ]
+  }
+]

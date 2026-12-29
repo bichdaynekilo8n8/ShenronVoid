@@ -52,7 +52,7 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
         boolean tactical = ShenronTacticalRules.enabled(boss.getCombatPhase())||boss.usesPhase5Tactics();
 
         LivingEntity target = boss.getTarget();
-        if (boss.isAwakening() || boss.isUltimateCasting()
+        if (boss.isRestorationLocked() || boss.isAwakening() || boss.isUltimateCasting()
                 || boss.isSpecialSkillCasting()
                 || (tactical && ShenronStunHandler.isStunned(boss))
                 || !boss.isValidCombatTarget(target)) {
@@ -208,7 +208,7 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
 
     @Override
     public boolean canUse() {
-        if (boss.isAwakening() || boss.isUltimateCasting()
+        if (boss.isRestorationLocked() || boss.isAwakening() || boss.isUltimateCasting()
                 || boss.isSpecialSkillCasting()
                 || ShenronStunHandler.isStunned(boss)) {
             return false;
@@ -221,7 +221,7 @@ public class ShenronMeleeAttackGoal extends MeleeAttackGoal {
 
     @Override
     public boolean canContinueToUse() {
-        if (boss.isAwakening() || boss.isUltimateCasting()
+        if (boss.isRestorationLocked() || boss.isAwakening() || boss.isUltimateCasting()
                 || boss.isSpecialSkillCasting()
                 || ShenronStunHandler.isStunned(boss)) {
             return false;

@@ -49,6 +49,10 @@ public final class LindverHudPackets {
                     : boss.isFinalRage() ? boss.getFinalRageTicks()
                     : boss.hasCinematicPose() ? boss.getCinematicElapsed()
                     : boss.isUltimateCasting() ? Math.max(0, castAge) : 0;
+            if (boss.isRestoring() && (flags & (CINEMATIC | FINAL | DEATH)) == 0) {
+                flags |= LOCKED;
+                clock = restorationClock(boss.restorationRemaining(), boss.restorationCount());
+            }
             float hp = dying ? 0 : boss.getDisplayedBossHealth() / boss.getMaxHealth();
             float armor = dying ? 0 : boss.getShieldRatio();
             long now = boss.level().getGameTime();

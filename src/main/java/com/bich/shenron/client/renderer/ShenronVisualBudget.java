@@ -1,19 +1,71 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.world.altar.CovenantClientConfig;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+
 /** Side-effect-free visual budgets: never used by combat, damage, or AI. */
 public final class ShenronVisualBudget {
+    private record Limits(int particles, int live, int decoration, int body, int cues, int halos, int films) {}
+    private static final Limits LOW = new Limits(6, 128, 0, 192, 256, 6, 1);
+    private static final Limits BALANCED = new Limits(16, 320, 100, 384, 448, 16, 2);
+    private static final Limits HIGH = new Limits(24, 416, 140, 416, 480, 28, 3);
+    private static final Limits CINEMATIC = new Limits(32, 512, 180, 448, 512, 48, 4);
+    private static ClientLevel level;
+    private static long tick;
+    private static int particles, reserved;
+
     private ShenronVisualBudget() { }
 
-    static int skillLimit(PhotonSkillVfx.Priority priority) {
+    static int skillLimit(SkillMeshes.Priority priority) {
+        var limits = limits();
         return switch (priority) {
-            case DECORATION -> 100;
-            case BODY -> 384;
-            case CUE -> 448;
+            case DECORATION -> limits.decoration;
+            case BODY -> limits.body;
+            case CUE -> limits.cues;
         };
     }
 
-    static boolean visible(PhotonSkillVfx.Priority priority, boolean reduced, double distance, double reach) {
-        if (priority == PhotonSkillVfx.Priority.DECORATION) return !reduced && distance <= 48 + reach;
+    private static Limits limits() {
+        if (CovenantClientConfig.REDUCED.get()) return LOW;
+        return switch (SharedVfxPreview.quality()) {
+            case LOW -> LOW;
+            case BALANCED -> BALANCED;
+            case HIGH -> HIGH;
+            case CINEMATIC -> CINEMATIC;
+        };
+    }
+
+    static int liveParticles() { return limits().live; }
+    static int haloLimit() { return limits().halos; }
+    static int filmLimit() { return limits().films; }
+
+    static int reserveParticles(ClientLevel world, int desired, boolean cue) {
+        if (world != level || tick != world.getGameTime()) {
+            level = world;
+            tick = world.getGameTime();
+            int vanilla = Minecraft.getInstance().options.particles().get().getId();
+            int cap = switch (vanilla) {
+                case 0 -> limits().particles;
+                case 1 -> Math.min(6, limits().particles);
+                default -> 0;
+            };
+            particles = (int) Math.round(cap * CovenantClientConfig.PARTICLE_DENSITY.get());
+            reserved = (particles + 3) / 4;
+        }
+        int granted = Math.clamp(desired, 0, cue ? particles : Math.max(0, particles - reserved));
+        particles -= granted;
+        if (cue) reserved = Math.max(0, reserved - granted);
+        return granted;
+    }
+
+    static void clear() {
+        level = null;
+        particles = reserved = 0;
+    }
+
+    static boolean visible(SkillMeshes.Priority priority, boolean reduced, double distance, double reach) {
+        if (priority == SkillMeshes.Priority.DECORATION) return !reduced && distance <= 48 + reach;
         return distance <= 116 + reach;
     }
 

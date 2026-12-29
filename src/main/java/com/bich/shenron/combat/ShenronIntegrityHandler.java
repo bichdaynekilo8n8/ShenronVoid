@@ -43,7 +43,8 @@ public final class ShenronIntegrityHandler {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onInvulnerabilityCheck(EntityInvulnerabilityCheckEvent event) {
         if (event.getEntity() instanceof ShenronBossEntity boss
-                && (boss.punishmentActive() || boss.isFinalRage() || boss.isPhase4()
+                && (boss.punishmentActive() || boss.isFinalRage()
+                || (boss.isRestoring() && !event.getSource().is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL)) || boss.isPhase4()
                 || (boss.isAwakening() && !event.getSource().is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL))
                 || boss.isDeathCharging() || boss.isDeathLanding() || boss.isDeathCinematic()
                 || boss.isPhase5Mirror() || boss.isAnnihilationCharging()

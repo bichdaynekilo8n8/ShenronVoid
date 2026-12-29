@@ -74,6 +74,7 @@ public final class LindverShadeEntity extends Entity implements GeoEntity, com.b
         LindverShadeEntity visual = ModEntities.LINDVER_SHADE.get().create(level);
         if (visual == null) return null;
         visual.caster = owner;
+        visual.entityData.set(SHENRON_VISUALS, owner.usesShenronCombatVisuals());
         visual.start = from;
         visual.impact = impact;
         visual.finish = to;
@@ -97,6 +98,7 @@ public final class LindverShadeEntity extends Entity implements GeoEntity, com.b
         LindverShadeEntity visual = ModEntities.LINDVER_SHADE.get().create(level);
         if (visual == null) return null;
         visual.caster = owner;
+        visual.entityData.set(SHENRON_VISUALS, owner.usesShenronCombatVisuals());
         visual.start = at;
         visual.finish = at;
         visual.lifetime = LindverShadowTrapSystem.TRAP_DURATION_TICKS;
@@ -110,6 +112,11 @@ public final class LindverShadeEntity extends Entity implements GeoEntity, com.b
         visual.setYRot(owner.getYRot());
         return level.addFreshEntity(AltarEncounter.inherit(owner, visual)) ? visual : null;
     }
+
+    private static final EntityDataAccessor<Boolean> SHENRON_VISUALS = SynchedEntityData.defineId(
+            LindverShadeEntity.class, EntityDataSerializers.BOOLEAN);
+
+    public boolean usesShenronCombatVisuals() { return entityData.get(SHENRON_VISUALS); }
 
     private static boolean finite(Vec3 pos) {
         return Double.isFinite(pos.x) && Double.isFinite(pos.y) && Double.isFinite(pos.z);
@@ -130,6 +137,7 @@ public final class LindverShadeEntity extends Entity implements GeoEntity, com.b
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(DATA_TEMPORAL_OFFSET,0L);
+        builder.define(SHENRON_VISUALS, false);
         builder.define(SHADOW, true);
         builder.define(PLAYBACK_SPEED, 1.0F);
         builder.define(TRAP, false);

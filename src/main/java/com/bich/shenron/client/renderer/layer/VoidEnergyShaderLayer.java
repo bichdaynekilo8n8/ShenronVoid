@@ -21,7 +21,6 @@ public final class VoidEnergyShaderLayer
 
     private static final int FRAME_COUNT = 24;
     private static final float CRACK_THRESHOLD = 0.30F;
-    private static final int FULL_BRIGHT = 0xF000F0;
 
     private static final ResourceLocation[] SHIELD_GLOW =
             createFrames("shield");
@@ -100,9 +99,9 @@ public final class VoidEnergyShaderLayer
         float gain = cracked ? .54F + phase * .15F : .36F + phase * .10F;
         if (boss.isPhase3Awakening())
             gain = com.bich.shenron.combat.AbyssalAwakeningRules.glow(time, gain, false);
-        var type = RenderType.entityTranslucentEmissive(texture, false);
+        var type = CinematicMaterials.glow(texture);
         getRenderer().reRender(bakedModel, poseStack, bufferSource, boss, type, bufferSource.getBuffer(type),
-                partialTick, FULL_BRIGHT, packedOverlay,
+                partialTick, CinematicMaterials.emissiveLight(), packedOverlay,
                 (Math.round(255 * gain * (float)CinematicMaterials.emission()) << 24) | 0xbcc3d6);
     }
 
@@ -119,10 +118,10 @@ public final class VoidEnergyShaderLayer
                 boolean children=bone.isHidingChildren();bone.setHidden(true);bone.setChildrenHidden(children);
             }
             float flow = com.bich.shenron.combat.SilverAwakeningRules.glow(t, .43F);
-            silverPass(model, stack, buffers, boss, RenderType.entityTranslucentEmissive(SHIELD_GLOW[frame], false),
+            silverPass(model, stack, buffers, boss, CinematicMaterials.glow(SHIELD_GLOW[frame]),
                     partial, overlay, flow);
             // One UV-bound fissure pass, using the existing cracked atlas's transparent glowmask.
-            silverPass(model,stack,buffers,boss,RenderType.entityTranslucentEmissive(CRACK_GLOW[frame], false),partial,overlay,
+            silverPass(model,stack,buffers,boss,CinematicMaterials.glow(CRACK_GLOW[frame]),partial,overlay,
                     com.bich.shenron.combat.SilverAwakeningRules.crack(t));
         }finally{
             visibility.forEach((bone,flags)->{bone.setHidden(flags[0]);bone.setChildrenHidden(flags[1]);});
@@ -131,7 +130,7 @@ public final class VoidEnergyShaderLayer
     private void silverPass(BakedGeoModel model,PoseStack stack,MultiBufferSource buffers,ShenronBossEntity boss,
                             RenderType type,float partial,int overlay,float alpha){
         if(alpha<=0)return;
-        getRenderer().reRender(model,stack,buffers,boss,type,buffers.getBuffer(type),partial,FULL_BRIGHT,overlay,
+        getRenderer().reRender(model,stack,buffers,boss,type,buffers.getBuffer(type),partial,CinematicMaterials.emissiveLight(),overlay,
                 (Math.round(255*alpha*(float)CinematicMaterials.emission())<<24)|com.bich.shenron.combat.SilverAwakeningRules.SILVER);
     }
 }

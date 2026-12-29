@@ -1,0 +1,7 @@
+{
+  "targets": ["domain_shift"],
+  "passes": [
+    {"name":"shenronvoid:eternal_void", "intarget":"minecraft:main", "outtarget":"domain_shift"},
+    {"name":"blit", "intarget":"domain_shift", "outtarget":"minecraft:main"}
+  ]
+}
