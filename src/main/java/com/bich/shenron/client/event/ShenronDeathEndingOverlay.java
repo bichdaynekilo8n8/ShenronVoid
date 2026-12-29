@@ -156,26 +156,18 @@ public final class ShenronDeathEndingOverlay {
                         * (1 - smooth(ticks, SILENCE - 23, SILENCE - 6)));
                 if (alpha > 4) {
                     GuiGraphics graphics = event.getGuiGraphics();
-                    int width = Math.max(1, Math.min(380, graphics.guiWidth() - 24));
-                    var lines = new java.util.ArrayList<net.minecraft.util.FormattedCharSequence>();
-                    for (Component verse : FAREWELL_LINES) lines.addAll(minecraft.font.split(verse, width));
-                    int step = minecraft.font.lineHeight + 4;
-                    int y = Math.max(6, Math.min(graphics.guiHeight() * 3 / 4,
-                            graphics.guiHeight() - lines.size() * step - 10));
-                    int center = graphics.guiWidth() / 2;
-                    for (var line : lines) {
-                        if (y + step >= graphics.guiHeight()) break;
-                        int textWidth = minecraft.font.width(line);
-                        graphics.fill(center - textWidth / 2 - 5, y - 2, center + (textWidth + 1) / 2 + 5,
-                                y + minecraft.font.lineHeight + 1, alpha * 3 / 5 << 24 | 0x080410);
-                        graphics.drawCenteredString(minecraft.font, line, center, y, alpha << 24 | 0xE8E6FF);
-                        y += step;
+                    int y = graphics.guiHeight() * 3 / 4;
+                    int width = Math.min(380, graphics.guiWidth() - 24);
+                    for (Component verse : FAREWELL_LINES) {
+                        for (var line : minecraft.font.split(verse, width)) {
+                            graphics.drawCenteredString(minecraft.font, line, graphics.guiWidth() / 2, y,
+                                    alpha << 24 | 0xE8E6FF);
+                            y += minecraft.font.lineHeight + 4;
+                        }
                     }
                 }
                 return;
             }
-
-            if (com.bich.shenron.client.renderer.CinematicMaterials.reduced()) return;
             // The dragon rays finish at death tick 400. Add a quick white
             // flash for nearby players, without using an input-capturing Screen.
             ShenronBossEntity boss = minecraft.level.getEntitiesOfClass(

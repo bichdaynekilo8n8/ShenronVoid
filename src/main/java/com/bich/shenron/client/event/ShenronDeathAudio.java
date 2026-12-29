@@ -11,6 +11,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.AABB;
@@ -39,10 +40,10 @@ public final class ShenronDeathAudio {
             new Cue(23, ModSounds.SOVEREIGN_HEARTBEAT, .66F, .74F),
             new Cue(55, ModSounds.SOVEREIGN_HEARTBEAT, .48F, .67F),
             new Cue(91, ModSounds.SOVEREIGN_HEARTBEAT, .35F, .66F),
-            new Cue(132, ModSounds.SOVEREIGN_CHARGE, .23F, .64F),
+            new Cue(132, () -> SoundEvents.LIGHTNING_BOLT_THUNDER, .16F, .62F),
             new Cue(190, ModSounds.SOVEREIGN_ARMOR_LOCK, .34F, .74F),
             new Cue(235, ModSounds.SOVEREIGN_CHARGE, .38F, .72F),
-            new Cue(SWORD_BREAK, ModSounds.SOVEREIGN_FRACTURE, .65F, .82F),
+            new Cue(291, ModSounds.SOVEREIGN_RELEASE, .32F, .83F),
             new Cue(318, ModSounds.SOVEREIGN_REBIRTH, .36F, .72F),
             new Cue(471, ModSounds.SOVEREIGN_HEARTBEAT, .53F, .81F),
             new Cue(518, ModSounds.SOVEREIGN_FRACTURE, .38F, .77F),

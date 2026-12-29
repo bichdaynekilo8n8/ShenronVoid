@@ -4,12 +4,12 @@ import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.ShenronSummoningCageEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.world.UnknownRealm;
-import com.bich.shenron.registry.ModSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
@@ -143,7 +143,8 @@ public final class AltarCovenant {
         }
         // Acquire the normal encounter ticket before dropping the ritual ticket.
         data.covenant(null);
-        level.playSound(null, CORE, ModSounds.SOVEREIGN_RELEASE.get(), SoundSource.HOSTILE, 1.45F, .86F);
+        level.playSound(null, CORE, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.HOSTILE, 3.4F, .73F);
+        level.playSound(null, CORE, SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.HOSTILE, 1.6F, .82F);
         boss.releaseCovenant(focus);
         AltarSigil.cinematicFinished(level, ritual.id, true);
         return false;
@@ -262,20 +263,20 @@ public final class AltarCovenant {
             for (int i = 0; i < pillars.size(); i++) {
                 if (age != CovenantPillars.ignitionTick(i, pillars.size())) continue;
                 var tip = pillars.get(i).tip();
-                level.playSound(null, tip.x, tip.y, tip.z, ModSounds.SOVEREIGN_HEARTBEAT.get(), SoundSource.HOSTILE,
+                level.playSound(null, tip.x, tip.y, tip.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE,
                         5F, .55F + (i % 8) * .07F);
             }
         }
         switch (age) {
-            case CovenantTimeline.SKY -> level.playSound(null, CORE, ModSounds.SOVEREIGN_CHARGE.get(), SoundSource.HOSTILE, 2F, .44F);
-            case CovenantTimeline.RIFT -> level.playSound(null, CORE, ModSounds.SOVEREIGN_FRACTURE.get(), SoundSource.HOSTILE, 2F, .59F);
+            case CovenantTimeline.SKY -> level.playSound(null, CORE, SoundEvents.PORTAL_AMBIENT, SoundSource.HOSTILE, 2F, .44F);
+            case CovenantTimeline.RIFT -> level.playSound(null, CORE, SoundEvents.WARDEN_SONIC_CHARGE, SoundSource.HOSTILE, 2F, .59F);
             case CovenantTimeline.SWORD_IMPACT -> {
-                level.playSound(null, CORE, ModSounds.SOVEREIGN_RELEASE.get(), SoundSource.HOSTILE, 1.8F, .78F);
-                level.playSound(null, CORE, ModSounds.SOVEREIGN_ARMOR_LOCK.get(), SoundSource.HOSTILE, .74F, .82F);
+                level.playSound(null, CORE, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.HOSTILE, 2.7F, .51F);
+                level.playSound(null, CORE, SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.HOSTILE, 1.4F, .68F);
             }
-            case CovenantTimeline.EMERGE -> level.playSound(null, CORE, ModSounds.SOVEREIGN_REBIRTH.get(), SoundSource.HOSTILE, 1.9F, .66F);
-            case CovenantTimeline.LAND -> level.playSound(null, CORE, ModSounds.SOVEREIGN_ARMOR_LOCK.get(), SoundSource.HOSTILE, 1.8F, .54F);
-            case CovenantTimeline.GRIP -> level.playSound(null, CORE, ModSounds.SOVEREIGN_HEARTBEAT.get(), SoundSource.HOSTILE, 1.4F, .66F);
+            case CovenantTimeline.EMERGE -> level.playSound(null, CORE, SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 1.9F, .66F);
+            case CovenantTimeline.LAND -> level.playSound(null, CORE, SoundEvents.ANVIL_LAND, SoundSource.HOSTILE, 1.8F, .54F);
+            case CovenantTimeline.GRIP + 3 -> level.playSound(null, CORE, SoundEvents.TRIDENT_RETURN, SoundSource.HOSTILE, 1.4F, .66F);
             default -> { }
         }
     }

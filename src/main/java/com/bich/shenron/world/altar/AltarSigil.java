@@ -4,13 +4,13 @@ import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.ShenronSummoningCageEntity;
 import com.bich.shenron.registry.ModItems;
 import com.bich.shenron.world.UnknownRealm;
-import com.bich.shenron.registry.ModSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -164,12 +164,12 @@ public final class AltarSigil {
             }
             data.sigil(new Socket(UUID.randomUUID(), player.getUUID(), stack.split(1),
                     StoredStage.INSERTED, level.getGameTime(), null, 0));
-            sound(level, ModSounds.SOVEREIGN_ARMOR_LOCK.get(), .83F);
+            sound(level, SoundEvents.AMETHYST_BLOCK_PLACE, .83F);
             player.displayClientMessage(Component.translatable("message.shenronvoid.covenant.inserted"), true);
         } else if (socket != null && !player.isShiftKeyDown() && AltarCovenant.canChannel(player)) {
             if (give(player, socket.stack)) {
                 data.sigil(null);
-                sound(level, ModSounds.SOVEREIGN_HEARTBEAT.get(), 1.15F);
+                sound(level, SoundEvents.TRIDENT_RETURN, 1.15F);
             } else player.displayClientMessage(Component.translatable("message.shenronvoid.covenant.inventory_full"), true);
         } else if (socket == null) {
             player.displayClientMessage(Component.translatable("message.shenronvoid.covenant.hint"), true);
@@ -207,7 +207,7 @@ public final class AltarSigil {
             boolean first = lease.started < 0;
             lease.hold(now);
             if (first) {
-                sound(level, ModSounds.SOVEREIGN_CHARGE.get(), .65F);
+                sound(level, SoundEvents.BEACON_POWER_SELECT, .65F);
                 publish(level, runtime, snapshot(level, data, runtime));
             }
         }
@@ -234,7 +234,7 @@ public final class AltarSigil {
                 socket = new Socket(socket.id, socket.depositor, socket.stack, StoredStage.SHATTERING,
                         now, lease.player, player.getYRot());
                 data.sigil(socket);
-                sound(level, ModSounds.SOVEREIGN_FRACTURE.get(), .61F);
+                sound(level, SoundEvents.AMETHYST_BLOCK_BREAK, .61F);
                 publish(level, runtime, snapshot(level, data, runtime));
             }
         }
@@ -242,7 +242,7 @@ public final class AltarSigil {
             var result = AltarCovenant.begin(level, socket.activator, socket.yaw, socket.id);
             if (result == AltarCovenant.Result.STARTED) {
                 data.sigil(socket.at(StoredStage.SUMMONING, now));
-                sound(level, ModSounds.SOVEREIGN_REBIRTH.get(), .63F);
+                sound(level, SoundEvents.RESPAWN_ANCHOR_CHARGE, .63F);
             } else {
                 refund(level, data, socket);
             }
@@ -351,7 +351,7 @@ public final class AltarSigil {
 
     private static void stop(ServerLevel level, ShatteredAltarData data, Runtime runtime) {
         runtime.channel = null;
-        sound(level, ModSounds.SOVEREIGN_HEARTBEAT.get(), .85F);
+        sound(level, SoundEvents.BEACON_DEACTIVATE, .85F);
         publish(level, runtime, snapshot(level, data, runtime));
     }
 

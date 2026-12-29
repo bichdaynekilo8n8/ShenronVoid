@@ -6,13 +6,14 @@ import com.bich.shenron.world.UnknownRealm;
 import com.bich.shenron.world.altar.AltarEncounter;
 import com.bich.shenron.world.altar.AltarSigil;
 import com.bich.shenron.world.altar.AltarSigilPacket;
+import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.bich.shenron.world.altar.CovenantPacket;
-import com.bich.shenron.registry.ModSounds;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -26,6 +27,11 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.joml.Vector3f;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -38,14 +44,22 @@ public final class AltarSigilResonance {
     private static final double SWITCH_MARGIN = .20;
     private static final Map<ItemStack, Motion> HELD = new IdentityHashMap<>();
     private static final Map<Player, Hands> PLAYERS = new IdentityHashMap<>();
+    private static final Matrix4f INVERSE_PROJECTION = new Matrix4f();
+    private static final Vector3f PROJECTED_CORE = new Vector3f();
     private static ClientLevel level;
-    private static long tick;
+    private static long tick, frame;
     private static Motion focus;
+    private static Vec3 lastOrigin;
     private static double previousStrength, strength, previousFlow, flow, previousPulse, flash;
     private static SimpleSoundInstance sound;
     private static long nextChime;
 
     private AltarSigilResonance() {}
+
+    @SubscribeEvent
+    public static void frame(RenderFrameEvent.Pre event) {
+        frame++;
+    }
 
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
@@ -107,6 +121,7 @@ public final class AltarSigilResonance {
         flow += 1 + strength * 2;
         previousPulse = flash;
         if (focus != null) flash = pulse(focus.time);
+        if (strength == 0 && previousStrength == 0) lastOrigin = null;
         audio(mc, local);
     }
 
@@ -123,7 +138,10 @@ public final class AltarSigilResonance {
             HELD.put(stack, motion);
         }
         motion.stack = stack;
-        motion.hand = hand;
+        if (motion.hand != hand) {
+            motion.hand = hand;
+            motion.sampleFrame = -2;
+        }
         motion.seen = tick;
         motion.distance = distance;
         motion.previousStrength = motion.strength;
@@ -148,10 +166,19 @@ public final class AltarSigilResonance {
         return scene.available() && scene.stage() == AltarSigilPacket.Stage.DORMANT && CovenantPacket.scene(current) == null;
     }
 
+    public static boolean reduced() {
+        return CovenantClientConfig.REDUCED.get() || Minecraft.getInstance().options.particles().get().getId() != 0;
+    }
+
     public static double strength(float partial) { return Mth.lerp(partial, previousStrength, strength); }
     public static double flow(float partial) { return Mth.lerp(partial, previousFlow, flow); }
     public static double flash(float partial) { return Mth.lerp(partial, previousPulse, flash); }
     public static double pulse(double time) { return .5 + .5 * Math.sin(time * .19); }
+
+    public static Vec3 origin(RenderLevelStageEvent event, float partial) {
+        if (focus == null) return lastOrigin;
+        return lastOrigin = focus.origin(event, partial);
+    }
 
     private static boolean eligible(Player owner) { return owner.isAlive() && !owner.isSpectator(); }
 
@@ -170,7 +197,7 @@ public final class AltarSigilResonance {
         if (tick < nextChime || sound != null && mc.getSoundManager().isActive(sound)) return;
         boolean onset = sound == null;
         double energy = local.strength;
-        sound = new SimpleSoundInstance(ModSounds.SOVEREIGN_HEARTBEAT.get().getLocation(), SoundSource.BLOCKS,
+        sound = new SimpleSoundInstance(SoundEvents.AMETHYST_BLOCK_CHIME.getLocation(), SoundSource.BLOCKS,
                 (float) (onset ? .15 + energy * .17 : .05 + energy * .27), (float) (.84 + energy * .46),
                 SoundInstance.createUnseededRandom(), false, 0, SoundInstance.Attenuation.NONE, 0, 0, 0, true);
         mc.getSoundManager().play(sound);
@@ -186,6 +213,7 @@ public final class AltarSigilResonance {
         HELD.clear();
         PLAYERS.clear();
         focus = null;
+        lastOrigin = null;
         previousStrength = strength = previousFlow = flow = previousPulse = flash = 0;
         stopAudio(mc);
         nextChime = 0;
@@ -200,8 +228,10 @@ public final class AltarSigilResonance {
         private final Player owner;
         private ItemStack stack;
         private InteractionHand hand;
-        private long seen;
+        private long seen, sampleFrame = -2;
         private double distance, previousStrength, strength, previousTime, time;
+        private boolean firstPerson;
+        private Vec3 sample = Vec3.ZERO;
 
         private Motion(Player owner, InteractionHand hand, double time) {
             this.owner = owner;
@@ -211,6 +241,7 @@ public final class AltarSigilResonance {
 
         public double strength(float partial) { return Mth.lerp(partial, previousStrength, strength); }
         public double time(float partial) { return Mth.lerp(partial, previousTime, time); }
+        public long seed() { return owner.getUUID().getLeastSignificantBits() ^ hand.ordinal(); }
 
         private HumanoidArm arm() {
             return hand == InteractionHand.MAIN_HAND ? owner.getMainArm() : owner.getMainArm().getOpposite();
@@ -226,6 +257,41 @@ public final class AltarSigilResonance {
                 default -> false;
             };
         }
+
+        public void capture(ItemDisplayContext context, Matrix4fc pose) {
+            if (focus != this) return;
+            firstPerson = context.firstPerson();
+            sampleFrame = frame;
+            pose.transformPosition(0, 0, 0, PROJECTED_CORE);
+            if (firstPerson) {
+                RenderSystem.getModelViewMatrix().transformPosition(PROJECTED_CORE);
+                RenderSystem.getProjectionMatrix().transformProject(PROJECTED_CORE);
+            }
+            sample = new Vec3(PROJECTED_CORE);
+        }
+
+        private Vec3 origin(RenderLevelStageEvent event, float partial) {
+            var camera = event.getCamera();
+            boolean localView = !camera.isDetached() && camera.getEntity() == owner;
+            if (localView && firstPerson && sampleFrame == frame - 1) {
+                INVERSE_PROJECTION.set(event.getProjectionMatrix()).invert().transformProject(
+                        (float) sample.x, (float) sample.y, (float) sample.z, PROJECTED_CORE);
+                camera.rotation().transform(PROJECTED_CORE);
+                return camera.getPosition().add(new Vec3(PROJECTED_CORE));
+            }
+            if (!localView && !firstPerson && sampleFrame == frame) return camera.getPosition().add(sample);
+            // Culled hands have no render matrix. Estimate from the current arm, body pose and swing.
+            double side = arm() == HumanoidArm.RIGHT ? 1 : -1;
+            double swing = owner.swingingArm == hand ? Math.sin(Math.PI * Math.sqrt(owner.getAttackAnim(partial))) : 0;
+            if (localView) {
+                PROJECTED_CORE.set((float) (.48 * side * (1 - .45 * swing)), (float) (-.43 + .16 * swing), -.78F);
+                camera.rotation().transform(PROJECTED_CORE);
+                return camera.getPosition().add(new Vec3(PROJECTED_CORE));
+            }
+            float yaw = Mth.rotLerp(partial, owner.yBodyRotO, owner.yBodyRot) * Mth.DEG_TO_RAD;
+            Vec3 offset = new Vec3(-side * .34, (owner.isCrouching() ? .76 : .98) + swing * .28,
+                    (owner.isCrouching() ? .22 : .10) + swing * .22).yRot(-yaw);
+            return owner.getPosition(partial).add(offset);
+        }
     }
 }
-

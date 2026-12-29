@@ -7267,7 +7267,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             if (covenant) this.entityData.set(DATA_DEATH_EXPERIENCE_PAID, this.deathRewardExperienceGranted);
         }
         this.deathRewardWavesEmitted++;
-        ShenronDeathCinematic.spawnRewardBurst(level, covenant ? deathXpSocket :
+        if (!covenant) ShenronDeathCinematic.spawnRewardBurst(level,
                 new Vec3(this.deathCinematicStartX, vanishY, this.deathCinematicStartZ), wave);
     }
 

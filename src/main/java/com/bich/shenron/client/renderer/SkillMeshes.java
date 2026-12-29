@@ -44,45 +44,9 @@ public final class SkillMeshes {
         ULTIMATE_SIGIL("flat"), ULTIMATE_CRATER("flat"),
         VORTEX_FRAGMENTS("facets"), WARDEN_SONIC("column"), WARDEN_CLAW("arc"),
         DARK_METEOR_SHARD("rock"), DARK_METEOR_SEAL("flat"), DARK_METEOR_FAULT("flat"),
-        RAGE_MANTLE("veil"), RAGE_EMBERS("facets"), RAGE_CORE("orb"), DEATH_CORE("orb"), DEATH_SHARDS("facets"),
-        DEATH_REWARD("spire"), DEATH_COLUMN("column"), AWAKENING_SHOCK("flat"),
+        RAGE_MANTLE("veil"), RAGE_EMBERS("facets"), RAGE_CORE("orb"), AWAKENING_SHOCK("flat"),
         SUMMON_SEAL("flat"), SUMMON_MOTES("facets"),
-        SUMMON_ENGRAVING("plane", "engraving", false),
-        SUMMON_RUNES("plane", "runes", false),
-        SUMMON_VEINS("plane", "veins", false),
-        SUMMON_CROWN("plane", "crown", false),
-        SUMMON_CLOUD("canopy", "cloud", false),
-        SUMMON_SHOCK("pressure", "shock", false),
-        SUMMON_FLARE("plane", "plasma", false),
-        SUMMON_PORTAL_0("rift_0", "portal", false),
-        SUMMON_RIM_0("rift_0", "rim", false),
-        SUMMON_PORTAL_1("rift_1", "portal", false),
-        SUMMON_RIM_1("rift_1", "rim", false),
-        SUMMON_PORTAL_2("rift_2", "portal", false),
-        SUMMON_RIM_2("rift_2", "rim", false),
-        SUMMON_PORTAL_3("rift_3", "portal", false),
-        SUMMON_RIM_3("rift_3", "rim", false),
-        DEPARTURE_SEAL("plane", "seal", true),
-        DEPARTURE_SCRIPT("plane", "script", true),
-        DEPARTURE_FRACTURE("plane", "fracture", true),
-        DEPARTURE_CLOUD("canopy", "cloud", true),
-        DEPARTURE_SHOCK("pressure", "shock", true),
-        DEPARTURE_RIBBON("spiral", "ribbon", true),
-        DEPARTURE_WHITE_CORE("shaft", "white_core", true),
-        DEPARTURE_PORTAL_0("rift_0", "portal", true),
-        DEPARTURE_RIM_0("rift_0", "rim", true),
-        DEPARTURE_COLUMN_0("shaft_0", "column", true),
-        DEPARTURE_PORTAL_1("rift_1", "portal", true),
-        DEPARTURE_RIM_1("rift_1", "rim", true),
-        DEPARTURE_COLUMN_1("shaft_1", "column", true),
-        DEPARTURE_PORTAL_2("rift_2", "portal", true),
-        DEPARTURE_RIM_2("rift_2", "rim", true),
-        DEPARTURE_COLUMN_2("shaft_2", "column", true),
-        DEPARTURE_PORTAL_3("rift_3", "portal", true),
-        DEPARTURE_RIM_3("rift_3", "rim", true),
-        DEPARTURE_COLUMN_3("shaft_3", "column", true),
-        COVENANT_EYE("orb", "cinematic/summon/mote", null),
-        DEPARTURE_CORE("orb", "cinematic/death/plasma", null),
+        SUMMON_RUNES("plane", "cinematic/summon/runes", "models/vfx/cinematic/summon/plane.obj"),
         RELIC_ABYSS_CORE("core", "relic/abyss_core", "models/vfx/relic/abyss_core.obj"),
         RELIC_ABYSS_FLOW("flow", "relic/abyss_flow", "models/vfx/relic/abyss_flow.obj"),
         RELIC_ABYSS_BURST("flat", "relic/abyss_burst", null),
@@ -134,11 +98,6 @@ public final class SkillMeshes {
         final String model;
         private final String customTexture, customMesh;
         Asset(String model) { this(model, null, null); }
-        // The OBJ carries the UVs for each rift/column frame. Keep the same sampled cell on the buffered path.
-        Asset(String mesh, String texture, boolean death) {
-            this(mesh, (death ? "cinematic/death/" : "cinematic/summon/") + texture,
-                    (death ? "models/vfx/cinematic/death/" : "models/vfx/cinematic/summon/") + mesh + ".obj");
-        }
         Asset(String model, String customTexture, String customMesh) {
             this.model = model;
             this.customTexture = customTexture;
@@ -249,7 +208,7 @@ public final class SkillMeshes {
             case GATEWAY_CORE_ETERNITY, GATEWAY_CORE_CONVERGENCE, GATEWAY_BOLT_0, GATEWAY_BOLT_1, GATEWAY_BOLT_2 -> 0xA72FFF;
             case BEAM_CORE, FIST_CHARGE, LASER_COLUMN, SWORD_WAKE, SILVER_WARD, RELIC_SILVER_CORE -> 0xB8D4FF;
             case LINDVER_BEAM, ORB_CORE, PULSE_BOLT, SHADOW_WEAPON, SCYTHE_WAKE, STORM_BOLT,
-                    RELIC_ETERNITY_CORE, RELIC_CONVERGENCE_CORE, DEATH_CORE, VORTEX_PLASMA -> 0x9D48FF;
+                    RELIC_ETERNITY_CORE, RELIC_CONVERGENCE_CORE, VORTEX_PLASMA -> 0x9D48FF;
             default -> 0;
         };
         if (asset.gateway() && !com.bich.shenron.world.altar.CovenantClientConfig.GATEWAY_LIGHTS.get()) return;

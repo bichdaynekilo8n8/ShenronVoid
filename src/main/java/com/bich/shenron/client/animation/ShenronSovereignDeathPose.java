@@ -2,7 +2,6 @@ package com.bich.shenron.client.animation;
 
 import com.bich.shenron.combat.ShenronPhase5Rules;
 import com.bich.shenron.entity.ShenronBossEntity;
-import com.bich.shenron.entity.ShenronDeathHeadSocket;
 import com.bich.shenron.entity.ShenronDeathCinematic;
 import net.minecraft.util.Mth;
 import software.bernie.geckolib.cache.object.GeoBone;
@@ -39,15 +38,12 @@ public final class ShenronSovereignDeathPose {
             {0,0,0,0,-13,-2,-10,9,-18,16,-24,35,-69,-25,-28},
             {0,0,0,0,-4,-1,6,6,-10,8,-12,10,-24,-10,-12},
             {0,0,0,0,0,0,3,2,-7,4,-8,4,-10,-3,-4},
-            {0,0,0,0,ShenronDeathHeadSocket.BODY_PITCH,0,ShenronDeathHeadSocket.HEAD_PITCH,3,-8,3,-8,4,-10,-3,-4}
+            {0,0,0,0,2,0,1,3,-8,3,-8,4,-10,-3,-4}
     };
 
     public static float time(ShenronBossEntity boss, float partial) {
-        if (boss.isDeathCharging()) return Math.min(80, (boss.getDeathChargeTicks()+partial)*.4F);
-        var scene = com.bich.shenron.world.altar.ShenronMusicPacket.lastCovenant(boss.level());
-        int age = scene != null && scene.packet().bossId().equals(boss.getUUID())
-                ? scene.ticks(boss.level().getGameTime()) : boss.getDeathCinematicTicks();
-        return Math.min(END, age + partial);
+        return boss.isDeathCharging() ? Math.min(80, (boss.getDeathChargeTicks()+partial)*.4F)
+                : Math.min(ShenronDeathCinematic.END, boss.getDeathCinematicTicks()+partial);
     }
     public static float sample(float time, int channel) {
         time=Mth.clamp(time,0,ShenronDeathCinematic.RELEASE);
@@ -86,7 +82,7 @@ public final class ShenronSovereignDeathPose {
     }
 
     public static float progress(ShenronBossEntity boss, float time) {
-        return dissolve(time);
+        return dissolve(time, boss.deathExperiencePaid());
     }
 
     public void apply(GeoModel<ShenronBossEntity> model, ShenronBossEntity boss, float partial) {
@@ -110,26 +106,18 @@ public final class ShenronSovereignDeathPose {
         rotate(model,"body",sample(t,4),0,0);
         float tremor=(float)Math.sin(t*1.3)*.8F*ShenronPhase5Rules.between(t,0,15)
                 *(1-ShenronPhase5Rules.between(t,45,60));
-        float breath = (float) Math.sin(t * .115 - .29) * (1 - smooth(t, SILENCE, RELEASE)) * 1.12F;
-        rotate(model,"chest",sample(t,5)+tremor+breath,0,tremor*.6F);
-        rotate(model,"right_shoulder", breath * .66F, 0, -.9F * breath);
-        rotate(model,"left_shoulder", breath * .52F, 0, .9F * breath);
+        rotate(model,"chest",sample(t,5)+tremor,0,tremor*.6F);
         float gaze=smooth(t,FAREWELL,452)*(1-smooth(t,RELEASE,DISSOLVE));
         float yaw=Mth.clamp(Mth.wrapDegrees(Mth.rotLerp(partial,boss.yHeadRotO,boss.getYHeadRot())
                 -Mth.rotLerp(partial,boss.yBodyRotO,boss.yBodyRot)),-55,55)*gaze;
         rotate(model,"neck",-5*gaze,-yaw*.3F,0);
         float parentPitch=sample(t,2)+sample(t,3)+sample(t,4)+sample(t,5)-5;
-        float glance = 11 * smooth(t, SWORD - 12, SWORD + 14) * (1 - smooth(t, SWORD_RELEASE, ECHOES));
-        rotate(model,"head",Mth.lerp(gaze,sample(t,6) + glance,-Mth.lerp(partial,boss.xRotO,boss.getXRot())-parentPitch),-yaw*.7F,0);
+        rotate(model,"head",Mth.lerp(gaze,sample(t,6),-Mth.lerp(partial,boss.xRotO,boss.getXRot())-parentPitch),-yaw*.7F,0);
         float entry=ShenronPhase5Rules.between(t,0,30);
         rotate(model,"right_arm",sample(t,7),-12*entry,-12*entry);
         rotate(model,"right_elbow",sample(t,8),0,0);
         rotate(model,"left_arm",sample(t,9),12*entry,10*entry);
         rotate(model,"left_elbow",sample(t,10),0,0);
-        float loosen = smooth(t, SWORD_RELEASE - 3, SWORD_RELEASE + 17)
-                * (1 - smooth(t, 311, 381));
-        rotate(model,"right_wrist", -21 * loosen - 6 * gaze, 6 * loosen, 15 * loosen);
-        rotate(model,"left_wrist", -7 * gaze, 0, -5 * gaze + breath);
         rotate(model,"right_hip",sample(t,11),0,0);
         rotate(model,"right_knee",sample(t,12),0,0);
         rotate(model,"left_hip",sample(t,13),0,0);
@@ -160,8 +148,7 @@ public final class ShenronSovereignDeathPose {
         for(String n:new String[]{"sovereign_eye_left","sovereign_eye_right"}) {
             GeoBone eye=bone(model,n);
             if(eye==null)continue;
-            float eyeLight=(1-.73F*smooth(t,40,155)+.37F*smooth(t,FAREWELL,475))
-                    * (1 - smooth(t, END - 9, END));
+            float eyeLight=1-.73F*smooth(t,40,155)+.60F*smooth(t,FAREWELL,475);
             eye.setScaleY(Math.max(.02F,eyeLight));
         }
     }

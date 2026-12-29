@@ -35,28 +35,12 @@ public final class CovenantSwordRenderer {
     private static final RenderType BLADE = RenderType.entityTranslucent(ShenronGiantSwordGeoModel.TEXTURE);
     private static final RenderType GLOW = RenderType.entityTranslucentEmissive(ShenronGiantSwordGeoModel.GLOW);
     private record Grip(UUID actor, Matrix4f transform) {}
-    record Sample(UUID actor, Vec3 tip, Vec3 edge, Vec3 hilt) {}
-    private static Sample sample;
     private static Grip grip;
     private static Grip departingGrip;
 
     private CovenantSwordRenderer() { }
 
-    static void beginFrame() {
-        grip = departingGrip = null;
-        sample = null;
-        com.bich.shenron.client.renderer.layer.CovenantGripLayer.beginFrame();
-    }
-
-    static Sample sample(UUID actor) {
-        return sample != null && sample.actor().equals(actor) ? sample : null;
-    }
-
-    static Vec3 impactPoint() {
-        var anchor = com.bich.shenron.world.altar.AltarEncounter.anchor();
-        Vec3 tip = sample == null ? anchor : sample.tip();
-        return new Vec3(tip.x, anchor.y + .036, tip.z);
-    }
+    static void beginFrame() { grip = departingGrip = null; }
 
     public static void captureGrip(ShenronBossEntity boss, PoseStack pose, GeoBone bone, float partial) {
         boolean departing = boss.isLastCovenant() && boss.getDeathCinematicTicks() < 249;
@@ -77,7 +61,7 @@ public final class CovenantSwordRenderer {
     static Vec3 departureHilt(Vec3 origin, Vec3 gate, float t, float yaw) {
         Vec3 planted = origin.add(Vec3.directionFromRotation(0, yaw).scale(.91)).add(0, 2.7, 0);
         float launch = ShenronDeathCinematic.smooth(t, ShenronDeathCinematic.SWORD, 291);
-        return planted.lerp(gate.add(0, SovereignDeathStormRenderer.DEATH_RIFT_HEIGHT, 0), launch);
+        return planted.lerp(gate.add(0, CovenantStormRenderer.DEATH_RIFT_HEIGHT, 0), launch);
     }
 
     static void depart(PoseStack pose, MultiBufferSource.BufferSource buffers, UUID actor, Vec3 origin,
@@ -89,7 +73,7 @@ public final class CovenantSwordRenderer {
         Vec3 hilt = departureHilt(origin, gate, t, yaw);
         float size = .83F + 7.17F * ShenronDeathCinematic.smooth(t, 216, 280);
         if (t >= ShenronDeathCinematic.SWORD) {
-            RENDERER.portalClip.set(pose.last().pose(), gate.y + SovereignDeathStormRenderer.DEATH_RIFT_HEIGHT);
+            RENDERER.portalClip.set(pose.last().pose(), gate.y + CovenantStormRenderer.DEATH_RIFT_HEIGHT);
             RENDERER.clipping = true;
         }
         pose.pushPose();
@@ -112,11 +96,8 @@ public final class CovenantSwordRenderer {
     static void render(PoseStack pose, MultiBufferSource.BufferSource buffers, UUID actor, double age, float partial, int light) {
         double opacity = envelope(age, 233, 255, SILENCE - 1, END);
         if (opacity <= 0) return;
-        double tipHeight = swordContactHeight(age);
-        if (age < RIFT + 31) return;
-        var baked = RENDERER.getGeoModel().getBakedModel(ShenronGiantSwordGeoModel.MODEL);
-        var tipBone = baked.getBone("covenant_sword_tip").orElse(null);
-        double tipModelY = tipBone == null ? TIP_Y : tipBone.getPivotY() / 16.0;
+        double tipHeight = swordTipHeight(age);
+        if (tipHeight >= PORTAL_HEIGHT) return;
         double weight = gripWeight(age);
         Grip hand = grip != null && grip.actor().equals(actor) ? grip : null;
         // An observer may cull or not yet track the actor. Keep the distant planted blade
@@ -125,7 +106,6 @@ public final class CovenantSwordRenderer {
         if (opacity <= 0) return;
         float size = (float) swordScale(age);
         boolean clipping = tipHeight + SWORD_LENGTH * size > PORTAL_HEIGHT;
-        var inverse = new Matrix4f(pose.last().pose()).invert();
         if (clipping) RENDERER.portalClip.set(pose.last().pose(), PORTAL_HEIGHT);
         RENDERER.clipping = clipping;
         pose.pushPose();
@@ -133,18 +113,10 @@ public final class CovenantSwordRenderer {
             pose.translate(0, tipHeight, 0);
             pose.mulPose(Axis.YP.rotationDegrees(PLANTED_SWORD_YAW + (float) Math.max(0, tipHeight) * .73F));
             pose.mulPose(Axis.XP.rotationDegrees(180));
-            double impactAge = Math.max(0, age - SWORD_IMPACT);
-            double flex = .049 * Math.sin(impactAge * .88) * Math.exp(-impactAge / 5.8);
-            pose.mulPose(Axis.ZP.rotation((float) flex));
             pose.scale(size, size, size);
-            pose.translate(0, -tipModelY, 0);
+            pose.translate(0, -TIP_Y, 0);
             if (weight > 0 && hand != null) align(pose, hand.transform(), (float) weight);
-            var modelToAnchor = inverse.mul(pose.last().pose());
-            var anchor = com.bich.shenron.world.altar.AltarEncounter.anchor();
-            Vec3 tip = socket(baked, "covenant_sword_tip", modelToAnchor, anchor);
-            Vec3 edge = socket(baked, "covenant_sword_edge", modelToAnchor, anchor);
-            Vec3 hilt = socket(baked, "covenant_sword_hilt", modelToAnchor, anchor);
-            if (tip != null && edge != null && hilt != null) sample = new Sample(actor, tip, edge, hilt);
+            var baked = RENDERER.getGeoModel().getBakedModel(ShenronGiantSwordGeoModel.MODEL);
             draw(pose, buffers, baked, BLADE, partial, light, ShenronVfxGeometry.color(opacity, 0xFFFFFF));
             double pulse = .72 + .19 * Math.sin(age * .12);
             draw(pose, buffers, baked, GLOW, partial, LightTexture.FULL_BRIGHT,
@@ -153,25 +125,6 @@ public final class CovenantSwordRenderer {
             pose.popPose();
             RENDERER.clipping = false;
         }
-    }
-
-    private static Vec3 socket(BakedGeoModel model, String name, Matrix4f modelToAnchor, Vec3 anchor) {
-        var bone = model.getBone(name).orElse(null);
-        if (bone == null) return null;
-        var pose = new PoseStack();
-        attach(pose, bone);
-        RenderUtil.translateToPivotPoint(pose, bone);
-        var v = modelToAnchor.transformPosition(pose.last().pose().getTranslation(new Vector3f()));
-        return anchor.add(v.x, v.y, v.z);
-    }
-
-    private static void attach(PoseStack pose, GeoBone bone) {
-        if (bone.getParent() != null) attach(pose, bone.getParent());
-        RenderUtil.translateMatrixToBone(pose, bone);
-        RenderUtil.translateToPivotPoint(pose, bone);
-        RenderUtil.rotateMatrixAroundBone(pose, bone);
-        RenderUtil.scaleMatrixForBone(pose, bone);
-        RenderUtil.translateAwayFromPivotPoint(pose, bone);
     }
 
     private static void align(PoseStack pose, Matrix4f hand, float weight) {

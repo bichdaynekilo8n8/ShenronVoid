@@ -14,26 +14,29 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import software.bernie.geckolib.animation.AnimationState;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.cache.GeckoLibCache;
+import software.bernie.geckolib.constant.DataTickets;
 import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.renderer.GeoItemRenderer;
 import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
 
+import static com.bich.shenron.client.renderer.CinematicRenderPipeline.COVENANT_SILVER;
 import static com.bich.shenron.client.renderer.AltarSigilRenderer.*;
 import static com.bich.shenron.client.renderer.ShenronVfxGeometry.*;
 
 public final class ShatteredVoidSigilRenderer extends GeoItemRenderer<ShatteredVoidSigilItem> {
     private static final ResourceLocation GEOMETRY = asset("geo/item/shattered_void_sigil.geo.json");
     private static final ResourceLocation ANIMATIONS = asset("animations/item/shattered_void_sigil.animation.json");
+    private static final long ALTAR_ID = -2;
     private static final RenderType RESONANT_BODY = RenderType.entityTranslucent(texture(Appearance.RESONATING, false), false);
-    private static final RenderType FRACTURE = RenderType.entityTranslucentEmissive(
-            asset("textures/vfx/cinematic/summon/sigil_fracture.png"), false);
     private static final RenderType DORMANT_GLOW = glow(Appearance.DORMANT);
     private static final RenderType RESONANT_GLOW = glow(Appearance.RESONATING);
     private AltarSigilResonance.Motion held;
+    private ItemDisplayContext heldContext;
     private PoseBlend heldPose;
 
     public ShatteredVoidSigilRenderer() {
@@ -58,6 +61,7 @@ public final class ShatteredVoidSigilRenderer extends GeoItemRenderer<ShatteredV
                 if (strength > .002) {
                     drawHeld(pose, baked, buffers.getBuffer(RESONANT_GLOW), LightTexture.FULL_BRIGHT, overlay,
                             color(strength * (.76 + .24 * pulse), energyTint(strength)));
+                    aura(pose, buffers, strength, clock, pulse, held.seed(), AltarSigilResonance.reduced());
                 }
             }
         });
@@ -67,13 +71,16 @@ public final class ShatteredVoidSigilRenderer extends GeoItemRenderer<ShatteredV
     public void renderByItem(ItemStack stack, ItemDisplayContext context, PoseStack pose, MultiBufferSource buffers,
                              int light, int overlay) {
         var previous = held;
+        var previousContext = heldContext;
         var previousPose = heldPose;
         held = AltarSigilResonance.held(stack, context);
+        heldContext = context;
         heldPose = null;
         try {
             super.renderByItem(stack, context, pose, buffers, light, overlay);
         } finally {
             held = previous;
+            heldContext = previousContext;
             heldPose = previousPose;
         }
     }
@@ -101,6 +108,7 @@ public final class ShatteredVoidSigilRenderer extends GeoItemRenderer<ShatteredV
         double cycle = (held.time(partial) % length) / length;
         heldPose = new PoseBlend(tracks(base), animationAge(base, cycle),
                 tracks(accent), animationAge(accent, cycle), strength);
+        held.capture(heldContext, pose.last().pose());
         drawHeld(pose, baked, vertices, light, overlay, tint);
     }
 
@@ -116,10 +124,45 @@ public final class ShatteredVoidSigilRenderer extends GeoItemRenderer<ShatteredV
         pose.popPose();
     }
 
+    private static void aura(PoseStack pose, MultiBufferSource buffers, double strength,
+                             double time, double pulse, long seed, boolean reduced) {
+        var out = buffers.getBuffer(COVENANT_SILVER);
+        int tint = energyTint(strength);
+        pose.pushPose();
+        pose.mulPose(Axis.XP.rotationDegrees(90));
+        ring(out, pose, .38 + .15 * strength + .035 * pulse, .012 + .019 * strength,
+                reduced ? 10 : 22, time * .14, color(strength * (.30 + .30 * pulse), tint));
+        pose.popPose();
+        if (strength >= .6 && !reduced) {
+            double angle = time * .12 + (seed & 1023L);
+            Vec3 a = new Vec3(.43 * Math.cos(angle), .43 * Math.sin(angle), .12);
+            Vec3 b = new Vec3(.57 * Math.cos(angle + .55), .57 * Math.sin(angle + .55), .10);
+            boundedBolt(out, pose, a, b, seed, 4, .019, .085,
+                    color((strength - .6) * (1 + pulse), PALE));
+        }
+    }
+
     @Override
     public RenderType getRenderType(ShatteredVoidSigilItem item, ResourceLocation texture,
                                     MultiBufferSource buffers, float partial) {
         return RenderType.entityCutoutNoCull(texture);
+    }
+
+    void renderOnAltar(PoseStack pose, ShatteredVoidSigilItem item, MultiBufferSource.BufferSource buffers,
+                       float partial, double opacity) {
+        SigilModel model = (SigilModel) getGeoModel();
+        BakedGeoModel baked = model.getBakedModel(GEOMETRY);
+        var state = new AnimationState<>(item, 0, 0, partial, false);
+        state.setData(DataTickets.TICK, item.getTick(null));
+        model.handleAnimations(item, ALTAR_ID, state, partial);
+
+        int tint = ShenronVfxGeometry.color(opacity, 0xFFFFFF);
+        RenderType body = RenderType.entityTranslucent(texture(Appearance.ACTIVATED, false));
+        draw(pose, item, baked, buffers, body, partial, OverlayTexture.NO_OVERLAY, tint);
+        buffers.endBatch(body);
+        RenderType glow = glow(Appearance.ACTIVATED);
+        draw(pose, item, baked, buffers, glow, partial, OverlayTexture.NO_OVERLAY, tint);
+        buffers.endBatch(glow);
     }
 
     private void draw(PoseStack pose, ShatteredVoidSigilItem item, BakedGeoModel baked, MultiBufferSource buffers,
@@ -131,22 +174,32 @@ public final class ShatteredVoidSigilRenderer extends GeoItemRenderer<ShatteredV
     }
 
     void renderSocket(PoseStack pose, MultiBufferSource buffers,
-                      double crack, double shatter) {
+                      double crack, double shatter, double time) {
         var baked = getGeoModel().getBakedModel(GEOMETRY);
         var body = RenderType.entityTranslucent(texture(Appearance.ACTIVATED, false), false);
         var emissive = glow(Appearance.ACTIVATED);
-        for (RenderType pass : new RenderType[]{body, emissive, FRACTURE}) {
-            if (pass != body && ShaderPackState.shadowPass()) continue;
-            double alpha = pass == FRACTURE ? crack * (1 - shatter) : 1;
-            if (alpha <= .003) continue;
+        for (RenderType pass : new RenderType[]{body, emissive}) {
             var vertices = buffers.getBuffer(pass);
             for (GeoBone root : baked.topLevelBones())
-                socketBones(pose, root, vertices, shatter, alpha);
+                socketBones(pose, root, vertices, shatter);
             if (buffers instanceof MultiBufferSource.BufferSource immediate) immediate.endBatch(pass);
+        }
+        if (crack > 0 && shatter == 0) {
+            var out = buffers.getBuffer(COVENANT_SILVER);
+            for (int face : new int[]{-1, 1}) for (int i = 0; i < 6; i++) {
+                double angle = i * Math.TAU / 6 + .21;
+                Vec3 a = new Vec3(.025, .03, face * .185);
+                Vec3 middle = a.add(Math.cos(angle - .21) * .18 * crack, Math.sin(angle - .21) * .23 * crack, 0);
+                Vec3 b = a.add(Math.cos(angle) * .47 * crack, Math.sin(angle) * .64 * crack, 0);
+                int tint = ShenronVfxGeometry.color(crack * (.75 + .21 * Math.sin(time * .5 + i)), 0xF0BBFF);
+                ShenronVfxGeometry.line(out, pose, a, middle, .013, tint);
+                ShenronVfxGeometry.line(out, pose, middle, b, .010, tint);
+            }
+            if (buffers instanceof MultiBufferSource.BufferSource immediate) immediate.endBatch(COVENANT_SILVER);
         }
     }
 
-    private void socketBones(PoseStack pose, GeoBone bone, VertexConsumer vertices, double shatter, double opacity) {
+    private void socketBones(PoseStack pose, GeoBone bone, VertexConsumer vertices, double shatter) {
         pose.pushPose();
         try {
             // The authored Sigil bones have neutral rotations. Cube pivots and UVs still
@@ -178,8 +231,8 @@ public final class ShatteredVoidSigilRenderer extends GeoItemRenderer<ShatteredV
                 alpha = 1 - Math.max(0, (shatter - .57) / .43);
             }
             renderCubesOfBone(pose, bone, vertices, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
-                    ShenronVfxGeometry.color(alpha * opacity, 0xFFFFFF));
-            for (GeoBone child : bone.getChildBones()) socketBones(pose, child, vertices, shatter, opacity);
+                    ShenronVfxGeometry.color(alpha, 0xFFFFFF));
+            for (GeoBone child : bone.getChildBones()) socketBones(pose, child, vertices, shatter);
         } finally {
             pose.popPose();
         }
@@ -205,7 +258,7 @@ public final class ShatteredVoidSigilRenderer extends GeoItemRenderer<ShatteredV
         @Override
         public void handleAnimations(ShatteredVoidSigilItem item, long id, AnimationState<ShatteredVoidSigilItem> state,
                                      float partial) {
-            state.setData(ShatteredVoidSigilItem.APPEARANCE, Appearance.DORMANT);
+            state.setData(ShatteredVoidSigilItem.APPEARANCE, id == ALTAR_ID ? Appearance.ACTIVATED : Appearance.DORMANT);
             super.handleAnimations(item, id, state, partial);
         }
     }

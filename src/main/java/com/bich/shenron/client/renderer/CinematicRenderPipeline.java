@@ -43,6 +43,12 @@ public final class CinematicRenderPipeline extends RenderType {
     private static final ShaderStateShard COSMIC_SHADER = new ShaderStateShard(() ->
             cosmicShader == null ? GameRenderer.getPositionTexColorShader() : cosmicShader);
 
+    public static final RenderType COVENANT_SILVER = covenantMesh("shenron_covenant_silver", WHITE,
+            VertexFormat.Mode.TRIANGLES);
+    static final RenderType COVENANT_WAVE = covenantMesh("shenron_covenant_wave",
+            ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, "textures/particle/area_curse_shockwave.png"),
+            VertexFormat.Mode.QUADS);
+
     @SubscribeEvent
     public static void registerShaders(RegisterShadersEvent event) {
         cosmicShader = null;
@@ -304,6 +310,20 @@ public final class CinematicRenderPipeline extends RenderType {
                         .setDepthTestState(key.terrainDepth ? LEQUAL_DEPTH_TEST : NO_DEPTH_TEST)
                         .setWriteMaskState(COLOR_WRITE)
                         .setCullState(NO_CULL)
+                        .createCompositeState(false));
+    }
+
+    private static RenderType covenantMesh(String name, ResourceLocation map, VertexFormat.Mode mode) {
+        return create(name, DefaultVertexFormat.NEW_ENTITY, mode, 1536, false, true,
+                CompositeState.builder()
+                        .setShaderState(RENDERTYPE_ENTITY_TRANSLUCENT_EMISSIVE_SHADER)
+                        .setTextureState(new TextureStateShard(map, true, false))
+                        .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                        .setDepthTestState(LEQUAL_DEPTH_TEST)
+                        .setCullState(NO_CULL)
+                        .setLightmapState(NO_LIGHTMAP)
+                        .setOverlayState(OVERLAY)
+                        .setWriteMaskState(COLOR_WRITE)
                         .createCompositeState(false));
     }
 

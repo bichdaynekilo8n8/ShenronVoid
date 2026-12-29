@@ -81,13 +81,7 @@ public final class CovenantAudio {
             var mc = Minecraft.getInstance();
             var state = CovenantPacket.scene(level);
             if (mc.level != level || state == null || !scene.equals(state.id())
-                    || level.getGameTime() - state.start() >= CovenantTimeline.SILENCE) {
-                stop();
-                return;
-            }
-            long age = level.getGameTime() - state.start();
-            volume = .72F * (float) CovenantTimeline.envelope(age, CovenantTimeline.MUSIC - 1,
-                    CovenantTimeline.MUSIC + 9, CovenantTimeline.RESTORE, CovenantTimeline.SILENCE);
+                    || level.getGameTime() - state.start() >= CovenantTimeline.SILENCE) stop();
         }
     }
 }

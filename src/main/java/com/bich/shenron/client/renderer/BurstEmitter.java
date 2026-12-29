@@ -186,7 +186,6 @@ final class BurstEmitter {
             case DOMAIN_SOUL -> new Style(Shape.CONE, "soul_wisp_1", 0xb08bffec, 0x0029abc8, 4, 32, .57F, .24F, .042F, -.06F);
             case DOMAIN_ASH -> new Style(Shape.CONE, "abyss_shard_2", 0xd6ff8c38, 0x00300a0d, 6, 33, .84F, .082F, .055F, .08F);
             case DOMAIN_VOID -> new Style(Shape.CONE, "abyss_spark_2", 0xbbe5d5ff, 0x006627d5, 5, 25, .68F, .16F, .083F, -.02F);
-            case DEATH_ASH -> smoke("abyss_mist_2", 0x695c535f, 8, 52, 1.9F, 2.2F, .069F);
             default -> null;
         };
     }

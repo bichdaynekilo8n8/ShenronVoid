@@ -50,19 +50,6 @@ public final class CovenantTimeline {
         return PORTAL_HEIGHT + (SWORD_EMBED - PORTAL_HEIGHT) * fall * fall * fall;
     }
 
-    /** Rendered point of the blade, including the short penetration after ground contact. */
-    public static double swordContactHeight(double age) {
-        double fall = Math.clamp((age - SWORD_DROP) / (SWORD_IMPACT - SWORD_DROP), 0, 1);
-        double reveal = .82 * ShenronSwordRules.between(age, RIFT + 31, SWORD_DROP);
-        return (PORTAL_HEIGHT - reveal) * (1 - fall * fall * fall)
-                + SWORD_EMBED * ShenronSwordRules.between(age, SWORD_IMPACT, SWORD_IMPACT + 4);
-    }
-
-    /** A new observer starts at the current phase and never replays a missed burst. */
-    public static boolean crossedVisualCue(double previous, double age, int cue) {
-        return previous < cue && age >= cue && age - cue < 5;
-    }
-
     public static double gripWeight(double age) {
         return ShenronSwordRules.between(age, GRIP_ALIGN, GRIP);
     }
@@ -85,6 +72,6 @@ public final class CovenantTimeline {
     }
 
     public static double landingPose(double age) {
-        return envelope(age, LAND - 7, LAND + 4, LAND + 8, GRIP_ALIGN - 6);
+        return envelope(age, LAND - 10, LAND + 5, RESTORE, RESTORE + 28);
     }
 }

@@ -2,48 +2,28 @@ package com.bich.shenron.client.renderer.layer;
 
 import com.bich.shenron.client.renderer.CovenantSwordRenderer;
 import com.bich.shenron.client.renderer.CinematicRenderPipeline;
+import com.bich.shenron.client.renderer.ShenronVfxGeometry;
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.world.altar.CovenantTimeline;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.renderer.GeoRenderer;
 import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
+import software.bernie.geckolib.util.RenderUtil;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
+import static com.bich.shenron.client.renderer.CinematicRenderPipeline.COVENANT_SILVER;
 
-/** Samples the final animated pose in the normal entity pass. */
+/** Reads the final Gecko transforms during the ritual's normal entity render. */
 public final class CovenantGripLayer extends GeoRenderLayer<ShenronBossEntity> {
-    private static final Map<String, Vec3> POINTS = new HashMap<>();
-    private static UUID owner;
-    private final Matrix4f inverse = new Matrix4f();
-    private Vec3 origin;
+    private final DeferredBoneRender deferred;
 
-    public CovenantGripLayer(GeoRenderer<ShenronBossEntity> renderer) {
+    public CovenantGripLayer(GeoRenderer<ShenronBossEntity> renderer, DeferredBoneRender deferred) {
         super(renderer);
-    }
-
-    public static void beginFrame() {
-        owner = null;
-        POINTS.clear();
-    }
-
-    public void begin(ShenronBossEntity boss, PoseStack pose, float partial, Vec3 renderOffset) {
-        origin = null;
-        if (!CinematicRenderPipeline.mainView() || !boss.isCovenantSummoning()) return;
-        owner = boss.getUUID();
-        inverse.set(pose.last().pose()).invert();
-        origin = boss.getPosition(partial).add(renderOffset);
-    }
-
-    public static Vec3 point(UUID actor, String bone) {
-        return actor.equals(owner) ? POINTS.get(bone) : null;
+        this.deferred = deferred;
     }
 
     @Override
@@ -51,16 +31,30 @@ public final class CovenantGripLayer extends GeoRenderLayer<ShenronBossEntity> {
                               MultiBufferSource buffers, VertexConsumer vertices, float partial, int light, int overlay) {
         if (!CinematicRenderPipeline.mainView()) return;
         CovenantSwordRenderer.captureGrip(boss, pose, bone, partial);
-        if (origin == null || !boss.getUUID().equals(owner)) return;
-        String name = bone.getName();
-        switch (name) {
-            case "right_foot", "left_foot", "right_shoulder", "left_shoulder", "left_hand",
-                 "giant_sword_grip", "covenant_eye_left", "covenant_eye_right" -> {
-                var point = pose.last().pose().transformPosition(bone.getPivotX() / 16,
-                        bone.getPivotY() / 16, bone.getPivotZ() / 16, new Vector3f());
-                inverse.transformPosition(point);
-                POINTS.put(name, origin.add(point.x, point.y, point.z));
+        if (!boss.isCovenantSummoning()) return;
+        if (!"head".equals(bone.getName())) return;
+        double age = boss.covenantAge(partial);
+        double glow = CovenantTimeline.envelope(age, CovenantTimeline.EMERGE + 17, CovenantTimeline.EMERGE + 37,
+                CovenantTimeline.SILENCE + 4, CovenantTimeline.END);
+        if (glow <= 0) return;
+        pose.pushPose();
+        RenderUtil.translateToPivotPoint(pose, bone);
+        deferred.enqueue(pose, stack -> {
+            var out = buffers.getBuffer(COVENANT_SILVER);
+            for (double x : new double[]{-.125, .125}) {
+                eye(out, stack, x, .057, .021, -.258, ShenronVfxGeometry.color(glow * .60, 0x38DCFF));
+                eye(out, stack, x, .042, .009, -.260, ShenronVfxGeometry.color(glow, 0xE4FFFF));
             }
-        }
+        });
+        pose.popPose();
+    }
+
+    private static void eye(VertexConsumer out, PoseStack stack, double x, double width, double height, double z, int color) {
+        var lowerLeft = new Vec3(x - width, .258 - height, z);
+        var upperLeft = new Vec3(x - width, .258 + height, z);
+        var lowerRight = new Vec3(x + width, .258 - height, z);
+        var upperRight = new Vec3(x + width, .258 + height, z);
+        ShenronVfxGeometry.tri(out, stack, lowerLeft, upperLeft, lowerRight, color);
+        ShenronVfxGeometry.tri(out, stack, upperLeft, upperRight, lowerRight, color);
     }
 }

@@ -62,7 +62,9 @@ public final class AltarEncounterRenderer {
         if (boss == null || boss.isRemoved() || boss.isCovenantSummoning() || boss.getCombatPhase() < 2
                 || boss.isDeathCinematic()) return;
         double age = tick + (double) event.getPartialTick().getGameTimeDeltaPartialTick(false);
-        CovenantVisuals.plane(level, boss.getUUID(), CovenantParticles.Summon.RUNES, 90, ANCHOR.add(0, .05, 0),
-                8, 8, age * .017, .23 + .08 * boss.getCombatPhase(), age);
+        Vec3 at = ANCHOR.add(0, .05, 0);
+        SovereignAssetRenderer.submitRotated(SkillMeshes.Asset.SUMMON_RUNES, boss.getUUID(), at,
+                new org.joml.Quaternionf().rotateY((float) (age * .017)), 8, 1, 8,
+                .23 + .08 * boss.getCombatPhase(), SkillMeshes.Priority.CUE, camera.distanceTo(at));
     }
 }
