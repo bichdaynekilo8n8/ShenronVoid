@@ -1,176 +1,201 @@
 package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.ShenronMod;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.core.BlockPos;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.EnumMap;
+import java.util.HashSet;
+import java.util.Set;
 
-/** Native buffered backend. The active level renderer owns the framebuffer and projection. */
+import static com.bich.shenron.client.renderer.PhotonSkillRuntime.Mode;
+
+/** One submission per client tick. Photon owns rendering, interpolation and shader passes. */
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 final class VfxRenderBackend {
-    private record Draw(VfxDefinition.Layer layer, Vec3 at, Vec3 end, double age, int color, long seed, boolean legacy,
-                        SharedVfxRender.Frame shared) {}
-    private static final ArrayList<Draw> DRAWS = new ArrayList<>();
-    private static final SkillMeshes.Priority[] PRIORITIES = {
-            SkillMeshes.Priority.CUE, SkillMeshes.Priority.BODY, SkillMeshes.Priority.DECORATION
-    };
-    private static final EnumMap<VfxMaterialRegistry, RenderType> LEGACY = new EnumMap<>(VfxMaterialRegistry.class);
-    private static ByteBufferBuilder storage;
-    private static int generation = -1;
+    private static final Set<ResourceLocation> failed = new HashSet<>();
+    private static Frustum frustum;
+    private static ClientLevel world;
+    private static Vec3 eye;
+    private static int submitted;
+    private static long animationAge;
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void render(RenderLevelStageEvent event) {
-        boolean solid = event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES;
-        if (!solid && event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
-        var context = CinematicRenderPipeline.context();
-        var pass = CinematicRenderPipeline.pass();
-        if (context.level() == null || (pass != RenderContext.Pass.MAIN && pass != RenderContext.Pass.PORTAL)) return;
-        if (generation != context.generation()) {
-            release();
-            generation = context.generation();
+    @SubscribeEvent
+    public static void view(RenderLevelStageEvent event) {
+        if (CinematicRenderPipeline.opaque(event) && !ShaderPackState.shadowPass()) {
+            frustum = event.getFrustum();
+            for (var i : VfxDirector.instances(Minecraft.getInstance().level)) {
+                if (i.channel == null || i.frame == null || i.phase == VfxTimeline.Phase.PREPARATION) continue;
+                var f = i.frame;
+                var axis = f.end().subtract(f.origin());
+                if (axis.lengthSqr() < 1e-8) continue;
+                // column_box.obj is authored on +Z. Match the server square, including roll.
+                var forward = axis.normalize();
+                var side = forward.cross(Math.abs(forward.y) > .99 ? new Vec3(1, 0, 0) : SkillMeshes.UP).normalize();
+                var up = side.cross(forward).normalize();
+                var rotation = new org.joml.Quaternionf().lookAlong(forward.reverse().toVector3f(), up.toVector3f()).conjugate();
+                double opacity = f.firing() ? .34 : f.locked() ? .42 : .19;
+                if (i.phase == VfxTimeline.Phase.AFTERMATH) {
+                    var d = VfxRegistry.get(i.key.effect());
+                    if (d == null) continue;
+                    opacity *= ShenronVisualBudget.envelope(f.age(), d.duration(), d.fadeIn(), d.fadeOut());
+                }
+                SovereignAssetRenderer.submitRotated(i.volume, i.key, f.origin(), rotation,
+                        f.radius(), f.radius(), axis.length(), opacity, SkillMeshes.Priority.CUE,
+                        f.origin().distanceTo(event.getCamera().getPosition()));
+            }
         }
-        if (pass == RenderContext.Pass.PORTAL && !context.target().depth()) return;
+    }
 
-        boolean measure = pass == RenderContext.Pass.MAIN && VfxBenchmark.measuring();
-        boolean preview = !solid && pass == RenderContext.Pass.MAIN && SharedVfxPreview.measuring();
-        long started = measure || preview ? System.nanoTime() : 0;
-        var eye = context.eye();
-        var pose = event.getPoseStack();
-        int drawn;
-        int sharedDraws = 0, sharedQuads = 0;
-        pose.pushPose();
+    static boolean visible(Vec3 a, Vec3 b, double radius) {
+        if (world == null || !SharedVfx.finite(a) || !SharedVfx.finite(b) || !Double.isFinite(radius)) return false;
+        var bounds = new AABB(a, b).inflate(radius);
+        return bounds.distanceToSqr(eye) <= 128 * 128 && (frustum == null || frustum.isVisible(bounds));
+    }
+
+    static boolean detail(Vec3 point) {
+        double range = ShenronVisualBudget.detailRange();
+        return point.distanceToSqr(eye) < range * range && Minecraft.getInstance().options.particles().get().getId() < 2;
+    }
+
+    static void tick(ClientLevel level, Iterable<VfxDirector.Instance> instances) {
+        long start = System.nanoTime();
+        world = level;
+        eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        submitted = 0;
+        int visible = 0;
+        for (var i : instances) {
+            if (i.current == null) continue;
+            var definition = VfxRegistry.get(i.key.effect());
+            if (definition == null) continue;
+            int before = submitted;
+            animationAge = i.channel != null ? i.frame.age() : level.getGameTime() - i.start;
+            if (i.channel != null) channel(i, definition);
+            else {
+                long age = level.getGameTime() - i.start;
+                if (age < 0) continue;
+                if (i.shared != null) SharedVfxRender.submit(level, i, definition, age);
+                else layers(i, definition, age);
+            }
+            if (submitted > before) visible++;
+        }
+        animationAge = level.getGameTime();
+        SharedVfxRender.flush(level);
+        CinematicLights.submit(level);
+        PhotonSkillRuntime.finish(level);
+        long elapsed = System.nanoTime() - start;
+        if (VfxBenchmark.measuring()) VfxBenchmark.sample(elapsed, submitted);
+        if (SharedVfxPreview.measuring()) SharedVfxPreview.stats(visible, submitted, elapsed);
+    }
+
+    private static void channel(VfxDirector.Instance i, VfxDefinition d) {
+        var c = d.channel();
+        var f = i.frame;
+        double radius = f.radius();
+        if (!visible(f.origin(), f.end(), radius * 2)) return;
+        double power = Math.clamp(f.age() / (double) Math.max(1, c.timeline().release()), 0, 1);
+        double fade = ShenronVisualBudget.envelope(f.age(), d.duration(), d.fadeIn(), d.fadeOut());
+        boolean fire = f.firing();
+        // Server origin and clipped end are immutable. Bone motion affects only the charge.
+        if (i.phase != VfxTimeline.Phase.PREPARATION && f.origin().distanceToSqr(f.end()) > .0001) {
+            show(i.key, 0, Mode.BEAM, fire ? c.beam() : c.warning(), f.origin(), f.end(), radius,
+                    fire ? 0xd7baff : f.locked() ? 0xff929a : 0xff658d,
+                    fire ? fade : f.locked() ? .83 : .42, i.seed, true);
+            double strike = fire ? 1 - Math.floorMod(f.age() - c.timeline().release(), c.timeline().interval())
+                    / (double) c.timeline().interval() : .36;
+            show(i.key, 1, Mode.SPRITE, c.contact(), f.end(), f.end(), radius * (1 + strike * .28),
+                    fire ? 0xe7d7ff : 0xff899d, fade * (.36 + .51 * strike), i.seed, true);
+        }
+        var at = i.current.position();
+        show(i.key, 2, Mode.SPRITE, c.charge(), at, at, .17 + power * .69, 0xe8ceff, fade, i.seed, false);
+        if (fire && detail(at))
+            show(i.key, 3, Mode.BEAM, SharedVfxArt.texture(SharedVfxArt.BEAM), f.origin(), f.end(),
+                    radius * .33, 0xfff4ff, fade * .8, i.seed, false);
+    }
+
+    private static void layers(VfxDirector.Instance i, VfxDefinition d, long age) {
+        int index = 0;
+        for (var layer : d.layers()) {
+            index++;
+            double opacity = d.opacity(layer, age) * i.release(world.getGameTime()) * (layer.tint() >>> 24) / 255.;
+            if (opacity <= .004) continue;
+            Vec3 from = i.current.transform(layer.offset());
+            Vec3 to = i.current.transform(layer.offset().add(layer.span()));
+            if (layer.priority() == SkillMeshes.Priority.DECORATION && !detail(from)) continue;
+            var mode = switch (layer.shape()) {
+                case RIBBON, LASER -> Mode.BEAM;
+                default -> Mode.SPRITE;
+            };
+            show(i.key, index, mode, layer.material().texture, from, to, layer.size(), layer.tint(),
+                    opacity, i.seed, layer.priority() == SkillMeshes.Priority.CUE);
+        }
+    }
+
+    static void show(Object owner, int slot, Mode mode, ResourceLocation texture, Vec3 from, Vec3 to,
+                     double size, int tint, double opacity, long seed, boolean cue) {
+        if (!(size > 0 && size <= 256 && opacity > .004) || !visible(from, to, size * 1.5)
+                || failed.contains(texture) || mode == Mode.BEAM && from.distanceToSqr(to) < .000001) return;
+        if (ShenronVisualBudget.reducedFlash()) opacity = Math.min(cue ? .64 : .36, opacity);
         try {
-            pose.translate(-eye.x, -eye.y, -eye.z);
-            for (var priority : PRIORITIES) {
-                int limit = ShenronVisualBudget.skillLimit(priority);
-                if (DRAWS.size() >= limit) continue;
-                for (var instance : VfxDirector.instances(context.level())) {
-                    collect(instance, event, context, solid, priority, limit);
-                    if (DRAWS.size() >= limit) break;
-                }
-            }
-            if (!solid) DRAWS.sort(Comparator.comparingDouble((Draw draw) -> draw.at.lerp(draw.end, .5)
-                    .distanceToSqr(eye)).reversed());
-            if (!DRAWS.isEmpty() || !solid) {
-                if (storage == null) storage = new ByteBufferBuilder(16384);
-                var batch = MultiBufferSource.immediate(storage);
-                for (var draw : DRAWS) {
-                    if (draw.shared == null) draw(batch, pose, context, draw);
-                    else {
-                        sharedQuads += SharedVfxRender.draw(batch, pose, context, draw.shared);
-                        sharedDraws++;
-                    }
-                }
-                if (!solid) {
-                    CinematicLights.render(batch, pose, context);
-                    NativeSprites.render(batch, pose, context, event.getFrustum());
-                }
-                batch.endBatch();
-            }
-            drawn = DRAWS.size();
-        } catch (RuntimeException | Error failure) {
-            release();
-            throw failure;
-        } finally {
-            DRAWS.clear();
-            pose.popPose();
-        }
-        if (measure) VfxBenchmark.sample(solid, System.nanoTime() - started, drawn);
-        if (preview) SharedVfxPreview.stats(sharedDraws, sharedQuads, System.nanoTime() - started);
-    }
-
-    private static void collect(VfxDirector.Instance instance, RenderLevelStageEvent event, RenderContext context,
-                                boolean solid, SkillMeshes.Priority priority, int limit) {
-        var definition = VfxRegistry.get(instance.key.effect());
-        if (definition == null || instance.current == null
-                || context.pass() == RenderContext.Pass.PORTAL && !definition.portal()) return;
-        if (instance.shared != null) {
-            if (definition.shared() == null || solid || priority != SkillMeshes.Priority.BODY) return;
-            var frame = SharedVfxRender.frame(instance, definition, context);
-            if (frame != null && NativeSprites.visible(event.getFrustum(), context.eye(), frame.at(), frame.end(), frame.bounds()))
-                DRAWS.add(new Draw(null, frame.at(), frame.end(), frame.age(), 0, instance.seed, false, frame));
-            return;
-        }
-        double age = context.time() - instance.start;
-        if (age < 0 || age >= definition.duration()) return;
-        var attachment = instance.previous.interpolate(instance.current, context.partialTick());
-        for (var layer : definition.layers()) {
-            if (DRAWS.size() >= limit) break;
-            if (layer.priority() != priority || layer.material().writesDepth() != solid) continue;
-            float opacity = definition.opacity(layer, age) * instance.release(context.time());
-            int alpha = Math.round((layer.tint() >>> 24) * opacity);
-            if (alpha <= 1) continue;
-            var at = attachment.transform(layer.offset());
-            var to = attachment.transform(layer.offset().add(layer.span()));
-            if (!NativeSprites.visible(event.getFrustum(), context.eye(), at, to, layer.size() * 2)) continue;
-            DRAWS.add(new Draw(layer, at, to, age, (layer.tint() & 0xffffff) | alpha << 24,
-                    instance.seed, instance.benchmarkLegacy, null));
+            if (PhotonSkillRuntime.show(world, new PhotonSkillRuntime.Slot(owner, slot), mode, texture, from, to,
+                    (float) size, SharedVfxArt.color(tint, opacity), seed ^ slot, cue, animationAge)) submitted++;
+        } catch (LinkageError | RuntimeException failure) {
+            if (failed.add(texture)) ShenronMod.LOGGER.warn("Disabled Photon material {} until reload", texture, failure);
         }
     }
 
-    private static void draw(MultiBufferSource batch, PoseStack pose, RenderContext context, Draw draw) {
-        var layer = draw.layer;
-        var material = layer.material();
-        var at = draw.at;
-        double size = layer.size();
-        var block = BlockPos.containing(at);
-        int light = context.level().hasChunkAt(block) ? LevelRenderer.getLightColor(context.level(), block) : 0;
-        light = draw.legacy && material != VfxMaterialRegistry.SOFT_SMOKE
-                ? CinematicMaterials.emissiveLight() : material.light(light);
-        var type = draw.legacy ? LEGACY.computeIfAbsent(material, key -> CinematicRenderPipeline.mesh(
-                "shenron_vfx_reference", key.texture, VertexFormat.Mode.QUADS,
-                key != VfxMaterialRegistry.SOFT_SMOKE, key.writesDepth())) : material.type();
-        var out = batch.getBuffer(type);
-        var eye = context.eye();
-        float scroll = (float) ((draw.age * .035) % 1);
-        switch (layer.shape()) {
-            case ORB, HALO -> CinematicMaterials.billboard(out, pose, at, eye, size, size, draw.color, light);
-            case LASER -> {
-                CinematicMaterials.ribbon(out, pose, at, draw.end, eye, size, size,
-                        scroll, scroll + 1, draw.color, draw.color, light);
-            }
-            case SMOKE -> {
-                int cards = at.distanceToSqr(eye) <= 32 * 32 ? 5 : 2;
-                double phase = (draw.seed & 255) / 255.0 * Math.TAU;
-                for (int i = 0; i < cards; i++) {
-                    double angle = phase + i * 2.4 + draw.age * .022;
-                    var point = at.add(Math.cos(angle) * size * .55, i * size * .28, Math.sin(angle) * size * .55);
-                    CinematicMaterials.mistCard(out, pose, point, eye, size, size * .8, angle, draw.color, light);
-                }
-            }
-            case RIBBON -> {
-                int segments = at.distanceToSqr(eye) <= 32 * 32 ? 12 : 5;
-                Vec3 last = at;
-                for (int i = 1; i <= segments; i++) {
-                    float t = (float) i / segments;
-                    var next = at.lerp(draw.end, t).add(0, Math.sin(t * Math.PI) * size
-                            * Math.sin(draw.age * .11 + t * Math.TAU) * 2.5, 0);
-                    CinematicMaterials.ribbon(out, pose, last, next, eye, size, size,
-                            t - 1f / segments, t, draw.color, draw.color, light);
-                    last = next;
-                }
-            }
+    static void library(PhotonSkillRuntime.Slot key, VfxLibrary.Layer layer, VfxLibrary.Material material,
+                        Vec3 at, Vec3 end, Vec3 axis, double size, int tint, double opacity, double progress,
+                        long seed, boolean distortion) {
+        boolean beam = layer.shape() == VfxLibrary.Shape.BEAM;
+        if (!beam) end = at;
+        if (beam && at.distanceToSqr(end) < 1e-8 || failed.contains(material.map())
+                || !(size > 0 && size <= 256 && opacity > .004) || !visible(at, end, size * 2)) return;
+        int color = libraryColor(tint, opacity);
+        try {
+            if (PhotonSkillRuntime.showLibrary(world, key, layer, material, at, end, axis, (float) size,
+                    color, seed, animationAge, progress, distortion)) submitted++;
+        } catch (RuntimeException | LinkageError failure) {
+            if (failed.add(material.map())) ShenronMod.LOGGER.warn("Disabled library material {} until reload", material.map(), failure);
         }
+    }
+
+    static void libraryTrail(ClientLevel level, PhotonSkillRuntime.Slot key, VfxLibrary.Material material,
+                             Vec3 at, double width, int tint, double opacity, long seed) {
+        if (failed.contains(material.map()) || !(width > 0 && width <= 32 && opacity > .004)
+                || !visible(at, at, width * 2)) return;
+        try {
+            if (PhotonSkillRuntime.trail(level, key, at, 9, (float) width, material.map(), material,
+                    libraryColor(tint, opacity), seed)) submitted++;
+        } catch (RuntimeException | LinkageError failure) {
+            if (failed.add(material.map())) ShenronMod.LOGGER.warn("Disabled library trail {} until reload", material.map(), failure);
+        }
+    }
+
+    private static int libraryColor(int tint, double opacity) {
+        return SharedVfxArt.color(tint, Math.min(ShenronVisualBudget.reducedFlash() ? .48 : 1, opacity));
+    }
+
+    static void stop(Object owner) {
+        PhotonSkillRuntime.retire(owner);
+        SharedVfxArt.stop(owner);
     }
 
     static void release() {
-        if (storage != null) storage.close();
-        storage = null;
-        LEGACY.clear();
+        failed.clear();
+        frustum = null;
+        world = null;
+        SharedVfxRender.clear();
+        SharedVfxArt.clear();
+        PhotonSkillRuntime.clear();
+        PhotonRenderPolicy.clear();
     }
 
     private VfxRenderBackend() {}

@@ -126,7 +126,7 @@ final class RelicCinematics {
         int detail=detail(mc,reduced);
         float partial=event.getPartialTick().getGameTimeDeltaPartialTick(false);
         Vec3 eye=event.getCamera().getPosition();
-        var ribbons = new RelicEnergyRender(event, detail);
+        var ribbons = new RelicEnergyRender(event, detail, 0x52454c4943000000L);
         for (var active : RelicPreview.effects(level)) {
             var e=active.effect();
             if (!handles(e.kind())) continue;
@@ -166,7 +166,6 @@ final class RelicCinematics {
                         state.retract*RelicVisualPath.channelTravel(age,true),.17,(1-smooth(age,0,12))*.83,state.previous+age);
             }
         }
-        ribbons.finish();
     }
 
     private static double sceneAge(ClientLevel level, ActiveEffect active,double partial) {

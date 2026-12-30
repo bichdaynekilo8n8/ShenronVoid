@@ -30,10 +30,32 @@ public final class ShenronVisualBudget {
         if (CovenantClientConfig.REDUCED.get()) return LOW;
         return switch (SharedVfxPreview.quality()) {
             case LOW -> LOW;
-            case BALANCED -> BALANCED;
+            case MEDIUM, BALANCED -> BALANCED;
             case HIGH -> HIGH;
-            case CINEMATIC -> CINEMATIC;
+            case ULTRA, CINEMATIC -> CINEMATIC;
         };
+    }
+
+    static int emitterLimit() {
+        if (CovenantClientConfig.REDUCED.get()) return 24;
+        return switch (SharedVfxPreview.quality()) {
+            case LOW -> 24;
+            case MEDIUM, BALANCED -> 48;
+            case HIGH -> 72;
+            case ULTRA, CINEMATIC -> 96;
+        };
+    }
+
+    public static boolean allowShake() {
+        return !reducedFlash() && CovenantClientConfig.REALITY_SHAKE.get();
+    }
+
+    static boolean reducedFlash() {
+        return CovenantClientConfig.REDUCED.get() || CovenantClientConfig.REALITY_REDUCED_FLASH.get();
+    }
+
+    static double detailRange() {
+        return CovenantClientConfig.REDUCED.get() ? 16 : Math.min(64, emitterLimit() * .75);
     }
 
     static int liveParticles() { return limits().live; }

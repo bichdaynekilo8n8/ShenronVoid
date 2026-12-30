@@ -56,7 +56,9 @@ public final class PhotonOdmEffects {
         try {
             String name = "ODM_" + effect.name();
             Runnable stop = PhotonCombatRuntime.play(level, name, effect.preset.style(), effect.preset,
-                    Math.min(8, count), position, direction);
+                    ShenronVisualBudget.reserveParticles(level, Math.min(8, count), false), position, direction,
+                    level.getGameTime() ^ position.hashCode() ^ effect.ordinal(), false);
+            if (stop == null) return;
             ACTIVE.addLast(new Active(level.getGameTime() + effect.preset.style().ttl() + 2, stop));
             starts++;
         } catch (RuntimeException | LinkageError error) {
@@ -72,6 +74,8 @@ public final class PhotonOdmEffects {
         PhotonSkillVfx.trail(level, WAKE_LEFT, left, 6, .045F, texture);
         PhotonSkillVfx.trail(level, WAKE_RIGHT, right, 6, .045F, texture);
     }
+
+    static void reload() { clear(); failed = false; }
 
     public static void clear() {
         for (Active effect : ACTIVE) effect.stop.run();

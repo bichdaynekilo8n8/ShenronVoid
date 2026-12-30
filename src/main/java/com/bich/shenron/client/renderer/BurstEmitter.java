@@ -56,19 +56,12 @@ final class BurstEmitter {
                 Math.min(MAX_PARTICLES - allocated - reserved * 8, limit), impact);
         if (count == 0) return false;
 
-        boolean smoke = preset != null ? preset.alpha : style.texture.startsWith("abyss_mist_")
-                || style.texture.startsWith("fracture_") && style.ttl >= 20;
-        long seed = beat ^ ((long) cue.ordinal() << 32) ^ (source instanceof java.util.UUID
+        long seed = beat ^ ((long) cue.ordinal() << 32) ^ (source instanceof VfxDirector.Key cast ? SharedVfx.seed(cast)
+                : source instanceof java.util.UUID
                 || source instanceof Number || source instanceof String || source instanceof CombatBursts.Owner
                 ? source.hashCode() : position.hashCode());
-        Runnable stopPhoton = PhotonCombatVfx.play(current, cue, style, preset, count, position, axis);
-        if (stopPhoton == null) {
-            NativeSprites.emit(current, receipt, seed, impact, position, axis, "particle/" + style.texture, style.shape.name(),
-                    count, style.ttl, style.radius, style.size, style.speed, style.gravity, style.color, style.fadeColor,
-                    preset == null ? 26 : preset.angle, preset == null ? smoke ? .19 : 0 : preset.noise,
-                    smoke, style.texture.startsWith("fracture_") || preset != null && preset.collision,
-                    preset == null ? -1 : preset.drag, false);
-        }
+        Runnable stopPhoton = PhotonCombatVfx.play(current, cue, style, preset, count, position, axis, seed);
+        if (stopPhoton == null) return false;
         ACTIVE.add(new Active(receipt, position, now + style.ttl + 3, count, stopPhoton));
         if (impact || switch (cue) {
             case SCULK_BLOOM, SCULK_RESONANCE, BOLT_SPARKS, ELECTRIC_ARC, GROUND_DISCHARGE, STORM_FLASH,
@@ -106,8 +99,7 @@ final class BurstEmitter {
     }
 
     private static boolean retire(Active effect) {
-        if (effect.stopPhoton != null) effect.stopPhoton.run();
-        else NativeSprites.stop(effect.receipt);
+        effect.stopPhoton.run();
         CinematicLights.stop(effect.receipt);
         allocated -= effect.count;
         return true;
@@ -127,7 +119,6 @@ final class BurstEmitter {
         // replaces textures, but does not create a new impact at the current beat.
         ACTIVE.forEach(BurstEmitter::retire);
         ACTIVE.clear();
-        NativeSprites.clear();
         GUARDIANS.clear();
         PhotonCombatVfx.reload();
         loadPresets(resources, "guardians/bursts.json");

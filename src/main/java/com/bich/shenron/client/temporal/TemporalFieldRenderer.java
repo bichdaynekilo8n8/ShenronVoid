@@ -1,11 +1,9 @@
 package com.bich.shenron.client.temporal;
 
-import com.bich.shenron.client.renderer.CinematicRenderPipeline;
 import com.bich.shenron.client.renderer.ShenronVisualBudget;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.temporal.TemporalClock;
 import com.bich.shenron.temporal.TemporalDominion;
-import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,7 +19,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
-import static com.bich.shenron.client.renderer.ShenronVfxGeometry.SILVER;
+import com.bich.shenron.client.renderer.SkillMeshes;
 
 /** Skill 23 presentation driven by the existing tracked end tick. */
 @EventBusSubscriber(modid = "shenronvoid", value = Dist.CLIENT)
@@ -96,6 +94,14 @@ public final class TemporalFieldRenderer {
             FIELDS.put(boss.getUUID(), new Field(boss));
         }
         CANDIDATES.clear();
+        for (var boss : ACTIVE) {
+            var key = com.bich.shenron.client.renderer.CombatVfxReceipts.key("shared/dimensional_rift",
+                    boss.getUUID(), boss.getTemporalEndTick(), 23);
+            var origin = new com.bich.shenron.client.renderer.VfxAttachment.Actor(boss,
+                    new Vec3(0, boss.getBbHeight() * .57, 0));
+            com.bich.shenron.client.renderer.CombatVfxReceipts.sustain(level, key, origin, null, 1.65,
+                    0xe6ca98, .46, true);
+        }
         TemporalGeometry.sample(level, player, ACTIVE, now);
         TemporalAfterimages.prune(level, now);
     }
@@ -112,16 +118,12 @@ public final class TemporalFieldRenderer {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (!CinematicRenderPipeline.translucent(event) || FIELDS.isEmpty()
+        if (!SkillMeshes.frame(event) || FIELDS.isEmpty()
                 || level == null || Minecraft.getInstance().level != level) return;
         long tick = level.getGameTime();
         float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         double now = tick + partial;
         Vec3 camera = event.getCamera().getPosition();
-        var stack = new PoseStack();
-        stack.mulPose(event.getModelViewMatrix());
-        var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-        var output = buffers.getBuffer(SILVER);
         for (Field field : FIELDS.values()) {
             if (field.actor.isRemoved() || !field.actor.isAlive()) continue;
             double collapse = field.closing == Long.MAX_VALUE ? -1 : (now - field.closing) / COLLAPSE;
@@ -130,13 +132,8 @@ public final class TemporalFieldRenderer {
             int detail = ShenronVisualBudget.segments(center.distanceToSqr(camera));
             if (detail == 0 || !event.getFrustum().isVisible(new AABB(center, center).inflate(TemporalClock.RADIUS + 2)))
                 continue;
-            stack.pushPose();
-            stack.translate(center.x - camera.x, center.y - camera.y, center.z - camera.z);
-            TemporalGeometry.field(output, stack, now - (field.end - TemporalClock.DURATION),
-                    Math.max(0, collapse), detail, field.phase);
-            stack.popPose();
+            TemporalGeometry.field(field, center, now - (field.end - TemporalClock.DURATION), Math.max(0, collapse));
         }
-        TemporalGeometry.render(output, stack, camera, tick, partial, event.getFrustum());
-        buffers.endBatch(SILVER);
+        TemporalGeometry.render(tick, partial, event.getFrustum());
     }
 }

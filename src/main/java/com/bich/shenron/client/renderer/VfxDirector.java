@@ -3,9 +3,7 @@ package com.bich.shenron.client.renderer;
 import com.bich.shenron.ShenronMod;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
@@ -35,7 +33,14 @@ public final class VfxDirector {
         long fadeStart = Long.MAX_VALUE;
         int fadeTicks;
         boolean soundConsumed;
-        boolean benchmarkLegacy;
+        VfxAttachment.ChannelSource channel;
+        VfxAttachment.Frame frame;
+        VfxTimeline.Phase phase = VfxTimeline.Phase.PREPARATION;
+        long lastAge = -1;
+        long refreshUntil = Long.MAX_VALUE;
+        boolean ignition, fire, impact;
+        CombatBursts.Cue burst;
+        SkillMeshes.Asset volume;
         SharedVfxState shared;
 
         Instance(Key key, long seed) {
@@ -71,14 +76,14 @@ public final class VfxDirector {
                                   VfxAttachment attachment, SharedVfx.Options options) {
         if (!acceptLevel(level) || !newer(key, revision)) return false;
         var definition = VfxRegistry.get(key.effect);
-        if (definition == null || (definition.shared() == null) != (options == null)
+        if (definition == null || definition.channel() != null || (definition.shared() == null) != (options == null)
                 || startedAt < 0 || startedAt > level.getGameTime() + 12000) return false;
         Objects.requireNonNull(attachment, "attachment");
         int duration = options != null && options.duration() > 0 ? options.duration() : definition.duration();
         boolean continuous = options != null && options.playback() == SharedVfx.Playback.CONTINUOUS;
         if (!continuous && level.getGameTime() - startedAt >= duration) {
             remember(key, revision, true);
-            retire(ACTIVE.remove(key), true);
+            retire(ACTIVE.remove(key));
             return false;
         }
         var instance = ACTIVE.get(key);
@@ -106,18 +111,17 @@ public final class VfxDirector {
         remember(key, revision, true);
         var instance = ACTIVE.get(key);
         if (fadeTicks <= 0) {
-            retire(ACTIVE.remove(key), true);
-            if (instance == null) NativeSprites.stop(key);
+            retire(ACTIVE.remove(key));
+            if (instance == null) VfxRenderBackend.stop(key);
         }
         else if (instance != null && instance.fadeStart == Long.MAX_VALUE) {
             instance.fadeStart = level.getGameTime();
             instance.fadeTicks = Math.min(200, fadeTicks);
             if (instance.shared != null) {
-                NativeSprites.fade(key, instance.fadeStart, instance.fadeTicks);
                 CinematicLights.stop(key);
             }
             consumeSound(instance);
-        } else if (instance == null) NativeSprites.fade(key, level.getGameTime(), Math.min(200, fadeTicks));
+        } else if (instance == null) VfxRenderBackend.stop(key);
     }
 
     static boolean burst(ClientLevel level, CombatBursts.Cue cue, Object owner, long beat,
@@ -145,12 +149,79 @@ public final class VfxDirector {
     }
 
     static Iterable<Instance> instances(ClientLevel level) {
-        return level == world ? ACTIVE.values() : java.util.List.of();
+        return level != null && level == world ? ACTIVE.values() : java.util.List.of();
     }
 
-    static void benchmarkMode(Key key, boolean legacy) {
-        var instance = ACTIVE.get(key);
-        if (instance != null) instance.benchmarkLegacy = legacy;
+    static void sustain(ClientLevel level, Key key, long revision, VfxAttachment source, SharedVfx.Options options) {
+        var current = ACTIVE.get(key);
+        long start = current == null ? revision : current.start;
+        if (updateShared(level, key, revision, start, SharedVfx.seed(key), source, options))
+            ACTIVE.get(key).refreshUntil = revision + 2;
+    }
+
+    static boolean tracking(Key key, net.minecraft.world.entity.Entity entity) {
+        var current = ACTIVE.get(key);
+        return current != null && current.attachment instanceof VfxAttachment.Bone bone && bone.entity() == entity;
+    }
+
+    static void track(ClientLevel level, Key key, VfxAttachment attachment, VfxAttachment.ChannelSource source) {
+        if (!acceptLevel(level)) return;
+        var definition = VfxRegistry.get(key.effect);
+        if (definition == null || definition.channel() == null) return;
+        if (ACTIVE.size() >= INSTANCES_LIMIT && !ACTIVE.containsKey(key)) {
+            var victim = ACTIVE.values().stream().filter(i -> i.channel == null).findFirst().orElse(null);
+            if (victim == null) return;
+            retire(ACTIVE.remove(victim.key));
+        }
+        var instance = new Instance(key, SharedVfx.seed(key));
+        instance.start = key.cast;
+        instance.channel = source;
+        instance.attachment = attachment;
+        retire(ACTIVE.put(key, instance));
+    }
+
+    private static boolean advanceChannel(Instance i, VfxDefinition definition) {
+        var channel = definition.channel();
+        if (channel == null || VfxAttachment.detached(i.attachment, world)) return true;
+        var frame = i.channel.frame(world, i.key.cast);
+        if (frame == null || !frame.valid()) return true;
+        var timeline = channel.timeline();
+        long age = frame.age();
+        if (age < i.lastAge || i.frame != null && i.frame.firing() && !frame.firing()) return false;
+        if (i.burst != null && i.burst != channel.burst()) stopBurst(i.burst, i.key);
+        i.burst = channel.burst();
+        i.volume = channel.volume();
+        var phase = timeline.phase(age);
+        if (phase == VfxTimeline.Phase.CLEANUP) return true;
+        // A packet may lag the local clock. Never anticipate a server release.
+        if (!frame.firing() && age >= timeline.release()) phase = VfxTimeline.Phase.TELEGRAPH;
+        boolean fresh = VfxTimeline.fresh(i.lastAge, age);
+        i.ignition = i.lastAge < 0 && age <= 1 && !i.soundConsumed;
+        i.fire = timeline.releaseEdge(i.lastAge, age, i.frame != null && i.frame.firing(), frame.firing());
+        i.impact = (fresh || i.fire) && frame.firing() && timeline.pulse(age) && frame.origin().distanceToSqr(frame.end()) > .0001;
+        i.lastAge = Math.max(i.lastAge, age);
+        i.frame = frame;
+        i.phase = phase;
+        i.soundConsumed = true;
+        var socket = i.attachment.sample(world);
+        i.current = socket != null && socket.position().distanceToSqr(frame.origin()) < 4
+                ? socket : new VfxAttachment.Pose(frame.origin(), 0);
+        if (i.impact) CombatBursts.play(i.burst, i.key, i.key.cast + age,
+                frame.end(), frame.origin().subtract(frame.end()));
+        return false;
+    }
+
+    static void audio(ClientLevel level) {
+        if (world != level) return;
+        for (var instance : ACTIVE.values()) {
+            var definition = VfxRegistry.get(instance.key.effect);
+            if (definition == null) continue;
+            if (instance.frame != null && definition.channel() != null)
+                SpatialSoundController.channel(instance, definition.channel());
+            else if (instance.ignition && instance.current != null && definition.sound() != null)
+                SpatialSoundController.effect(instance.seed, definition.sound(), instance.current.position());
+            instance.fire = instance.impact = instance.ignition = false;
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -159,7 +230,14 @@ public final class VfxDirector {
         bind(mc.level);
         if (world == null || mc.isPaused() || tick == world.getGameTime()) return;
         tick = world.getGameTime();
-        NativeSprites.tick(world);
+
+        ShenronCombatVfx.tick(world);
+        ACTIVE.values().removeIf(instance -> {
+            if (!advance(instance)) return false;
+            retire(instance);
+            return true;
+        });
+        SharedVfxArt.tick(tick);
         BurstEmitter.tick(world, mc.gameRenderer.getMainCamera().getPosition());
         for (boolean critical : new boolean[]{true, false}) {
             BURSTS.forEach((key, burst) -> {
@@ -168,22 +246,20 @@ public final class VfxDirector {
             });
         }
         BURSTS.clear();
-        ACTIVE.values().removeIf(instance -> {
-            if (!advance(instance)) return false;
-            retire(instance, instance.fadeTicks > 0 || instance.current == null
-                    || VfxRegistry.get(instance.key.effect) == null
-                    || instance.shared != null && instance.shared.targetRemoved(world));
-            return true;
-        });
+        VfxRenderBackend.tick(world, ACTIVE.values());
+        SpatialSoundController.tick(mc);
         REVISIONS.entrySet().removeIf(entry -> entry.getValue().expires < tick && !ACTIVE.containsKey(entry.getKey()));
     }
 
     private static boolean advance(Instance instance) {
         var definition = VfxRegistry.get(instance.key.effect);
-        if (definition == null || (definition.shared() == null) != (instance.shared == null)
+        if (instance.refreshUntil < tick) return true;
+        if (instance.channel != null) return definition == null || advanceChannel(instance, definition);
+        if (definition == null || definition.channel() != null || (definition.shared() == null) != (instance.shared == null)
                 || instance.release(tick) <= 0) return true;
         if (instance.shared == null ? tick - instance.start >= definition.duration()
                 : instance.shared.expired(definition, tick - instance.start) || instance.shared.targetRemoved(world)) return true;
+        if (VfxAttachment.detached(instance.attachment, world)) return true;
         var sample = instance.attachment.sample(world);
         if (sample == null || !Double.isFinite(sample.position().lengthSqr()) || !Float.isFinite(sample.yaw())) {
             // GeckoLib may not have evaluated a bone yet. Keep the lifetime but hide the layer.
@@ -199,17 +275,17 @@ public final class VfxDirector {
             instance.shared.tick(world, definition, instance, tick);
         if (!instance.soundConsumed && tick >= instance.start) {
             consumeSound(instance);
-            if (definition.sound() != null && tick - instance.start <= 1)
-                BuiltInRegistries.SOUND_EVENT.getOptional(definition.sound()).ifPresent(sound ->
-                        world.playLocalSound(sample.position().x, sample.position().y, sample.position().z,
-                                sound, SoundSource.HOSTILE, 1, 1, false));
+            instance.ignition = definition.sound() != null && tick - instance.start <= 1;
         }
         return false;
     }
 
-    private static void retire(Instance instance, boolean cancel) {
-        if (instance == null || instance.shared == null) return;
-        if (cancel) NativeSprites.stop(instance.key);
+    private static void retire(Instance instance) {
+        if (instance == null) return;
+        instance.phase = VfxTimeline.Phase.CLEANUP;
+        if (instance.burst != null) stopBurst(instance.burst, instance.key);
+        SpatialSoundController.silence(instance.seed);
+        VfxRenderBackend.stop(instance.key);
         CinematicLights.stop(instance.key);
     }
 
@@ -248,10 +324,15 @@ public final class VfxDirector {
 
     private static void bind(ClientLevel level) {
         if (level == world && (level == null || tick <= level.getGameTime())) return;
+        ACTIVE.values().forEach(VfxDirector::retire);
         ACTIVE.clear();
         REVISIONS.clear();
         BURSTS.clear();
-        if (world != null) NativeSprites.clear();
+        if (world != null) {
+            PhotonOdmEffects.clear();
+            VfxRenderBackend.release();
+            ShenronVisualBudget.clear();
+        }
         VfxBenchmark.reset();
         SharedVfxPreview.reset();
         BurstEmitter.clear(level);
@@ -260,7 +341,10 @@ public final class VfxDirector {
     }
 
     @SubscribeEvent
-    public static void logout(ClientPlayerNetworkEvent.LoggingOut event) { bind(null); }
+    public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
+        ShenronCombatVfx.clear();
+        bind(null);
+    }
 
     private VfxDirector() {}
 }

@@ -40,6 +40,7 @@ final class UnknownRealmSky {
         if (quality != nextQuality) {
             close();
             quality = nextQuality;
+            CelestialSkyMesh.load(meshes, quality);
         }
     }
 
@@ -139,7 +140,8 @@ final class UnknownRealmSky {
 
     private void drawBuffer(SkyPass pass, CelestialSkyMesh.Layer part, Matrix4f model,
                             float red, float green, float blue, float opacity, ResourceLocation map, boolean additive) {
-        var mesh = meshes.computeIfAbsent(part, key -> CelestialSkyMesh.build(key, quality));
+        var mesh = meshes.get(part);
+        if (mesh == null) return;
         boolean textured = part.textured();
         var mode = textured ? VertexFormat.Mode.QUADS : VertexFormat.Mode.TRIANGLES;
         pass.draw(map, mode, part == VOID, additive, out -> {

@@ -1,0 +1,10 @@
+{
+  "threshold": {
+    "base": "shenronvoid:shared/dimensional_rift",
+    "palette": "gateway"
+  },
+  "crossing": {
+    "base": "shenronvoid:shared/blink_teleport",
+    "palette": "gateway"
+  }
+}

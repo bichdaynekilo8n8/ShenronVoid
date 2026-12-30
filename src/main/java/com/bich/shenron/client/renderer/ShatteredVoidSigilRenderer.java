@@ -14,7 +14,6 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.phys.Vec3;
 import software.bernie.geckolib.animation.AnimationState;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.cache.object.GeoBone;
@@ -24,9 +23,9 @@ import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.renderer.GeoItemRenderer;
 import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
 
-import static com.bich.shenron.client.renderer.CinematicRenderPipeline.COVENANT_SILVER;
+import com.bich.shenron.client.renderer.SkillMeshes.*;
 import static com.bich.shenron.client.renderer.AltarSigilRenderer.*;
-import static com.bich.shenron.client.renderer.ShenronVfxGeometry.*;
+import static com.bich.shenron.client.renderer.ShenronVfxGeometry.color;
 
 public final class ShatteredVoidSigilRenderer extends GeoItemRenderer<ShatteredVoidSigilItem> {
     private static final ResourceLocation GEOMETRY = asset("geo/item/shattered_void_sigil.geo.json");
@@ -61,7 +60,6 @@ public final class ShatteredVoidSigilRenderer extends GeoItemRenderer<ShatteredV
                 if (strength > .002) {
                     drawHeld(pose, baked, buffers.getBuffer(RESONANT_GLOW), LightTexture.FULL_BRIGHT, overlay,
                             color(strength * (.76 + .24 * pulse), energyTint(strength)));
-                    aura(pose, buffers, strength, clock, pulse, held.seed(), AltarSigilResonance.reduced());
                 }
             }
         });
@@ -124,24 +122,6 @@ public final class ShatteredVoidSigilRenderer extends GeoItemRenderer<ShatteredV
         pose.popPose();
     }
 
-    private static void aura(PoseStack pose, MultiBufferSource buffers, double strength,
-                             double time, double pulse, long seed, boolean reduced) {
-        var out = buffers.getBuffer(COVENANT_SILVER);
-        int tint = energyTint(strength);
-        pose.pushPose();
-        pose.mulPose(Axis.XP.rotationDegrees(90));
-        ring(out, pose, .38 + .15 * strength + .035 * pulse, .012 + .019 * strength,
-                reduced ? 10 : 22, time * .14, color(strength * (.30 + .30 * pulse), tint));
-        pose.popPose();
-        if (strength >= .6 && !reduced) {
-            double angle = time * .12 + (seed & 1023L);
-            Vec3 a = new Vec3(.43 * Math.cos(angle), .43 * Math.sin(angle), .12);
-            Vec3 b = new Vec3(.57 * Math.cos(angle + .55), .57 * Math.sin(angle + .55), .10);
-            boundedBolt(out, pose, a, b, seed, 4, .019, .085,
-                    color((strength - .6) * (1 + pulse), PALE));
-        }
-    }
-
     @Override
     public RenderType getRenderType(ShatteredVoidSigilItem item, ResourceLocation texture,
                                     MultiBufferSource buffers, float partial) {
@@ -184,19 +164,9 @@ public final class ShatteredVoidSigilRenderer extends GeoItemRenderer<ShatteredV
                 socketBones(pose, root, vertices, shatter);
             if (buffers instanceof MultiBufferSource.BufferSource immediate) immediate.endBatch(pass);
         }
-        if (crack > 0 && shatter == 0) {
-            var out = buffers.getBuffer(COVENANT_SILVER);
-            for (int face : new int[]{-1, 1}) for (int i = 0; i < 6; i++) {
-                double angle = i * Math.TAU / 6 + .21;
-                Vec3 a = new Vec3(.025, .03, face * .185);
-                Vec3 middle = a.add(Math.cos(angle - .21) * .18 * crack, Math.sin(angle - .21) * .23 * crack, 0);
-                Vec3 b = a.add(Math.cos(angle) * .47 * crack, Math.sin(angle) * .64 * crack, 0);
-                int tint = ShenronVfxGeometry.color(crack * (.75 + .21 * Math.sin(time * .5 + i)), 0xF0BBFF);
-                ShenronVfxGeometry.line(out, pose, a, middle, .013, tint);
-                ShenronVfxGeometry.line(out, pose, middle, b, .010, tint);
-            }
-            if (buffers instanceof MultiBufferSource.BufferSource immediate) immediate.endBatch(COVENANT_SILVER);
-        }
+        if (crack > 0 && shatter == 0)
+            SkillMeshes.model(Asset.SILVER_SHARDS, new Key(this, 0, 1), SkillMeshes.socket(pose, 0, 0, 0),
+                    SkillMeshes.FORWARD, .47, .64, .22, crack * (.75 + .21 * Math.sin(time * .5)), time, Priority.BODY);
     }
 
     private void socketBones(PoseStack pose, GeoBone bone, VertexConsumer vertices, double shatter) {

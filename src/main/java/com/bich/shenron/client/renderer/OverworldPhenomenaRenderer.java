@@ -1,9 +1,7 @@
 package com.bich.shenron.client.renderer;
 
-import com.bich.shenron.world.fracture.FracturePacket;
 import com.bich.shenron.world.fracture.FracturePacket.Effect;
 import com.bich.shenron.world.fracture.FracturePacket.Kind;
-import com.bich.shenron.world.fracture.FracturePacket.Track;
 import com.bich.shenron.world.fracture.PhenomenonRules;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -112,17 +110,17 @@ final class OverworldPhenomenaRenderer {
             if (t < 31 && !whisper && !soul) {
                 TerrainDecals.ground(pose, level, tr.from(), 1.39, TERRAIN_CRACKS, tint(a, 0x9b4769));
                 var out = world(pose, SHADOW_CURRENT);
-                tube(out, new Vec3[]{tr.from().add(0,-.29,0), tr.from(), body.add(0,.21,0)}, .31, 5, 1, tint(a, 0x72617d));
+                conduit(out, new Vec3[]{tr.from().add(0,-.29,0), tr.from(), body.add(0,.21,0)}, .31, 1, tint(a, 0x72617d));
             } else if (soul && detail && t > 8) {
                 Vec3[] wake = new Vec3[6];
                 for (int j = 0; j < wake.length; j++) wake[j] = ghost(e.kind(),tr,state.seed,i,age - (5-j)*2.3);
                 var out = world(pose, SOUL_CURRENT);
-                tube(out, wake, .19, 5, 1, tint(a * .72, dye));
+                conduit(out, wake, .19, 1, tint(a * .72, dye));
                 double seam = smooth(t,77,96) * (1-smooth(t,112,128));
                 if (seam > .012 && clear(level,tr.from(),tr.to())) {
                     var q=tr.to().add(0,.17,0);
-                    tube(out,new Vec3[]{q.add(-.77,-.15,.12),q.add(-.24,.21,-.1),q.add(.21,.17,.04),q.add(.68,-.06,.13)},
-                            .18,6,1,tint(a*seam,0x8eeded));
+                    conduit(out,new Vec3[]{q.add(-.77,-.15,.12),q.add(-.24,.21,-.1),q.add(.21,.17,.04),q.add(.68,-.06,.13)},
+                            .18,1,tint(a*seam,0x8eeded));
                 }
             }
         }
@@ -174,7 +172,7 @@ final class OverworldPhenomenaRenderer {
                     path[j] = start.add(Math.cos(twist) * radius, height * h, Math.sin(twist) * radius);
                     if (j > 0) path[j] = clip(level, path[j-1], path[j]);
                 }
-                tube(out, path, reverse ? .13 + stage * .053 : .45 + stage * .145, detail ? 10 : 6, 1,
+                conduit(out, path, reverse ? .13 + stage * .053 : .45 + stage * .145, 1,
                         tint(gain * pressure, reverse ? 0xffbd6d : 0xffefbd));
             }
             if (!reverse) {
@@ -187,12 +185,12 @@ final class OverworldPhenomenaRenderer {
                     var c = b.add(Math.cos(angle)*(.75+i*.14),height*.19,Math.sin(angle)*(.75+i*.14));
                     b = clip(level,a,b);
                     c = clip(level,b,c);
-                    tube(out,new Vec3[]{a,b,c},.12+stage*.044,5,1,tint(gain*pressure*.81,0xffaa57));
+                    conduit(out,new Vec3[]{a,b,c},.12+stage*.044,1,tint(gain*pressure*.81,0xffaa57));
                 }
             }
             if (reverse) {
                 var axis = start.add(0, height + .05, 0);
-                prism(out, Frame.facing(UP), axis, .5 + stage * .09, t * .166, tint(gain * pressure, MOLTEN));
+                chip(out, Frame.facing(UP), axis, .5 + stage * .09, t * .166, tint(gain * pressure, MOLTEN));
             }
             if (detail && t < 56)
                 FractureLens.weather(start.add(0, height * .52, 0), Math.max(2,height*.62), gain*.37*motion, age, false);
@@ -220,7 +218,7 @@ final class OverworldPhenomenaRenderer {
             for (int j = 0; j < rows; j++) for (int i = 0; i < sides; i++) {
                 double a = i * Math.TAU / sides, b = (i+1) * Math.TAU / sides;
                 double u = (double)j / rows, v = (double)(j+1) / rows;
-                quad(out, funnelPoint(centers[j],age,stage,top,u,a,layer),funnelPoint(centers[j],age,stage,top,u,b,layer),
+                decal(out, funnelPoint(centers[j],age,stage,top,u,a,layer),funnelPoint(centers[j],age,stage,top,u,b,layer),
                         funnelPoint(centers[j+1],age,stage,top,v,b,layer),funnelPoint(centers[j+1],age,stage,top,v,a,layer),
                         (double)i/sides, u, (i+1.)/sides, v,color);
             }
@@ -263,7 +261,7 @@ final class OverworldPhenomenaRenderer {
                         double yaw=j*GOLDEN+noise(state.seed,j+i*13)*.86;
                         Vec3 travel=axis.point(point,Math.cos(yaw)*elapsed*.16,Math.sin(yaw)*elapsed*.16,
                                 Math.max(0,elapsed*(.24+j*.12)-.022*elapsed*elapsed));
-                        prism(out,axis,travel,.16+path.radius*.11,yaw+elapsed*.31,
+                        chip(out,axis,travel,.16+path.radius*.11,yaw+elapsed*.31,
                                 tint(Math.max(.48,gain)*(1-elapsed/10),hot ? 0xffa366 : 0xd6bbb0));
                     }
                 }
@@ -284,8 +282,8 @@ final class OverworldPhenomenaRenderer {
             FractureAssets.model(pose,FractureAssets.SHARD,pos,path.radius*2.31,t*(.12+i%4*.031),t*.143,age,
                     Math.max(.44,gain),dye,hot ? 1.3 : 0, light(level,pos));
             if (hot && t > 1.1 && detail)
-                tube(frame(world(pose,MOLTEN_ATLAS),(int)(t*.72)),
-                        new Vec3[]{path.sample(age-1),pos},.12,5,1,tint(gain*.67,0xff7443));
+                conduit(frame(world(pose,MOLTEN_ATLAS),(int)(t*.72)),
+                        new Vec3[]{path.sample(age-1),pos},.12,1,tint(gain*.67,0xff7443));
         }
     }
 

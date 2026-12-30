@@ -1,0 +1,692 @@
+{
+  "1": {
+    "skill": "inherited_slash",
+    "socket": "WEAPON_EDGE",
+    "rgb": "c88cff",
+    "radius": 0.68,
+    "pitch": 1.06,
+    "stages": [
+      "shared/energy_core",
+      "shared/energy_trail",
+      "shenron/royal_blade",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": true
+  },
+  "2": {
+    "skill": "inherited_heal",
+    "socket": "CHEST",
+    "rgb": "b2ffdc",
+    "radius": 0.96,
+    "pitch": 0.73,
+    "stages": [
+      "shared/energy_core",
+      "shared/wandering_soul",
+      "shared/healing_bloom",
+      "shared/healing_bloom",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "3": {
+    "skill": "sky_lasers",
+    "socket": "PALM_R",
+    "rgb": "ba95ff",
+    "radius": 0.82,
+    "pitch": 1.12,
+    "stages": [
+      "shared/energy_core",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "4": {
+    "skill": "shadow_clones",
+    "socket": "GROUND",
+    "rgb": "8465bd",
+    "radius": 1.35,
+    "pitch": 0.7,
+    "stages": [
+      "shared/ground_decal",
+      "shared/blink_teleport",
+      "shared/noise_dissolve",
+      "shared/blink_teleport",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "5": {
+    "skill": "giant_sword",
+    "socket": "PALM_R",
+    "rgb": "d6acf8",
+    "radius": 1.42,
+    "pitch": 0.72,
+    "stages": [
+      "shared/energy_core",
+      "shenron/royal_blade",
+      "shenron/royal_blade",
+      "shared/energy_impact",
+      "shared/crystal_debris"
+    ],
+    "at_contact": true
+  },
+  "6": {
+    "skill": "area_curse",
+    "socket": "GROUND",
+    "rgb": "b25ba8",
+    "radius": 1.6,
+    "pitch": 0.77,
+    "stages": [
+      "shared/soft_fog",
+      "shared/ground_decal",
+      "shared/soft_fog",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "7": {
+    "skill": "throat_grab",
+    "socket": "PALM_R",
+    "rgb": "9a5fe1",
+    "radius": 0.63,
+    "pitch": 0.87,
+    "stages": [
+      "shared/energy_core",
+      "shared/energy_shield",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "8": {
+    "skill": "phase3_clones",
+    "socket": "GROUND",
+    "rgb": "a2adc9",
+    "radius": 1.2,
+    "pitch": 0.9,
+    "stages": [
+      "shared/ground_decal",
+      "shared/wandering_soul",
+      "shared/noise_dissolve",
+      "shared/blink_teleport",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "9": {
+    "skill": "tornado_field",
+    "socket": "BODY",
+    "rgb": "85d7ef",
+    "radius": 1.65,
+    "pitch": 1.04,
+    "stages": [
+      "shared/soft_fog",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "10": {
+    "skill": "black_hole",
+    "socket": "PALM_R",
+    "rgb": "6850b7",
+    "radius": 1.15,
+    "pitch": 0.62,
+    "stages": [
+      "shared/energy_core",
+      "shared/gravity_well",
+      "shared/gravity_well",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "11": {
+    "skill": "air_slash_barrage",
+    "socket": "PALM_R",
+    "rgb": "aae6ff",
+    "radius": 0.75,
+    "pitch": 1.25,
+    "stages": [
+      "shared/energy_core",
+      "shared/energy_trail",
+      "shared/energy_slash",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "12": {
+    "skill": "giant_arrow",
+    "socket": "PALM_L",
+    "rgb": "ffdf9e",
+    "radius": 0.9,
+    "pitch": 1.14,
+    "stages": [
+      "shared/energy_core",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/energy_impact",
+      "shared/crystal_debris"
+    ],
+    "at_contact": false
+  },
+  "13": {
+    "skill": "radial_slash",
+    "socket": "WEAPON_EDGE",
+    "rgb": "dfb8ff",
+    "radius": 0.88,
+    "pitch": 1.15,
+    "stages": [
+      "shared/energy_core",
+      "shared/energy_trail",
+      "shared/energy_slash",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "14": {
+    "skill": "reflect_shield",
+    "socket": "CHEST",
+    "rgb": "dfe7ff",
+    "radius": 0.77,
+    "pitch": 1.06,
+    "stages": [
+      "shared/energy_core",
+      "shared/energy_shield",
+      "shenron/shield_surface",
+      "shared/crystal_debris",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "15": {
+    "skill": "phase3_beam",
+    "socket": "CHEST",
+    "rgb": "c19bff",
+    "radius": 0.65,
+    "pitch": 1.16,
+    "stages": [
+      "shared/plasma_core",
+      "shared/energy_core",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "16": {
+    "skill": "absorption_punish",
+    "socket": "CHEST",
+    "rgb": "d969a4",
+    "radius": 0.87,
+    "pitch": 0.8,
+    "stages": [
+      "shared/wandering_soul",
+      "shared/energy_core",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "17": {
+    "skill": "void_orb",
+    "socket": "PALM_R",
+    "rgb": "8450d1",
+    "radius": 0.85,
+    "pitch": 0.79,
+    "stages": [
+      "shared/energy_core",
+      "shared/plasma_core",
+      "shared/gravity_well",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "18": {
+    "skill": "injury_punch",
+    "socket": "FIST_R",
+    "rgb": "ff70ab",
+    "radius": 0.73,
+    "pitch": 1.12,
+    "stages": [
+      "shared/energy_core",
+      "shared/energy_trail",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": true
+  },
+  "19": {
+    "skill": "lindver_shadow",
+    "socket": "GROUND",
+    "rgb": "b6bcdf",
+    "radius": 1.37,
+    "pitch": 0.72,
+    "stages": [
+      "shared/ground_decal",
+      "shared/dimensional_rift",
+      "shared/blink_teleport",
+      "shared/noise_dissolve",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "20": {
+    "skill": "giant_shadow",
+    "socket": "GROUND",
+    "rgb": "8571bb",
+    "radius": 1.76,
+    "pitch": 0.62,
+    "stages": [
+      "shared/soft_fog",
+      "shared/dimensional_rift",
+      "shared/blink_teleport",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "21": {
+    "skill": "lindver_shadow_ultimate",
+    "socket": "CHEST",
+    "rgb": "c0cced",
+    "radius": 1.12,
+    "pitch": 0.64,
+    "stages": [
+      "shared/wandering_soul",
+      "shared/plasma_core",
+      "shared/dimensional_rift",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "22": {
+    "skill": "absolute_annihilation",
+    "socket": "PALM_R",
+    "rgb": "edb6ff",
+    "radius": 1.46,
+    "pitch": 0.58,
+    "stages": [
+      "shared/wandering_soul",
+      "shared/gravity_well",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "23": {
+    "skill": "temporal_dominion",
+    "socket": "BODY",
+    "rgb": "f0ceaa",
+    "radius": 1.3,
+    "pitch": 0.76,
+    "stages": [
+      "shared/energy_core",
+      "shared/dimensional_rift",
+      "shared/energy_shield",
+      "shared/plasma_core",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "24": {
+    "skill": "thunderstorm",
+    "socket": "PALM_R",
+    "rgb": "a9aafa",
+    "radius": 0.88,
+    "pitch": 1.23,
+    "stages": [
+      "shared/energy_core",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "25": {
+    "skill": "phase5_mirror",
+    "socket": "GROUND",
+    "rgb": "d4c5ed",
+    "radius": 1.1,
+    "pitch": 0.88,
+    "stages": [
+      "shared/ground_decal",
+      "shared/energy_shield",
+      "shared/noise_dissolve",
+      "shared/blink_teleport",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "26": {
+    "skill": "meteor_shower",
+    "socket": "PALM_R",
+    "rgb": "d57ef0",
+    "radius": 1.0,
+    "pitch": 0.79,
+    "stages": [
+      "shared/wandering_soul",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/energy_impact",
+      "shared/crystal_debris"
+    ],
+    "at_contact": false
+  },
+  "27": {
+    "skill": "shield_restoration",
+    "socket": "CHEST",
+    "rgb": "87d7ff",
+    "radius": 1.47,
+    "pitch": 1.12,
+    "stages": [
+      "shared/energy_core",
+      "shared/energy_shield",
+      "shared/healing_bloom",
+      "shared/plasma_core",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "28": {
+    "skill": "random_teleport",
+    "socket": "GROUND",
+    "rgb": "d6a0ff",
+    "radius": 1.04,
+    "pitch": 1.14,
+    "stages": [
+      "shared/soft_fog",
+      "shared/ground_decal",
+      "shared/energy_impact",
+      "shared/blink_teleport",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "29": {
+    "skill": "orbital_shields",
+    "socket": "CHEST",
+    "rgb": "c6dbff",
+    "radius": 0.98,
+    "pitch": 0.99,
+    "stages": [
+      "shared/energy_core",
+      "shared/energy_shield",
+      "shared/plasma_core",
+      "shared/crystal_debris",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "30": {
+    "skill": "temporal_domain",
+    "socket": "GROUND",
+    "rgb": "b0b9ff",
+    "radius": 1.36,
+    "pitch": 0.68,
+    "stages": [
+      "shared/ground_decal",
+      "shared/dimensional_rift",
+      "shared/energy_shield",
+      "shared/plasma_core",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "31": {
+    "skill": "warden_summon",
+    "socket": "GROUND",
+    "rgb": "76e6ce",
+    "radius": 1.22,
+    "pitch": 0.63,
+    "stages": [
+      "shared/ground_decal",
+      "shared/wandering_soul",
+      "shared/blink_teleport",
+      "shared/wandering_soul",
+      "shared/soft_fog"
+    ],
+    "at_contact": true
+  },
+  "32": {
+    "skill": "abyss_scythe",
+    "socket": "WEAPON_EDGE",
+    "rgb": "dbadf0",
+    "radius": 1.0,
+    "pitch": 0.82,
+    "stages": [
+      "shared/wandering_soul",
+      "shared/energy_trail",
+      "shared/energy_slash",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "33": {
+    "skill": "celestial_annihilation",
+    "socket": "CHEST",
+    "rgb": "e0c9ff",
+    "radius": 1.65,
+    "pitch": 0.5,
+    "stages": [
+      "shared/wandering_soul",
+      "shared/gravity_well",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "34": {
+    "skill": "absolute_command",
+    "socket": "GROUND",
+    "rgb": "d79de8",
+    "radius": 1.4,
+    "pitch": 0.66,
+    "stages": [
+      "shared/ground_decal",
+      "shared/energy_core",
+      "shared/energy_impact",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "35": {
+    "skill": "abyss_vortex",
+    "socket": "GROUND",
+    "rgb": "b75bdb",
+    "radius": 1.45,
+    "pitch": 0.71,
+    "stages": [
+      "shared/soft_fog",
+      "shared/wandering_soul",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "36": {
+    "skill": "reality_inversion",
+    "socket": "BODY",
+    "rgb": "a1c4f0",
+    "radius": 1.34,
+    "pitch": 0.87,
+    "stages": [
+      "shared/noise_dissolve",
+      "shared/dimensional_rift",
+      "shared/energy_shield",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "37": {
+    "skill": "heavenly_punishment",
+    "socket": "CHEST",
+    "rgb": "f6e1ba",
+    "radius": 2.2,
+    "pitch": 0.54,
+    "stages": [
+      "shared/wandering_soul",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "101": {
+    "skill": "void_slash",
+    "socket": "PALM_R",
+    "rgb": "b3a4f2",
+    "radius": 0.55,
+    "pitch": 1.17,
+    "stages": [
+      "shared/energy_core",
+      "shared/energy_trail",
+      "shared/energy_slash",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": true
+  },
+  "102": {
+    "skill": "abyss_strike",
+    "socket": "WEAPON_EDGE",
+    "rgb": "e4aa61",
+    "radius": 0.67,
+    "pitch": 1.12,
+    "stages": [
+      "shared/energy_core",
+      "shared/energy_trail",
+      "shenron/royal_blade",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": true
+  },
+  "103": {
+    "skill": "void_pulse",
+    "socket": "FINGER",
+    "rgb": "a9d2ff",
+    "radius": 0.52,
+    "pitch": 1.24,
+    "stages": [
+      "shared/energy_core",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": true
+  },
+  "104": {
+    "skill": "phase1_heal",
+    "socket": "CHEST",
+    "rgb": "a1f4c4",
+    "radius": 0.73,
+    "pitch": 0.92,
+    "stages": [
+      "shared/energy_core",
+      "shared/wandering_soul",
+      "shared/healing_bloom",
+      "shared/healing_bloom",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "105": {
+    "skill": "void_teleport",
+    "socket": "GROUND",
+    "rgb": "ae82e6",
+    "radius": 0.87,
+    "pitch": 0.96,
+    "stages": [
+      "shared/soft_fog",
+      "shared/ground_decal",
+      "shared/energy_impact",
+      "shared/blink_teleport",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "106": {
+    "skill": "abyss_nova",
+    "socket": "CHEST",
+    "rgb": "b9a1f6",
+    "radius": 0.83,
+    "pitch": 0.9,
+    "stages": [
+      "shared/energy_core",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "107": {
+    "skill": "void_grasp",
+    "socket": "PALM_R",
+    "rgb": "a479e6",
+    "radius": 0.72,
+    "pitch": 0.83,
+    "stages": [
+      "shared/wandering_soul",
+      "shared/energy_core",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  },
+  "108": {
+    "skill": "dark_meteor",
+    "socket": "PALM_R",
+    "rgb": "d584af",
+    "radius": 0.91,
+    "pitch": 0.72,
+    "stages": [
+      "shared/energy_core",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/energy_impact",
+      "shared/crystal_debris"
+    ],
+    "at_contact": false
+  },
+  "109": {
+    "skill": "counter_burst",
+    "socket": "CHEST",
+    "rgb": "cfb2fb",
+    "radius": 0.88,
+    "pitch": 1.07,
+    "stages": [
+      "shared/energy_core",
+      "shared/energy_shield",
+      "shared/plasma_core",
+      "shared/energy_impact",
+      "shared/soft_fog"
+    ],
+    "at_contact": false
+  }
+}

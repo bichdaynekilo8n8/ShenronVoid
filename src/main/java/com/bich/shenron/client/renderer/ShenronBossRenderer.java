@@ -246,7 +246,6 @@ public class ShenronBossRenderer
         } finally {
             sovereignWheel.reset();
         }
-        ShenronFinalRageAuraRenderer.render(entity, partialTick, poseStack, buffers);
         ShenronSovereignRenderer.render(entity, partialTick, poseStack, buffers);
         ShenronOrbitalShieldRenderer.render(entity, partialTick, poseStack, buffers);
         if (entity.isDeathCinematic() && !entity.isPhase5()) {

@@ -5,7 +5,6 @@ import com.bich.shenron.combat.LindverEarlySkillRules;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverWeaponDefinition;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -172,7 +171,6 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
                     .getBone(LindverWeaponDefinition.ROOT_BONE);
             LindverAirSlashRenderer.charge(entity, partialTick, weapon, modelRenderTranslations, poseStack, buffers);
         }
-        LindverUltimateLaserRenderer.render(entity, partialTick, poseStack, buffers);
         if (entity.isPhaseFourFarewell())
             ShenronSovereignRenderer.renderFarewell(entity, partialTick, poseStack, buffers);
     }

@@ -1,0 +1,202 @@
+{
+  "materials": {
+    "core": {
+      "map": "shenronvoid:textures/vfx/shared/library_core.png",
+      "features": [
+        "emissive",
+        "flipbook"
+      ]
+    },
+    "beam": {
+      "map": "shenronvoid:textures/vfx/shared/library_beam.png",
+      "features": [
+        "emissive",
+        "scroll"
+      ]
+    },
+    "slash": {
+      "map": "shenronvoid:textures/vfx/shared/library_arc.png",
+      "features": [
+        "emissive",
+        "flipbook"
+      ]
+    },
+    "contact": {
+      "map": "shenronvoid:textures/vfx/shared/library_contact.png",
+      "features": [
+        "emissive",
+        "flipbook"
+      ]
+    },
+    "wave": {
+      "map": "shenronvoid:textures/vfx/shared/library_wave.png",
+      "features": [
+        "emissive",
+        "flipbook"
+      ]
+    },
+    "sigil": {
+      "map": "shenronvoid:textures/vfx/shared/library_sigil.png",
+      "features": [
+        "emissive",
+        "flipbook"
+      ]
+    },
+    "lightning": {
+      "map": "shenronvoid:textures/vfx/shared/library_bolt.png",
+      "features": [
+        "emissive",
+        "scroll"
+      ]
+    },
+    "fog": {
+      "map": "shenronvoid:textures/vfx/shared/library_cloud.png",
+      "features": [
+        "soft",
+        "flipbook"
+      ]
+    },
+    "soul": {
+      "map": "shenronvoid:textures/vfx/shared/library_soul.png",
+      "features": [
+        "emissive",
+        "soft",
+        "flipbook"
+      ]
+    },
+    "glowmask": {
+      "map": "shenronvoid:textures/vfx/shared/library_metal.png",
+      "features": [
+        "emissive",
+        "glowmask"
+      ],
+      "mask": "shenronvoid:textures/vfx/shared/library_glowmask.png"
+    },
+    "fresnel": {
+      "map": "shenronvoid:textures/vfx/shared/library_metal.png",
+      "features": [
+        "emissive",
+        "fresnel"
+      ]
+    },
+    "dissolve": {
+      "map": "shenronvoid:textures/vfx/shared/library_metal.png",
+      "features": [
+        "emissive",
+        "dissolve"
+      ],
+      "noise": "shenronvoid:textures/vfx/shared/library_dissolve.png"
+    },
+    "plasma": {
+      "map": "shenronvoid:textures/vfx/shared/library_metal.png",
+      "features": [
+        "emissive",
+        "fresnel",
+        "flow"
+      ],
+      "noise": "shenronvoid:textures/vfx/shared/library_flow.png"
+    },
+    "rift": {
+      "map": "shenronvoid:textures/vfx/shared/library_nebula.png",
+      "features": [
+        "emissive",
+        "scroll",
+        "flow",
+        "distortion"
+      ],
+      "noise": "shenronvoid:textures/vfx/shared/library_flow.png"
+    },
+    "nebula": {
+      "map": "shenronvoid:textures/vfx/shared/library_nebula.png",
+      "features": [
+        "emissive",
+        "fresnel",
+        "scroll"
+      ]
+    },
+    "debris": {
+      "map": "shenronvoid:textures/vfx/shared/library_metal.png",
+      "features": []
+    },
+    "shield_shell": {
+      "map": "shenronvoid:textures/vfx/shared/library_nebula.png",
+      "features": [
+        "emissive",
+        "fresnel",
+        "flow"
+      ],
+      "noise": "shenronvoid:textures/vfx/shared/library_flow.png"
+    },
+    "singularity": {
+      "map": "shenronvoid:textures/vfx/skills/black_core.png",
+      "features": [
+        "emissive",
+        "flow",
+        "distortion"
+      ],
+      "noise": "shenronvoid:textures/vfx/shared/library_flow.png"
+    }
+  },
+  "palettes": {
+    "silver": {
+      "core": "e6eeff",
+      "edge": "8b97df"
+    },
+    "shenron_void": {
+      "core": "c6a1ff",
+      "edge": "6326b4"
+    },
+    "shenron_royal": {
+      "core": "f7dfab",
+      "edge": "9e55d9"
+    },
+    "final_rage": {
+      "core": "ee548e",
+      "edge": "892ad0"
+    },
+    "lindver_dragon": {
+      "core": "dde0ec",
+      "edge": "49506a"
+    },
+    "lindver_phantom": {
+      "core": "9fabd6",
+      "edge": "25273c"
+    },
+    "warden_sculk": {
+      "core": "59f0cc",
+      "edge": "073d4b"
+    },
+    "warden_soul": {
+      "core": "b5fff3",
+      "edge": "30a9a0"
+    },
+    "wither_ash": {
+      "core": "c9677d",
+      "edge": "362932"
+    },
+    "wither_magma": {
+      "core": "ff8b5e",
+      "edge": "882132"
+    },
+    "ender_nebula": {
+      "core": "e5dbff",
+      "edge": "8868c9"
+    },
+    "ender_gravity": {
+      "core": "b7a4ed",
+      "edge": "534284"
+    },
+    "relic": {
+      "core": "fff2c2",
+      "edge": "8c62c2"
+    },
+    "gateway": {
+      "core": "b3ffec",
+      "edge": "6856cf"
+    },
+    "healing": {
+      "core": "aeffcf",
+      "edge": "3a9f82"
+    }
+  }
+}

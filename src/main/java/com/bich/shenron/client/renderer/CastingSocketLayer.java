@@ -22,11 +22,12 @@ import java.util.WeakHashMap;
 /** Captures sockets during the animated bone walk, including Gecko transitions and renderer transforms. */
 public final class CastingSocketLayer<T extends LivingEntity & GeoAnimatable> extends GeoRenderLayer<T> {
     private static final class Sample {
-        long frame, view;
+        long frame, view, tick;
         int generation;
         final Vec3[] points = new Vec3[Socket.values().length];
         Sample begin() {
             java.util.Arrays.fill(points, null);
+            tick = net.minecraft.client.Minecraft.getInstance().level.getGameTime();
             frame = CinematicRenderPipeline.frameId();
             view = CinematicRenderPipeline.viewId();
             generation = CinematicRenderPipeline.generation();
@@ -66,6 +67,13 @@ public final class CastingSocketLayer<T extends LivingEntity & GeoAnimatable> ex
             }
         }
         return values;
+    }
+
+    static Vec3 recent(LivingEntity actor, Socket socket) {
+        var sample = SAMPLES.get(actor);
+        if (sample == null || sample.generation != CinematicRenderPipeline.generation()) return null;
+        long age = actor.level().getGameTime() - sample.tick;
+        return age >= 0 && age <= 1 ? sample.points[socket.ordinal()] : null;
     }
 
     public static Vec3 point(LivingEntity actor, Socket socket, float partial, Vec3 fallback) {

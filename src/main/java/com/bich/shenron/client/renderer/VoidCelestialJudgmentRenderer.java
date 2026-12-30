@@ -66,10 +66,11 @@ public final class VoidCelestialJudgmentRenderer {
                     long sinceHit = now - column.struckAt();
                     if (sinceHit < 0 || scene.seenStrikes().get(slot)) continue;
                     scene.seenStrikes().set(slot);
-                    if (sinceHit < 9) SkyLaserRenderer.emitBeam(level, column.source(), column.end());
-                } else if (now - packet.start() >= TELEGRAPH && now - packet.start() < column.fireAge()
-                        && (now + slot) % 4 == 0) {
-                    SkyLaserRenderer.emitWarning(level, column.end());
+                    SkyLaserRenderer.stopWarning(level, packet.owner(), packet.start(), slot);
+                    if (sinceHit < 9) SkyLaserRenderer.impact(level, packet.owner(), packet.start(), slot, column.struckAt(),
+                            column.source(), column.end(), column.radius());
+                } else if (now - packet.start() >= TELEGRAPH && now - packet.start() < column.fireAge()) {
+                    SkyLaserRenderer.warning(level, packet.owner(), packet.start(), slot, column.end(), column.radius());
                 }
             }
         }

@@ -39,7 +39,7 @@ final class TerrainDecals {
         x = Math.max(x, at.x-r); a = Math.min(a, at.x+r);
         z = Math.max(z, at.z-r); b = Math.min(b, at.z+r);
         if (a <= x || b <= z) return;
-        quad(out, new Vec3(x,y,z),new Vec3(a,y,z),new Vec3(a,y,b),new Vec3(x,y,b),
+        decal(out, new Vec3(x,y,z),new Vec3(a,y,z),new Vec3(a,y,b),new Vec3(x,y,b),
                 .5+(x-at.x)/(2*r),.5+(z-at.z)/(2*r),.5+(a-at.x)/(2*r),.5+(b-at.z)/(2*r),tint);
     }
 
@@ -49,7 +49,7 @@ final class TerrainDecals {
         if (!level.hasChunkAt(cell) || !level.getBlockState(cell).isFaceSturdy(level, cell, face)) return;
         var frame = Frame.facing(normal);
         var center = Vec3.atCenterOf(cell).add(normal.scale(.513));
-        quad(world(pose, map), frame.point(center,-.5,-.5,0), frame.point(center,.5,-.5,0),
+        decal(world(pose, map), frame.point(center,-.5,-.5,0), frame.point(center,.5,-.5,0),
                 frame.point(center,.5,.5,0), frame.point(center,-.5,.5,0), 0, 0, 1, 1,tint);
     }
 }

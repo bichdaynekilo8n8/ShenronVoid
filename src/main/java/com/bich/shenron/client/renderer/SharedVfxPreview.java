@@ -29,7 +29,7 @@ final class SharedVfxPreview {
     private static final List<Receipt> RECEIPTS = new ArrayList<>();
     private static boolean debug;
     private static long sequence, lastTick = Long.MIN_VALUE;
-    private static int draws, quads;
+    private static int draws, emitters;
     private static double millis;
     private static CovenantClientConfig.VisualQuality override;
 
@@ -55,6 +55,7 @@ final class SharedVfxPreview {
         if (FMLEnvironment.production) return;
         var quality = Commands.literal("quality").then(Commands.literal("config").executes(ctx -> quality(null)));
         for (var value : CovenantClientConfig.VisualQuality.values()) {
+            if (value != value.canonical()) continue;
             quality.then(Commands.literal(value.name().toLowerCase(Locale.ROOT)).executes(ctx -> quality(value)));
         }
         event.getDispatcher().register(Commands.literal("shenvfx").then(Commands.literal("shared")
@@ -65,7 +66,7 @@ final class SharedVfxPreview {
                 .then(Commands.literal("preview").then(Commands.argument("effect", StringArgumentType.greedyString())
                         .suggests((ctx, builder) -> {
                             for (var id : SharedVfx.ids()) {
-                                String name = id.getPath().substring("shared/".length());
+                                String name = id.getPath();
                                 if (name.startsWith(builder.getRemaining())) builder.suggest(name);
                                 else if (id.toString().startsWith(builder.getRemaining())) builder.suggest(id.toString());
                             }
@@ -73,14 +74,16 @@ final class SharedVfxPreview {
                         }).executes(ctx -> {
                             var requested = ResourceLocation.tryParse(StringArgumentType.getString(ctx, "effect"));
                             if (requested == null) return 0;
-                            var id = requested.getPath().startsWith("shared/") ? requested : SharedVfx.id(requested.getPath());
+                            var id = requested.getPath().contains("/") ? requested : SharedVfx.id(requested.getPath());
+                            if (!StringArgumentType.getString(ctx, "effect").contains(":") && requested.getPath().contains("/"))
+                                id = SharedVfx.preset(requested.getPath());
                             if (!SharedVfx.ids().contains(id)) {
                                 message("Unknown shared effect " + id);
                                 return 0;
                             }
                             return start(List.of(id));
                         })))
-                .then(Commands.literal("gallery").executes(ctx -> start(SharedVfx.ids())))
+                .then(Commands.literal("gallery").executes(ctx -> start(SharedVfx.ids().stream().filter(id -> id.getPath().startsWith("shared/")).toList())))
                 .then(Commands.literal("stop").executes(ctx -> stop()))
                 .then(Commands.literal("reload").executes(ctx -> {
                     stop();
@@ -119,7 +122,10 @@ final class SharedVfxPreview {
             var def = VfxRegistry.get(ids.get(i));
             if (def == null || def.shared() == null) continue;
             var kind = def.shared().kind();
-            if (kind == SharedVfx.Kind.IMPACT || kind == SharedVfx.Kind.DEBRIS || kind == SharedVfx.Kind.SHOCKWAVE) {
+            var family = SharedVfx.family(ids.get(i));
+            if (kind == SharedVfx.Kind.IMPACT || kind == SharedVfx.Kind.DEBRIS || kind == SharedVfx.Kind.SHOCKWAVE
+                    || family == SharedVfx.Family.DECAL || family == SharedVfx.Family.SHOCKWAVE
+                    || family == SharedVfx.Family.HEALING || family == SharedVfx.Family.TELEPORT) {
                 var hit = floor(mc, at);
                 if (hit.getType() == HitResult.Type.BLOCK) at = hit.getLocation().add(0, .07, 0);
             }
@@ -136,6 +142,7 @@ final class SharedVfxPreview {
             case AERIAL_SLASH, CROSS_SLASH, RADIAL_SLASH, SLASH, AURA -> 1;
             case ORB -> 2;
             case PORTAL_RIM, PORTAL_SURFACE, RIFT, SMOKE, STREAM -> 3;
+            case LIBRARY -> 4;
         };
     }
 
@@ -174,7 +181,17 @@ final class SharedVfxPreview {
                 }
                 default -> { }
             }
-            if (SharedVfx.update(mc.level, key, 0, now, slot.seed, slot.source, options)) {
+            VfxAttachment attachment = slot.source;
+            var family = SharedVfx.family(slot.id);
+            if (family == SharedVfx.Family.TRAIL)
+                attachment = new VfxAttachment.Motion(slot.source, now, definition.duration(), slot.side.scale(4));
+            if (family == SharedVfx.Family.BEAM || family == SharedVfx.Family.LIGHTNING) {
+                double height = family == SharedVfx.Family.LIGHTNING ? -1.5 : .2;
+                options = options.withTarget(new VfxAttachment.World(at.add(slot.side.scale(3)).add(0, height, 0)));
+            }
+            if (family == SharedVfx.Family.DIMENSIONAL_RIFT || family == SharedVfx.Family.TELEPORT)
+                options = options.withDistortion(true);
+            if (SharedVfx.update(mc.level, key, 0, now, slot.seed, attachment, options)) {
                 slot.active = key;
                 RECEIPTS.add(new Receipt(key, now + definition.duration() + 60));
                 slot.next = now + definition.duration() + 12 + (slot.seed & 7);
@@ -193,7 +210,7 @@ final class SharedVfxPreview {
         SLOTS.clear();
         RECEIPTS.clear();
         lastTick = Long.MIN_VALUE;
-        draws = quads = 0;
+        draws = emitters = 0;
         millis = 0;
     }
 
@@ -204,15 +221,15 @@ final class SharedVfxPreview {
     }
 
     static CovenantClientConfig.VisualQuality quality() {
-        return !SLOTS.isEmpty() && override != null ? override : CovenantClientConfig.VISUAL_QUALITY.get();
+        return (!SLOTS.isEmpty() && override != null ? override : CovenantClientConfig.VISUAL_QUALITY.get()).canonical();
     }
 
     static int segments() {
         if (CovenantClientConfig.REDUCED.get()) return 12;
         return switch (quality()) {
             case LOW -> 12;
-            case BALANCED -> 20;
-            case HIGH, CINEMATIC -> 32;
+            case MEDIUM, BALANCED -> 20;
+            case HIGH, ULTRA, CINEMATIC -> 32;
         };
     }
 
@@ -223,7 +240,7 @@ final class SharedVfxPreview {
 
     static void stats(int drawn, int vertices, long nanos) {
         draws = drawn;
-        quads = vertices;
+        emitters = vertices;
         millis = nanos / 1_000_000.0;
     }
 
@@ -233,9 +250,8 @@ final class SharedVfxPreview {
         var mc = Minecraft.getInstance();
         var gfx = event.getGuiGraphics();
         gfx.drawString(mc.font, String.format(Locale.ROOT,
-                "Shared VFX %s | %d/%d visible | %d quads | %d live motes | %.2f ms alpha submit",
-                quality(), draws, SLOTS.size(), quads, NativeSprites.liveCount(), millis), 6, 6, 0xffededff);
-        gfx.drawString(mc.font, "Green source · orange endpoint · blue bounds", 6, 18, 0xffb5c9e5);
+                "Shared VFX %s | %d/%d visible | %d emitters | %d reserved particles | %.2f ms/tick",
+                quality(), draws, SLOTS.size(), emitters, PhotonRenderPolicy.liveParticles(), millis), 6, 6, 0xffededff);
     }
 
     private static void message(String text) {

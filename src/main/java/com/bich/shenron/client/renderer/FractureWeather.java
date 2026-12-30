@@ -236,13 +236,13 @@ final class FractureWeather {
             var g = GRAINS[i];
             if (g.type != Motion.DROP || g.point.distanceToSqr(eye) > 76*76) continue;
             var at = g.previous.lerp(g.point,partial);
-            tube(rain,new Vec3[]{at.subtract(g.velocity.scale(g.size)),at},.049,4,1,tint(alpha(g,partial)*.83,g.dye));
+            conduit(rain,new Vec3[]{at.subtract(g.velocity.scale(g.size)),at},.049,1,tint(alpha(g,partial)*.83,g.dye));
         }
         var rock = world(pose,BASALT_CHIP);
         for (int i = 0; i < used; i++) {
             var g = GRAINS[i];
             if (g.type != Motion.CHIP || g.point.distanceToSqr(eye) > 76*76) continue;
-            prism(rock,UP_FRAME,g.previous.lerp(g.point,partial),g.size,g.spin+g.age*.138,tint(alpha(g,partial),g.dye));
+            chip(rock,UP_FRAME,g.previous.lerp(g.point,partial),g.size,g.spin+g.age*.138,tint(alpha(g,partial),g.dye));
         }
         int left = CinematicMaterials.reduced() ? 15 : 38;
         for (int i = used-1; i >= 0 && left > 0; i--) {
@@ -293,7 +293,7 @@ final class FractureWeather {
                 if (depth < .01) continue;
                 double u=(a.x-origin.x)*.073 - drift.x, v=(a.z-origin.z)*.073-drift.z;
                 double supply = .55 + .45*noise(state.seed,i+layer*137);
-                quad(out,fogPoint(a,state,stage,age,fraction),fogPoint(b,state,stage,age,fraction),
+                decal(out,fogPoint(a,state,stage,age,fraction),fogPoint(b,state,stage,age,fraction),
                         fogPoint(c,state,stage,age,fraction),fogPoint(d,state,stage,age,fraction),
                         u,v,u+grid.step*.073,v+grid.step*.073,tint(gain*depth*supply*(.66-fraction*.23), detail ? 0x6e648e : 0x635580));
             }
@@ -352,12 +352,7 @@ final class FractureWeather {
                 double scroll=age*.0042+l*.29;
                 int ca=dustDye(strip,x,u,v,density,tint), cb=dustDye(strip,x+1,s,v,density,tint);
                 int cc=dustDye(strip,x+1,s,w,density,tint), cd=dustDye(strip,x,u,w,density,tint);
-                out.vertex(pa,u*1.67+scroll,v,ca);
-                out.vertex(pb,s*1.67+scroll,v,cb);
-                out.vertex(pc,s*1.67+scroll,w,cc);
-                out.vertex(pa,u*1.67+scroll,v,ca);
-                out.vertex(pc,s*1.67+scroll,w,cc);
-                out.vertex(pd,u*1.67+scroll,w,cd);
+                decal(out, pa, pb, pc, pd, u*1.67+scroll, v, s*1.67+scroll, w, ca, cb, cc, cd);
             }
         }
     }
@@ -383,7 +378,7 @@ final class FractureWeather {
             double size=31+i*11;
             for (int z=0;z<n;z++) for (int x=0;x<n;x++) {
                 double u=(double)x/n,v=(double)z/n,a=(double)(x+1)/n,b=(double)(z+1)/n;
-                quad(out,cloud(center,size,u,v),cloud(center,size,a,v),cloud(center,size,a,b),cloud(center,size,u,b),
+                decal(out,cloud(center,size,u,v),cloud(center,size,a,v),cloud(center,size,a,b),cloud(center,size,u,b),
                         u,v,a,b,tint(gain*(.92-i*.14),0x726480));
             }
         }

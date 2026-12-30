@@ -29,7 +29,7 @@ import static com.bich.shenron.world.altar.CovenantClientConfig.*;
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 final class SpatialSoundController {
     enum Bus {
-        RELIC(AUDIO_RELIC), RITUAL(AUDIO_RITUAL), PORTAL(AUDIO_PORTAL), THUNDER(AUDIO_THUNDER),
+        COMBAT(AUDIO_COMBAT), RELIC(AUDIO_RELIC), RITUAL(AUDIO_RITUAL), PORTAL(AUDIO_PORTAL), THUNDER(AUDIO_THUNDER),
         ENVIRONMENT(AUDIO_ENVIRONMENT), REALM(AUDIO_REALM), WHISPERS(AUDIO_WHISPERS);
         final ModConfigSpec.DoubleValue gain;
         Bus(ModConfigSpec.DoubleValue gain) { this.gain = gain; }
@@ -85,7 +85,8 @@ final class SpatialSoundController {
         if (changed || tick % 12 == 0) {
             room = level.canSeeSky(BlockPos.containing(listener)) ? .08 : .63;
         }
-        enabled = AUDIO_MASTER.get() > 0 && mc.options.getSoundSourceVolume(SoundSource.AMBIENT) > 0
+        enabled = AUDIO_MASTER.get() > 0 && (mc.options.getSoundSourceVolume(SoundSource.AMBIENT) > 0
+                || mc.options.getSoundSourceVolume(SoundSource.HOSTILE) > 0)
                 && mc.options.getSoundSourceVolume(SoundSource.MASTER) > 0;
         SoundManager manager = mc.getSoundManager();
         for (int i = voices.size() - 1; i >= 0; i--) {
@@ -103,6 +104,8 @@ final class SpatialSoundController {
         if ((tick & 63) == 0) cooldown.values().removeIf(end -> tick >= end);
         GatewayAudioController.tick(mc, com.bich.shenron.world.fracture.UnknownGatewayPacket.client(level));
         RelicAudioController.tick(mc);
+        VfxDirector.audio(level);
+        ShenronCombatVfx.audio(level);
         refreshEnvironment(mc);
         if (voices.isEmpty()) return;
 
@@ -152,6 +155,32 @@ final class SpatialSoundController {
         mc.getSoundManager().updateSourceVolume(SoundSource.WEATHER, mc.options.getSoundSourceVolume(SoundSource.WEATHER));
     }
 
+    static void effect(long owner, ResourceLocation sound, Vec3 position) {
+        net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.getOptional(sound).ifPresent(event ->
+                one(owner, sound.toString(), position, 1, 1, 64, Bus.COMBAT, Priority.INTERACTION, 4));
+    }
+
+    private static net.minecraft.sounds.SoundEvent resolveEvent(String name) {
+        return name.indexOf(':') < 0 ? ModSounds.cinematic(name)
+                : net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.get(ResourceLocation.parse(name));
+    }
+
+    static void channel(VfxDirector.Instance instance, VfxDefinition.Channel cue) {
+        var frame = instance.frame;
+        var mouth = instance.current.position();
+        long id = instance.seed;
+        double charge = Math.clamp(frame.age() / (double) Math.max(1, cue.timeline().release()), 0, 1);
+        if (instance.ignition)
+            one(id, cue.ignition(), mouth, .82, .78, 64, Bus.COMBAT, Priority.INTERACTION, 8);
+        if (instance.fire)
+            one(id, cue.fire(), frame.origin(), 1, .85, 80, Bus.COMBAT, Priority.IMPACT, 8);
+        if (instance.impact)
+            one(id, cue.impact(), frame.end(), .54, .93, 64, Bus.COMBAT, Priority.IMPACT, cue.timeline().interval() - 1);
+        if (instance.phase != VfxTimeline.Phase.AFTERMATH)
+            loop(id, cue.loop(), mouth, .18 + charge * .34, frame.firing() ? .92 : .62 + charge * .54,
+                    64, Bus.COMBAT, Priority.MOVING);
+    }
+
     static void cancel(long owner) {
         for (var v : voices) if (v.key.owner == owner) v.cancelled = true;
     }
@@ -179,7 +208,8 @@ final class SpatialSoundController {
 
     private static void submit(long owner, String id, Vec3 at, double gain, double pitch, double range,
                                Bus bus, Priority priority, boolean sustain, int rest) {
-        if (!enabled || gain <= .001 || bus.gain.get() <= 0 || at.distanceToSqr(listener) >= range*range) return;
+        if (!enabled || Minecraft.getInstance().options.getSoundSourceVolume(bus == Bus.COMBAT ? SoundSource.HOSTILE : SoundSource.AMBIENT) <= 0
+                || gain <= .001 || bus.gain.get() <= 0 || at.distanceToSqr(listener) >= range*range) return;
         if (sustain) {
             for (var v : voices) {
                 if (v.sustain && !v.isStopped() && !v.cancelled && v.key.owner == owner && v.key.id.equals(id)) {
@@ -216,7 +246,8 @@ final class SpatialSoundController {
         private volatile float filter, reflection;
 
         Voice(Key key, Bus bus, Priority priority, boolean sustain, Vec3 point, double gain, double pitch, double range) {
-            super(ModSounds.cinematic(key.id), SoundSource.AMBIENT, RandomSource.create());
+            super(resolveEvent(key.id), bus == Bus.COMBAT ? SoundSource.HOSTILE : SoundSource.AMBIENT,
+                    RandomSource.create(key.owner ^ key.id.hashCode()));
             this.key = key;
             this.bus = bus;
             this.priority = priority;

@@ -1,0 +1,21 @@
+{
+  "duration": 160,
+  "fade_in": 6,
+  "fade_out": 8,
+  "channel": {
+    "telegraph": 6,
+    "release": 100,
+    "interval": 10,
+    "aftermath": 151,
+    "burst": "LINDVER_BEAM",
+    "volume": "LINDVER_BEAM",
+    "charge": "shenronvoid:textures/vfx/skills/beam_charge.png",
+    "warning": "shenronvoid:textures/vfx/skills/laser_mark.png",
+    "beam": "shenronvoid:textures/vfx/skills/lindver_beam.png",
+    "contact": "shenronvoid:textures/vfx/skills/beam_contact.png",
+    "ignition": "relic.channel_start",
+    "loop": "relic.channel_loop",
+    "fire": "relic.channel_beam",
+    "impact": "relic.eternity.pulse"
+  }
+}

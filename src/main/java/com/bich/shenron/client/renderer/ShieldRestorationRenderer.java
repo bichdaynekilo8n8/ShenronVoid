@@ -3,10 +3,8 @@ package com.bich.shenron.client.renderer;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.combat.ShieldRestorationVisualPacket;
 import com.bich.shenron.entity.ShenronBossEntity;
-import com.bich.shenron.particle.ShenronHealOptions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.particle.Particle;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -23,9 +21,10 @@ public final class ShieldRestorationRenderer {
     private static final LinkedHashMap<UUID, Effect> EFFECTS = new LinkedHashMap<>();
     private static ClientLevel level;
 
-    private record Effect(ShieldRestorationVisualPacket packet, long received, Particle charge) {
+    private record Effect(ShieldRestorationVisualPacket packet, long received) {
         void clearCharge() {
-            if (charge != null) charge.remove();
+            if (level != null && packet.stage() == Stage.ASSEMBLE)
+                CombatVfxReceipts.stop(level, shieldKey(packet));
         }
 
         int lifetime() {
@@ -52,18 +51,14 @@ public final class ShieldRestorationRenderer {
         if (!sameCast && old != null && old.packet.tick() > packet.tick()) return;
         if (old == null && EFFECTS.size() >= MAX_CASTS) EFFECTS.pollFirstEntry().getValue().clearCharge();
 
-        Particle charge = sameCast ? old.charge() : null;
         if (old != null && (!sameCast || packet.stage() != Stage.ASSEMBLE)) old.clearCharge();
 
         var at = packet.feet();
         if (packet.stage() == Stage.COMPLETE) {
-            level.addParticle(new ShenronHealOptions(packet.entityId(), 1, 0), at.x, at.y, at.z, 0, 0, 0);
-        } else if (packet.stage() == Stage.ASSEMBLE && !sameCast) {
-            charge = Minecraft.getInstance().particleEngine.createParticle(
-                    new ShenronHealOptions(packet.entityId(), 0, 0), at.x, at.y, at.z, 0, 0, 0);
+            CombatVfxReceipts.play(level, "shared/healing_bloom", packet.actor(), packet.tick(), 0,
+                    packet.tick(), 22, at, null, packet.scale() * 1.65, 0xa7e9ff, .98);
         }
-        EFFECTS.put(packet.actor(), new Effect(packet, level.getGameTime(),
-                packet.stage() == Stage.ASSEMBLE ? charge : null));
+        EFFECTS.put(packet.actor(), new Effect(packet, level.getGameTime()));
     }
 
     private static void reset() {
@@ -82,12 +77,25 @@ public final class ShieldRestorationRenderer {
         long now = level.getGameTime();
         EFFECTS.values().removeIf(effect -> {
             long age = now - effect.received();
-            if (age < effect.lifetime()
-                    && (effect.packet().stage() != Stage.ASSEMBLE || age <= 12 || actor(effect.packet()) != null))
+            var packet = effect.packet();
+            var boss = actor(packet);
+            if (age < effect.lifetime() && (packet.stage() != Stage.ASSEMBLE || age <= 12 || boss != null)) {
+                if (packet.stage() == Stage.ASSEMBLE && boss != null) {
+                    double progress = Math.clamp((packet.step() + age) / (double) packet.cast().duration(), 0, 1);
+                    var origin = new VfxAttachment.Actor(boss, new net.minecraft.world.phys.Vec3(0, boss.getBbHeight() * .52, 0));
+                    var shield = shieldKey(packet);
+                    CombatVfxReceipts.sustain(level, shield, origin, null,
+                            packet.scale() * (1.1 + .58 * progress), 0xa2dcff, .35 + .58 * progress, false);
+                }
                 return false;
+            }
             effect.clearCharge();
             return true;
         });
+    }
+
+    private static VfxDirector.Key shieldKey(ShieldRestorationVisualPacket packet) {
+        return CombatVfxReceipts.key("shared/energy_shield", packet.actor(), packet.cast().id().getLeastSignificantBits(), 0);
     }
 
     private static ShenronBossEntity actor(ShieldRestorationVisualPacket packet) {

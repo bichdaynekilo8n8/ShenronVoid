@@ -5,7 +5,6 @@ import com.bich.shenron.combat.BlackHoleVisualPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -25,7 +24,6 @@ import static com.bich.shenron.combat.ShenronPhase3HazardRules.*;
 public final class ShenronBlackHoleRenderer {
     private static final Map<UUID, Scene> SCENES = new HashMap<>();
     private static final int SHOCK_TICKS = 17;
-    private static final double SHAKE_RADIUS = 28;
     private static ClientLevel level;
 
     private record Scene(BlackHoleVisualPacket packet, long received, AABB bounds, double seed) {
@@ -48,11 +46,17 @@ public final class ShenronBlackHoleRenderer {
         if (current == null || !current.dimension().location().equals(packet.dimension())) return;
         if (packet.remaining() == CANCELLED) {
             SCENES.remove(packet.id());
+            CombatVfxReceipts.stop(current, CombatVfxReceipts.key("shenron/gravity_core", packet.id(), 0, 0));
             return;
         }
         if (packet.remaining() == DETONATED) {
             var at = packet.center();
-            current.addParticle(net.minecraft.core.particles.ParticleTypes.EXPLOSION_EMITTER, at.x, at.y, at.z, 0, 0, 0);
+            CombatVfxReceipts.stop(current, CombatVfxReceipts.key("shenron/gravity_core", packet.id(), 0, 0));
+            long now = current.getGameTime();
+            CombatVfxReceipts.play(current, "shared/pulse_shockwave", packet.id(), now, 0, now,
+                    SHOCK_TICKS, at, null, BLACK_HOLE_BLAST_RADIUS, 0xad78ff, 1.12);
+            CombatVfxReceipts.play(current, "shared/energy_impact", packet.id(), now, 1, now,
+                    12, at, null, 1.25, 0xf2d4ff, 1);
         }
         double spread = packet.remaining() == DETONATED ? BLACK_HOLE_BLAST_RADIUS + 0.5 : BLACK_HOLE_PULL_RADIUS;
         double seed = (packet.id().getLeastSignificantBits() & 0xffffL) * (Math.TAU / 65536);
@@ -66,6 +70,17 @@ public final class ShenronBlackHoleRenderer {
         if (level == null) return;
         long now = level.getGameTime();
         SCENES.values().removeIf(scene -> now - scene.received() >= (scene.detonated() ? SHOCK_TICKS : 3 * SYNC_INTERVAL));
+        for (var scene : SCENES.values()) {
+            if (scene.detonated()) continue;
+            var id = scene.packet().id();
+            var center = scene.packet().center();
+            double left = scene.left(now - scene.received());
+            double compression = Math.clamp(1 - left / 20, 0, 1);
+            CombatVfxReceipts.sustain(level, CombatVfxReceipts.key("shenron/gravity_core", id, 0, 0),
+                    new VfxAttachment.World(center), null, .92 - .27 * compression, 0x737184, .96, true);
+            if ((now & 3) == 0)
+                CombatBursts.play(CombatBursts.Cue.BLACK_HOLE, id, now, center, SkillMeshes.UP);
+        }
     }
 
     @SubscribeEvent
@@ -81,23 +96,16 @@ public final class ShenronBlackHoleRenderer {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (!CinematicRenderPipeline.translucent(event) || level == null || level != Minecraft.getInstance().level) return;
-        Vec3 eye = event.getCamera().getPosition();
-        var pose = event.getPoseStack();
-        var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-        var out = buffers.getBuffer(ShenronVfxGeometry.SILVER);
+        if (!SkillMeshes.frame(event) || level == null || level != Minecraft.getInstance().level) return;
+        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         for (Scene scene : SCENES.values()) {
             if (scene.detonated() || !event.getFrustum().isVisible(scene.bounds())) continue;
-            Vec3 at = scene.packet().center().subtract(eye);
-            pose.pushPose();
-            try {
-                pose.translate(at.x, at.y, at.z);
-                ShenronVfxGeometry.ring(out, pose, BLACK_HOLE_PULL_RADIUS, .04, 64, scene.seed(), 0x487E60A7);
-            } finally {
-                pose.popPose();
-            }
+            double age = level.getGameTime() + partial - scene.received();
+            var point = scene.packet().center();
+            SkillMeshes.ground(SkillMeshes.Asset.ACCRETION, scene, point, BLACK_HOLE_PULL_RADIUS,
+                    BLACK_HOLE_PULL_RADIUS, .42, age, SkillMeshes.Priority.CUE);
+
         }
-        buffers.endBatch(ShenronVfxGeometry.SILVER);
     }
 
 

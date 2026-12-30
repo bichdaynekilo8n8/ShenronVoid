@@ -87,6 +87,9 @@ public final class ArenaResonance {
     private static void impact(LivingEntity caster, ArenaResonanceProfile profile, Vec3 point,
                                Vec3 origin, int simultaneousLimit) {
         if (!(caster.level() instanceof ServerLevel level)) return;
+        if (caster instanceof ShenronBossEntity boss && profile != null && point != null
+                && Double.isFinite(point.lengthSqr()) && level.hasChunkAt(BlockPos.containing(point)))
+            boss.advanceCombatCue(profile.name(), com.bich.shenron.combat.ShenronCombatCue.Stage.IMPACT, point);
         var cast = find(level, caster, profile);
         if (cast == null || !validPoint(level, point) || !valid(level, cast)) return;
         var cue = cast.cue;
@@ -122,6 +125,9 @@ public final class ArenaResonance {
 
     public static void finish(LivingEntity caster, ArenaResonanceProfile profile, boolean completed, int flightTicks) {
         if (!(caster.level() instanceof ServerLevel level)) return;
+        if (caster instanceof ShenronBossEntity boss && profile != null)
+            boss.advanceCombatCue(profile.name(), completed ? com.bich.shenron.combat.ShenronCombatCue.Stage.AFTERMATH
+                    : com.bich.shenron.combat.ShenronCombatCue.Stage.CLEANUP, null);
         var cast = find(level, caster, profile);
         if (cast == null || cast.finished) return;
         var cue = cast.cue;

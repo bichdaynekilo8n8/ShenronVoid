@@ -1,15 +1,16 @@
 package com.bich.shenron.client.renderer.layer;
 
+import com.bich.shenron.client.renderer.SkillMeshes;
+import com.bich.shenron.client.renderer.SkillMeshes.Asset;
+import com.bich.shenron.client.renderer.SkillMeshes.Priority;
+
 import com.bich.shenron.client.renderer.CinematicRenderPipeline;
 import com.bich.shenron.client.renderer.CinematicRenderPipeline;
-import com.bich.shenron.client.renderer.ShenronVfxGeometry;
 import com.bich.shenron.combat.SilverAwakeningReceipt;
 import com.bich.shenron.combat.SilverAwakeningRules;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.mojang.blaze3d.vertex.*;
-import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
-import com.bich.shenron.client.renderer.CinematicMaterials;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.*;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
@@ -26,10 +27,6 @@ import software.bernie.geckolib.renderer.GeoRenderer;
 import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
 import software.bernie.geckolib.util.RenderUtil;
 import java.util.*;
-import static com.bich.shenron.client.renderer.ShenronVfxGeometry.ring;
-import static com.bich.shenron.client.renderer.ShenronVfxGeometry.line;
-import static com.bich.shenron.client.renderer.ShenronVfxGeometry.shortBolt;
-import static com.bich.shenron.client.renderer.ShenronVfxGeometry.color;
 import static com.bich.shenron.combat.SilverAwakeningRules.*;
 
 /** One bounded Silver track. Anchors come from the animated bone walk, not guessed body heights. */
@@ -119,81 +116,42 @@ public final class SilverAwakeningVfx extends GeoRenderLayer<ShenronBossEntity> 
         Vec3 front=Vec3.directionFromRotation(0,boss.yBodyRot),side=front.cross(new Vec3(0,1,0));
         double silhouette=Math.max(f.right.subtract(f.body).horizontalDistance(),f.left.subtract(f.body).horizontalDistance());
         double radius=Math.max(ringRadius(t)*s,silhouette+.12*s);
-        var out=buffers.getBuffer(ShenronVfxGeometry.SILVER);
-        double envelope=envelope(t,32,48,186,198),corona=.35*envelope(t,188,190,190,200);
-        for(int i=0;i<2;i++){
-            double a=(i==0?.58:.42)*envelope+(i==0?corona:0);
-            if(a<=0)continue;
-            stack.pushPose();try{
-                stack.translate(f.body.x,f.body.y,f.body.z);stack.mulPose(Axis.YP.rotationDegrees(180-boss.yBodyRot));
-                stack.mulPose(Axis.ZP.rotationDegrees(i==0?0:32));stack.mulPose(Axis.XP.rotationDegrees(i==0?18:-18));
-                ring(out,stack,radius*(i==0?1:1.12),s*(i==0?.025:.018),segments,i==0?.035*t:-.042*t+Math.PI/2,
-                        color(a,i==0?SILVER:BLUE));
-            }finally{stack.popPose();}
+        var world = SkillMeshes.socket(stack, 0, 0, 0);
+        var chest = world.add(f.chest);
+        double gain = envelope(t,32,48,186,198);
+        double corona = .35 * envelope(t,188,190,190,200);
+        SkillMeshes.surface(Asset.SILVER_MARK, f.owner, world.add(f.body), front, radius, radius,
+                .58 * gain + corona, t, Priority.BODY);
+        SkillMeshes.model(Asset.RELIC_SILVER_CORE, f.owner, chest, front,
+                .24 * s, .24 * s, .24 * s, gain + corona, t, Priority.BODY);
+        if (f.quality == 0) return;
+        for (int sign : new int[]{-1, 1}) {
+            var hand = world.add(sign == 1 ? f.right : f.left);
+            var key = new SkillMeshes.Key(f.owner, 2, sign);
+            var end = world.add(f.body).add(side.scale(sign * radius)).add(front.scale(.3 * radius))
+                    .lerp(chest, smooth((t - 80) / 40));
+            SkillMeshes.beam(Asset.ABSORPTION_FLOW, key, hand, end, .095 * s,
+                    .5 * envelope(t,40,48,176,188), t, Priority.BODY);
+            for (int onset : BOLTS) if (t >= onset && t < onset + 2)
+                SkillMeshes.beam(Asset.STORM_BOLT, key, hand, chest, .04 * s,
+                        .75 * (1 - (t - onset) / 2), t, Priority.DECORATION);
         }
-        if(f.quality>0){
-            var eye=Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().subtract(boss.position());
-            int ribbons=f.quality==2 && !CinematicMaterials.reduced()?2:1,n=f.quality==2?16:8;
-            for(int i=0;i<ribbons;i++){
-                double sign=i==0?1:-1,alpha=.5*envelope(t,40,48,176,188);if(alpha<=0)continue;
-                Vec3 h=i==0?f.right:f.left;
-                Vec3 control=h.add(side.scale(sign*.35*s)).add(front.scale(.2*s));
-                Vec3 outside=f.chest.add(side.scale(sign*(radius+.2*s))).add(front.scale(.2*s))
-                        .add(0,(.3+.06*Math.sin(.06*t+i*Math.PI))*s,0);
-                Vec3 destination=f.body.add(side.scale(sign*radius)).add(front.scale(.3*radius));
-                destination=destination.lerp(f.chest,smooth((t-80)/40));
-                Vec3 last=h;
-                for(int j=1;j<=n;j++){
-                    double u=j/(double)n,v=1-u;
-                    Vec3 p=h.scale(v*v*v).add(control.scale(3*v*v*u)).add(outside.scale(3*v*u*u)).add(destination.scale(u*u*u));
-                    double width=s*(.095-.045*smooth((t-160)/16));
-                    int dye=color(alpha*CinematicMaterials.emission()*Math.sin(Math.PI*u),SILVER);
-                    CinematicMaterials.energyTrail(stack,last,p,eye,width,width,(float)(u-1D/n-t*.014),(float)(u-t*.014),dye,dye);
-                    last=p;
-                }
-            }
-            CinematicMaterials.flushTrails();
-            for(int onset:BOLTS){
-                double age=t-onset;if(age<0||age>=2)continue;
-                int count=f.quality==2?3:1;
-                for(int i=0;i<count;i++){
-                    long seed=boss.getUUID().getLeastSignificantBits()^onset*31L^i*719L;
-                    Vec3 end=f.chest.add(front.scale(.12*s)).add(side.scale((i-1)*.15*s));
-                    Vec3 start=(i%2==0?f.right:f.left).add(front.scale(.12*s));
-                    Vec3 delta=start.subtract(end);if(delta.length()>1.05*s)start=end.add(delta.normalize().scale(1.05*s));
-                    shortBolt(out,stack,start,end,seed,.012*s,.06*s,color(.75*(1-age/2),WHITE));
-                }
-            }
-        }
-        Observed observed=DETAILS.get(boss.getUUID());
-        if(f.quality>0&&observed!=null&&observed.ground!=null&&t<120){
-            int birth=(int)t/8*8;double age=t-birth;
-            if(birth>=8&&birth<112&&birth>=observed.since&&age<8){
-                Vec3 ground=observed.ground.subtract(boss.position());
-                for(int i=0;i<2;i++){
-                    double angle=(boss.getUUID().hashCode()%512)*.1+birth*.23+i*Math.PI;
-                    double r=s*(.55+.55*smooth((birth-8)/104D));
-                    Vec3 mote=ground.add(Math.cos(angle)*(r+age*.008),age*.012,Math.sin(angle)*(r+age*.008));
-                    line(out,stack,mote,mote.add(0,.04+.03*age/8,0),.02*s,color(.2*(1-age/8),SLATE));
-                }
-            }
-        }
+        Observed observed = DETAILS.get(f.owner);
+        if (observed != null && observed.ground != null && t >= observed.since && t < 120)
+            SkillMeshes.ground(Asset.SUMMON_MOTES, f.owner, observed.ground, 1.1 * s, 1.1 * s,
+                    .24 * envelope(t,8,24,104,120), t, Priority.DECORATION);
     }
     @SubscribeEvent public static void tails(RenderLevelStageEvent event){
-        if(!CinematicRenderPipeline.translucent(event))return;
+        if(!SkillMeshes.frame(event))return;
         var mc=Minecraft.getInstance();if(mc.level==null||mc.player==null)return;
         double now=mc.level.getGameTime()+event.getPartialTick().getGameTimeDeltaPartialTick(false);
-        Vec3 camera=event.getCamera().getPosition();var buffers=mc.renderBuffers().bufferSource();boolean drew=false;
+        Vec3 camera=event.getCamera().getPosition();
         for(var p:SilverAwakeningReceipt.tails(mc.level)){
             if(!VISUAL_BUDGET.contains(p.owner()))continue;
             double age=now-p.tick(),distance=p.origin().distanceToSqr(camera);int q=quality(mc,distance);
             if(q<0||age<0||age>=8||!event.getFrustum().isVisible(new AABB(p.origin(),p.origin()).inflate(10)))continue;
-            var stack=event.getPoseStack();stack.pushPose();
-            try{Vec3 v=p.origin().subtract(camera);stack.translate(v.x,v.y,v.z);
-                ring(buffers.getBuffer(ShenronVfxGeometry.SILVER),stack,tailRadius(age),.07-.055*age/8,
-                        q==2?64:q==1?32:16,0,color(tailAlpha(age),SILVER));drew=true;
-            }finally{stack.popPose();}
+            SkillMeshes.ground(Asset.AWAKENING_SHOCK, p, p.origin(), tailRadius(age), tailRadius(age),
+                    tailAlpha(age), age, Priority.CUE);
         }
-        if(drew)buffers.endBatch(ShenronVfxGeometry.SILVER);
     }
 }

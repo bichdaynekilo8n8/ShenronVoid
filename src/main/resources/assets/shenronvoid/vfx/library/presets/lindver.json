@@ -1,0 +1,14 @@
+{
+  "dragon_breath": {
+    "base": "shenronvoid:shared/energy_beam",
+    "palette": "lindver_dragon"
+  },
+  "phantom_dissolve": {
+    "base": "shenronvoid:shared/noise_dissolve",
+    "palette": "lindver_phantom"
+  },
+  "spectral_trail": {
+    "base": "shenronvoid:shared/energy_trail",
+    "palette": "lindver_dragon"
+  }
+}

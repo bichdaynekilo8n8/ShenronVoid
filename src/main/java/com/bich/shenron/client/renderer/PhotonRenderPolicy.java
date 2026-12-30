@@ -25,13 +25,17 @@ import com.lowdragmc.photon.client.compat.iris.IrisCompositeMode;
 
 /** Client-only. Keep pass state external to Photon's shared material definitions and batch keys. */
 public final class PhotonRenderPolicy {
-    private static final boolean DRAW_HOOK = PhotonSkillVfx.available();
+    private static final IdentityHashMap<FXRuntime, Integer> ACTIVE = new IdentityHashMap<>();
+    private static int live;
     private static final IdentityHashMap<Object, Long> OWNERS = new IdentityHashMap<>();
     
 
     private PhotonRenderPolicy() {}
 
     static void install(RendererSetting renderer, IMaterial texture, boolean solid, boolean cull, BlendMode.Preset blend) {
+        if (texture instanceof com.lowdragmc.photon.client.gameobject.emitter.data.material.TextureMaterial map
+                && (ShaderPackState.active() || !CinematicMaterials.enhancements()))
+            map.getSoftParticles().setEnable(false);
         var slot = new MaterialSetting(texture).setDepthTest(true).setDepthMask(solid).setCull(cull);
         slot.setBlend(blend.create());
         renderer.setMaterials(List.of(slot));
@@ -42,13 +46,45 @@ public final class PhotonRenderPolicy {
         if (renderer instanceof InstancedRendererSetting instanced) instanced.setUseGPUInstance(false);
     }
 
-    static void attach(FXRuntime runtime) {
-        if (DRAW_HOOK) runtime.objects.values().forEach(object -> OWNERS.put(object, Long.MIN_VALUE));
+    static int liveParticles() { return live; }
+    static int emitters() { return ACTIVE.size(); }
+
+    static boolean room(int particles, boolean cue) {
+        int reserve = cue ? 0 : 4;
+        return ACTIVE.size() < ShenronVisualBudget.emitterLimit() - reserve
+                && live + particles <= ShenronVisualBudget.liveParticles() - reserve;
+    }
+
+    // Each runtime in this pipeline owns one emitter. Never consume the level RNG.
+    static void emit(FXRuntime runtime, net.minecraft.client.multiplayer.ClientLevel level,
+                     long seed, int particles) {
+        try {
+            runtime.emit(new com.lowdragmc.photon.client.fx.IEffectExecutor() {
+                private final net.minecraft.util.RandomSource random = net.minecraft.util.RandomSource.create(seed);
+                @Override public net.minecraft.world.level.Level getLevel() { return level; }
+                @Override public net.minecraft.util.RandomSource getRandomSource() { return random; }
+            });
+            runtime.objects.values().forEach(object -> OWNERS.put(object, Long.MIN_VALUE));
+            ACTIVE.put(runtime, particles);
+            live += particles;
+        } catch (RuntimeException | LinkageError failure) {
+            runtime.destroy(true);
+            throw failure;
+        }
     }
 
     static void destroy(FXRuntime runtime) {
-        if (DRAW_HOOK) runtime.objects.values().forEach(OWNERS::remove);
+        Integer count = ACTIVE.remove(runtime);
+        if (count == null) return;
+        live -= count;
+        runtime.objects.values().forEach(OWNERS::remove);
         runtime.destroy(true);
+    }
+
+    static void clear() {
+        List.copyOf(ACTIVE.keySet()).forEach(PhotonRenderPolicy::destroy);
+        lastTarget = afterPack = null;
+        targetGeneration = -1;
     }
 
     /** A secondary view can submit an existing same-world particle without advancing its timeline. */

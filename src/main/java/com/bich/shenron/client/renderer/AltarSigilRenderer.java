@@ -43,8 +43,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static com.bich.shenron.client.renderer.CinematicRenderPipeline.COVENANT_SILVER;
-import static com.bich.shenron.client.renderer.ShenronVfxGeometry.*;
+import com.bich.shenron.client.renderer.SkillMeshes.*;
+import static com.bich.shenron.client.renderer.ShenronVfxGeometry.color;
 import static com.bich.shenron.world.altar.AltarSigilPacket.Stage.*;
 
 /** Samples the existing altar clips on the tracked cage and keeps the hand link in world space. */
@@ -69,7 +69,7 @@ public final class AltarSigilRenderer extends GeoEntityRenderer<ShenronSummoning
     // The link can cross the frustum with the machine itself out of view.
     @SubscribeEvent
     public static void renderLink(RenderLevelStageEvent event) {
-        if (!CinematicRenderPipeline.translucent(event)) return;
+        if (!SkillMeshes.frame(event)) return;
         var mc = Minecraft.getInstance();
         var level = mc.level;
         if (!AltarSigilResonance.available(level)) return;
@@ -84,13 +84,9 @@ public final class AltarSigilRenderer extends GeoEntityRenderer<ShenronSummoning
         Vec3 camera = event.getCamera().getPosition();
         var model = GeckoLibCache.getBakedModels().get(GEOMETRY);
         if (model == null || !cage.shouldRenderAtSqrDistance(camera.distanceToSqr(CENTER))) return;
-        var stack = new PoseStack();
-        stack.mulPose(event.getModelViewMatrix());
-        stack.translate(CENTER.x - camera.x, CENTER.y - camera.y, CENTER.z - camera.z);
-        stack.scale(SCALE, SCALE, SCALE);
-        effects(mc.renderBuffers().bufferSource(), stack, origin.subtract(CENTER).scale(1 / SCALE), level.getGameTime() + partial,
-                AltarSigilResonance.flow(partial), AltarSigilResonance.flash(partial), intensity, 0, 0,
-                false, AltarSigilResonance.reduced());
+        var socket = CENTER.add(SOCKET.scale(SCALE));
+        SkillMeshes.beam(Asset.ABSORPTION_FLOW, new Key(cage.getUUID(), 0, 1), origin, socket,
+                .07 + .09 * AltarSigilResonance.flow(partial), intensity, level.getGameTime() + partial, Priority.CUE);
     }
 
     @Override
@@ -156,7 +152,16 @@ public final class AltarSigilRenderer extends GeoEntityRenderer<ShenronSummoning
                     }
                 }
             }
-            effects(buffers, stack, null, now, flow, flash, intensity, charge, shatter, true, AltarSigilResonance.reduced());
+            var socket = CENTER.add(SOCKET.scale(SCALE));
+            SkillMeshes.ground(Asset.SUMMON_SEAL, new Key(cage.getUUID(), 0, 2), CENTER.add(0, .04, 0),
+                    SCALE * (2 + flow), SCALE * (2 + flow), intensity + charge, now, Priority.CUE);
+            SkillMeshes.model(Asset.SUMMON_MOTES, new Key(cage.getUUID(), 0, 3), socket, SkillMeshes.FORWARD,
+                    SCALE, SCALE, SCALE, intensity * .5 + charge + flash, now, Priority.DECORATION);
+            if (shatter > 0) {
+                double reach = SCALE * (1 + 6 * shatter);
+                SkillMeshes.ground(Asset.AWAKENING_SHOCK, new Key(cage.getUUID(), 0, 4), CENTER.add(0, .08, 0),
+                        reach, reach, 1 - shatter, now, Priority.BODY);
+            }
         } finally {
             stack.popPose();
         }
@@ -275,113 +280,6 @@ public final class AltarSigilRenderer extends GeoEntityRenderer<ShenronSummoning
             time -= key.length();
         }
         return keys.isEmpty() ? fallback : keys.getLast().endValue().get();
-    }
-
-    private static void effects(MultiBufferSource buffers, PoseStack stack, Vec3 origin,
-                                double now, double flow, double flash, double intensity, double charge, double shatter,
-                                boolean showAltar, boolean reduced) {
-        if (intensity <= .002 && charge == 0 && shatter == 0) return;
-        var out = buffers.getBuffer(COVENANT_SILVER);
-        if (intensity > .002) resonance(out, stack, origin, flow, flash, intensity, showAltar, reduced);
-        if (charge > 0 || shatter > 0) {
-            int budget = reduced ? 7 : 15;
-            double energy = shatter > 0 ? 1 - shatter : charge;
-            stack.pushPose();
-            stack.translate(0, .16, 0);
-            ring(out, stack, 1.45 + shatter * 5.75, .035 + .025 * energy, reduced ? 24 : 36, now * .076,
-                    color(energy * .78, PALE));
-            if (shatter > 0)
-                ring(out, stack, 1 + shatter * 4.62, .043, reduced ? 20 : 32, -now * .041, color(energy * .65, VIOLET));
-            stack.popPose();
-            Vec3 sink = shatter > 0 ? new Vec3(0, .90, 0) : SOCKET;
-            for (int i = 0; i < budget; i++) {
-                double p = (now * .078 + i * .618034) % 1;
-                double a = i * 2.39996 - now * .14 + p * 2.35;
-                double r = (1.30 + i % 4 * .36) * (1 - p);
-                Vec3 mote = new Vec3(Math.cos(a) * r, sink.y + (1 - p) * Math.sin(i * .8 + p), Math.sin(a) * r);
-                line(out, stack, mote, mote.lerp(sink, .18), .022 + .019 * energy,
-                        color(energy * .75 * Math.sin(Math.PI * p), i % 3 == 0 ? PALE : VIOLET));
-            }
-            if (shatter > .13) {
-                double fractureFlash = Math.sin(Math.PI * shatter);
-                for (int i = 0; i < 5; i++) {
-                    double a = i * Math.TAU / 5;
-                    Vec3 p = new Vec3(.28 * Math.cos(a), .9, .28 * Math.sin(a));
-                    line(out, stack, p, p.add(0, 1.9 + shatter * 7, 0), .085 + .073 * fractureFlash,
-                            color(fractureFlash * (i == 0 ? .83 : .32), i == 0 ? PALE : VIOLET));
-                }
-            }
-        }
-        if (buffers instanceof MultiBufferSource.BufferSource immediate) immediate.endBatch(COVENANT_SILVER);
-    }
-
-    private static void resonance(VertexConsumer out, PoseStack stack, Vec3 origin, double flow, double flash,
-                                  double intensity, boolean showAltar, boolean reduced) {
-        int tint = energyTint(intensity);
-        double power = intensity * (.75 + .25 * flash);
-        if (origin != null) {
-            Vec3 side = SOCKET.subtract(origin).cross(new Vec3(0, 1, 0)).normalize();
-            int limit = reduced ? 6 : 16;
-            for (int i = 0; i < limit; i++) {
-                double weight = Math.clamp(2 + intensity * (limit - 2) - i, 0, 1);
-                if (weight == 0) break;
-                boolean returning = (i & 1) != 0;
-                double f = (flow * (.027 + (i % 3) * .003) + i * .618034) % 1;
-                double p = returning ? 1 - f : f;
-                double length = (returning ? -.017 : .017) * (1 + intensity);
-                Vec3 head = linkPoint(origin, side, p, flow, i);
-                Vec3 tail = linkPoint(origin, side, Math.clamp(p + length, 0, 1), flow, i);
-                double width = (.010 + intensity * .017) * (.26 + .74 * Math.sin(Math.PI * p));
-                line(out, stack, head, tail, width,
-                        color(power * weight * Math.sin(Math.PI * f) * .83, returning ? PALE : tint));
-            }
-            if (intensity >= .6) {
-                double lightning = Math.clamp((intensity - .6) / .25, 0, 1) * power;
-                double arcLength = Math.min(.10, 1.45 / Math.max(1, origin.distanceTo(SOCKET)));
-                for (int i = 0; i < (reduced ? 1 : 2); ++i) {
-                    double f = (flow * .035 + i * .53) % 1;
-                    Vec3 point = linkPoint(origin, side, f, flow, 3 + i);
-                    Vec3 end = linkPoint(origin, side, Math.min(1, f + arcLength), flow, 4 + i);
-                    double opacity = lightning * Math.pow(Math.sin(Math.PI * f), 3);
-                    boundedBolt(out, stack, point, end, 598L + i, reduced ? 3 : 5, .014, .13, color(opacity, PALE));
-                    if (!reduced && i == 0)
-                        boundedBolt(out, stack, point.lerp(end, .45), point.lerp(end, .7).add(side.scale(.48)).add(0, .28, 0),
-                                967L, 3, .012, .10, color(opacity * .66, tint));
-                }
-            }
-        }
-        if (!showAltar) return;
-        int segments = reduced ? 14 : 32;
-        stack.pushPose();
-        stack.translate(0, .16, 0);
-        ring(out, stack, 1.67, .022 + intensity * .025, segments, flow * .075, color(power * .53, tint));
-        double wave = flow * .038 % 1;
-        ring(out, stack, .78 + 2.45 * wave, .025, segments, -flow * .041,
-                color(power * .56 * Math.sin(wave * Math.PI), PALE));
-        if (!reduced) {
-            stack.translate(0, 1.08, 0);
-            ring(out, stack, .62 + .11 * flash, .021, 24, flow * .13, color(power * intensity * .50, PALE));
-        }
-        stack.popPose();
-        int limit = reduced ? 3 : 8;
-        for (int i = 0; i < limit; i++) {
-            double weight = Math.clamp(1 + intensity * (limit - 1) - i, 0, 1);
-            if (weight == 0) break;
-            double p = (flow * .055 + i * .618034) % 1;
-            double a = i * 2.39996 + flow * .095 + p * 1.75;
-            double radius = .42 + 2.2 * (1 - p);
-            Vec3 mote = new Vec3(Math.cos(a) * radius, .18 + p * p * .95, Math.sin(a) * radius);
-            Vec3 tip = new Vec3(Math.cos(a + .14) * radius * .91, mote.y + .08, Math.sin(a + .14) * radius * .91);
-            line(out, stack, mote, tip, .015 + intensity * .021,
-                    color(power * weight * Math.sin(Math.PI * p), i % 3 == 0 ? PALE : tint));
-        }
-    }
-
-    private static Vec3 linkPoint(Vec3 origin, Vec3 side, double f, double flow, int lane) {
-        double envelope = Math.sin(Math.PI * f);
-        double ripple = Math.sin(f * 9 - flow * .11 + lane * 2.39996);
-        return origin.lerp(SOCKET, f).add(side.scale(ripple * envelope * .39))
-                .add(0, (.67 + ripple * .16) * envelope, 0);
     }
 
     static int energyTint(double strength) {

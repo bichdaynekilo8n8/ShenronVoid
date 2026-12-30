@@ -7,17 +7,13 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.ArrayDeque;
 
 /** Tick-owned per-cast state. No emissions or world raycasts happen in the render pass. */
 final class SharedVfxState {
     static final int GROUND_SEGMENTS = 32;
-    record TrailPoint(long tick, Vec3 position) {}
 
     SharedVfx.Options options;
-    final ArrayDeque<TrailPoint> trail = new ArrayDeque<>(12);
     Vec3 previousEnd, end;
-    Vec3[] ground, previousGround;
     boolean ready;
     private boolean contacted;
     private long lastAge = -1;
@@ -36,7 +32,6 @@ final class SharedVfxState {
         }
         if (!java.util.Objects.equals(next.target(), options.target())) {
             ready = false;
-            trail.clear();
         }
         options = next;
     }
@@ -70,7 +65,10 @@ final class SharedVfxState {
         return arrival * departure * options.intensity().at(progress(definition, age));
     }
 
-    double size(SharedVfx.Preset preset) { return Math.min(32, preset.size() * options.scale()); }
+    double size(SharedVfx.Preset preset) {
+        double radius = options.radius() > 0 ? options.radius() : preset.size();
+        return Math.min(32, radius * options.scale());
+    }
 
     double waveRadius(SharedVfx.Preset preset, double progress) {
         return size(preset) * (.06 + .94 * SharedVfx.Easing.EASE_OUT.apply(progress));
@@ -99,7 +97,6 @@ final class SharedVfxState {
         var targetPose = target == null || contact != null ? null : target.sample(level);
         if (target != null && contact == null && (targetPose == null || !SharedVfx.finite(targetPose.position()))) {
             ready = false;
-            trail.clear();
             return;
         }
         Vec3 next = contact != null ? contact.point() : targetPose != null ? targetPose.position()
@@ -111,7 +108,10 @@ final class SharedVfxState {
             contact = null;
         }
         var kind = preset.kind();
-        if (contact == null && options.clip() && (kind == SharedVfx.Kind.BEAM || kind == SharedVfx.Kind.LIGHTNING)
+        boolean beam = kind == SharedVfx.Kind.BEAM || kind == SharedVfx.Kind.LIGHTNING
+                || kind == SharedVfx.Kind.LIBRARY && preset.library().layers().stream()
+                .anyMatch(layer -> layer.shape() == VfxLibrary.Shape.BEAM);
+        if (contact == null && options.clip() && beam
                 && delta.lengthSqr() > 1e-8 && loaded(level, at) && loaded(level, next)) {
             var hit = clip(level, at, next);
             if (hit.getType() == HitResult.Type.BLOCK) {
@@ -127,26 +127,12 @@ final class SharedVfxState {
         Vec3 orb = at;
         if (kind == SharedVfx.Kind.ORB) {
             orb = orbPosition(at, end, progress);
-            while (!trail.isEmpty() && now - trail.getFirst().tick > 9) trail.removeFirst();
-            if (!trail.isEmpty() && trail.getLast().position.distanceToSqr(orb) > 32 * 32) trail.clear();
-            if (trail.isEmpty() || trail.getLast().position.distanceToSqr(orb) > .0016)
-                trail.addLast(new TrailPoint(now, orb));
         }
 
-        if (kind == SharedVfx.Kind.SHOCKWAVE && (options.terrain() || preset.terrain())) {
-            previousGround = ground;
-            ground = new Vec3[GROUND_SEGMENTS];
-            double radius = waveRadius(preset, progress);
-            for (int i = 0; i < ground.length; i++) {
-                double angle = Math.TAU * i / ground.length;
-                var point = at.add(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
-                ground[i] = floor(level, point);
-            }
-        }
         boolean freshReceipt = options.contact() != null && lastAge <= 3;
         if (instance.fadeTicks > 0 || !freshPhase && !pendingContact && !freshReceipt) return;
         var eye = net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        if (!NativeSprites.visible(null, eye, at, end, size(preset) * 2)) return;
+        if (new net.minecraft.world.phys.AABB(at, end).inflate(size(preset) * 2).distanceToSqr(eye) > 128 * 128) return;
         boolean strike = switch (kind) {
             case BEAM -> contact != null && progress >= .23;
             case LIGHTNING -> contact != null && progress >= .10 && progress < .60;
@@ -169,8 +155,10 @@ final class SharedVfxState {
         double power = intensity(definition, age);
         if (kind == SharedVfx.Kind.SMOKE && age % 5 == 0)
             SharedVfxArt.smoke(level, instance.key, instance.seed + age, at, size(preset), profile, false, power);
-        if (kind == SharedVfx.Kind.SHOCKWAVE && ground != null && age % 4 == 1 && progress < .8) {
-            var point = ground[(int) Math.floorMod(instance.seed + age * 5, ground.length)];
+        if (kind == SharedVfx.Kind.SHOCKWAVE && (options.terrain() || preset.terrain()) && age % 4 == 1 && progress < .8) {
+            double angle = Math.TAU * Math.floorMod(instance.seed + age * 5, GROUND_SEGMENTS) / GROUND_SEGMENTS;
+            double radius = waveRadius(preset, progress);
+            var point = floor(level, at.add(Math.cos(angle) * radius, 0, Math.sin(angle) * radius));
             if (point != null) SharedVfxArt.smoke(level, instance.key, instance.seed + age, point, size(preset) * .25,
                     profile, false, power);
         }

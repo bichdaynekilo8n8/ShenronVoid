@@ -10,9 +10,7 @@ import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.SpriteSet;
 import net.minecraft.client.particle.TextureSheetParticle;
 import net.minecraft.util.Mth;
-import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 /** Scylla-style seven-frame slash using Shenron's silver-white textures. */
 public final class VoidSlashSwingParticle extends TextureSheetParticle {
@@ -51,44 +49,9 @@ public final class VoidSlashSwingParticle extends TextureSheetParticle {
 
     @Override
     public void render(VertexConsumer buffer, Camera camera, float partialTick) {
-        Vec3 cameraPos = camera.getPosition();
-        float dx = (float) (Mth.lerp(partialTick, this.xo, this.x) - cameraPos.x());
-        float dy = (float) (Mth.lerp(partialTick, this.yo, this.y) - cameraPos.y());
-        float dz = (float) (Mth.lerp(partialTick, this.zo, this.z) - cameraPos.z());
-
-        Quaternionf rotation = new Quaternionf()
-                .rotationY((float) Math.toRadians(this.yaw))
-                .rotateX((float) Math.toRadians(this.pitch));
-        Vector3f[] corners = {
-                new Vector3f(-1.0F, -1.0F, 0.0F),
-                new Vector3f(-1.0F,  1.0F, 0.0F),
-                new Vector3f( 1.0F,  1.0F, 0.0F),
-                new Vector3f( 1.0F, -1.0F, 0.0F)
-        };
-        float size = this.getQuadSize(partialTick);
-        for (Vector3f corner : corners) {
-            rotation.transform(corner);
-            corner.mul(size).add(dx, dy, dz);
-        }
-
-        float u0 = this.getU0();
-        float u1 = this.getU1();
-        float v0 = this.getV0();
-        float v1 = this.getV1();
-        int light = this.getLightColor(partialTick);
-        addVertex(buffer, corners[0], u1, v1, light);
-        addVertex(buffer, corners[1], u1, v0, light);
-        addVertex(buffer, corners[2], u0, v0, light);
-        addVertex(buffer, corners[3], u0, v1, light);
-        addVertex(buffer, corners[3], u0, v1, light);
-        addVertex(buffer, corners[2], u0, v0, light);
-        addVertex(buffer, corners[1], u1, v0, light);
-        addVertex(buffer, corners[0], u1, v1, light);
-    }
-
-    private void addVertex(VertexConsumer buffer, Vector3f p, float u, float v, int light) {
-        buffer.addVertex(p.x(), p.y(), p.z())
-                .setUv(u, v).setColor(this.rCol, this.gCol, this.bCol, this.alpha).setLight(light);
+        var rotation = new Quaternionf().rotationY((float) Math.toRadians(yaw))
+                .rotateX((float) Math.toRadians(pitch));
+        renderRotatedQuad(buffer, camera, rotation, partialTick);
     }
 
     @Override

@@ -234,10 +234,9 @@ dependencies {
     clothRuntime(providers.gradleProperty('immersiveClothJar').isPresent()
             ? files(providers.gradleProperty('immersiveClothJar').get()) : 'maven.modrinth:9s6osm5g:izKINKFg')
     implementation "com.lowdragmc.ldlib2:ldlib2-neoforge-${minecraft_version}:${ldlib2_version}:all"
-    def photon = "com.lowdragmc.photon:photon-neoforge-${minecraft_version}:${photon_version}:all"
-    compileOnly photon
-    if (providers.gradleProperty('withPhoton').map { it.toBoolean() }.getOrElse(true)) {
-        localRuntime photon
+    implementation("com.lowdragmc.photon:photon-neoforge-${minecraft_version}:${photon_version}:all") {
+        // Photon :all already provides KilaGraph 21.1.0.15 through NeoForge JarJar.
+        exclude group: 'com.lowdragmc.kilagraph'
     }
     testImplementation platform("org.junit:junit-bom:5.11.4")
     testImplementation "org.junit.jupiter:junit-jupiter"

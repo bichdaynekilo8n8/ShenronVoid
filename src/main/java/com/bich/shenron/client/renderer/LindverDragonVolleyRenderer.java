@@ -7,9 +7,6 @@ import com.bich.shenron.combat.LindverDragonVolleyPacket.State;
 import com.bich.shenron.combat.LindverDragonVolleySystem;
 import com.bich.shenron.combat.LindverEarlySkillRules;
 import com.bich.shenron.entity.LindverEntity;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,20 +21,16 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
-import static com.bich.shenron.client.renderer.ShenronVfxGeometry.*;
 
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 public final class LindverDragonVolleyRenderer {
     private static final double RANGE_SQUARED = LindverDragonVolleyPacket.VIEW_DISTANCE * LindverDragonVolleyPacket.VIEW_DISTANCE;
     private static final double TAIL_LENGTH = 7.0;
     private static final int MAX_HEADS = 96, MAX_CASTERS = 16;
-    private static final int VIOLET = 0x9143d9, LILAC = 0xe7caff, DARK = 0x241036;
     private static final LinkedHashMap<Key, Flight> FLIGHTS = new LinkedHashMap<>();
     private static final LinkedHashMap<Integer, Charge> CHARGES = new LinkedHashMap<>();
     private static final LinkedHashMap<Integer, Flash> FLASHES = new LinkedHashMap<>();
     private static final LinkedHashMap<Integer, ZoneFrame> ZONES = new LinkedHashMap<>();
-    private static final Vec3 ZONE_NW = new Vec3(-2.5, 0, -2.5), ZONE_NE = new Vec3(2.5, 0, -2.5);
-    private static final Vec3 ZONE_SW = new Vec3(-2.5, 0, 2.5), ZONE_SE = new Vec3(2.5, 0, 2.5);
     private static ClientLevel level;
 
     private record Key(int owner, int cast, int slot) {}
@@ -153,7 +146,7 @@ public final class LindverDragonVolleyRenderer {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (!CinematicRenderPipeline.translucent(event) || level == null
+        if (!SkillMeshes.frame(event) || level == null
                 || level != Minecraft.getInstance().level
                 || CHARGES.isEmpty() && FLIGHTS.isEmpty() && FLASHES.isEmpty() && ZONES.isEmpty())
             return;
@@ -161,37 +154,34 @@ public final class LindverDragonVolleyRenderer {
         float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         double now = level.getGameTime() + partial;
         var frames = collectFrames(event, camera, now);
-        var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-        var pose = new PoseStack();
-        pose.mulPose(event.getModelViewMatrix());
-        if (!frames.isEmpty()) {
-            var solid = buffers.getBuffer(LindverDragonVolleyMesh.CARAPACE);
-            for (Frame frame : frames) {
-                double scale = headScale(frame);
-                if (scale <= .035) continue;
-                pose.pushPose();
-                orient(pose, frame.anchor().subtract(camera), frame.flight().shot().aim());
-                pose.scale((float) scale, (float) scale, (float) scale);
-                LindverDragonVolleyMesh.head(solid, pose, frame.age(), 1);
-                pose.popPose();
-            }
-            buffers.endBatch(LindverDragonVolleyMesh.CARAPACE);
-        }
-
-        var glow = buffers.getBuffer(SILVER);
-        renderZones(event, glow, pose, camera, now);
-        renderCharges(event, glow, pose, camera, now, partial);
+        renderZones(event, camera, now);
+        renderCharges(event, camera, now, partial);
         for (Flash flash : FLASHES.values()) {
             if (!event.getFrustum().isVisible(flash.bounds()) || flash.bounds().distanceToSqr(camera) > RANGE_SQUARED) continue;
-            pose.pushPose();
-            orient(pose, flash.at().subtract(camera), flash.aim());
-            LindverDragonVolleyMesh.discharge(glow, pose, Math.max(0, now - flash.received()),
-                    flash.at().distanceToSqr(camera) < 32 * 32);
-            pose.popPose();
+            double age = Math.max(0, now - flash.received());
+            SkillMeshes.surface(SkillMeshes.Asset.ORB_BURST, flash, flash.at(), flash.aim(),
+                    1.1, 1.1, 1 - age / 8, age, SkillMeshes.Priority.BODY);
         }
-        for (Frame frame : frames) renderFlight(glow, pose, camera, frame);
-        renderImpacts(glow, pose, camera, frames);
-        buffers.endBatch(SILVER);
+        for (Frame frame : frames) {
+            Flight flight = frame.flight();
+            double scale = headScale(frame);
+            if (scale <= .035) continue;
+            var aim = flight.shot().aim();
+            var head = frame.anchor();
+            var rotation = new org.joml.Quaternionf().rotationTo(0, 0, 1, (float)aim.x, (float)aim.y, (float)aim.z);
+            double distance = head.distanceTo(camera);
+            SovereignAssetRenderer.submitRotated(SkillMeshes.Asset.DRAGON_SKULL, flight.key(), head, rotation,
+                    scale, scale, scale, 1, SkillMeshes.Priority.CUE, distance);
+            var hinge = head.add(new Vec3(rotation.transform(new org.joml.Vector3f(0, -.075f, -.19f))).scale(scale));
+            rotation.rotateX((float)(.20 + .17 * Math.min(1, frame.age() / 2.8) + .075 * Math.sin(frame.age() * 1.25)));
+            SovereignAssetRenderer.submitRotated(SkillMeshes.Asset.DRAGON_JAW, flight.key(), hinge, rotation,
+                    scale, scale, scale, 1, SkillMeshes.Priority.BODY, distance);
+            SkillMeshes.beam(SkillMeshes.Asset.ABSORPTION_FLOW, flight.key(),
+                    head.subtract(aim.scale(Math.min(TAIL_LENGTH, frame.travel()))), head,
+                    scale * .24, .8, frame.age(), SkillMeshes.Priority.BODY);
+            if (frame.detailed()) PhotonSkillVfx.trail(level, flight.key(), head, 7, .22f, "textures/vfx/skills/trail_orb.png");
+        }
+        renderImpacts(frames);
     }
 
     private static long temporalOffset(int owner) {
@@ -202,7 +192,7 @@ public final class LindverDragonVolleyRenderer {
         return Math.max(0, now - frame.received() - Math.max(0, temporalOffset(owner) - frame.offset()));
     }
 
-    private static void renderZones(RenderLevelStageEvent event, VertexConsumer out, PoseStack pose, Vec3 camera, double now) {
+    private static void renderZones(RenderLevelStageEvent event, Vec3 camera, double now) {
         for (var entry : ZONES.entrySet()) {
             double elapsed = zoneElapsed(entry.getKey(), entry.getValue(), now);
             for (var visual : entry.getValue().visuals()) {
@@ -212,24 +202,10 @@ public final class LindverDragonVolleyRenderer {
                         || !event.getFrustum().isVisible(visual.bounds())) continue;
                 double fade = Math.clamp((LindverDragonVolleySystem.BREATH_ZONE_TICKS - age) / 10, 0, 1);
                 double pulse = Math.exp(-(age % 10) * .3);
-                pose.pushPose();
-                Vec3 center = visual.zone().center();
-                pose.translate(center.x - camera.x, center.y - camera.y + .045, center.z - camera.z);
-                int fog = color((.12 + .1 * pulse) * fade, DARK);
-                tri(out, pose, ZONE_NW, ZONE_SW, ZONE_NE, fog);
-                tri(out, pose, ZONE_NE, ZONE_SW, ZONE_SE, fog);
-                int edge = color(.42 + .28 * pulse + .12 * fade, LILAC);
-                line(out, pose, ZONE_NW, ZONE_NE, .037, edge);
-                line(out, pose, ZONE_NE, ZONE_SE, .037, edge);
-                line(out, pose, ZONE_SE, ZONE_SW, .037, edge);
-                line(out, pose, ZONE_SW, ZONE_NW, .037, edge);
-                if (distance < 32 * 32 && fade > .01) {
-                    int crack = color((.25 + .42 * pulse) * fade, VIOLET);
-                    bolt(out, pose, ZONE_NW.scale(.74), ZONE_SE.scale(.74), 7, .021, crack);
-                    bolt(out, pose, Vec3.ZERO, ZONE_NE.scale(.65), 13, .018, crack);
-                    bolt(out, pose, Vec3.ZERO, ZONE_SW.scale(.65), 23, .018, crack);
-                }
-                pose.popPose();
+                SkillMeshes.model(SkillMeshes.Asset.CURSE_EDGE, visual, visual.zone().center().add(0, .045, 0),
+                        SkillMeshes.FORWARD, 2.5, .45, 2.5, (.54 + .28 * pulse) * fade, age, SkillMeshes.Priority.CUE);
+                SkillMeshes.ground(SkillMeshes.Asset.CURSE_SEAL, visual, visual.zone().center().add(0, .055, 0),
+                        2.5, 2.5, .36 * fade, age, SkillMeshes.Priority.BODY);
             }
         }
     }
@@ -250,8 +226,7 @@ public final class LindverDragonVolleyRenderer {
         return frames;
     }
 
-    private static void renderCharges(RenderLevelStageEvent event, VertexConsumer out, PoseStack pose,
-                                      Vec3 camera, double now, float partial) {
+    private static void renderCharges(RenderLevelStageEvent event, Vec3 camera, double now, float partial) {
         for (var entry : CHARGES.entrySet()) {
             if (!(level.getEntity(entry.getKey()) instanceof LindverEntity boss) || !charging(boss)) continue;
             Vec3 chest = boss.usesShenronCombatVisuals()
@@ -267,37 +242,14 @@ public final class LindverDragonVolleyRenderer {
             double radius = (2.54 - .77 * pulse * pulse) * (1 - gather * gather) + .06;
             double angle = age * .095 + age * pulse * .045;
             double birth = Math.min(1, age / 7);
-            pose.pushPose();
-            Vec3 pos = chest.subtract(camera);
-            pose.translate(pos.x, pos.y, pos.z);
-            pose.mulPose(Axis.ZP.rotation(.34F));
-            pose.mulPose(Axis.XP.rotation(-.27F));
-            ring(out, pose, radius, .044, 32, angle, color(birth * .72, DARK));
-            ring(out, pose, radius + .08, .014, 32, -angle, color(birth * .56, VIOLET));
             for (int i = 0; i < LindverDragonVolleySystem.VOLLEY_COUNT; i++) {
                 double theta = angle + i * Math.TAU / LindverDragonVolleySystem.VOLLEY_COUNT;
-                double h = .19 * Math.sin(theta * 2 + age * .1);
-                double x = Math.cos(theta) * radius, z = Math.sin(theta) * radius;
-                pose.pushPose();
-                pose.translate(x, h, z);
-                pose.mulPose(Axis.YP.rotation((float) (age * .21 + theta)));
-                pose.mulPose(Axis.XP.rotation((float) theta));
-                LindverDragonVolleyMesh.orb(out, pose, (.54 + pulse * .89) * birth,
-                        birth * (.87 + .12 * Math.sin(age * .37 + i)));
-                pose.popPose();
-                if (distance < 31 * 31 && i % 2 == 0 && age > 8) {
-                    // Faint dragon forms follow the orbit behind the motes.
-                    pose.pushPose();
-                    pose.translate(Math.cos(theta - .35) * radius, h + .29, Math.sin(theta - .35) * radius);
-                    pose.mulPose(Axis.YP.rotation((float) (-theta + .35)));
-                    pose.scale(1.34F, 1.34F, 1.34F);
-                    LindverDragonVolleyMesh.head(out, pose, age * .4, birth * (.28 + pulse * .26));
-                    pose.popPose();
-                    boundedBolt(out, pose, new Vec3(x, h, z), new Vec3(0, .28, 0),
-                            i * 25L + (int) (age * .36), 5, .016, .22, color(birth * (.27 + pulse * .29), LILAC));
-                }
+                var pos = chest.add(Math.cos(theta) * radius, .19 * Math.sin(theta * 2 + age * .1), Math.sin(theta) * radius);
+                var key = new Key(entry.getKey(), charge.cast(), i);
+                double size = (.14 + pulse * .25) * birth;
+                SkillMeshes.model(SkillMeshes.Asset.BEAM_CHARGE, key, pos, boss.getLookAngle(),
+                        size, size, size, .86 * birth, age, SkillMeshes.Priority.BODY);
             }
-            pose.popPose();
         }
     }
 
@@ -314,29 +266,7 @@ public final class LindverDragonVolleyRenderer {
         return grown * (1 - Math.clamp((frame.elapsed() - frame.flight().arrival()) / .65, 0, 1));
     }
 
-    private static void renderFlight(VertexConsumer out, PoseStack pose, Vec3 camera, Frame frame) {
-        double scale = headScale(frame);
-        if (scale <= .035) return;
-        Flight flight = frame.flight();
-        pose.pushPose();
-        orient(pose, frame.anchor().subtract(camera), flight.shot().aim());
-        double length = Math.min(TAIL_LENGTH, frame.travel());
-        double energy = Math.min(1, scale * 1.5) * (1 - Math.clamp((frame.elapsed() - 1.15) * .58, 0, .8));
-        LindverDragonVolleyMesh.tail(pose, length, frame.age() + flight.key().slot() * .73,
-                energy, frame.detailed());
-        pose.pushPose();
-        pose.scale((float) scale, (float) scale, (float) scale);
-        LindverDragonVolleyMesh.mouth(out, pose, frame.age(), energy);
-        pose.popPose();
-        if (frame.detailed() && length > 2.6) {
-            pose.translate(0, 0, -1.24);
-            pose.scale(.82F, .82F, .82F);
-            LindverDragonVolleyMesh.head(out, pose, frame.age() - .4, energy * .19);
-        }
-        pose.popPose();
-    }
-
-    private static void renderImpacts(VertexConsumer out, PoseStack pose, Vec3 camera, List<Frame> frames) {
+    private static void renderImpacts(List<Frame> frames) {
         List<Flight> rings = new ArrayList<>(LindverDragonVolleySystem.VOLLEY_COUNT);
         for (int pass = 0; pass < 2; pass++) {
             boolean finale = pass == 0;
@@ -357,18 +287,11 @@ public final class LindverDragonVolleyRenderer {
                 if (separate) rings.add(flight);
                 Vec3 normal = shot.face() == null ? shot.aim().reverse() : Vec3.atLowerCornerOf(shot.face().getNormal());
                 Vec3 at = shot.to().add(normal.scale(.022));
-                pose.pushPose();
-                orient(pose, at.subtract(camera), normal);
-                LindverDragonVolleyMesh.burst(out, pose, time, flight.key().cast() * 17 + shot.slot(),
-                        finale, frame.detailed(), separate);
-                pose.popPose();
+                if (!separate) continue;
+                double radius = finale ? 2.5 : 1.28;
+                SkillMeshes.surface(SkillMeshes.Asset.BARRAGE_IMPACT, flight.key(), at, normal, radius, radius,
+                        1 - time / (finale ? 18 : 10), time, SkillMeshes.Priority.CUE);
             }
         }
-    }
-
-    private static void orient(PoseStack pose, Vec3 at, Vec3 aim) {
-        pose.translate(at.x, at.y, at.z);
-        pose.mulPose(Axis.YP.rotation((float) Math.atan2(aim.x, aim.z)));
-        pose.mulPose(Axis.XP.rotation((float) -Math.atan2(aim.y, aim.horizontalDistance())));
     }
 }

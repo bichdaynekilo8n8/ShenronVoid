@@ -2,6 +2,7 @@ package com.bich.shenron.reborn.client.render;
 
 import com.bich.shenron.client.renderer.BossCombatVfx;
 import com.bich.shenron.client.renderer.SharedVfx;
+import com.bich.shenron.client.renderer.SkillMeshes;
 import com.bich.shenron.client.renderer.ShaderPackState;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -35,13 +36,8 @@ public final class SkyBeamRenderer extends EntityRenderer<SkyBeam> {
       double radius = beam.radius();
       if (age < warning) {
          double progress = age / warning;
-         pose.pushPose();
-         try {
-            pose.translate(0, .05, 0);
-            com.bich.shenron.client.renderer.ShenronVfxGeometry.ring(
-                  buffers.getBuffer(com.bich.shenron.client.renderer.ShenronVfxGeometry.SILVER),
-                  pose, radius, .055, 64, 0, 0xbadca2ff);
-         } finally { pose.popPose(); }
+         SkillMeshes.ground(SkillMeshes.Asset.LASER_MARK, beam.getUUID(), beam.getPosition(partial).add(ground),
+                 radius, radius, .73, age, SkillMeshes.Priority.CUE);
          BossCombatVfx.flash(pose, buffers, eye, ground, SharedVfx.Profile.ETERNITY, .23 + progress * .38, .63);
          BossCombatVfx.beam(pose, buffers, eye, ground, sky, SharedVfx.Profile.ETERNITY, age,
                .035 + progress * .095, .45, beam.getId());

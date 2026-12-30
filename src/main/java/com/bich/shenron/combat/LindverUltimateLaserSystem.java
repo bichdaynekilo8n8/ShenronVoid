@@ -8,8 +8,6 @@ import com.bich.shenron.registry.ModDamageTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.ClipContext;
@@ -148,8 +146,6 @@ public final class LindverUltimateLaserSystem {
                 (float) beam.origin.distanceTo(visibleEnd(beam, 0)), beam.started);
         LindverCombatController.publishLaserFrame(caster, 0, false);
         hold(caster, beam);
-        level.playSound(null, caster.blockPosition(), SoundEvents.BEACON_ACTIVATE,
-                SoundSource.HOSTILE, 1.8F, 0.55F);
         return true;
     }
 
@@ -246,9 +242,6 @@ public final class LindverUltimateLaserSystem {
             ArenaResonance.beam(caster, ArenaResonanceProfile.LINDVER_ULTIMATE_LASER, beam.origin, end);
             LindverCombatController.recordNativeRelease(caster,14);
         }
-        if (age == CHARGE_TICKS)
-            level.playSound(null, caster.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL,
-                    SoundSource.HOSTILE, 2.0F, 0.65F);
         // Only six possible world ages: 100,110,120,130,140,150. No catch-up bursts.
         if (LindverUltimateLaserRules.pulse(age)) {
             CastingDebug.trace(caster, beam.origin, end, LindverUltimateLaserRules.RADIUS);

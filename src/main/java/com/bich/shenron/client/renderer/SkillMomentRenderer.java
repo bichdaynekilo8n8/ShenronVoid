@@ -26,12 +26,10 @@ public final class SkillMomentRenderer {
     private static final int LIMIT = 96;
     private static final java.util.Map<Key, Long> ENDED = new LinkedHashMap<>();
     private static final java.util.Map<Key, ShenronAnnihilationParticle> WAVES = new java.util.HashMap<>();
-    private static final java.util.Map<java.util.UUID, ShenronAnnihilationParticle> CHARGES = new java.util.HashMap<>();
 
-    private static ShenronAnnihilationParticle spawn(int id, int stage, Vec3 at) {
-        boolean charge = stage == ShenronDeathWaveOptions.ANNIHILATION_CHARGE;
-        var options = new ShenronDeathWaveOptions(id, stage, charge ? ShenronPhase5AbsoluteAnnihilation.CHARGE_TICKS
-                : ShenronPhase5AbsoluteAnnihilation.WAVE_TICKS, 0, charge ? 6 : (float)ShenronPhase5AbsoluteAnnihilation.RADIUS);
+    private static ShenronAnnihilationParticle spawnWave(int id, Vec3 at) {
+        var options = new ShenronDeathWaveOptions(id, ShenronDeathWaveOptions.ANNIHILATION_WAVE,
+                ShenronPhase5AbsoluteAnnihilation.WAVE_TICKS, 0, (float) ShenronPhase5AbsoluteAnnihilation.RADIUS);
         return (ShenronAnnihilationParticle) Minecraft.getInstance().particleEngine.createParticle(
                 options, at.x, at.y, at.z, 0, 0, 0);
     }
@@ -47,6 +45,25 @@ public final class SkillMomentRenderer {
         var p = event.packet;
         if (level == null || !level.dimension().location().equals(p.dimension()) || !Float.isFinite(p.size())
                 || p.size() <= 0 || !Double.isFinite(p.from().lengthSqr() + p.to().lengthSqr())) return;
+        if (p.kind() == SkillMomentPacket.Kind.TELEPORT) {
+            var owner = CombatVfxReceipts.owner(level, p.owner());
+            CombatVfxReceipts.play(level, "shared/noise_dissolve", owner, p.cast(), 0, p.tick(), 14,
+                    p.from().add(0, p.size() * .8, 0), null, p.size(), 0xa678ce, .9);
+            CombatVfxReceipts.play(level, "shared/blink_teleport", owner, p.cast(), 1, p.tick(), 16,
+                    p.to().add(0, .06, 0), null, p.size(), 0xd6a6ff, 1);
+            return;
+        }
+        if (p.kind() == SkillMomentPacket.Kind.CONTROL_MARK) {
+            var subject = level.getEntity(p.step());
+            long now = level.getGameTime();
+            if (subject != null && subject.isAlive() && now - p.tick() < 20) {
+                var key = CombatVfxReceipts.key("shenron/curse_mark", subject.getUUID(), p.cast(), p.owner());
+                var options = SharedVfx.Options.DEFAULT.withRadius(Math.min(2, p.size()));
+                SharedVfx.update(level, key, p.tick(), p.tick(), SharedVfx.seed(key),
+                        new VfxAttachment.Actor(subject, new Vec3(0, .06, 0)), options);
+            }
+            return;
+        }
         if (p.kind() == SkillMomentPacket.Kind.DEBUG_BOX)
             CUES.keySet().removeIf(key -> key.kind == p.kind() && key.owner == p.owner());
         if (p.kind() != SkillMomentPacket.Kind.DEBUG_BOX && p.kind() != SkillMomentPacket.Kind.CAST_TRACE
@@ -59,7 +76,7 @@ public final class SkillMomentRenderer {
                 var wave = WAVES.remove(key);
                 if (wave != null) wave.remove();
             } else if (p.step() <= ShenronPhase5AbsoluteAnnihilation.WAVE_TICKS && level.getGameTime() - p.tick() <= 7) {
-                var wave = WAVES.computeIfAbsent(key, k -> spawn(p.owner(), ShenronDeathWaveOptions.ANNIHILATION_WAVE, p.to()));
+                var wave = WAVES.computeIfAbsent(key, k -> spawnWave(p.owner(), p.to()));
                 if (wave != null) wave.snapshot(p.step());
                 if (p.step() == ShenronPhase5AbsoluteAnnihilation.WAVE_TICKS) ENDED.put(key, level.getGameTime());
             }
@@ -81,13 +98,6 @@ public final class SkillMomentRenderer {
         if (level == null) return;
         ENDED.values().removeIf(t -> level.getGameTime() - t > 12);
         WAVES.values().removeIf(p -> !p.isAlive());
-        CHARGES.values().removeIf(p -> !p.isAlive());
-        for (var entity : level.entitiesForRendering()) {
-            if (entity instanceof com.bich.shenron.entity.ShenronBossEntity boss && boss.isAnnihilationCharging()
-                    && boss.isAlive() && !boss.isInvisible())
-                CHARGES.computeIfAbsent(boss.getUUID(), id -> spawn(boss.getId(),
-                        ShenronDeathWaveOptions.ANNIHILATION_CHARGE, boss.position()));
-        }
         CUES.values().removeIf(cue -> !valid(cue, level.getGameTime()));
     }
 
@@ -98,9 +108,7 @@ public final class SkillMomentRenderer {
     // Reload replaces the particle engine queues without ticking their old entries.
     static void clearParticles() {
         WAVES.values().forEach(ShenronAnnihilationParticle::remove);
-        CHARGES.values().forEach(ShenronAnnihilationParticle::remove);
         WAVES.clear();
-        CHARGES.clear();
     }
 
     private static void reset() {
@@ -111,6 +119,24 @@ public final class SkillMomentRenderer {
             ENDED.clear();
             level = next;
         }
+    }
+
+    @SubscribeEvent public static void fog(net.neoforged.neoforge.client.event.ViewportEvent.ComputeFogColor event) {
+        if (level == null || ShaderPackState.shadowPass()) return;
+        var camera = event.getCamera().getPosition();
+        double power = 0;
+        for (var entity : level.entitiesForRendering()) {
+            if (!(entity instanceof com.bich.shenron.entity.ShenronBossEntity boss) || !boss.isAnnihilationCharging()
+                    || !boss.isAlive()) continue;
+            double reach = Math.clamp(1 - boss.position().distanceTo(camera) / 96, 0, 1);
+            double charge = Math.clamp(boss.getAnnihilationChargeTicks()
+                    / (double) ShenronPhase5AbsoluteAnnihilation.CHARGE_TICKS, 0, 1);
+            power = Math.max(power, reach * charge * charge);
+        }
+        float dim = (float) (power * (CinematicMaterials.reduced() ? .18 : .48));
+        event.setRed(event.getRed() * (1 - dim));
+        event.setGreen(event.getGreen() * (1 - dim));
+        event.setBlue(event.getBlue() * (1 - dim * .8f));
     }
 
     @SubscribeEvent public static void render(RenderLevelStageEvent event) {

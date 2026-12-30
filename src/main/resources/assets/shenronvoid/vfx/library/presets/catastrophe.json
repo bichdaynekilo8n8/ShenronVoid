@@ -1,0 +1,14 @@
+{
+  "collapse": {
+    "base": "shenronvoid:shared/pulse_shockwave",
+    "palette": "ender_gravity"
+  },
+  "stormstrike": {
+    "base": "shenronvoid:shared/arc_lightning",
+    "palette": "shenron_void"
+  },
+  "basalt_burst": {
+    "base": "shenronvoid:shared/crystal_debris",
+    "palette": "wither_magma"
+  }
+}

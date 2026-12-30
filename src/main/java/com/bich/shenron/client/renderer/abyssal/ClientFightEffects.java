@@ -85,6 +85,7 @@ public final class ClientFightEffects {
 
    @SubscribeEvent
    public static void onComputeCameraAngles(ComputeCameraAngles event) {
+        if (!com.bich.shenron.client.renderer.ShenronVisualBudget.allowShake()) return;
       if (com.bich.shenron.client.renderer.CinematicRenderPipeline.mainView()
             && shakeTime > 0 && CovenantClientConfig.REALITY_SHAKE.get() && !CovenantClientConfig.REDUCED.get()) {
          Minecraft mc = Minecraft.getInstance();

@@ -133,13 +133,13 @@ side="BOTH"
 [[dependencies.${mod_id}]]
 modId="ldlib2"
 type="required"
-versionRange="[${ldlib2_version},)"
+versionRange="[${ldlib2_version},3)"
 ordering="AFTER"
 side="BOTH"
 
 [[dependencies.${mod_id}]]
 modId="photon"
-type="optional"
-versionRange="[${photon_version},3)"
+type="required"
+versionRange="[${photon_version}]"
 ordering="AFTER"
-side="BOTH"
+side="CLIENT"

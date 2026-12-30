@@ -2,7 +2,6 @@ package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.combat.WardenSummonVisualPacket;
-import com.bich.shenron.particle.VoidTeleportOptions;
 import java.util.LinkedHashMap;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
@@ -30,12 +29,13 @@ public final class WardenSummonRenderer {
         if (last == null && CUES.size() >= 48) CUES.pollFirstEntry();
         CUES.put(cue.warden(), cue);
         var at = cue.feet();
-        int style = switch (cue.stage()) {
-            case OPEN -> VoidTeleportOptions.ARRIVAL_RING;
-            case SEAL -> VoidTeleportOptions.DEPARTURE;
-            case DISSOLVE -> VoidTeleportOptions.AFTERIMAGE;
+        String preset = switch (cue.stage()) {
+            case OPEN -> "guardian/warden_sculk";
+            case SEAL -> "guardian/warden_soul";
+            case DISSOLVE -> "shared/noise_dissolve";
         };
-        level.addParticle(new VoidTeleportOptions(style, .9F, 2.9F), at.x, at.y, at.z, 0, 0, 0);
+        CombatVfxReceipts.play(level, preset, cue.warden(), cue.tick(), cue.stage().ordinal(), cue.tick(),
+                cue.stage().lifetime, at, null, 1.45, 0x77e0d2, .92);
     }
 
     @SubscribeEvent

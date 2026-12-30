@@ -1237,6 +1237,7 @@ public class ShenronPhase2CombatGoal extends Goal {
     private boolean confirmCoverage(Skill skill, boolean released) {
         if(released && !coverageRecorded){
             coverageRecorded=true;
+            boss.advanceCombatCue(skill.name(), com.bich.shenron.combat.ShenronCombatCue.Stage.RELEASE, null);
             if (switch (skill) {
                 case GIANT_SWORD, SKY_LASERS, THUNDERSTORM, METEOR_SHOWER, DARK_METEOR,
                         PHASE3_BEAM, GIANT_ARROW, BLACK_HOLE, VOID_ORB, TORNADO_FIELD,
@@ -1267,6 +1268,8 @@ public class ShenronPhase2CombatGoal extends Goal {
             case BLACK_HOLE -> target == null ? boss.position() : ShenronPhase3SkillSystem.blackHoleCenter(target);
             default -> target == null ? boss.position() : target.position();
         };
+        if (skill != Skill.INHERITED_HEAL)
+            boss.beginCombatCue(skill.name(), Math.max(skill.duration, remainingTicks), focus);
         if (skill != Skill.PHASE3_BEAM && skill != Skill.AREA_CURSE && skill != Skill.ABSOLUTE_COMMAND)
             ArenaResonance.begin(boss, ArenaResonanceProfile.shenron(skill.name()), focus);
         if(castCoverage!=null)castCoverage.begin(skill.name());
@@ -1291,6 +1294,8 @@ public class ShenronPhase2CombatGoal extends Goal {
 
     private void finishResonance(Skill skill, boolean completed) {
         if (skill == null) return;
+        boss.advanceCombatCue(skill.name(), completed ? com.bich.shenron.combat.ShenronCombatCue.Stage.AFTERMATH
+                : com.bich.shenron.combat.ShenronCombatCue.Stage.CLEANUP, null);
         int flight = switch (skill) {
             case METEOR_SHOWER, VOID_ORB, BLACK_HOLE -> 200;
             case GIANT_SHADOW -> com.bich.shenron.combat.ShenronSwordRules.END;
@@ -3096,13 +3101,10 @@ public class ShenronPhase2CombatGoal extends Goal {
             AltarEffects.apply(boss, victim, new MobEffectInstance(MobEffects.WEAKNESS,
                     400, 9, false, true));
             ShenronStunHandler.stun(boss, victim, 60, 10);
-            // Local silver motes make the afflicted entity visibly distinct.
-            // No damage, knockback or additional status effect is applied.
-            level.sendParticles(SILVER_SKILL_DUST,
-                    victim.getX(), victim.getY() + victim.getBbHeight() * 0.55D,
-                    victim.getZ(), 5, Math.max(0.25D, victim.getBbWidth() * 0.35D),
-                    Math.max(0.35D, victim.getBbHeight() * 0.27D),
-                    Math.max(0.25D, victim.getBbWidth() * 0.35D), 0.01D);
+            com.bich.shenron.combat.SkillMomentPacket.send(level, com.bich.shenron.combat.SkillMomentPacket.Kind.CONTROL_MARK,
+                    boss.getId(), level.getGameTime(), victim.getId(), victim.position(), victim.position(),
+                    Math.max(.35f, victim.getBbWidth() * .65f));
+
         }
         playSound(SoundEvents.BEACON_ACTIVATE);
     }

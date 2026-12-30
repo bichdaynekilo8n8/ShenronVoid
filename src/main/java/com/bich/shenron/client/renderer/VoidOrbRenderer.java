@@ -68,6 +68,11 @@ public final class VoidOrbRenderer {
         else if (packet.stage() == Stage.IMPACT) bounds = bounds.inflate(VOID_ORB_BLAST + .1);
         else bounds = bounds.expandTowards(packet.heading().scale(-Math.min(TAIL_LENGTH, packet.progress()))).inflate(3);
         SCENES.put(packet.cast(), new Scene(packet, clock, chargeFrom, priorCharge, arrival, bounds));
+        if (packet.stage() == Stage.IMPACT) {
+            long impact = level.getGameTime() + (long) (arrival + COLLAPSE);
+            CombatVfxReceipts.play(level, "shared/energy_impact", packet.cast(), impact, 0, impact,
+                    14, packet.to(), null, .8, 0xe5bbff, 1);
+        }
         if (charge && packet.progress() == 0 && old == null)
             sound(packet.to(), SoundEvents.RESPAWN_ANCHOR_CHARGE, .8F, .62F);
         if (packet.stage() == Stage.FLIGHT && packet.progress() == 0
@@ -97,6 +102,15 @@ public final class VoidOrbRenderer {
                 }
                 if (age >= onset + BURST_TICKS) iterator.remove();
             } else if (age >= VoidOrbPacket.IDLE_SYNC * 2) iterator.remove();
+            else {
+                var packet = scene.packet;
+                boolean charge = packet.stage() == Stage.CHARGE;
+                Vec3 point = charge ? scene.chargeFrom.lerp(packet.to(), Math.clamp(age / chargeBlend(packet), 0, 1))
+                        : packet.from().lerp(packet.to(), Math.min(1, age));
+                double size = charge ? .28 + .57 * packet.progress() : .84;
+                CombatVfxReceipts.sustain(level, CombatVfxReceipts.key("shenron/void_projectile", packet.cast(), 0, 0),
+                        new VfxAttachment.World(point), point.add(packet.heading()), size, 0x874fc3, .92, false);
+            }
         }
     }
 
@@ -118,44 +132,30 @@ public final class VoidOrbRenderer {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (!CinematicRenderPipeline.translucent(event) || level == null || level != Minecraft.getInstance().level) return;
+        if (!SkillMeshes.frame(event) || level == null || level != Minecraft.getInstance().level) return;
         float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         double now = clock + partial;
-        Vec3 camera = event.getCamera().getPosition();
-        var pose = event.getPoseStack();
-        var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-        var out = buffers.getBuffer(ShenronVfxGeometry.SILVER);
         for (Scene scene : SCENES.values()) {
             if (!event.getFrustum().isVisible(scene.bounds)) continue;
             var packet = scene.packet;
             double age = Math.max(0, now - scene.received), blend = Math.min(1, age);
             Vec3 center = packet.from().lerp(packet.to(), blend);
             double radius = voidOrbRadius(Math.max(0, packet.progress() - packet.from().distanceTo(packet.to()) * (1 - blend)));
-            if (packet.stage() == Stage.CHARGE) {
-                if (!(level.getEntity(packet.owner()) instanceof com.bich.shenron.entity.ShenronBossEntity boss)
-                        || boss.socketCast() != com.bich.shenron.combat.CastingSockets.ShenronCast.ORB) continue;
-                center = packet.to();
-                double charge = Math.clamp(scene.priorCharge + (packet.progress() - scene.priorCharge)
-                        * Math.min(1, age / chargeBlend(packet)), 0, 1);
-                radius = .12 + (voidOrbRadius(0) - .12) * charge * charge * (3 - 2 * charge);
-            }
+            if (!scene.impact()) continue;
             double impactAge = age - scene.arrival;
-            pose.pushPose();
-            try {
-                Vec3 at = center.subtract(camera);
-                pose.translate(at.x, at.y, at.z);
-                if (scene.impact() && impactAge >= COLLAPSE) {
-                    double progress = Math.clamp((impactAge - COLLAPSE) / BURST_TICKS, 0, 1);
-                    VoidOrbMesh.impact(out, pose, progress, now, center.distanceTo(camera), packet.cast().getLeastSignificantBits(), !CinematicMaterials.reduced());
-                } else {
-                    if (scene.impact() && impactAge >= 0) radius *= 1 - Math.clamp(impactAge / COLLAPSE, 0, 1);
-                    VoidOrbMesh.orient(pose, packet.heading());
-                    VoidOrbMesh.homingShell(out, pose, radius, now, 1, !CinematicMaterials.reduced());
-                }
-            } finally {
-                pose.popPose();
+            if (scene.impact() && impactAge >= COLLAPSE) {
+                double progress = Math.clamp((impactAge - COLLAPSE) / BURST_TICKS, 0, 1);
+                SkillMeshes.model(SkillMeshes.Asset.COMMAND_WALL, packet.cast(), center.add(0, -VOID_ORB_BLAST, 0),
+                        SkillMeshes.FORWARD, VOID_ORB_BLAST, 2 * VOID_ORB_BLAST, VOID_ORB_BLAST,
+                        (1 - progress) * .46, impactAge, SkillMeshes.Priority.CUE);
+                double reach = VOID_ORB_BLAST * (.12 + .88 * SharedVfx.Easing.EASE_OUT.apply(progress));
+                SkillMeshes.ground(SkillMeshes.Asset.ORB_BURST, packet.cast(), center,
+                        reach, reach, 1 - progress, impactAge, SkillMeshes.Priority.BODY);
+            } else if (radius > .01) {
+                radius *= 1 - Math.clamp(impactAge / COLLAPSE, 0, 1);
+                SkillMeshes.model(SkillMeshes.Asset.ORB_CORE, packet.cast(), center,
+                        packet.heading(), radius, radius, radius, .82, now, SkillMeshes.Priority.CUE);
             }
         }
-        buffers.endBatch(ShenronVfxGeometry.SILVER);
     }
 }

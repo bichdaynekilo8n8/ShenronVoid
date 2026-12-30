@@ -18,7 +18,6 @@ import net.minecraft.world.phys.Vec3;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 import software.bernie.geckolib.util.Color;
 
-import static com.bich.shenron.client.renderer.ShenronVfxGeometry.*;
 
 /** Absolute 18.0 model scale (15 times Shenron's usual renderer scale of 1.2). */
 public final class ShenronGiantShadowRenderer extends GeoEntityRenderer<ShenronGiantShadowEntity> {
@@ -65,32 +64,13 @@ public final class ShenronGiantShadowRenderer extends GeoEntityRenderer<ShenronG
         double time = entity.elapsed(partial);
         double distance = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceToSqr(entity.position());
         if (distance > 176 * 176) return;
-        boolean detail = distance < 100 * 100 && Minecraft.getInstance().options.particles().get().getId() == 0;
         double arrival = ShenronSwordRules.between(time, 0, 17);
         double alpha = bodyOpacity(entity, partial) * arrival;
         double summon = 1 - ShenronSwordRules.between(time, 18, 48);
-        var out = buffers.getBuffer(SILVER);
-        stack.pushPose();
-        stack.translate(0, .07, 0);
-        ring(out, stack, 8 + 5 * summon, .21, detail ? 52 : 28, 0, color(alpha * .81, 0x3B165F));
-        ring(out, stack, 7.7 + 4.8 * summon, .061, detail ? 52 : 28, 0, color(alpha * (.63 + .22 * summon), 0xCEAFFB));
-        for (int strand = 0; strand < 3; strand++) {
-            Vec3 last = null;
-            int steps = detail ? 24 : 12;
-            for (int i = 0; i <= steps; i++) {
-                double u = i / (double) steps;
-                double angle = strand * Math.TAU / 3 - time * .051 + u * 4.35;
-                double radius = (10.8 + summon * 3) * (1 - .57 * u);
-                Vec3 next = new Vec3(Math.cos(angle) * radius, u * (26 + 6 * summon), Math.sin(angle) * radius);
-                if (last != null) {
-                    line(out, stack, last, next, .14 + .36 * summon,
-                            color(alpha * (.26 + .17 * summon) * (1 - .62 * u), 0x33164F));
-                    line(out, stack, last, next, .049, color(alpha * (.29 + .38 * summon) * (1 - .73 * u), 0x9664CF));
-                }
-                last = next;
-            }
-        }
-        stack.popPose();
+        Vec3 feet = entity.getPosition(partial);
+        double radius = 8 + 5 * summon;
+        SkillMeshes.ground(SkillMeshes.Asset.SHADOW_GATE, entity.getUUID(), feet.add(0, .07, 0),
+                radius, radius, alpha * .81, time, SkillMeshes.Priority.BODY);
     }
     @Override public boolean shouldRender(ShenronGiantShadowEntity entity, Frustum frustum,
                                            double x, double y, double z) {

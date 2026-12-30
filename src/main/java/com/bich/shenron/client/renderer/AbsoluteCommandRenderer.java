@@ -4,12 +4,8 @@ import com.bich.shenron.ShenronMod;
 import com.bich.shenron.combat.AbsoluteCommandRules;
 import com.bich.shenron.combat.AbsoluteCommandVisualPacket;
 import com.bich.shenron.combat.AbsoluteCommandVisualPacket.Stage;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -21,18 +17,13 @@ import java.util.LinkedHashMap;
 import java.util.UUID;
 
 
-import static com.bich.shenron.client.renderer.ShenronVfxGeometry.*;
 
 /** Buffered, depth-tested decree, subject shackles and release. */
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 public final class AbsoluteCommandRenderer {
-    private static final int INK = 0x24113c, VIOLET = 0xb47aff, PEARL = 0xf1d9ff, GOLD = 0xffdaa5;
     private static final int SEALED = 0xff7da7, FREE = 0xa2ffe2;
     private static final double LIMIT = AbsoluteCommandRules.HALF_WIDTH;
     private static final int MAX_FIELDS = 8, MAX_SUBJECTS = 64, MAX_DRAWN_SUBJECTS = 20;
-    private static final RenderType COMMAND_SEAL = CinematicRenderPipeline.mesh("absolute_command_seal",
-            ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, "textures/effect/absolute_command_seal.png"),
-            VertexFormat.Mode.QUADS, true, false);
     private static final LinkedHashMap<UUID, Field> FIELDS = new LinkedHashMap<>();
     private static final LinkedHashMap<UUID, AbsoluteCommandVisualPacket> SUBJECTS = new LinkedHashMap<>();
     private static final LinkedHashMap<UUID, Long> SERIALS = new LinkedHashMap<>();
@@ -59,6 +50,16 @@ public final class AbsoluteCommandRenderer {
         if (level == null || !cue.dimension().equals(level.dimension().location())) return;
         if (cue.serial() <= SERIALS.getOrDefault(cue.actor(), -1L)) return;
         put(SERIALS, cue.actor(), cue.serial(), 256);
+        if (!Double.isFinite(cue.anchor().lengthSqr())) return;
+        if (cue.stage() == Stage.VERDICT || cue.stage() == Stage.SEALED || cue.stage() == Stage.RESTORED
+                || cue.stage() == Stage.OBEYED) {
+            if (level.getGameTime() - cue.tick() <= 6) {
+                boolean punishment = cue.stage() == Stage.SEALED;
+                CombatVfxReceipts.play(level, punishment ? "shared/noise_dissolve" : "shared/energy_impact",
+                        cue.actor(), cue.serial(), cue.stage().ordinal(), cue.tick(), 17, cue.anchor(), null,
+                        cue.stage().field() ? 2.2 : .78, punishment ? SEALED : FREE, .88);
+            }
+        }
         if (cue.stage().field()) {
             Field old = FIELDS.get(cue.actor());
             if (old != null && old.cue.tick() > cue.tick()) return;
@@ -98,6 +99,21 @@ public final class AbsoluteCommandRenderer {
         long now = level.getGameTime();
         FIELDS.values().removeIf(field -> expired(field.cue, now));
         SUBJECTS.values().removeIf(cue -> expired(cue, now));
+        int drawn = 0;
+        for (var cue : SUBJECTS.values()) {
+            var entity = level.getEntity(cue.entityId());
+            if (entity == null || !entity.getUUID().equals(cue.actor()) || !entity.isAlive()) continue;
+            switch (cue.stage()) {
+                case PREPARE_SUBJECT, ORDER, VIOLATED, SEALED -> {
+                    var source = new VfxAttachment.Actor(entity, new net.minecraft.world.phys.Vec3(0, .07, 0));
+                    int color = cue.stage() == Stage.SEALED || cue.stage() == Stage.VIOLATED ? SEALED : FREE;
+                    CombatVfxReceipts.sustain(level, CombatVfxReceipts.key("shared/ground_decal", cue.actor(), cue.serial(), 0),
+                            source, null, Math.max(.58, entity.getBbWidth()), color, .64, false);
+                }
+                default -> {}
+            }
+            if (++drawn == MAX_DRAWN_SUBJECTS) break;
+        }
     }
 
     private static boolean expired(AbsoluteCommandVisualPacket cue, double time) {
@@ -116,26 +132,16 @@ public final class AbsoluteCommandRenderer {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (!CinematicRenderPipeline.translucent(event) || level == null || level != Minecraft.getInstance().level) return;
-        double now = level.getGameTime() + event.getPartialTick().getGameTimeDeltaPartialTick(false);
-        Vec3 camera = event.getCamera().getPosition();
-        var pose = event.getPoseStack();
-        var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-        var out = buffers.getBuffer(ShenronVfxGeometry.SILVER);
+        if (!SkillMeshes.frame(event) || level == null || level != Minecraft.getInstance().level) return;
+        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+        double now = level.getGameTime() + partial;
         for (Field field : FIELDS.values()) {
             var cue = field.cue;
             if (expired(cue, now)) continue;
-            Vec3 center = cue.anchor().subtract(camera);
-            int tint = ShenronVfxGeometry.color(fieldAlpha(cue, elapsed(cue, now)), PEARL);
-            for (int x = -1; x <= 1; x += 2) {
-                for (int z = -1; z <= 1; z += 2) {
-                    var corner = center.add(x * LIMIT, .04, z * LIMIT);
-                    if (x < 0) ShenronVfxGeometry.line(out, pose, corner, corner.add(2 * LIMIT, 0, 0), .035, tint);
-                    if (z < 0) ShenronVfxGeometry.line(out, pose, corner, corner.add(0, 0, 2 * LIMIT), .035, tint);
-                }
-            }
+            double age = elapsed(cue, now);
+            SkillMeshes.model(SkillMeshes.Asset.COMMAND_WALL, field, cue.anchor().add(0, .04, 0),
+                    SkillMeshes.FORWARD, LIMIT, 1.4, LIMIT, fieldAlpha(cue, age), age, SkillMeshes.Priority.CUE);
         }
-        buffers.endBatch(ShenronVfxGeometry.SILVER);
     }
 
     private static double fieldAlpha(AbsoluteCommandVisualPacket cue, double time) {

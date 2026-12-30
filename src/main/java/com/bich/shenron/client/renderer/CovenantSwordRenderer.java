@@ -137,13 +137,29 @@ public final class CovenantSwordRenderer {
         pose.last().normal().set(rotation);
     }
 
-    private static void draw(PoseStack pose, MultiBufferSource.BufferSource buffers, BakedGeoModel baked,
+    static void restoration(PoseStack pose, MultiBufferSource buffers, float partial, double height, double energy) {
+        pose.pushPose();
+        try {
+            float size = (float) (height / SWORD_LENGTH);
+            pose.mulPose(Axis.XP.rotationDegrees(180));
+            pose.scale(size, size, size);
+            pose.translate(0, -TIP_Y, 0);
+            var model = RENDERER.getGeoModel().getBakedModel(ShenronGiantSwordGeoModel.MODEL);
+            draw(pose, buffers, model, BLADE, partial, LightTexture.FULL_BRIGHT, 0xfff0e4ff);
+            draw(pose, buffers, model, GLOW, partial, LightTexture.FULL_BRIGHT,
+                    ShenronVfxGeometry.color(.52 + energy * .45, 0xc8baff));
+        } finally {
+            pose.popPose();
+        }
+    }
+
+    private static void draw(PoseStack pose, MultiBufferSource buffers, BakedGeoModel baked,
                              RenderType type, float partial, int light, int color) {
         var vertices = buffers.getBuffer(type);
         for (var bone : baked.topLevelBones())
             RENDERER.renderRecursively(pose, null, bone, type, buffers, vertices, true, partial,
                     light, OverlayTexture.NO_OVERLAY, color);
-        buffers.endBatch(type);
+        if (buffers instanceof MultiBufferSource.BufferSource immediate) immediate.endBatch(type);
     }
 
     private static final class SwordRenderer extends GeoObjectRenderer<ShenronGiantSwordEntity> {

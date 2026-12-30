@@ -6,8 +6,6 @@ import com.bich.shenron.combat.LindverImpalePacket.Stage;
 import com.bich.shenron.combat.LindverLateSkillRules;
 import com.bich.shenron.entity.LindverEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.LivingEntity;
@@ -19,20 +17,18 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import org.joml.Quaternionf;
 
 import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
 import java.util.UUID;
 
-import static com.bich.shenron.client.renderer.ShenronVfxGeometry.*;
+import static com.bich.shenron.client.renderer.ShenronVfxGeometry.SILVER;
+import static com.bich.shenron.client.renderer.ShenronVfxGeometry.color;
 
 /** The weapon follows the rendered rig. Captives and throw impacts follow server transitions. */
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 public final class LindverImpaleRenderer {
     private static final int INK = 0x331049, CRIMSON = 0xe64a85, VIOLET = 0xa36bff, SILVER_PINK = 0xffdced;
-    private static final Vec3 UP = new Vec3(0, 1, 0);
-    private static final double TURN = Math.PI * (3 - Math.sqrt(5));
     private static final int MAX_ACTORS = 12, MAX_BURSTS = 32;
     private static final LinkedHashMap<UUID, Track> RIGS = new LinkedHashMap<>();
     private static final LinkedHashMap<UUID, LindverImpalePacket> RUSHES = new LinkedHashMap<>();
@@ -263,7 +259,7 @@ public final class LindverImpaleRenderer {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (level == null || level != Minecraft.getInstance().level || !CinematicRenderPipeline.translucent(event)
+        if (level == null || level != Minecraft.getInstance().level || !SkillMeshes.frame(event)
                 || (RIGS.isEmpty() && PINS.isEmpty() && THROWS.isEmpty() && BURSTS.isEmpty())) return;
         Vec3 eye = event.getCamera().getPosition();
         float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
@@ -271,25 +267,14 @@ public final class LindverImpaleRenderer {
         boolean reduced = CinematicMaterials.reduced();
         var buffers = CinematicMaterials.SHEETS;
         var pose = new PoseStack();
-        var ribbon = buffers.getBuffer(CinematicMaterials.FLOW);
-        for (var track : RIGS.values()) {
-            if (visible(track, event, eye, now)) weaponRibbon(ribbon, pose, track, eye, now);
-        }
-        for (var track : THROWS.values()) {
-            LivingEntity victim = victim(track.cue);
-            if (victim == null) continue;
-            Vec3 at = throwHead(track, victim, partial);
-            Vec3 tail = track.trail.peekFirst();
-            if (tail != null && visible(event, eye, at, tail, 1.5)) throwRibbon(ribbon, pose, track, at, eye);
-        }
-        buffers.endBatch(CinematicMaterials.FLOW);
-
         var mesh = buffers.getBuffer(SILVER);
         for (var track : RIGS.values()) {
             if (!visible(track, event, eye, now)) continue;
-            if (track.current.pose == LindverLateSkillRules.IMPALE_RUSH) rush(mesh, pose, track, eye, now, reduced);
-            if (track.current.pose == LindverLateSkillRules.IMPALE_THROW)
-                lance(mesh, pose, track.current.grip.subtract(eye), track.current.tip.subtract(eye), .52, now);
+            if (!reduced) PhotonSkillVfx.trail(level, new SkillMeshes.Key(track.actor.getUUID(), 0, 11),
+                    track.current.tip, 7, .16f, "textures/vfx/skills/trail_barrage.png");
+            if (track.current.pose == LindverLateSkillRules.IMPALE_THROW || track.current.pose == LindverLateSkillRules.IMPALE_RUSH)
+                SkillMeshes.beam(SkillMeshes.Asset.FIST_IMPULSE, track.actor.getUUID(), track.current.grip,
+                        track.current.tip, .24, .82, now, SkillMeshes.Priority.CUE);
             if (!reduced) for (var echo : track.echoes) {
                 double age = now - echo.time();
                 if (age > .6 && age < 7)
@@ -302,21 +287,33 @@ public final class LindverImpaleRenderer {
             LivingEntity victim = victim(cue);
             if (victim == null || !holding(cue)) continue;
             Vec3 at = victim.getPosition(partial).add(0, victim.getBbHeight() * .5, 0);
-            if (visible(event, eye, at, at, 2.4)) pin(mesh, pose, cue, victim, at, eye, now, reduced);
+            if (!visible(event, eye, at, at, 2.4)) continue;
+            double radius = .31 + victim.getBbWidth() * .54;
+            SkillMeshes.model(SkillMeshes.Asset.REFLECT_SHELL, cue, at, SkillMeshes.FORWARD,
+                    radius, victim.getBbHeight() * .46, radius, .55, now - cue.tick(), SkillMeshes.Priority.CUE);
+            var rig = RIGS.get(cue.actor());
+            if (rig != null && rig.current != null && rig.current.pose == LindverLateSkillRules.IMPALE_HOLD
+                    && now - rig.current.time < 2 && rig.current.tip.distanceToSqr(at) < 38)
+                SkillMeshes.beam(SkillMeshes.Asset.GRASP_LINK, cue, rig.current.tip, at,
+                        .11, .84, now - cue.tick(), SkillMeshes.Priority.BODY);
         }
         for (var track : THROWS.values()) {
             LivingEntity victim = victim(track.cue);
             if (victim == null) continue;
             Vec3 at = throwHead(track, victim, partial);
-            if (visible(event, eye, at, at, 2)) {
-                throwCore(mesh, pose, track, at, eye);
-                axisRing(mesh, pose, at.subtract(eye).subtract(track.cue.axis().scale(.35)), track.cue.axis(),
-                        .39 + victim.getBbWidth() * .22, .034, now * .08, color(.74, VIOLET), reduced ? 12 : 20);
-            }
+            if (!visible(event, eye, at, at, 2)) continue;
+            if (!track.trail.isEmpty())
+                SkillMeshes.beam(SkillMeshes.Asset.FIST_IMPULSE, track.cue, track.trail.getFirst(), at,
+                        .21, .83, now - track.cue.tick(), SkillMeshes.Priority.CUE);
+            double size = .39 + victim.getBbWidth() * .22;
+            SkillMeshes.surface(SkillMeshes.Asset.GRASP_CONTACT, track.cue, at, track.cue.axis(),
+                    size, size, .74, now - track.cue.tick(), SkillMeshes.Priority.BODY);
         }
         for (var cue : BURSTS.values()) {
-            if (visible(event, eye, cue.point(), cue.point(), 3))
-                impact(mesh, pose, cue, eye, Math.max(0, now - cue.tick()) / life(cue.stage()), reduced);
+            if (!visible(event, eye, cue.point(), cue.point(), 3)) continue;
+            double age = Math.max(0, now - cue.tick());
+            SkillMeshes.surface(SkillMeshes.Asset.FIST_HIT, cue, cue.point(), cue.axis(), 1.3, 1.3,
+                    1 - age / life(cue.stage()), age, SkillMeshes.Priority.CUE);
         }
         buffers.endBatch(SILVER);
     }
@@ -333,155 +330,4 @@ public final class LindverImpaleRenderer {
                 || event.getFrustum().isVisible(new AABB(head, tail).inflate(extra)));
     }
 
-    private static void weaponRibbon(VertexConsumer out, PoseStack pose, Track track, Vec3 eye, double now) {
-        Weapon previous = null;
-        for (var sample : track.history) {
-            if (previous != null && sample.time - previous.time < 2.7) {
-                double fade = Math.clamp(1 - (now - sample.time) / 6, 0, 1);
-                Vec3 a = previous.tip.subtract(eye), b = sample.tip.subtract(eye);
-                CinematicMaterials.ribbon(out, pose, a, b, Vec3.ZERO, .31 * fade, .24 * fade, .2F, .89F,
-                        color(.62 * fade, INK), color(.96 * fade, CRIMSON));
-            }
-            previous = sample;
-        }
-    }
-
-    private static void throwRibbon(VertexConsumer out, PoseStack pose, ThrowTrack track, Vec3 at, Vec3 eye) {
-        Vec3 previous = null;
-        int size = track.trail.size(), index = 0;
-        for (var sample : track.trail) {
-            Vec3 point = ++index == size ? at.subtract(eye) : sample.subtract(eye);
-            if (previous != null && previous.distanceToSqr(point) < 20) {
-                double fade = index / (double) size;
-                CinematicMaterials.ribbon(out, pose, previous, point, Vec3.ZERO, .35 * fade, .42 * fade,
-                        .12F, .8F, color(.62 * fade, INK), color(.88 * fade, CRIMSON));
-            }
-            previous = point;
-        }
-    }
-
-    private static void throwCore(VertexConsumer out, PoseStack pose, ThrowTrack track, Vec3 at, Vec3 eye) {
-        Vec3 previous = null;
-        int size = track.trail.size(), index = 0;
-        for (Vec3 sample : track.trail) {
-            Vec3 next = ++index == size ? at.subtract(eye) : sample.subtract(eye);
-            double glow = index / (double) size;
-            if (previous != null && previous.distanceToSqr(next) < 20)
-                line(out, pose, previous, next, .076 * glow, color(.94 * glow, SILVER_PINK));
-            previous = next;
-        }
-    }
-
-    private static void rush(VertexConsumer out, PoseStack pose, Track track, Vec3 eye, double now, boolean reduced) {
-        var sample = track.current;
-        var cue = RUSHES.get(track.actor.getUUID());
-        double age = Math.max(0, now - (cue == null ? track.first : cue.tick())) * track.actor.getAccelerationMultiplier();
-        double buildup = Math.clamp((age + .5) / 3.2, .15, 1);
-        Vec3 axis = sample.tip.subtract(sample.grip).normalize();
-        Vec3 a = sample.grip.subtract(eye), b = sample.tip.subtract(eye);
-        lance(out, pose, a, b.add(axis.scale(.22 + buildup * .56)), buildup, now);
-        Vec3 across = perpendicular(axis), above = axis.cross(across).normalize();
-        int coils = reduced ? 3 : 5;
-        for (int i = 0; i < coils; i++) {
-            double f = (age * .34 + i / (double) coils) % 1;
-            Vec3 node = a.lerp(b, f);
-            axisRing(out, pose, node, axis, .23 + .21 * f, .046, now * .19,
-                    color(buildup * (.75 + .24 * f), i % 2 == 0 ? SILVER_PINK : CRIMSON), 12);
-            double theta = i * TURN + age * .6;
-            Vec3 orbit = across.scale(Math.cos(theta)).add(above.scale(Math.sin(theta)));
-            boundedBolt(out, pose, node.add(orbit.scale(.44 + .19 * (1 - buildup))),
-                    node.add(axis.scale(.40)).add(orbit.scale(.15)), i + (long) age * 37, 3,
-                    .034, .085, color(.72 * buildup, SILVER_PINK));
-        }
-        var first = track.history.peekFirst();
-        Vec3 movement = first == null ? Vec3.ZERO : sample.origin.subtract(first.origin);
-        double speed = movement.length();
-        if (speed < .40) return;
-        Vec3 heading = movement.normalize();
-        Vec3 lead = sample.origin.add(0, track.actor.getBbHeight() * .53, 0).subtract(eye);
-        int rings = reduced ? 2 : 4;
-        for (int i = 0; i < rings; i++) {
-            double f = (i + .2 + age * .35) % rings / rings;
-            Vec3 center = lead.add(heading.scale(.62 - f * Math.min(speed + .5, 5.4)));
-            axisRing(out, pose, center, heading, .66 + .70 * f, .078 * (1 - f), now * .22,
-                    color((1 - f) * .79, i % 2 == 0 ? CRIMSON : SILVER_PINK), reduced ? 12 : 20);
-        }
-    }
-
-    private static void pin(VertexConsumer out, PoseStack pose, LindverImpalePacket cue, LivingEntity victim,
-                            Vec3 at, Vec3 eye, double now, boolean reduced) {
-        Vec3 center = at.subtract(eye);
-        double pulse = .80 + .18 * Math.sin((now - cue.tick()) * .38);
-        double radius = .31 + victim.getBbWidth() * .54, y = victim.getBbHeight() * .31;
-        axisRing(out, pose, center.add(0, y, 0), UP, radius, .060, now * .09,
-                color(pulse, CRIMSON), reduced ? 16 : 22);
-        axisRing(out, pose, center.subtract(0, y, 0), UP, radius * .93, .050, -now * .13,
-                color(pulse * .88, SILVER_PINK), reduced ? 16 : 22);
-        var rig = RIGS.get(cue.actor());
-        if (rig != null && rig.current != null && rig.current.pose == LindverLateSkillRules.IMPALE_HOLD
-                && now - rig.current.time < 2 && rig.current.tip.distanceToSqr(at) < 38) {
-            var tip = rig.current.tip.subtract(eye);
-            line(out, pose, tip, center, .073, color(pulse * .90, CRIMSON));
-            boundedBolt(out, pose, tip, center, cue.cast() + (long) now / 3 * 41, 5, .048, .15,
-                    color(pulse, SILVER_PINK));
-        }
-        for (int i = 0; i < (reduced ? 3 : 5); i++) {
-            double angle = i * TURN + now * .054;
-            Vec3 start = center.add(Math.cos(angle) * radius, -y, Math.sin(angle) * radius);
-            Vec3 end = center.add(Math.cos(angle + .93) * radius, y, Math.sin(angle + .93) * radius);
-            boundedBolt(out, pose, start, end, i + (long) now / 4, 3, .039, .09, color(pulse * .90, SILVER_PINK));
-        }
-    }
-
-    private static void impact(VertexConsumer out, PoseStack pose, LindverImpalePacket cue, Vec3 eye,
-                               double progress, boolean reduced) {
-        if (progress >= 1) return;
-        boolean collision = cue.stage() == Stage.COLLISION;
-        Vec3 normal = cue.axis();
-        Vec3 origin = cue.point().subtract(eye).add(normal.scale(collision ? .12 : 0));
-        double fade = (1 - progress) * (1 - progress);
-        double reach = (collision ? 1.67 : cue.stage() == Stage.THROW ? .98 : .93);
-        double radius = .19 + reach * (1 - fade);
-        axisRing(out, pose, origin, normal, radius, .092, cue.cast(), color(fade, CRIMSON), reduced ? 14 : 24);
-        axisRing(out, pose, origin.add(normal.scale(.17)), normal, radius * .68, .059, 0,
-                color(fade, SILVER_PINK), reduced ? 12 : 18);
-        Vec3 across = perpendicular(normal), vertical = normal.cross(across).normalize();
-        int sparks = reduced ? 5 : 10;
-        for (int i = 0; i < sparks; i++) {
-            double a = i * TURN + cue.cast() * .61;
-            double outward = collision ? .45 + (i % 3) * .28 : (i % 5 - 2) * .42;
-            Vec3 ray = across.scale(Math.cos(a)).add(vertical.scale(Math.sin(a))).add(normal.scale(outward)).normalize();
-            Vec3 root = origin.add(ray.scale(.23 + progress * reach));
-            Vec3 tail = root.add(ray.scale(reach * (.32 + .09 * (i % 3)) * (1 - progress)));
-            boundedBolt(out, pose, root, tail, cue.cast() + i * 73L, 3, .045, .085,
-                    color(fade, i % 2 == 0 ? SILVER_PINK : VIOLET));
-        }
-    }
-
-    private static void lance(VertexConsumer out, PoseStack pose, Vec3 grip, Vec3 tip, double fade, double time) {
-        if (tip.distanceToSqr(grip) < .014) return;
-        Vec3 axis = tip.subtract(grip).normalize();
-        Vec3 side = perpendicular(axis), other = side.cross(axis).normalize();
-        Vec3 middle = grip.lerp(tip, .65);
-        double width = .24 + .085 * Math.sin(time * .57);
-        tri(out, pose, grip, middle.add(side.scale(width)), tip, color(fade * .62, CRIMSON));
-        tri(out, pose, grip, middle.subtract(other.scale(width)), tip, color(fade * .48, VIOLET));
-        line(out, pose, grip.lerp(tip, .20), tip, .076, color(fade * .97, SILVER_PINK));
-    }
-
-    private static Vec3 perpendicular(Vec3 axis) {
-        Vec3 side = axis.cross(UP).normalize();
-        return side.lengthSqr() < .01 ? new Vec3(1, 0, 0) : side;
-    }
-
-    private static void axisRing(VertexConsumer out, PoseStack pose, Vec3 center, Vec3 axis,
-                                 double radius, double width, double spin, int tint, int segments) {
-        if (width < .006 || axis.lengthSqr() < .01) return;
-        pose.pushPose();
-        pose.translate(center.x, center.y, center.z);
-        pose.mulPose(new Quaternionf().rotationTo(0, 1, 0, (float) axis.x, (float) axis.y, (float) axis.z));
-        pose.mulPose(Axis.YP.rotation((float) spin));
-        ring(out, pose, radius, width, segments, 0, tint);
-        pose.popPose();
-    }
 }

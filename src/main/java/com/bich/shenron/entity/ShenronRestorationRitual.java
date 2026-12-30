@@ -93,6 +93,7 @@ public final class ShenronRestorationRitual {
             pin();
             com.bich.shenron.world.altar.ArenaResonance.begin(boss,
                     com.bich.shenron.world.altar.ArenaResonanceProfile.INHERITED_HEAL, anchor);
+            boss.beginCombatCue(phase() <= 1 ? "PHASE1_HEAL" : "INHERITED_HEAL", ShenronRestorationRules.DURATION, anchor);
             boss.triggerAnim("attack_controller", "inherited_heal");
             com.bich.shenron.combat.InheritedHealVisual.charge(boss, ShenronRestorationRules.DURATION);
             level.playSound(null, boss.blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 1.5F, .72F);

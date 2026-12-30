@@ -11,7 +11,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 
-/** Optional Photon trails. The skill mesh stays in the native render pipeline. */
+/** Trails use the same emitter budget as casts and impacts. */
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 final class PhotonSkillVfx {
     private static boolean failed;
@@ -30,13 +30,13 @@ final class PhotonSkillVfx {
     static boolean trail(ClientLevel level, Object key, Vec3 at, int life, float width, String texture) {
         Minecraft client = Minecraft.getInstance();
         if (failed || !available() || client.options.particles().get().getId() >= 2
-                || client.gameRenderer.getMainCamera().getPosition().distanceToSqr(at) > 52 * 52) return false;
+                || client.gameRenderer.getMainCamera().getPosition().distanceToSqr(at) > Math.pow(ShenronVisualBudget.detailRange(), 2)) return false;
         try {
             return PhotonSkillRuntime.trail(level, key, at, life, width, texture);
         } catch (RuntimeException | LinkageError failure) {
             failed = true;
             PhotonSkillRuntime.clear();
-            ShenronMod.LOGGER.warn("Photon trails fell back to native ribbons", failure);
+            ShenronMod.LOGGER.warn("Photon trails disabled until reload", failure);
             return false;
         }
     }

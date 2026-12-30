@@ -1,0 +1,576 @@
+{
+  "energy_core": {
+    "family": "energy_core",
+    "palette": "silver",
+    "duration": 38,
+    "fade_in": 5,
+    "fade_out": 9,
+    "radius": 0.62,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "plasma",
+        "spin": 0.58,
+        "model": "shenronvoid:models/vfx/shared/plasma_core.obj"
+      },
+      {
+        "shape": "sprite",
+        "material": "core",
+        "detail": true,
+        "accent": true,
+        "start_size": 0.88,
+        "end_size": 1.37,
+        "opacity": 0.6
+      }
+    ]
+  },
+  "energy_beam": {
+    "family": "beam",
+    "palette": "silver",
+    "duration": 34,
+    "fade_in": 5,
+    "fade_out": 8,
+    "radius": 0.64,
+    "layers": [
+      {
+        "shape": "beam",
+        "material": "beam"
+      },
+      {
+        "shape": "beam",
+        "material": "beam",
+        "start_size": 0.38,
+        "end_size": 0.28,
+        "opacity": 0.96
+      },
+      {
+        "shape": "sprite",
+        "material": "core",
+        "detail": true,
+        "accent": true,
+        "start_size": 0.8,
+        "end_size": 1.28,
+        "opacity": 0.48
+      }
+    ],
+    "span": [
+      0,
+      0,
+      6
+    ]
+  },
+  "energy_slash": {
+    "family": "slash",
+    "palette": "silver",
+    "duration": 18,
+    "fade_in": 3,
+    "fade_out": 4,
+    "radius": 1.28,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "slash",
+        "start_size": 0.6,
+        "end_size": 1.28
+      },
+      {
+        "shape": "model",
+        "material": "glowmask",
+        "detail": true,
+        "accent": true,
+        "start_size": 0.81,
+        "end_size": 0.94,
+        "spin": 0.36,
+        "opacity": 0.75,
+        "model": "shenronvoid:models/vfx/shared/energy_sword.obj"
+      }
+    ]
+  },
+  "energy_trail": {
+    "family": "trail",
+    "palette": "silver",
+    "duration": 35,
+    "fade_in": 5,
+    "fade_out": 8,
+    "radius": 0.37,
+    "layers": [
+      {
+        "shape": "trail",
+        "material": "beam",
+        "start_size": 1.1,
+        "end_size": 0.66
+      },
+      {
+        "shape": "sprite",
+        "material": "core",
+        "detail": true,
+        "accent": true,
+        "start_size": 0.66,
+        "end_size": 0.3
+      }
+    ]
+  },
+  "energy_impact": {
+    "family": "impact",
+    "palette": "silver",
+    "duration": 22,
+    "fade_in": 3,
+    "fade_out": 5,
+    "radius": 0.92,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "contact",
+        "start_size": 0.46,
+        "end_size": 1.05,
+        "until": 0.76
+      },
+      {
+        "shape": "ground",
+        "material": "wave",
+        "accent": true,
+        "start_size": 0.35,
+        "end_size": 2.1,
+        "opacity": 0.58,
+        "from": 0.12
+      }
+    ]
+  },
+  "pulse_shockwave": {
+    "family": "shockwave",
+    "palette": "silver",
+    "duration": 30,
+    "fade_in": 5,
+    "fade_out": 7,
+    "radius": 3.1,
+    "layers": [
+      {
+        "shape": "ground",
+        "material": "wave",
+        "start_size": 0.07,
+        "end_size": 1
+      },
+      {
+        "shape": "ground",
+        "material": "wave",
+        "accent": true,
+        "detail": true,
+        "start_size": 0.06,
+        "end_size": 0.87,
+        "opacity": 0.54,
+        "from": 0.14
+      }
+    ]
+  },
+  "dimensional_rift": {
+    "family": "dimensional_rift",
+    "palette": "silver",
+    "duration": 66,
+    "fade_in": 5,
+    "fade_out": 16,
+    "radius": 1.44,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "rift",
+        "start_size": 0.25,
+        "end_size": 1.2,
+        "model": "shenronvoid:models/vfx/shared/dimensional_rift.obj"
+      },
+      {
+        "shape": "sprite",
+        "material": "fog",
+        "accent": true,
+        "detail": true,
+        "opacity": 0.67,
+        "start_size": 0.9,
+        "end_size": 1.45
+      }
+    ]
+  },
+  "gravity_well": {
+    "family": "gravity",
+    "palette": "silver",
+    "duration": 58,
+    "fade_in": 5,
+    "fade_out": 14,
+    "radius": 1.5,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "nebula",
+        "spin": 0.9,
+        "start_size": 1,
+        "end_size": 0.81,
+        "model": "shenronvoid:models/vfx/shared/celestial.obj"
+      },
+      {
+        "shape": "ground",
+        "material": "wave",
+        "accent": true,
+        "start_size": 1.65,
+        "end_size": 0.54,
+        "opacity": 0.69
+      }
+    ]
+  },
+  "arc_lightning": {
+    "family": "lightning",
+    "palette": "silver",
+    "duration": 16,
+    "fade_in": 2,
+    "fade_out": 4,
+    "radius": 0.51,
+    "layers": [
+      {
+        "shape": "beam",
+        "material": "lightning",
+        "start_size": 1.2,
+        "end_size": 0.62
+      },
+      {
+        "shape": "sprite",
+        "material": "contact",
+        "accent": true,
+        "detail": true,
+        "opacity": 0.61,
+        "until": 0.62
+      }
+    ],
+    "span": [
+      0,
+      2,
+      5
+    ]
+  },
+  "energy_shield": {
+    "family": "shield",
+    "palette": "silver",
+    "duration": 45,
+    "fade_in": 5,
+    "fade_out": 11,
+    "radius": 1.4,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "fresnel",
+        "start_size": 0.64,
+        "end_size": 1.04,
+        "model": "shenronvoid:models/vfx/shared/energy_armor.obj"
+      },
+      {
+        "shape": "sprite",
+        "material": "core",
+        "accent": true,
+        "detail": true,
+        "opacity": 0.56,
+        "offset": [
+          0,
+          0.12,
+          0.1
+        ]
+      }
+    ]
+  },
+  "ground_decal": {
+    "family": "decal",
+    "palette": "silver",
+    "duration": 48,
+    "fade_in": 5,
+    "fade_out": 12,
+    "radius": 2.15,
+    "layers": [
+      {
+        "shape": "ground",
+        "material": "sigil",
+        "start_size": 0.92,
+        "end_size": 1.03
+      },
+      {
+        "shape": "ground",
+        "material": "wave",
+        "accent": true,
+        "detail": true,
+        "opacity": 0.55,
+        "start_size": 0.43,
+        "end_size": 0.96
+      }
+    ]
+  },
+  "noise_dissolve": {
+    "family": "dissolve",
+    "palette": "silver",
+    "duration": 40,
+    "fade_in": 5,
+    "fade_out": 10,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "dissolve",
+        "spin": 0.37,
+        "start_size": 1.12,
+        "end_size": 0.86,
+        "model": "shenronvoid:models/vfx/shared/crystal.obj"
+      },
+      {
+        "shape": "sprite",
+        "material": "fog",
+        "accent": true,
+        "detail": true,
+        "start_size": 0.55,
+        "end_size": 1.76,
+        "opacity": 0.5,
+        "from": 0.2
+      }
+    ]
+  },
+  "soft_fog": {
+    "family": "fog",
+    "palette": "silver",
+    "duration": 76,
+    "fade_in": 5,
+    "fade_out": 19,
+    "radius": 2.1,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "fog",
+        "start_size": 0.7,
+        "end_size": 1.47,
+        "offset": [
+          0,
+          0.2,
+          0
+        ],
+        "travel": [
+          0.25,
+          0.27,
+          0
+        ],
+        "opacity": 0.72
+      },
+      {
+        "shape": "sprite",
+        "material": "fog",
+        "detail": true,
+        "accent": true,
+        "start_size": 0.4,
+        "end_size": 0.95,
+        "offset": [
+          0.32,
+          0.07,
+          0.14
+        ],
+        "travel": [
+          -0.5,
+          0.4,
+          0.12
+        ],
+        "opacity": 0.58
+      }
+    ]
+  },
+  "wandering_soul": {
+    "family": "soul",
+    "palette": "silver",
+    "duration": 56,
+    "fade_in": 5,
+    "fade_out": 14,
+    "radius": 0.8,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "soul",
+        "start_size": 0.85,
+        "end_size": 1.14,
+        "offset": [
+          0,
+          0.2,
+          0
+        ],
+        "travel": [
+          0.19,
+          1.45,
+          0.18
+        ]
+      },
+      {
+        "shape": "trail",
+        "material": "beam",
+        "accent": true,
+        "detail": true,
+        "start_size": 0.23,
+        "end_size": 0.1,
+        "offset": [
+          0,
+          0.2,
+          0
+        ],
+        "travel": [
+          0.19,
+          1.45,
+          0.18
+        ],
+        "opacity": 0.52
+      }
+    ]
+  },
+  "crystal_debris": {
+    "family": "debris",
+    "palette": "silver",
+    "duration": 29,
+    "fade_in": 4,
+    "fade_out": 7,
+    "radius": 0.78,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "debris",
+        "spin": 0.8,
+        "start_size": 0.56,
+        "end_size": 0.4,
+        "travel": [
+          -0.98,
+          0.43,
+          0.42
+        ],
+        "model": "shenronvoid:models/vfx/shared/crystal.obj"
+      },
+      {
+        "shape": "model",
+        "material": "fresnel",
+        "accent": true,
+        "spin": -1.22,
+        "start_size": 0.42,
+        "end_size": 0.25,
+        "travel": [
+          0.9,
+          0.31,
+          -0.5
+        ],
+        "model": "shenronvoid:models/vfx/shared/crystal.obj"
+      },
+      {
+        "shape": "model",
+        "material": "debris",
+        "detail": true,
+        "spin": 1.59,
+        "start_size": 0.27,
+        "end_size": 0.18,
+        "travel": [
+          0.62,
+          -0.26,
+          0.75
+        ],
+        "model": "shenronvoid:models/vfx/shared/crystal.obj"
+      }
+    ]
+  },
+  "plasma_core": {
+    "family": "plasma",
+    "palette": "silver",
+    "duration": 44,
+    "fade_in": 5,
+    "fade_out": 11,
+    "radius": 0.88,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "plasma",
+        "spin": 1.13,
+        "start_size": 0.84,
+        "end_size": 1.2,
+        "model": "shenronvoid:models/vfx/shared/plasma_core.obj"
+      },
+      {
+        "shape": "sprite",
+        "material": "contact",
+        "accent": true,
+        "detail": true,
+        "start_size": 0.5,
+        "end_size": 1.2,
+        "opacity": 0.55
+      }
+    ]
+  },
+  "healing_bloom": {
+    "family": "healing",
+    "palette": "healing",
+    "duration": 55,
+    "fade_in": 5,
+    "fade_out": 13,
+    "radius": 1.18,
+    "layers": [
+      {
+        "shape": "ground",
+        "material": "sigil",
+        "start_size": 0.7,
+        "end_size": 1.18
+      },
+      {
+        "shape": "sprite",
+        "material": "soul",
+        "accent": true,
+        "offset": [
+          0,
+          0.2,
+          0
+        ],
+        "travel": [
+          0,
+          1.58,
+          0
+        ],
+        "start_size": 0.75,
+        "end_size": 0.3
+      },
+      {
+        "shape": "ground",
+        "material": "wave",
+        "detail": true,
+        "accent": true,
+        "start_size": 0.36,
+        "end_size": 1.52,
+        "opacity": 0.65,
+        "from": 0.22
+      }
+    ]
+  },
+  "blink_teleport": {
+    "family": "teleport",
+    "palette": "silver",
+    "duration": 25,
+    "fade_in": 4,
+    "fade_out": 6,
+    "radius": 1.06,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "rift",
+        "start_size": 0.14,
+        "end_size": 1.15,
+        "until": 0.72,
+        "model": "shenronvoid:models/vfx/shared/dimensional_rift.obj"
+      },
+      {
+        "shape": "ground",
+        "material": "wave",
+        "accent": true,
+        "start_size": 0.32,
+        "end_size": 1.73,
+        "from": 0.22
+      },
+      {
+        "shape": "sprite",
+        "material": "contact",
+        "detail": true,
+        "start_size": 0.43,
+        "end_size": 1.26,
+        "opacity": 0.72,
+        "from": 0.22,
+        "until": 0.61
+      }
+    ]
+  }
+}

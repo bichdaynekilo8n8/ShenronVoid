@@ -45,11 +45,18 @@ public final class EarthshatterRenderer {
             boolean giant = source.earthshatterProfile() == EarthshatterWave.Profile.SOVEREIGN;
             if (level.getGameTime() - impact.tick() <= 3) {
                 ClientLevel current = level;
+                double radius = sceneRadius(source);
+                CombatVfxReceipts.play(level, "shared/energy_impact", source.getUUID(), impact.tick(), 0, impact.tick(),
+                        16, impact.point(), null, Math.min(radius * .25, 4), 0xd8afff, 1.12);
+                CombatVfxReceipts.play(level, "shared/crystal_debris", source.getUUID(), impact.tick(), 1, impact.tick(),
+                        24, impact.point(), null, Math.min(radius * .18, 3.2), 0xb38cd8, .84);
                 ShenronDeathCameraShake.register(current, impact.point(), giant ? 26 : 22, 0, giant ? 38 : 23,
                         giant ? 1.1F : .62F, () -> Minecraft.getInstance().level == current && source.earthshatterVisible(impact));
             }
         }
     }
+
+    private static double sceneRadius(EarthshatterSource source) { return source.earthshatterProfile().radius(); }
 
     @SubscribeEvent public static void render(RenderLevelStageEvent event) {
         if (!frame(event) || level == null || level != Minecraft.getInstance().level) return;

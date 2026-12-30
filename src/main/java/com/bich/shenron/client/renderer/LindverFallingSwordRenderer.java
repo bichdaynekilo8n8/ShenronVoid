@@ -13,14 +13,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 
-import static com.bich.shenron.client.renderer.ShenronVfxGeometry.*;
 
 /** One downward-pointing 3D sword, growing during a six-second ritual. */
 public final class LindverFallingSwordRenderer
         extends GeoEntityRenderer<LindverFallingSwordEntity> {
-    private static final Vec3 NW = new Vec3(-5, 0, -5), NE = new Vec3(5, 0, -5);
-    private static final Vec3 SW = new Vec3(-5, 0, 5), SE = new Vec3(5, 0, 5);
-
     public LindverFallingSwordRenderer(EntityRendererProvider.Context context) {
         super(context, new LindverFallingSwordGeoModel());
         this.shadowRadius = 0.0F;
@@ -40,23 +36,20 @@ public final class LindverFallingSwordRenderer
         float progress = sword.getChargeProgress(partialTick);
         if (!ShaderPackState.shadowPass() && sword.distanceToSqr(
                 net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()) < 84 * 84) {
-            poseStack.pushPose();
-            poseStack.translate(0, sword.getVisualLandingY(partialTick) - sword.getPosition(partialTick).y + .068, 0);
-            var out = buffer.getBuffer(SILVER);
+            Vec3 at = sword.getPosition(partialTick);
+            var ground = new Vec3(at.x, sword.getVisualLandingY(partialTick) + .068, at.z);
             if (sword.hasImpacted()) {
                 double age = sword.getDissolveAge() + partialTick;
-                double fade = Math.clamp(1 - age / 12, 0, 1);
-                ring(out, poseStack, .8 + age * .32, .054, 28, 0, color(fade, 0xf1cdff));
-                ring(out, poseStack, .43 + age * .21, .086, 20, 0, color(fade * .72, 0xa15aef));
+                double radius = .8 + age * .32;
+                SkillMeshes.ground(SkillMeshes.Asset.SWORD_FAULT, sword.getUUID(), ground, radius, radius,
+                        Math.clamp(1 - age / 12, 0, 1), age, SkillMeshes.Priority.CUE);
             } else {
-                int edge = color(.38 + .56 * progress, 0xecc5ff);
-                line(out, poseStack, NW, NE, .055, edge);
-                line(out, poseStack, NE, SE, .055, edge);
-                line(out, poseStack, SE, SW, .055, edge);
-                line(out, poseStack, SW, NW, .055, edge);
-                ring(out, poseStack, 1.35 - .9 * progress, .044, 24, 0, edge);
+                SkillMeshes.model(SkillMeshes.Asset.CURSE_EDGE, sword.getUUID(), ground, SkillMeshes.FORWARD,
+                        5, .38, 5, .38 + .56 * progress, sword.tickCount + partialTick, SkillMeshes.Priority.CUE);
+                double radius = 1.35 - .9 * progress;
+                SkillMeshes.ground(SkillMeshes.Asset.LINDVER_SIGIL, sword.getUUID(), ground, radius, radius,
+                        .38 + .56 * progress, sword.tickCount + partialTick, SkillMeshes.Priority.CUE);
             }
-            poseStack.popPose();
         }
         float scale = LindverWeaponDefinition.chargeScale(progress, LindverFallingSwordEntity.FULL_SCALE);
         float fade = 1.0F;

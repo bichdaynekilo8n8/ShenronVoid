@@ -50,13 +50,14 @@ public final class LindverEnderDragonShadowRenderer extends EntityRenderer<Lindv
                 ((int) (alpha * CinematicMaterials.emission()) << 24) | 0xBCA8D3, age);
         if (!CinematicMaterials.reduced() && shadow.distanceToSqr(
                 net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()) < 48 * 48) {
-            var wind = buffers.getBuffer(ShenronVfxGeometry.SILVER);
             for (int side = -1; side <= 1; side += 2) {
-                double wave = Math.sin(age * .48) * .24;
-                var wing = new Vec3(side * 3.1, 1 + wave, 1.2);
-                var wake = new Vec3(side * 3.9, 1.15 - wave, 5.8);
-                ShenronVfxGeometry.boundedBolt(wind, poses, wing, wake, side * 17, 7,
-                        .027, .12, ShenronVfxGeometry.color(.31 * opacity, 0xbb93ef));
+                var tip = poses.last().pose().transformPosition(new org.joml.Vector3f(
+                        side * 3.1f, 1 + (float) Math.sin(age * .48) * .24f, 1.2f));
+                var mc = net.minecraft.client.Minecraft.getInstance();
+                if (mc.level != null && CinematicRenderPipeline.mainView())
+                    PhotonSkillVfx.trail(mc.level, new SkillMeshes.Key(shadow.getUUID(), 0, side),
+                            mc.gameRenderer.getMainCamera().getPosition().add(new Vec3(tip)), 6,
+                            .12f * opacity, "textures/vfx/skills/trail_barrage.png");
             }
         }
         poses.popPose();

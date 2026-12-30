@@ -3,7 +3,6 @@ package com.bich.shenron.client.renderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
@@ -107,78 +106,55 @@ final class CosmicMesh {
                 .setLight(light).setNormal(pose.last(), 0, 1, 0);
     }
 
-    static void quad(Surface out, Vec3 a, Vec3 b, Vec3 c, Vec3 d, double u, double v, double s, double t, int tint) {
-        out.vertex(a, u, v, tint);
-        out.vertex(b, s, v, tint);
-        out.vertex(c, s, t, tint);
-        out.vertex(a, u, v, tint);
-        out.vertex(c, s, t, tint);
-        out.vertex(d, u, t, tint);
+    static final String LUNAR_MESH = "models/vfx/skills/lunar_limb.obj";
+    private static final String CHIP = "models/vfx/skills/basalt_chip.obj";
+    static final java.util.List<String> MODELS = java.util.List.of(LUNAR_MESH, CHIP);
+
+    // Terrain and weather supply the four sampled anchors. The decal OBJ owns winding and UVs.
+    static void decal(Surface out, Vec3 a, Vec3 b, Vec3 c, Vec3 d, double u, double v, double s, double t, int tint) {
+        decal(out, a, b, c, d, u, v, s, t, tint, tint, tint, tint);
     }
 
-    static void disc(Surface out, Frame frame, Vec3 at, double x, double y, int segments, int tint) {
-        for (int i = 0; i < segments; i++) {
-            double a = i * Math.TAU / segments, b = (i + 1) * Math.TAU / segments;
-            out.vertex(at, .5, .5, tint);
-            diskVertex(out, frame, at, x, y, a, tint);
-            diskVertex(out, frame, at, x, y, b, tint);
+    static void decal(Surface out, Vec3 a, Vec3 b, Vec3 c, Vec3 d, double u, double v, double s, double t,
+                      int ca, int cb, int cc, int cd) {
+        for (var p : SovereignAssetRenderer.corners(SkillMeshes.Asset.SILVER_MARK.meshPath())) {
+            boolean far = p.u() > .5, right = p.v() > .5;
+            out.vertex(far ? right ? c : d : right ? b : a, right ? s : u, far ? t : v,
+                    far ? right ? cc : cd : right ? cb : ca);
         }
     }
 
-    private static void diskVertex(Surface out, Frame frame, Vec3 at, double x, double y, double a, int tint) {
-        double c = Math.cos(a), s = Math.sin(a);
-        out.vertex(frame.point(at, x * c, y * s, 0), .5 + .5 * c, .5 + .5 * s, tint);
+    static void celestialLayer(Surface out, Frame frame, Vec3 at, double x, double y, int tint) {
+        for (var p : SovereignAssetRenderer.corners(LUNAR_MESH))
+            out.vertex(frame.point(at, x * p.x(), y * p.y(), 0), p.u(), p.v(), tint);
     }
 
-    static void sphere(Surface out, Frame frame, Vec3 at, double radius, double flatten, int steps, int tint) {
-        int rows = steps / 2;
-        for (int y = 0; y < rows; y++) {
-            double v = (double) y / rows, w = (double) (y + 1) / rows;
-            for (int x = 0; x < steps; x++) {
-                double u = (double) x / steps, t = (double) (x + 1) / steps;
-                quad(out, globe(frame, at, radius, flatten, u, v), globe(frame, at, radius, flatten, t, v),
-                        globe(frame, at, radius, flatten, t, w), globe(frame, at, radius, flatten, u, w), u, v, t, w, tint);
-            }
-        }
+    static void shell(Surface out, Frame frame, Vec3 at, double radius, double flatten, int tint) {
+        for (var p : SovereignAssetRenderer.corners(SkillMeshes.Asset.ORB_CORE.meshPath()))
+            out.vertex(frame.point(at, radius * p.x(), radius * p.y(), radius * p.z() * flatten), p.u(), p.v(), tint);
     }
 
-    private static Vec3 globe(Frame f, Vec3 at, double r, double flat, double u, double v) {
-        double lon = u * Math.TAU, lat = (v - .5) * Math.PI;
-        double side = r * Math.cos(lat);
-        return f.point(at, side * Math.cos(lon), r * Math.sin(lat), side * Math.sin(lon) * flat);
+    static void chip(Surface out, Frame frame, Vec3 at, double scale, double spin, int tint) {
+        double c = scale * Math.cos(spin), s = scale * Math.sin(spin);
+        for (var p : SovereignAssetRenderer.corners(CHIP))
+            out.vertex(frame.point(at, c * p.x() - s * p.z(), scale * p.y(), s * p.x() + c * p.z()), p.u(), p.v(), tint);
     }
 
-    static void prism(Surface out, Frame frame, Vec3 at, double scale, double spin, int tint) {
-        var top = frame.point(at, 0, scale * .82, 0);
-        var bottom = frame.point(at, scale * .24, -scale, scale * .17);
-        for (int j = 0; j < 5; j++) {
-            double a = j * Math.TAU / 5 + spin, b = a + Math.TAU / 5;
-            var l = frame.point(at, Math.cos(a) * scale, 0, Math.sin(a) * scale);
-            var r = frame.point(at, Math.cos(b) * scale, 0, Math.sin(b) * scale);
-            out.vertex(top, .5, 0, tint);
-            out.vertex(l, 0, .5, tint);
-            out.vertex(r, 1, .5, tint);
-            out.vertex(l, 0, .5, tint);
-            out.vertex(bottom, .5, 1, tint);
-            out.vertex(r, 1, .5, tint);
-        }
-    }
-
-    static void tube(Surface out, Vec3[] path, double radius, int sides, double length, int tint) {
+    static void conduit(Surface out, Vec3[] path, double radius, double length, int tint) {
         int end = Math.min(path.length - 1, (int) Math.ceil(length * (path.length - 1)));
+        var mesh = SovereignAssetRenderer.corners(SkillMeshes.Asset.LINDVER_BEAM.meshPath());
         for (int i = 0; i < end; i++) {
             double u = (double)i / (path.length - 1), v = (double)(i + 1) / (path.length - 1);
             double local = Math.clamp((length - u) / (v - u), 0, 1);
             var next = local >= 1 ? path[i + 1] : path[i].lerp(path[i + 1], local);
             var fa = Frame.facing(path[i + 1].subtract(path[Math.max(0, i - 1)]));
             var fb = Frame.facing(path[Math.min(path.length - 1, i + 2)].subtract(path[i]));
-            double width = radius * (.62 + .38 * Math.sin(Math.PI * u));
-            for (int j = 0; j < sides; j++) {
-                double a = j * Math.TAU / sides, b = (j + 1) * Math.TAU / sides;
-                double cx = Math.cos(a) * width, cy = Math.sin(a) * width;
-                double dx = Math.cos(b) * width, dy = Math.sin(b) * width;
-                quad(out, fa.point(path[i], cx, cy, 0), fb.point(next, cx, cy, 0), fb.point(next, dx, dy, 0),
-                        fa.point(path[i], dx, dy, 0), u, (double)j / sides, v, (j + 1.) / sides, tint);
+            for (var p : mesh) {
+                boolean upper = p.z() > .5;
+                double along = upper ? v : u;
+                double width = .76 * radius * (.62 + .38 * Math.sin(Math.PI * along));
+                out.vertex((upper ? fb : fa).point(upper ? next : path[i], p.x() * width, p.y() * width, 0),
+                        along, p.u(), tint);
             }
         }
     }

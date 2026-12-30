@@ -63,7 +63,11 @@ public final class InjuryPunchRenderer {
         }
         if (packet.cue() == Cue.HIT) {
             var at = packet.contact();
-            level.addParticle(net.minecraft.core.particles.ParticleTypes.CRIT, at.x, at.y, at.z, 0, 0, 0);
+            long now = level.getGameTime();
+            CombatVfxReceipts.play(level, "shared/energy_impact", packet.cast(), now, 0, now,
+                    13, at, null, 1.5, 0xff76ba, 1.15);
+            CombatVfxReceipts.play(level, "shared/pulse_shockwave", packet.cast(), now, 1, now,
+                    18, at, null, 2.6, 0xdf8cf1, .7);
             play(at, SoundEvents.PLAYER_ATTACK_STRONG, 1.8F, .65F);
         }
         else if (packet.cue() == Cue.MISS) play(packet.fist(), SoundEvents.PLAYER_ATTACK_NODAMAGE, .92F, .69F);

@@ -1,10 +1,9 @@
 package com.bich.shenron.client.event;
 
-import com.bich.shenron.client.renderer.CinematicRenderPipeline;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.client.renderer.CinematicMaterials;
-import com.bich.shenron.client.renderer.ShenronVfxGeometry;
+import com.bich.shenron.client.renderer.SkillMeshes;
 import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.bich.shenron.world.UnknownRealm;
 import com.mojang.blaze3d.shaders.FogShape;
@@ -13,7 +12,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.FogRenderer;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.BlockPos;
@@ -55,7 +53,6 @@ public final class UnknownRealmAtmosphere {
     private static int nextSound, sampleTicks, particleTicks, phase, pulse;
     private static boolean altarPresent;
     private static final Vec3[] HAZE = new Vec3[8];
-    private static final int[] HAZE_LIGHT = new int[HAZE.length];
 
     private UnknownRealmAtmosphere() { }
 
@@ -158,20 +155,18 @@ public final class UnknownRealmAtmosphere {
             int height = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
             if (height < level.getMinBuildHeight() + 4 || eye.distanceToSqr(x, height, z) < 28 * 28) continue;
             HAZE[i] = new Vec3(x + .5, height + 1.8 + i % 3, z + .5);
-            HAZE_LIGHT[i] = LevelRenderer.getLightColor(level, new BlockPos(x, height + 2, z));
         }
     }
 
     @SubscribeEvent
     public static void haze(RenderLevelStageEvent event) {
-        if (!CinematicRenderPipeline.translucent(event)
+        if (!SkillMeshes.frame(event)
                 || activeLevel == null || activeLevel != Minecraft.getInstance().level
                 || !UnknownRealmAtmosphereConfig.enabled() || !clearView(event.getCamera())) return;
         double opacity = CinematicMaterials.atmosphere();
         if (opacity <= .005) return;
         var camera = event.getCamera();
         var eye = camera.getPosition();
-        var pose = event.getPoseStack();
         double time = activeLevel.getGameTime() + event.getPartialTick().getGameTimeDeltaPartialTick(false);
         double city = MosslornAtmosphere.weight(camera);
         for (int i = 0; i < HAZE.length; i++) {
@@ -184,11 +179,10 @@ public final class UnknownRealmAtmosphere {
                     .72 * Math.sin(time * .013 + i), 0);
             double fade = opacity * Math.clamp((distance - 26) / 32, 0, 1)
                     * Math.clamp((140 - distance) / 26, 0, 1);
-            CinematicMaterials.mist(pose, point, Vec3.ZERO, 11 + i % 3 * 2, 2.4 + i % 4 * .55,
-                    com.bich.shenron.client.renderer.ShenronVfxGeometry.color(fade * (.31 - .14 * city),
-                            city > .5 ? 0x6c7888 : 0x7b6e89), HAZE_LIGHT[i]);
+            SkillMeshes.model(SkillMeshes.Asset.STORM_CLOUD, new SkillMeshes.Key(UnknownRealmAtmosphere.class, 0, i),
+                    point.add(eye), SkillMeshes.FORWARD, 11 + i % 3 * 2, 2.4 + i % 4 * .55, 7,
+                    fade * (.31 - .14 * city), time, SkillMeshes.Priority.BODY);
         }
-        CinematicMaterials.flushMist();
     }
 
     private static void sampleAltar(ClientLevel level, Vec3 eye) {

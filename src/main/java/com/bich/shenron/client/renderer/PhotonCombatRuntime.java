@@ -1,7 +1,6 @@
 package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.ShenronMod;
-import com.bich.shenron.client.renderer.CombatBursts.Cue;
 import com.bich.shenron.client.renderer.BurstEmitter.Style;
 import com.bich.shenron.client.renderer.BurstEmitter.Preset;
 import com.lowdragmc.lowdraglib2.math.GradientColor;
@@ -31,33 +30,24 @@ import java.util.List;
 import java.util.Map;
 
 final class PhotonCombatRuntime {
-    private record Definition(String name, int count) {}
+    private record Definition(String name, int count, Style style, boolean reduced) {}
 
     private static final Map<Definition, FXData> definitions = new HashMap<>();
 
     private PhotonCombatRuntime() {}
 
-    static Runnable play(ClientLevel level, Cue cue, Style style, Preset preset, int count,
-                         Vec3 position, Vec3 axis) {
-        return play(level, cue.name(), style, preset, count, position, axis);
-    }
-
     static Runnable play(ClientLevel level, String name, Style style, Preset preset, int count,
-                         Vec3 position, Vec3 axis) {
-        FXData data = definitions.computeIfAbsent(new Definition(name, count), key -> create(name, style, count, preset));
+                         Vec3 position, Vec3 axis, long seed, boolean cue) {
+        if (count <= 0 || !PhotonRenderPolicy.room(count, cue)) return null;
+        if (definitions.size() >= 256) definitions.clear();
+        FXData data = definitions.computeIfAbsent(new Definition(name, count, style, ShenronVisualBudget.reducedFlash()), key -> create(name, style, count, preset));
         FXRuntime runtime = new FXRuntime(data.copy(false));
         runtime.root.transform().position(position.toVector3f());
         if (axis != null && Double.isFinite(axis.lengthSqr()) && axis.lengthSqr() > 1e-6) {
             var normal = axis.normalize().toVector3f();
             runtime.root.transform().rotation(new Quaternionf().rotationTo(0, 1, 0, normal.x, normal.y, normal.z));
         }
-        try {
-            runtime.emit(() -> level);
-            PhotonRenderPolicy.attach(runtime);
-        } catch (RuntimeException | LinkageError failure) {
-            PhotonRenderPolicy.destroy(runtime);
-            throw failure;
-        }
+        PhotonRenderPolicy.emit(runtime, level, seed, count);
         return () -> PhotonRenderPolicy.destroy(runtime);
     }
 
@@ -122,7 +112,7 @@ final class PhotonCombatRuntime {
         boolean smoke = preset == null
                 ? style.texture().startsWith("abyss_mist_") || style.texture().startsWith("fracture_") && style.ttl() >= 20
                 : preset.alpha();
-        var gradient = new GradientColor(style.color(), style.fadeColor());
+        var gradient = new GradientColor(ShenronVisualBudget.reducedFlash() ? (style.color() & 0xffffff) | ((style.color() >>> 25) << 24) : style.color(), style.fadeColor());
         if (smoke) {
             gradient.getAP().clear();
             gradient.addAlpha(0, 0);

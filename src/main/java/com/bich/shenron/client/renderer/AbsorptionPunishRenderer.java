@@ -13,7 +13,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import java.util.LinkedHashMap;
 import java.util.UUID;
@@ -21,9 +20,7 @@ import java.util.UUID;
 
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 public final class AbsorptionPunishRenderer {
-    private static final int GOLD = 0xffaf35, GLINT = 0xffe8a2, VIOLET = 0xa842f2, VOID = 0x210932, LILAC = 0xe7aaff;
     private static final int MAX_HITS = 8, ARRIVAL = 20, LIFETIME = 34;
-    private static final Vec3 UP = new Vec3(0, 1, 0), RIGHT = new Vec3(1, 0, 0);
     private static final LinkedHashMap<UUID, Hit> HITS = new LinkedHashMap<>();
     private static ClientLevel level;
     private static long clock;
@@ -82,11 +79,19 @@ public final class AbsorptionPunishRenderer {
         while (iterator.hasNext()) {
             var hit = iterator.next();
             long age = clock - hit.start;
+            if (age < ARRIVAL + 2) {
+                var source = hit.packet.source().lerp(hit.chest(0), Math.clamp(age / (double) ARRIVAL, 0, 1));
+                CombatVfxReceipts.sustain(level, CombatVfxReceipts.key("shared/energy_beam", hit.packet.hit(), hit.start, 0),
+                        new VfxAttachment.World(source), hit.chest(0), .18 + .12 * hit.power, 0xdd74a8, hit.power, false);
+            }
             if (age >= LIFETIME) {
                 iterator.remove();
             } else if (age >= ARRIVAL && !hit.arrivalPlayed) {
                 hit.arrivalPlayed = true;
                 Vec3 at = hit.chest(1);
+                long now = level.getGameTime();
+                CombatVfxReceipts.play(level, "shared/plasma_core", hit.packet.hit(), hit.start, 1, now,
+                        12, at, null, .55 + .45 * hit.power, 0xef94c1, hit.power);
                 level.playLocalSound(at.x, at.y, at.z, SoundEvents.RESPAWN_ANCHOR_CHARGE, SoundSource.HOSTILE,
                         (float) (.45 + .65 * hit.power), (float) (.82 + .16 * hit.power), false);
             }
@@ -105,22 +110,4 @@ public final class AbsorptionPunishRenderer {
         clock = 0;
     }
 
-    @SubscribeEvent
-    public static void render(RenderLevelStageEvent event) {
-        if (!CinematicRenderPipeline.translucent(event) || level == null || level != Minecraft.getInstance().level) return;
-        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
-        double now = clock + partial;
-        var eye = event.getCamera().getPosition();
-        var pose = event.getPoseStack();
-        var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-        var out = buffers.getBuffer(ShenronVfxGeometry.SILVER);
-        for (Hit hit : HITS.values()) {
-            double age = now - hit.start;
-            float gain = ShenronVisualBudget.envelope(age - 2, ARRIVAL + 4, 3, 7);
-            if (gain <= 0) continue;
-            ShenronVfxGeometry.bolt(out, pose, hit.packet.source().subtract(eye), hit.chest(partial).subtract(eye),
-                    hit.packet.hit().getLeastSignificantBits(), .07, ShenronVfxGeometry.color(gain * hit.power, 0xD6C3F7));
-        }
-        buffers.endBatch(ShenronVfxGeometry.SILVER);
-    }
 }

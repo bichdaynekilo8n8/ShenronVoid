@@ -1,0 +1,121 @@
+{
+  "void_core": {
+    "base": "shenronvoid:shared/energy_core",
+    "palette": "shenron_void"
+  },
+  "royal_blade": {
+    "base": "shenronvoid:shared/energy_slash",
+    "palette": "shenron_royal"
+  },
+  "final_rage": {
+    "base": "shenronvoid:shared/plasma_core",
+    "palette": "final_rage"
+  },
+  "flight_blade": {
+    "family": "slash",
+    "palette": "shenron_void",
+    "radius": 1,
+    "duration": 12,
+    "fade_in": 1,
+    "fade_out": 5,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "glowmask",
+        "model": "shenronvoid:models/vfx/skills/crescent.obj",
+        "opacity": 0.86
+      },
+      {
+        "shape": "trail",
+        "material": "beam",
+        "accent": true,
+        "detail": true,
+        "start_size": 0.22,
+        "end_size": 0.22,
+        "opacity": 0.72
+      }
+    ]
+  },
+  "void_projectile": {
+    "family": "plasma",
+    "palette": "shenron_void",
+    "radius": 0.8,
+    "duration": 28,
+    "fade_in": 1,
+    "fade_out": 5,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "plasma",
+        "model": "shenronvoid:models/vfx/shared/plasma_core.obj",
+        "opacity": 0.86
+      },
+      {
+        "shape": "trail",
+        "material": "beam",
+        "accent": true,
+        "detail": true,
+        "start_size": 0.55,
+        "end_size": 0.28,
+        "opacity": 0.66
+      }
+    ]
+  },
+  "shield_surface": {
+    "family": "shield",
+    "palette": "silver",
+    "radius": 1.5,
+    "duration": 40,
+    "fade_in": 1,
+    "fade_out": 5,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "shield_shell",
+        "model": "shenronvoid:models/vfx/skills/orb.obj",
+        "opacity": 0.86
+      }
+    ]
+  },
+  "gravity_core": {
+    "family": "gravity",
+    "palette": "shenron_void",
+    "radius": 1,
+    "duration": 55,
+    "fade_in": 1,
+    "fade_out": 5,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "singularity",
+        "model": "shenronvoid:models/vfx/skills/orb.obj",
+        "opacity": 1
+      },
+      {
+        "shape": "sprite",
+        "material": "core",
+        "accent": true,
+        "detail": true,
+        "opacity": 0.25,
+        "start_size": 0.85,
+        "end_size": 1.38
+      }
+    ]
+  },
+  "curse_mark": {
+    "family": "decal",
+    "palette": "shenron_void",
+    "radius": 0.55,
+    "duration": 35,
+    "fade_in": 1,
+    "fade_out": 5,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "sigil",
+        "model": "shenronvoid:models/vfx/skills/flat.obj",
+        "opacity": 0.78
+      }
+    ]
+  }
+}

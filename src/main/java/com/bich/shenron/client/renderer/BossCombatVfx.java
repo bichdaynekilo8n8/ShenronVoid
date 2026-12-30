@@ -1,7 +1,6 @@
 package com.bich.shenron.client.renderer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -10,12 +9,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.UUID;
-import java.util.ArrayDeque;
-import java.util.WeakHashMap;
 
 /** Shared art sampled at an existing boss timeline. Points and eye use the caller's pose space. */
-@net.neoforged.fml.common.EventBusSubscriber(modid = com.bich.shenron.ShenronMod.MODID,
-        value = net.neoforged.api.distmarker.Dist.CLIENT)
 public final class BossCombatVfx {
     private static final ResourceLocation BEAM = SharedVfx.id("beam");
     private static final ResourceLocation ORB = SharedVfx.id("orb");
@@ -24,34 +19,6 @@ public final class BossCombatVfx {
     private static final ResourceLocation AURA = SharedVfx.id("aura");
     private static final ResourceLocation RIFT = SharedVfx.id("space_rift");
     private static final ResourceLocation LIGHTNING = SharedVfx.id("lightning");
-    private static final Vec3 FORWARD = new Vec3(0, 0, 1);
-    private record Trace(long tick, Vec3 at) {}
-    private static final WeakHashMap<Entity, ArrayDeque<Trace>> PROJECTILES = new WeakHashMap<>();
-
-    @net.neoforged.bus.api.SubscribeEvent
-    public static void sampleProjectiles(net.neoforged.neoforge.event.tick.EntityTickEvent.Post event) {
-        var entity = event.getEntity();
-        if (!(entity.level() instanceof ClientLevel) || entity.isRemoved()) return;
-        if (!(entity instanceof com.bich.shenron.reborn.entity.PlasmaBolt
-                || entity instanceof com.bich.shenron.reborn.entity.VoidOrb
-                || entity instanceof com.bich.shenron.entity.LindverMagicSwordEntity sword && sword.isLaunched()
-                || entity instanceof net.minecraft.world.entity.projectile.WitherSkull skull
-                && com.bich.shenron.world.fracture.GuardianAppearance.marked(skull))) return;
-        var path = PROJECTILES.computeIfAbsent(entity, key -> new ArrayDeque<>(9));
-        long tick = entity.level().getGameTime();
-        var at = entity.position();
-        var last = path.peekLast();
-        if (last != null && (tick < last.tick || at.distanceToSqr(last.at) > 16 * 16)) path.clear();
-        while (!path.isEmpty() && path.getFirst().tick < tick - 7) path.removeFirst();
-        if (!path.isEmpty() && path.getLast().tick == tick) path.removeLast();
-        path.addLast(new Trace(tick, at));
-    }
-
-    @net.neoforged.bus.api.SubscribeEvent
-    public static void logout(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
-        PROJECTILES.clear();
-    }
-
     public static Vec3 eye(Entity entity, float partial) {
         return Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().subtract(entity.getPosition(partial));
     }
@@ -99,46 +66,19 @@ public final class BossCombatVfx {
     public static void flash(PoseStack pose, MultiBufferSource batch, Vec3 eye, Vec3 at, SharedVfx.Profile profile,
                              double size, double alpha) {
         if (ShaderPackState.shadowPass() || size <= 0 || alpha <= .005) return;
-        var type = VfxMaterialRegistry.EMISSIVE_MASK.type(SharedVfxArt.texture(SharedVfxArt.MOTION), VertexFormat.Mode.QUADS);
-        CinematicMaterials.mistCard(batch.getBuffer(type), pose, at, eye, size, size, 0,
-                SharedVfxArt.color(profile.core, alpha), CinematicMaterials.emissiveLight(), SharedVfxArt.Uv.motion(14));
+        SharedVfxRender.pose(SharedVfx.Kind.IMPACT, profile, eye, at, at, 0, size, alpha, at.hashCode());
     }
 
     public static void trail(PoseStack pose, MultiBufferSource batch, Vec3 eye, Vec3 from, Vec3 to,
                              SharedVfx.Profile profile, double size, double alpha) {
-        if (ShaderPackState.shadowPass() || from.distanceToSqr(to) > 32 * 32) return;
-        var type = profile.material.type(SharedVfxArt.texture(profile.texture("trail")), VertexFormat.Mode.QUADS);
-        CinematicMaterials.ribbon(batch.getBuffer(type), pose, from, to, eye, size * .09, size,
-                0, 1, SharedVfxArt.color(profile.edge, 0), SharedVfxArt.color(profile.core, alpha),
-                profile.material.light(CinematicMaterials.emissiveLight()));
+        SharedVfxRender.pose(SharedVfx.Kind.STREAM, profile, eye, from, to, 0, size, alpha, from.hashCode());
     }
 
     public static void projectileTrail(PoseStack pose, MultiBufferSource batch, Entity entity, float partial,
                                        Vec3 eye, Vec3 center, SharedVfx.Profile profile, double size) {
-        var path = PROJECTILES.get(entity);
-        if (ShaderPackState.shadowPass() || path == null || path.size() < 2) return;
-        long tick = entity.level().getGameTime();
-        double now = tick - 1 + partial;
-        var world = entity.getPosition(partial);
-        var type = profile.material.type(SharedVfxArt.texture(profile.texture("trail")), VertexFormat.Mode.QUADS);
-        var out = batch.getBuffer(type);
-        int light = profile.material.light(CinematicMaterials.emissiveLight());
-        Vec3 previous = null;
-        double taper = 0;
-        for (var sample : path) {
-            if (sample.tick > now) break;
-            var point = sample.at.subtract(world).add(center);
-            double next = Math.clamp(1 - (now - sample.tick) / 7, 0, 1);
-            if (previous != null && point.distanceToSqr(previous) <= 256)
-                CinematicMaterials.ribbon(out, pose, previous, point, eye, size * taper, size * next,
-                        (float) taper, (float) next, SharedVfxArt.color(profile.edge, taper * .62),
-                        SharedVfxArt.color(profile.core, next * .71), light);
-            previous = point;
-            taper = next;
-        }
-        if (previous != null && previous.distanceToSqr(center) <= 256)
-            CinematicMaterials.ribbon(out, pose, previous, center, eye, size * taper, size, (float) taper, 1,
-                    SharedVfxArt.color(profile.edge, taper * .62), SharedVfxArt.color(profile.core, .71), light);
+        if (entity.level() instanceof ClientLevel level && entity.isAlive() && CinematicRenderPipeline.mainView())
+            PhotonSkillVfx.trail(level, entity.getUUID(), entity.getPosition(partial).add(center), 7,
+                    (float) size, SharedVfxArt.texture(profile.texture("trail")).getPath());
     }
 
     static boolean cue(ClientLevel level, String effect, UUID owner, long serial, long start, Vec3 at,
@@ -186,8 +126,8 @@ public final class BossCombatVfx {
         if (ShaderPackState.shadowPass() || alpha <= .005 || size <= .001) return;
         var definition = VfxRegistry.get(id);
         if (definition == null || definition.shared() == null) return;
-        SharedVfxRender.posed(batch, pose, eye, CinematicMaterials.emissiveLight(), definition, profile,
-                source, target, FORWARD, Math.max(0, age), Math.clamp(phase, 0, 1), size, alpha, seed);
+        SharedVfxRender.pose(definition.shared().kind(), profile, eye, source, target,
+                Math.clamp(phase, 0, 1), size, alpha, seed);
     }
 
     private BossCombatVfx() {}

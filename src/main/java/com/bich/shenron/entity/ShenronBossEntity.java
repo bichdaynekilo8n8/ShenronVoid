@@ -232,6 +232,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Integer> DATA_FINAL_RAGE_TICKS =
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<CompoundTag> DATA_COMBAT_CUE =
+            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private static final EntityDataAccessor<Long> DATA_SOCKET_CAST =
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.LONG);
 
@@ -331,6 +333,37 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     public com.bich.shenron.combat.CastingSockets.ShenronCast socketCast() {
         return com.bich.shenron.combat.CastingSockets.ShenronCast.fromClock(entityData.get(DATA_SOCKET_CAST));
+    }
+
+    private int combatCueSequence;
+    private com.bich.shenron.combat.ShenronCombatCue serverCombatCue;
+
+    public boolean hasCombatCue(String skill) {
+        return serverCombatCue != null && serverCombatCue.matches(skill)
+                && serverCombatCue.stage() != com.bich.shenron.combat.ShenronCombatCue.Stage.CLEANUP;
+    }
+
+    public CompoundTag combatCue() { return entityData.get(DATA_COMBAT_CUE); }
+
+    public void beginCombatCue(String skill, int duration, Vec3 focus) {
+        if (level().isClientSide) return;
+        int id = com.bich.shenron.combat.ShenronCombatCue.id(skill);
+        if (id == 0) return;
+        long now = com.bich.shenron.temporal.TemporalEntityTime.time(this);
+        long cast = level().getGameTime() * 8 + Math.floorMod(++combatCueSequence, 8);
+        if (!Double.isFinite(focus.lengthSqr())) focus = position();
+        serverCombatCue = new com.bich.shenron.combat.ShenronCombatCue(id, cast, now, now,
+                com.bich.shenron.combat.ShenronCombatCue.Stage.PREPARATION,
+                Math.clamp(duration, 1, 4800), getCombatPhase(), isFinalRage(), focus);
+        entityData.set(DATA_COMBAT_CUE, serverCombatCue.write());
+    }
+
+    public void advanceCombatCue(String skill, com.bich.shenron.combat.ShenronCombatCue.Stage stage, Vec3 point) {
+        if (level().isClientSide || serverCombatCue == null || !serverCombatCue.matches(skill)) return;
+        var next = serverCombatCue.advance(stage, com.bich.shenron.temporal.TemporalEntityTime.time(this), point);
+        if (next == serverCombatCue) return;
+        serverCombatCue = next;
+        entityData.set(DATA_COMBAT_CUE, next.write());
     }
 
     public long socketCastId() { return entityData.get(DATA_SOCKET_CAST); }
@@ -2200,6 +2233,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             case PHASE1_HEAL -> 0;
         };
 
+        beginCombatCue(attack.name(), this.attackTicksRemaining, focus.position());
         String animationTrigger = switch (attack) {
             case VOID_SLASH -> "basic_attack";
             case ABYSS_STRIKE -> "abyss_strike";
@@ -2226,6 +2260,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         boolean tracksPhase1 = isPhase1() && !com.bich.shenron.command.ForceSkillTest.active(this);
         if (attackTicksRemaining > 0) {
             endSocketCast();
+            advanceCombatCue(currentAttack.name(), com.bich.shenron.combat.ShenronCombatCue.Stage.CLEANUP, null);
             ArenaResonance.finish(this, resonanceFor(currentAttack), false, 0);
             if (currentAttack.isProjectile() || tracksPhase1) stopTriggeredAnim("attack_controller", null);
         }
@@ -5122,6 +5157,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         builder.define(DATA_AWAKENING_GAZE, java.util.Optional.empty());
         builder.define(DATA_COMBAT_PLAYBACK, 1F);
         builder.define(DATA_SOCKET_CAST, 0L);
+        builder.define(DATA_COMBAT_CUE, new CompoundTag());
         builder.define(DATA_SLASH_POSE, -1);
         builder.define(DATA_HEAL_POSE, -1);
         builder.define(DATA_FINAL_RAGE_TICKS, 0);
@@ -7496,6 +7532,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                 if (tracksRelease) phase1Brain.coverage().release(currentAttack.name(), level().getGameTime());
             }
 
+            advanceCombatCue(currentAttack.name(), com.bich.shenron.combat.ShenronCombatCue.Stage.RELEASE, null);
+
             // Day la thoi diem nguoi choi co the danh tra de ngat combo.
             this.comboBreakWindowTicks = this.isVoidRage()
                     ? 2
@@ -7507,6 +7545,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         }
 
         int flight = currentAttack.isProjectile() ? 60 : 0;
+        advanceCombatCue(currentAttack.name(), com.bich.shenron.combat.ShenronCombatCue.Stage.AFTERMATH, null);
         ArenaResonance.finish(this, resonanceFor(currentAttack), true, flight);
         if(isPhase1()){
             boolean escaped=!isValidCombatTarget(basicAttackTarget)||!hasLineOfSight(basicAttackTarget)

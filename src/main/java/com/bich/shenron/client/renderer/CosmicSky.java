@@ -172,7 +172,6 @@ public final class CosmicSky {
         Frame frame = Frame.facing(celestial(level, partial, e.lunar));
         Vec3 center = frame.forward().scale(SPHERE);
         boolean voidEclipse = e.stage == 3 && !e.ritual;
-        int sections = reduced ? 32 : CinematicMaterials.cinematic() ? 68 : 48;
         double radius = e.lunar ? 10.2 : 13.4;
         double transit = smooth(e.cover, .60, .999);
         double ring = transit * e.scene;
@@ -181,60 +180,46 @@ public final class CosmicSky {
                     false, false, out -> eclipseAtmosphere(sky(pass, view, out), e));
             var stars = tint(smooth(e.cover, .69, 1) * e.scene * .84, 0xe2d6ff);
             pass.draw(texture(STARS), VertexFormat.Mode.TRIANGLES, false, false,
-                    out -> disc(sky(pass, view, out), frame, center, 118, 89, 48, stars));
+                    out -> celestialLayer(sky(pass, view, out), frame, center, 118, 89, stars));
             if (!e.lunar) {
                 double corona = e.scene * (.25 + .68 * ring);
                 pass.draw(texture(CORONA), VertexFormat.Mode.TRIANGLES, false, false, out ->
-                        disc(sky(pass, view, out), frame, center, radius * 2.15, radius * 2.15, sections,
+                        celestialLayer(sky(pass, view, out), frame, center, radius * 2.15, radius * 2.15,
                                 tint(corona, voidEclipse ? 0xbc77ff : 0xfff3dd)));
                 pass.draw(texture(PHOTOSPHERE), VertexFormat.Mode.TRIANGLES, true, false, out ->
-                        disc(sky(pass, view, out), frame, center, radius, radius, sections, 0xffffffff));
+                        celestialLayer(sky(pass, view, out), frame, center, radius, radius, 0xffffffff));
                 pass.draw(texture(RIFT_EDGE), VertexFormat.Mode.TRIANGLES, false, false, out ->
                         prominences(sky(pass, view, out), frame, center, radius, e, voidEclipse, reduced));
                 var moon = center.add(frame.right().scale(e.separation * radius));
                 if (e.cover > 0 || Math.abs(e.separation) < 2.12) {
                     pass.draw(texture(OPAQUE), VertexFormat.Mode.TRIANGLES, true, false, out ->
-                            disc(sky(pass, view, out), frame, moon, radius, radius, sections, 0xff05030a));
+                            celestialLayer(sky(pass, view, out), frame, moon, radius, radius, 0xff05030a));
                 }
                 double diamond = Math.exp(-Math.pow((e.cover - .964) * 43, 2)) * e.scene;
                 if (diamond > .01) {
                     Vec3 bead = center.add(frame.right().scale(-Math.copySign(radius * .96, e.separation)));
                     pass.draw(texture(CORONA), VertexFormat.Mode.TRIANGLES, false, false, out ->
-                            disc(sky(pass, view, out), frame, bead, 4.6, 4.6, 30,
+                            celestialLayer(sky(pass, view, out), frame, bead, 4.6, 4.6,
                                     tint(diamond * (reduced ? .34 : .85), 0xffffff)));
                 }
                 if (voidEclipse && ring > .62) {
                     double blink = smooth(e.cover, .976, .999) * (.65 + .24 * Math.sin(e.age * .042));
                     pass.draw(texture(IRIS), VertexFormat.Mode.TRIANGLES, false, false, out ->
-                            disc(sky(pass, view, out), frame, center, radius * .3, radius * .12, 40, tint(blink, 0xd374ff)));
+                            celestialLayer(sky(pass, view, out), frame, center, radius * .3, radius * .12, tint(blink, 0xd374ff)));
                     pass.draw(texture(OPAQUE), VertexFormat.Mode.TRIANGLES, true, false, out ->
-                            disc(sky(pass, view, out), frame, center, radius * .041, radius * .101, 32, 0xff08040c));
+                            celestialLayer(sky(pass, view, out), frame, center, radius * .041, radius * .101, 0xff08040c));
                 }
             } else {
                 pass.draw(texture(LUNAR), VertexFormat.Mode.TRIANGLES, true, false, out ->
-                        lunar(sky(pass, view, out), frame, center, radius, sections, e));
+                        lunar(sky(pass, view, out), frame, center, radius, e));
             }
         });
     }
 
     private static void eclipseAtmosphere(Surface out, Eclipse e) {
-        var frame = new Frame(new Vec3(0, 0, 1), new Vec3(1, 0, 0), UP);
-        int slices = 32, rows = 7;
-        for (int y = 0; y < rows; y++) for (int x = 0; x < slices; x++) {
-            double a = x * Math.TAU / slices, b = (x + 1) * Math.TAU / slices;
-            double c = y * Math.PI / (2 * rows), d = (y + 1) * Math.PI / (2 * rows);
-            int tintLow = tint(e.darkness() * smooth(c, 0, .97) * .82, 0x130c24);
-            int tintHigh = tint(e.darkness() * smooth(d, 0, .97) * .82, 0x130c24);
-            var low = frame.sky(a, c, SPHERE);
-            var lowNext = frame.sky(b, c, SPHERE);
-            var high = frame.sky(a, d, SPHERE);
-            var highNext = frame.sky(b, d, SPHERE);
-            out.vertex(low, 0, 0, tintLow);
-            out.vertex(lowNext, 1, 0, tintLow);
-            out.vertex(highNext, 1, 1, tintHigh);
-            out.vertex(low, 0, 0, tintLow);
-            out.vertex(highNext, 1, 1, tintHigh);
-            out.vertex(high, 0, 1, tintHigh);
+        for (var p : SovereignAssetRenderer.corners(SkillMeshes.Asset.ORB_CORE.meshPath())) {
+            var point = new Vec3(p.x(), p.y(), p.z()).scale(SPHERE);
+            out.vertex(point, p.u(), p.v(), tint(e.darkness() * smooth(Math.asin(Math.clamp(p.y(), 0, 1)), 0, .97) * .82, 0x130c24));
         }
     }
 
@@ -250,7 +235,7 @@ public final class CosmicSky {
                 double x = a + (u - .5) * span, y = a + (v - .5) * span;
                 double low = r + height * Math.sin(u * Math.PI), high = r + height * Math.sin(v * Math.PI);
                 double width = .05 + Math.sin(Math.PI * u) * .29;
-                quad(out, rim(frame, center, x, low - width), rim(frame, center, y, high - width),
+                decal(out, rim(frame, center, x, low - width), rim(frame, center, y, high - width),
                         rim(frame, center, y, high + width), rim(frame, center, x, low + width), u, 0, v, 1, color);
             }
         }
@@ -260,26 +245,14 @@ public final class CosmicSky {
         return frame.point(center, radius * Math.cos(angle), radius * Math.sin(angle), 0);
     }
 
-    private static void lunar(Surface out, Frame frame, Vec3 center, double radius, int sections, Eclipse e) {
-        int bands = sections / 4;
-        for (int j = 0; j < bands; j++) for (int i = 0; i < sections; i++) {
-            double u = (double) j / bands, v = (double) (j + 1) / bands;
-            double a = i * Math.TAU / sections, b = (i + 1) * Math.TAU / sections;
-            lunarVertex(out, frame, center, radius, u, a, e);
-            lunarVertex(out, frame, center, radius, v, a, e);
-            lunarVertex(out, frame, center, radius, v, b, e);
-            lunarVertex(out, frame, center, radius, u, a, e);
-            lunarVertex(out, frame, center, radius, v, b, e);
-            lunarVertex(out, frame, center, radius, u, b, e);
+    private static void lunar(Surface out, Frame frame, Vec3 center, double radius, Eclipse e) {
+        for (var p : SovereignAssetRenderer.corners(LUNAR_MESH)) {
+            double shadow = (1 - smooth(Math.hypot(p.x() - e.separation * 1.32, p.y() + e.separation * .11),
+                    .91, 1.27)) * e.scene;
+            int red = (int)(240 - shadow * 60), green = (int)(238 - shadow * 145), blue = (int)(255 - shadow * 202);
+            out.vertex(frame.point(center, radius * p.x(), radius * p.y(), 0), p.u(), p.v(),
+                    0xff000000 | red << 16 | green << 8 | blue);
         }
-    }
-
-    private static void lunarVertex(Surface out, Frame frame, Vec3 center, double radius, double r, double angle, Eclipse e) {
-        double x = r * Math.cos(angle), y = r * Math.sin(angle);
-        double shadow = (1 - smooth(Math.hypot(x - e.separation * 1.32, y + e.separation * .11), .91, 1.27)) * e.scene;
-        int red = (int)(240 - shadow * 60), green = (int)(238 - shadow * 145), blue = (int)(255 - shadow * 202);
-        out.vertex(frame.point(center, radius * x, radius * y, 0), .5 + x * .5, .5 + y * .5,
-                0xff000000 | red << 16 | green << 8 | blue);
     }
 
     private static void drawPresence(Matrix4f view, Frame f, double age) {
@@ -288,13 +261,13 @@ public final class CosmicSky {
         var at = f.forward().scale(SPHERE);
         CinematicRenderPipeline.drawCosmicSky(pass -> {
             pass.draw(texture(UNKNOWN_SHADOW), VertexFormat.Mode.TRIANGLES, false, false, out ->
-                    disc(sky(pass, view, out), f, at, 33 * reveal, 27, 64, tint(reveal * .86, 0xe3b3ff)));
+                    celestialLayer(sky(pass, view, out), f, at, 33 * reveal, 27, tint(reveal * .86, 0xe3b3ff)));
             var drift = at.add(f.up().scale(Math.sin(age * .014) * .9));
             pass.draw(texture(PRESENCE), VertexFormat.Mode.TRIANGLES, false, false, out ->
-                    disc(sky(pass, view, out), f, drift, 27 * reveal, 34, 44, tint(reveal, 0xe6d4f4)));
+                    celestialLayer(sky(pass, view, out), f, drift, 27 * reveal, 34, tint(reveal, 0xe6d4f4)));
             double eyes = smooth(age, 1452, 1467) * (1 - smooth(age, 1493, 1518));
             if (eyes > .005) pass.draw(texture(PRESENCE_EYES), VertexFormat.Mode.TRIANGLES, false, false, out ->
-                    disc(sky(pass, view, out), f, drift, 27 * reveal, 34, 44, tint(eyes * reveal, 0xe6b2ff)));
+                    celestialLayer(sky(pass, view, out), f, drift, 27 * reveal, 34, tint(eyes * reveal, 0xe6b2ff)));
         });
     }
 
@@ -335,7 +308,7 @@ public final class CosmicSky {
                     double side = (i & 1) == 0 ? -1 : 1;
                     double y = ridge(seed, x, 0) + side * opening * (.08 + .30 * noise(seed, i + 122));
                     var pos = f.sky(x, y, SPHERE - (i % 5) * 4);
-                    prism(surface, f, pos, (end ? 2.8 : 1.2) * (.35 + noise(seed, i)), i * GOLDEN + phase * 5,
+                    chip(surface, f, pos, (end ? 2.8 : 1.2) * (.35 + noise(seed, i)), i * GOLDEN + phase * 5,
                             tint(gain * opening, i % 3 == 0 ? 0xe7adff : 0x9a6ab8));
                 }
             });
@@ -368,7 +341,7 @@ public final class CosmicSky {
             }
             double scroll = phase * (edge == 3 ? .91 : .31);
             double repeat = edge == 0 || edge == 3 ? 3.1 : 1;
-            quad(out, f.sky(a, y + la, SPHERE), f.sky(b, z + lb, SPHERE), f.sky(b, z + hb, SPHERE),
+            decal(out, f.sky(a, y + la, SPHERE), f.sky(b, z + lb, SPHERE), f.sky(b, z + hb, SPHERE),
                     f.sky(a, y + ha, SPHERE), t * repeat + scroll, 0, v * repeat + scroll, 1, tint);
         }
     }
@@ -383,7 +356,7 @@ public final class CosmicSky {
             if (phase < .31) pass.draw(texture(CORONA), VertexFormat.Mode.TRIANGLES, false, false, out -> {
                 double charge = smooth(phase, 0, .19) * (1 - smooth(phase, .23, .31));
                 double r = 14 - 10 * smooth(phase, .07, .22);
-                disc(sky(pass, view, out), f, f.forward().scale(SPHERE), r, r, 40, tint(charge * gain, 0xccb2ff));
+                celestialLayer(sky(pass, view, out), f, f.forward().scale(SPHERE), r, r, tint(charge * gain, 0xccb2ff));
             });
             if (wave < .03) return;
             pass.draw(texture(FLOW), VertexFormat.Mode.TRIANGLES, false, false, out -> {
@@ -392,7 +365,7 @@ public final class CosmicSky {
                 for (int i = 0; i < n; i++) {
                     double a = i * Math.TAU / n, b = (i + 1) * Math.TAU / n;
                     double thickness = .11 + stage * .034;
-                    quad(surface, waveVertex(f, a, wave - thickness), waveVertex(f, b, wave - thickness),
+                    decal(surface, waveVertex(f, a, wave - thickness), waveVertex(f, b, wave - thickness),
                             waveVertex(f, b, wave), waveVertex(f, a, wave), i * 6. / n, 0, (i + 1) * 6. / n, 1,
                             tint(gain * (1 - smooth(phase, .66, .93)), 0xdecdff));
                 }

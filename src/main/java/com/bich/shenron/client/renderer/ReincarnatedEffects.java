@@ -298,6 +298,7 @@ public final class ReincarnatedEffects {
     }
 
     @SubscribeEvent public static void shake(ViewportEvent.ComputeCameraAngles event) {
+        if (!com.bich.shenron.client.renderer.ShenronVisualBudget.allowShake()) return;
         if (nearby == null || !CovenantClientConfig.REALITY_SHAKE.get() || CovenantClientConfig.REALITY_REDUCED_FLASH.get()) return;
         var state = GuardianAppearance.combat(nearby);
         double age = nearby.level().getGameTime() + event.getPartialTick() - state.tick();

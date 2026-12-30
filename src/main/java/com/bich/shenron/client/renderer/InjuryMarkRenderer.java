@@ -5,9 +5,7 @@ import com.bich.shenron.combat.InjuryMarkPacket;
 import com.bich.shenron.combat.ShenronInjuryRules;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -97,30 +95,18 @@ public final class InjuryMarkRenderer {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        var mc = Minecraft.getInstance();
-        if (!CinematicRenderPipeline.translucent(event) || level != mc.level || level == null) return;
-        var view = event.getCamera().getPosition();
-        var pose = event.getPoseStack();
-        var buffers = mc.renderBuffers().bufferSource();
-        var out = buffers.getBuffer(ShenronVfxGeometry.SILVER);
+        if (!SkillMeshes.frame(event) || level == null || level != Minecraft.getInstance().level) return;
+        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         int drawn = 0;
         for (var mark : MARKS.values()) {
             if (drawn >= MAX_RENDERED) break;
             var entity = mark.living();
             if (entity == null || !entity.isAlive() || !event.getFrustum().isVisible(entity.getBoundingBox())) continue;
-            var at = entity.position().subtract(view);
-            pose.pushPose();
-            try {
-                pose.translate(at.x, at.y + .04, at.z);
-                float fade = mark.removed == Long.MAX_VALUE ? 1
-                        : 1 - Math.clamp((clock - mark.removed) / (float) FADE_TICKS, 0, 1);
-                ShenronVfxGeometry.ring(out, pose, entity.getBbWidth(), .035, 24, 0,
-                        ShenronVfxGeometry.color(fade * .57, 0xC7B8EE));
-            } finally {
-                pose.popPose();
-            }
+            float fade = mark.removed == Long.MAX_VALUE ? 1
+                    : 1 - Math.clamp((clock - mark.removed) / (float) FADE_TICKS, 0, 1);
+            SkillMeshes.ground(SkillMeshes.Asset.INJURY_MARK, entity.getUUID(), entity.getPosition(partial).add(0, .04, 0),
+                    entity.getBbWidth(), entity.getBbWidth(), fade * .57, clock + partial, SkillMeshes.Priority.CUE);
             drawn++;
         }
-        buffers.endBatch(ShenronVfxGeometry.SILVER);
     }
 }

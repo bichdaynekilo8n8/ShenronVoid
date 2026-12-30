@@ -52,8 +52,13 @@ public record SkyLaserPacket(ResourceLocation dimension, int caster, long cast, 
                     new Column(buf.readVec3(), buf.readVec3(), buf.readBoolean()), buf.readVarLong(), buf.readFloat(), buf.readEnum(Stage.class)));
 
     public static void send(ServerLevel level, int caster, long cast, int slot, Column column, long impactAt, Stage stage) {
+        send(level, caster, cast, slot, column, impactAt, .9F, stage);
+    }
+
+    public static void send(ServerLevel level, int caster, long cast, int slot, Column column, long impactAt,
+                            float halfWidth, Stage stage) {
         PacketDistributor.sendToPlayersNear(level, null, column.end.x, column.end.y, column.end.z, 72,
-                new SkyLaserPacket(level.dimension().location(), caster, cast, slot, column, impactAt, .9F, stage));
+                new SkyLaserPacket(level.dimension().location(), caster, cast, slot, column, impactAt, halfWidth, stage));
     }
 
     @Override public Type<SkyLaserPacket> type() { return TYPE; }

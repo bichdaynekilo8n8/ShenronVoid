@@ -1,0 +1,10 @@
+{
+  "resonance": {
+    "base": "shenronvoid:shared/energy_core",
+    "palette": "relic"
+  },
+  "seal": {
+    "base": "shenronvoid:shared/ground_decal",
+    "palette": "relic"
+  }
+}

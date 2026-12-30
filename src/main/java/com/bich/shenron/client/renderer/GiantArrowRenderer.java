@@ -55,7 +55,11 @@ public final class GiantArrowRenderer {
         ARROWS.put(key, new Sample(packet, now, bounds, packet.from().distanceToSqr(packet.to()) > 1.0e-8 ? 1 : 0));
         if (packet.cue() == Cue.IMPACT) {
             Vec3 at = packet.to();
-            level.addParticle(com.bich.shenron.registry.ModParticles.ABYSS_SHARD.get(), at.x, at.y, at.z, 0, 0, 0);
+            var owner = CombatVfxReceipts.owner(level, packet.owner());
+            CombatVfxReceipts.play(level, "shared/energy_impact", owner, packet.id(), 0, now,
+                    18, at, null, 2.5, 0xffdfa1, 1.1);
+            CombatVfxReceipts.play(level, "shared/crystal_debris", owner, packet.id(), 1, now,
+                    20, at, null, 1.4, 0xf9bf7c, .72);
         }
     }
 
@@ -72,6 +76,13 @@ public final class GiantArrowRenderer {
         if (level == null) return;
         long now = level.getGameTime();
         AIM.values().removeIf(sample -> now - sample.received() > 4);
+        for (var sample : ARROWS.values()) {
+            var arrow = sample.segment();
+            if (arrow.cue() != Cue.FLIGHT || now - sample.received() > 2) continue;
+            var owner = CombatVfxReceipts.owner(level, arrow.owner());
+            CombatVfxReceipts.sustain(level, CombatVfxReceipts.key("shared/energy_trail", owner, arrow.id(), 0),
+                    new VfxAttachment.World(arrow.to()), null, .34, 0xf9cb94, .86, false);
+        }
         ARROWS.values().removeIf(sample -> now - sample.received() > switch (sample.segment().cue()) {
             case IMPACT -> 20;
             case END -> 3;
@@ -81,18 +92,15 @@ public final class GiantArrowRenderer {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (!CinematicRenderPipeline.translucent(event) || level == null || level != Minecraft.getInstance().level) return;
+        if (!SkillMeshes.frame(event) || level == null || level != Minecraft.getInstance().level) return;
         float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         double now = level.getGameTime() + partial;
         Vec3 camera = event.getCamera().getPosition();
-        var pose = event.getPoseStack();
-        var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-        var out = buffers.getBuffer(ShenronVfxGeometry.SILVER);
         for (var sample : AIM.values()) {
             if (!event.getFrustum().isVisible(sample.bounds())) continue;
             var arrow = sample.segment();
-            ShenronVfxGeometry.line(out, pose, arrow.from().subtract(camera), arrow.to().subtract(camera),
-                    .035, 0x61DDD0F9);
+            SkillMeshes.beam(SkillMeshes.Asset.BEAM_CORE, arrow.owner(), arrow.from(), arrow.to(),
+                    .055, .52, now - sample.received(), SkillMeshes.Priority.CUE);
         }
         for (var sample : ARROWS.values()) {
             if (sample.bounds().distanceToSqr(camera) > VIEW || !event.getFrustum().isVisible(sample.bounds())) continue;
@@ -101,11 +109,8 @@ public final class GiantArrowRenderer {
             double opacity = arrow.cue() == Cue.FLIGHT ? 1 : 1 - Math.clamp((age - sample.arrival()) / COLLAPSE, 0, 1);
             Vec3 tip = arrow.from().lerp(arrow.to(), Math.min(1, age));
             double length = Math.min(7.5, arrow.travel() + tip.distanceTo(arrow.from()));
-            if (opacity > 0 && length > .025) {
-                ShenronVfxGeometry.line(out, pose, tip.subtract(arrow.heading().scale(length)).subtract(camera),
-                        tip.subtract(camera), .18, ShenronVfxGeometry.color(opacity, 0xDDD0F9));
-            }
+            SkillMeshes.model(SkillMeshes.Asset.ARROW, new Key(arrow.owner(), arrow.id()), tip, arrow.heading(),
+                    .3, .3, length, opacity, age, SkillMeshes.Priority.CUE);
         }
-        buffers.endBatch(ShenronVfxGeometry.SILVER);
     }
 }

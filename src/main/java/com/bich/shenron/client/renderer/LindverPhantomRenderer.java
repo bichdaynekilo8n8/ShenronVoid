@@ -20,7 +20,6 @@ import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
 import java.util.UUID;
 
-import static com.bich.shenron.client.renderer.ShenronVfxGeometry.*;
 
 /** native weapon trails and the server-confirmed dissolve of the inherited shade. */
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
@@ -137,35 +136,23 @@ public final class LindverPhantomRenderer {
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
         if (level == null || level != Minecraft.getInstance().level || TRACKS.isEmpty()
-                || !CinematicRenderPipeline.translucent(event)) return;
-        var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
-        var out = buffers.getBuffer(CinematicMaterials.RIBBON);
-        var pose = new PoseStack();
-        Vec3 camera = event.getCamera().getPosition();
+                || !SkillMeshes.frame(event)) return;
         double now = time(event.getPartialTick().getGameTimeDeltaPartialTick(false));
         TRACKS.forEach((id, track) -> {
             if (!(level.getEntity(track.entity) instanceof LindverEntity entity)
                     || !entity.getUUID().equals(id) || entity.isInvisible() || !entity.isAlive()
-                    || track.at.distanceToSqr(camera) > 64 * 64) return;
-            trail(out, pose, camera, now, track.blade);
-            trail(out, pose, camera, now, track.claw);
+                    || track.at.distanceToSqr(event.getCamera().getPosition()) > 64 * 64) return;
+            trail(id, now, track.blade, 0);
+            trail(id, now, track.claw, 1);
         });
-        buffers.endBatch(CinematicMaterials.RIBBON);
     }
 
-    private static void trail(VertexConsumer out, PoseStack pose, Vec3 camera, double now, ArrayDeque<Edge> edges) {
-        Edge previous = null;
-        for (Edge edge : edges) {
-            double fade = Math.clamp(1 - (now - edge.time) / 3, 0, 1);
-            if (fade > 0 && previous != null) {
-                double priorFade = Math.clamp(1 - (now - previous.time) / 3, 0, 1);
-                var from = previous.tip.subtract(camera);
-                var to = edge.tip.subtract(camera);
-                CinematicMaterials.ribbon(out, pose, from, to, Vec3.ZERO, .10 * priorFade, .10 * fade,
-                        0, 1, color(priorFade * .86, 0xb367ff), color(fade, 0xf1e2ff));
-            }
-            previous = edge;
-        }
+    private static void trail(UUID owner, double now, ArrayDeque<Edge> edges, int slot) {
+        if (edges.isEmpty() || level == null) return;
+        Edge edge = edges.getFirst().time > edges.getLast().time ? edges.getFirst() : edges.getLast();
+        if (now - edge.time <= 1)
+            PhotonSkillVfx.trail(level, new SkillMeshes.Key(owner, 0, slot), edge.tip, 3, .2F,
+                    "textures/vfx/skills/trail_barrage.png");
     }
 
     static void silhouette(VertexConsumer out, PoseStack stack, Frame frame, Vec3 at, int dye, double fracture) {

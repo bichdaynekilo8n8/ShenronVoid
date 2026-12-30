@@ -13,7 +13,13 @@ public final class CovenantClientConfig {
     }
     public static final ModConfigSpec.BooleanValue ADAPTIVE_FPS;
     public static final ModConfigSpec.IntValue DYNAMIC_LIGHT_BUDGET;
-    public enum VisualQuality { LOW, BALANCED, HIGH, CINEMATIC }
+    public enum VisualQuality {
+        LOW, MEDIUM, HIGH, ULTRA, BALANCED, CINEMATIC;
+
+        public VisualQuality canonical() {
+            return this == BALANCED ? MEDIUM : this == CINEMATIC ? ULTRA : this;
+        }
+    }
     public enum ShaderEnhancements { AUTO, OFF, SAFE }
     public enum GuardianQuality { LOW, MEDIUM, HIGH, ULTRA }
     public static final ModConfigSpec.EnumValue<VisualQuality> VISUAL_QUALITY;
@@ -40,7 +46,7 @@ public final class CovenantClientConfig {
     public static final ModConfigSpec.EnumValue<GatewayQuality> GATEWAY_QUALITY;
     public static final ModConfigSpec.DoubleValue GATEWAY_SHAKE;
     public static final ModConfigSpec.BooleanValue GATEWAY_LIGHTS, GATEWAY_REDUCED_FLASH;
-    public static final ModConfigSpec.DoubleValue AUDIO_MASTER, AUDIO_RELIC, AUDIO_RITUAL, AUDIO_PORTAL,
+    public static final ModConfigSpec.DoubleValue AUDIO_MASTER, AUDIO_COMBAT, AUDIO_RELIC, AUDIO_RITUAL, AUDIO_PORTAL,
             AUDIO_THUNDER, AUDIO_ENVIRONMENT, AUDIO_REALM, AUDIO_WHISPERS, AUDIO_RANGE, AUDIO_PEAK;
     public static final ModConfigSpec.BooleanValue REDUCE_BASS, REDUCE_HORROR;
 
@@ -49,7 +55,7 @@ public final class CovenantClientConfig {
         REDUCED = builder.comment("Lower ritual mesh detail and particles, and disable ritual camera shake.")
                 .define("reducedEffects", false);
         builder.push("cinematicMaterials");
-        VISUAL_QUALITY = builder.defineEnum("visualQuality", VisualQuality.BALANCED);
+        VISUAL_QUALITY = builder.defineEnum("visualQuality", VisualQuality.MEDIUM);
         SHADER_ENHANCEMENTS = builder.comment("SAFE keeps color-only post effects and skips depth sampling. OFF disables cinematic post effects.")
                 .defineEnum("shaderEnhancements", ShaderEnhancements.AUTO);
         DYNAMIC_LIGHT_BUDGET = builder.comment("Maximum simultaneous emissive halos, including the gateway. Zero disables them.")
@@ -85,6 +91,7 @@ public final class CovenantClientConfig {
         builder.push("cinematicAudio");
         AUDIO_MASTER = builder.translation("shenronvoid.configuration.cinematicAudio.master")
                 .defineInRange("master", 1.0, 0, 1);
+        AUDIO_COMBAT = builder.defineInRange("combat", 1.0, 0.0, 1.0);
         AUDIO_RELIC = builder.translation("shenronvoid.configuration.cinematicAudio.relic")
                 .defineInRange("relic", .75, 0, 1);
         AUDIO_RITUAL = builder.translation("shenronvoid.configuration.cinematicAudio.ritual")

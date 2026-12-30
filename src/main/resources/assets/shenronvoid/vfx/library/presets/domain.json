@@ -1,0 +1,14 @@
+{
+  "void_boundary": {
+    "base": "shenronvoid:shared/ground_decal",
+    "palette": "shenron_void"
+  },
+  "sculk_mist": {
+    "base": "shenronvoid:shared/soft_fog",
+    "palette": "warden_sculk"
+  },
+  "silver_ward": {
+    "base": "shenronvoid:shared/energy_shield",
+    "palette": "silver"
+  }
+}

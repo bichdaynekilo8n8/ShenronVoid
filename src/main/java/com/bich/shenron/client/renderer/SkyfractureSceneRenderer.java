@@ -92,10 +92,9 @@ public final class SkyfractureSceneRenderer {
         var bounds = new AABB(scene.dragon(), scene.relic()).minmax(new AABB(gate, gate)).inflate(65, 33, 65);
         if (!bounds.contains(camera) && !event.getFrustum().isVisible(bounds)) return;
         boolean detail = !reduced && distance < 105;
-        var ribbons = new RelicEnergyRender(event, detail ? 2 : 0);
+        var ribbons = new RelicEnergyRender(event, detail ? 2 : 0, 0x534b594652000000L);
         EndFractureCinematic.draw(mc.level, scene, age, detail,
                 !received.packet().created() && !received.packet().collected(), ribbons);
-        ribbons.finish();
         pose.pushPose();
         try {
             var relative = scene.relic().subtract(camera);
@@ -257,6 +256,7 @@ public final class SkyfractureSceneRenderer {
 
     @SubscribeEvent
     public static void shake(ViewportEvent.ComputeCameraAngles event) {
+        if (!com.bich.shenron.client.renderer.ShenronVisualBudget.allowShake()) return;
         var mc = Minecraft.getInstance();
         var level = mc.level;
         if (level == null || CinematicMaterials.reduced() || !CovenantClientConfig.REALITY_SHAKE.get()) return;

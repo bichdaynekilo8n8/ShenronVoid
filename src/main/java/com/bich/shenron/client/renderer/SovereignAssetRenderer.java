@@ -221,9 +221,15 @@ public final class SovereignAssetRenderer {
         MATERIALS.clear();
         Map<String, Optional<Mesh>> seen = new HashMap<>();
         for (Asset asset : Asset.values()) seen.computeIfAbsent(asset.meshPath(), name -> load(resources, name));
+        for (String path : CosmicMesh.MODELS) seen.computeIfAbsent(path, name -> load(resources, name));
         Map<String, Mesh> loaded = new HashMap<>();
         seen.forEach((id, mesh) -> mesh.ifPresent(value -> loaded.put(id, value)));
         meshes = Map.copyOf(loaded);
+    }
+
+    static List<Corner> corners(String path) {
+        var mesh = meshes.get(path);
+        return mesh == null ? List.of() : mesh.triangles();
     }
 
     private static Optional<Mesh> load(ResourceManager resources, String model) {

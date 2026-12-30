@@ -1,10 +1,8 @@
 package com.bich.shenron.client.temporal;
 
-import com.bich.shenron.client.renderer.CinematicRenderPipeline;
 import com.bich.shenron.temporal.TemporalDomain;
 import com.bich.shenron.temporal.TemporalDomainClock;
 import com.bich.shenron.temporal.TemporalDominion;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -25,7 +23,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.bich.shenron.client.renderer.ShenronVfxGeometry.SILVER;
+import com.bich.shenron.client.renderer.SkillMeshes;
 
 /** Skill 30 uses the authoritative domain snapshots, plus a client-only closing animation. */
 @EventBusSubscriber(modid = "shenronvoid", value = Dist.CLIENT)
@@ -77,6 +75,18 @@ public final class TemporalDomainRenderer {
         if (level == null) return;
         long now = level.getGameTime();
         var snapshots = TemporalDomain.fields(level);
+        if (game.player != null) snapshots.stream()
+                .filter(field -> field.charging() || field.active(now))
+                .filter(field -> field.center().distToCenterSqr(game.player.position()) <= 110 * 110)
+                .sorted(Comparator.comparingDouble(field -> field.center().distToCenterSqr(game.player.position())))
+                .limit(MAX_VISIBLE).forEach(field -> {
+                    var origin = Vec3.atBottomCenterOf(field.center()).add(0, 2.3, 0);
+                    var key = com.bich.shenron.client.renderer.CombatVfxReceipts.key("shared/dimensional_rift",
+                            field.owner(), field.castStart(), 30);
+                    com.bich.shenron.client.renderer.CombatVfxReceipts.sustain(level, key,
+                            new com.bich.shenron.client.renderer.VfxAttachment.World(origin), null, 3.2,
+                            field.charging() ? 0xb5b5f6 : 0xa5d7ea, field.charging() ? .35 : .56, true);
+                });
         for (var field : snapshots) {
             if (!field.charging() && !field.active(now) && now >= field.activeStart() + TemporalDomainClock.DURATION) continue;
             var existing = SCENES.get(field.owner());
@@ -114,7 +124,7 @@ public final class TemporalDomainRenderer {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (!CinematicRenderPipeline.translucent(event) || SCENES.isEmpty()) return;
+        if (!SkillMeshes.frame(event) || SCENES.isEmpty()) return;
         Minecraft game = Minecraft.getInstance();
         if (level == null || game.level != level) return;
         double now = level.getGameTime() + event.getPartialTick().getGameTimeDeltaPartialTick(false);
@@ -130,9 +140,6 @@ public final class TemporalDomainRenderer {
         }
         if (VISIBLE.isEmpty()) return;
         VISIBLE.sort(Comparator.comparingDouble(scene -> horizontalDistance(camera, scene.origin)));
-        var buffers = game.renderBuffers().bufferSource();
-        VertexConsumer out = buffers.getBuffer(SILVER);
-        var pose = event.getPoseStack();
         for (int i = Math.min(MAX_VISIBLE, VISIBLE.size()) - 1; i >= 0; i--) {
             Scene scene = VISIBLE.get(i);
             if (scene.footprint == null) scene.footprint = new TemporalDomainFootprint(level, scene.field);
@@ -141,14 +148,8 @@ public final class TemporalDomainRenderer {
             double closing = scene.closing == Long.MAX_VALUE ? 0 : Math.clamp((now - scene.closing) / COLLAPSE_TICKS, 0, 1);
             double charge = scene.field.charging() ? Math.clamp((time - scene.field.castStart()) / TemporalDomainClock.CAST, 0, 1) : 1;
             double age = scene.field.charging() ? -1 : Math.clamp(time - scene.field.activeStart(), 0, TemporalDomainClock.DURATION);
-            Vec3 offset = scene.origin.subtract(camera);
-            pose.pushPose();
-            pose.translate(offset.x, offset.y, offset.z);
-            TemporalGeometry.domain(out, pose, scene.footprint, charge, age, closing, scene.seed,
-                    horizontalDistance(camera, scene.origin) < 165);
-            pose.popPose();
+            TemporalGeometry.domain(scene.footprint, charge, age, closing, horizontalDistance(camera, scene.origin) < 165);
         }
-        buffers.endBatch(SILVER);
         VISIBLE.clear();
     }
 

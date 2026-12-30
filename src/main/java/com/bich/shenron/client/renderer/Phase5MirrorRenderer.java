@@ -3,12 +3,10 @@ package com.bich.shenron.client.renderer;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.combat.Phase5MirrorVisualPacket;
 import com.bich.shenron.entity.ShenronBossEntity;
-import com.bich.shenron.particle.VoidTeleportOptions;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.particle.Particle;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
@@ -34,9 +32,9 @@ public final class Phase5MirrorRenderer {
             "shenron_mirror_echo", texture, VertexFormat.Mode.QUADS, true, false));
     private static ClientLevel level;
 
-    private record Cue(Phase5MirrorVisualPacket packet, int life, Particle castParticle) {
+    private record Cue(Phase5MirrorVisualPacket packet, int life, VfxDirector.Key effect) {
         void clearCast() {
-            if (castParticle != null) castParticle.remove();
+            if (level != null) CombatVfxReceipts.stop(level, effect);
         }
     }
 
@@ -85,19 +83,16 @@ public final class Phase5MirrorRenderer {
         if (old != null) old.clearCast();
         if (old == null && CUES.size() >= MAX_EVENTS) CUES.pollFirstEntry().getValue().clearCast();
         var at = packet.position();
-        var options = new VoidTeleportOptions(switch (packet.stage()) {
-            case CAST -> VoidTeleportOptions.RIBBON;
-            case ARRIVAL -> VoidTeleportOptions.ARRIVAL_RING;
-            case SHATTER -> VoidTeleportOptions.DEPARTURE;
+        String preset = switch (packet.stage()) {
+            case CAST -> "shared/dimensional_rift";
+            case ARRIVAL -> "shared/blink_teleport";
+            case SHATTER -> "shared/noise_dissolve";
             case CANCEL -> throw new IllegalStateException("Cancelled mirror cast");
-        }, packet.scale(), 2.5F * packet.scale());
-        Particle cast = null;
-        if (packet.stage() == Stage.CAST) {
-            cast = Minecraft.getInstance().particleEngine.createParticle(options, at.x, at.y, at.z, 0, 0, 0);
-        } else {
-            level.addParticle(options, at.x, at.y, at.z, 0, 0, 0);
-        }
-        CUES.put(packet.actor(), new Cue(packet, life, cast));
+        };
+        var effect = CombatVfxReceipts.key(preset, packet.actor(), packet.tick(), packet.stage().ordinal());
+        CombatVfxReceipts.play(level, effect, packet.tick(), life, at, null,
+                packet.scale(), 0xdad2ff, .92, false);
+        CUES.put(packet.actor(), new Cue(packet, life, effect));
     }
 
     private static void resetLevel() {

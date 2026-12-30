@@ -308,6 +308,7 @@ public final class DomainClient {
     }
 
     @SubscribeEvent public static void shake(ViewportEvent.ComputeCameraAngles event) {
+        if (!com.bich.shenron.client.renderer.ShenronVisualBudget.allowShake()) return;
         if (!visuals() || !CovenantClientConfig.REALITY_SHAKE.get() || CinematicMaterials.reduced()
                 || CovenantClientConfig.REALITY_REDUCED_FLASH.get()) return;
         var v = view(event.getPartialTick());

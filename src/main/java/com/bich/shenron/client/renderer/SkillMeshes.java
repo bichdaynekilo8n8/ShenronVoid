@@ -7,6 +7,8 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 /** Client-only gateway for the asset-backed attack effects. */
 public final class SkillMeshes {
     public enum Asset {
+        DRAGON_SKULL("dragon_skull", "skills/shadow_coat", null),
+        DRAGON_JAW("dragon_jaw", "skills/shadow_coat", null),
         INHERITED_EDGE("inherited_slash", "inherited_slash/blade", "models/vfx/inherited_slash.obj"),
         INHERITED_IMPACT("flat", "inherited_slash/impact", null),
         INHERITED_FLOW("column", "inherited_heal/flow", null),
@@ -96,16 +98,16 @@ public final class SkillMeshes {
         GATEWAY_BOLT_2("bolt_2", "gateway/bolt", "models/vfx/gateway/bolt_2.obj");
 
         final String model;
-        private final String customTexture, customMesh;
+        private final String customTexture, mesh;
         Asset(String model) { this(model, null, null); }
         Asset(String model, String customTexture, String customMesh) {
             this.model = model;
             this.customTexture = customTexture;
-            this.customMesh = customMesh;
+            this.mesh = customMesh == null ? "models/vfx/skills/" + model + ".obj" : customMesh;
         }
         String resource() { return name().toLowerCase(java.util.Locale.ROOT); }
         String texturePath() { return "textures/vfx/" + (customTexture == null ? "skills/" + resource() : customTexture) + ".png"; }
-        String meshPath() { return customMesh == null ? "models/vfx/skills/" + model + ".obj" : customMesh; }
+        String meshPath() { return mesh; }
 
         boolean flipbook() { return model.equals("flat") && customTexture == null || relic(); }
 
@@ -138,6 +140,12 @@ public final class SkillMeshes {
         return CinematicRenderPipeline.opaque(event);
     }
 
+    /** World-space socket from a camera-relative Gecko pose, captured before the layer unwinds. */
+    public static Vec3 socket(com.mojang.blaze3d.vertex.PoseStack pose, double x, double y, double z) {
+        var point = pose.last().pose().transformPosition((float) x, (float) y, (float) z, new org.joml.Vector3f());
+        return Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().add(new Vec3(point));
+    }
+
     public static void model(Asset asset, Object key, Vec3 position, Vec3 direction,
                              double width, double height, double depth, double chroma, double age, Priority priority) {
         place(asset, key, position, direction, width, height, depth, chroma, age, priority, false);
@@ -164,7 +172,6 @@ public final class SkillMeshes {
         if (!CinematicRenderPipeline.mainView()) return;
         var trail = new TrailKey(asset, key);
         PhotonSkillVfx.stop(trail);
-        NativeSprites.stop(trail);
         SovereignAssetRenderer.stop(asset, key);
     }
 
@@ -188,11 +195,13 @@ public final class SkillMeshes {
         if (level == null || !CinematicRenderPipeline.mainView() || !client.gameRenderer.getMainCamera().isInitialized()
                 || !(width > 0 && height > 0 && depth > 0 && opacity > .008)
                 || !Double.isFinite(width + height + depth + age + opacity)
-                || !Double.isFinite(position.lengthSqr() + direction.lengthSqr())) return;
+                || !Double.isFinite(position.lengthSqr() + direction.lengthSqr()) || direction.lengthSqr() < 1e-10) return;
         boolean reduced = client.options.particles().get().getId() >= 2;
         double distance = client.gameRenderer.getMainCamera().getPosition().distanceTo(position);
         double reach = Math.min(4096, Math.max(width, Math.max(height, depth)));
         if (!ShenronVisualBudget.visible(priority, reduced, distance, reach)
+                && !((asset == Asset.CELESTIAL_PLANET || asset == Asset.CELESTIAL_ATMOSPHERE
+                    || asset == Asset.CELESTIAL_GATE || asset == Asset.CELESTIAL_SHOCK) && distance < 960 + reach)
                 && !(asset.relic() && priority != Priority.DECORATION && distance < 264)) return;
         if (SovereignAssetRenderer.submit(asset, key, position, direction, width, height, depth, opacity, age,
                 priority, surface, distance)) accents(level, asset, key, position, opacity);
@@ -229,7 +238,6 @@ public final class SkillMeshes {
         var key = new TrailKey(asset, owner);
         int lifetime = asset.relic() ? 9 : 4;
         float width = asset == Asset.METEOR ? .60F : asset.relic() ? .21F : .24F;
-        if (PhotonSkillVfx.trail(level, key, at, lifetime, width, texture)) NativeSprites.stop(key);
-        else NativeSprites.trail(level, key, at, lifetime, width, texture.substring(9, texture.length() - 4));
+        PhotonSkillVfx.trail(level, key, at, lifetime, width, texture);
     }
 }

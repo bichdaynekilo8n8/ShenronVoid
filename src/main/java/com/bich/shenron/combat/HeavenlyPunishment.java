@@ -51,6 +51,10 @@ public final class HeavenlyPunishment {
         return tick < CHARGE.get() ? State.CHARGING : State.PUNISHMENT;
     }
     public static void beams(ShenronBossEntity boss, int wave, Consumer<AABB> consumer) {
+        beams(boss, wave, true, consumer);
+    }
+
+    private static void beams(ShenronBossEntity boss, int wave, boolean publishFloors, Consumer<AABB> consumer) {
         Vec3 center = boss.getRebirthAnchor();
         Level level = boss.level();
         int radius = RADIUS.get();
@@ -76,18 +80,23 @@ public final class HeavenlyPunishment {
             double ground = floors[index];
             if (ground < center.y + 64) consumer.accept(new AABB(x-2,ground,z-2,x+2,center.y+64,z+2));
         }
-        if (!level.isClientSide) boss.publishBeamFloors(wave,floors);
+        if (!level.isClientSide && publishFloors) boss.publishBeamFloors(wave,floors);
     }
     public static void tick(ServerLevel level, ShenronBossEntity boss, int tick) {
         Vec3 center = boss.getRebirthAnchor();
         int radius = RADIUS.get();
         AABB area = new AABB(center.x-radius,level.getMinBuildHeight(),center.z-radius,
                 center.x+radius,level.getMaxBuildHeight(),center.z+radius);
+        if (!boss.hasCombatCue("HEAVENLY_PUNISHMENT"))
+            boss.beginCombatCue("HEAVENLY_PUNISHMENT", duration() - tick, center);
+        int nextWaveTick = tick + 3 - CHARGE.get();
+        if (nextWaveTick >= 0 && nextWaveTick < RAIN.get() && nextWaveTick % 4 == 0) {
+            long strikeAt = level.getGameTime() + 3;
+            int[] slot = {0};
+            beams(boss, nextWaveTick / 4, false, beam -> SkyLaserPacket.send(level, boss.getId(),
+                    strikeAt, slot[0]++, column(beam), strikeAt, (float) (beam.getXsize() * .5), SkyLaserPacket.Stage.WARNING));
+        }
         if (state(tick) == State.CHARGING) {
-            if (tick % 30 == 0) {
-                level.sendParticles(new com.bich.shenron.particle.AreaCurseOptions(-1, 0, radius),
-                        center.x, center.y + .07, center.z, 1, 0, 0, 0, 0);
-            }
             if (tick % 30 == 0) level.playSound(null,boss.blockPosition(),SoundEvents.BEACON_AMBIENT,
                     SoundSource.HOSTILE,1 + tick/(float)CHARGE.get(),.6F + tick/(float)CHARGE.get());
             for (var target : level.getEntitiesOfClass(LivingEntity.class, area,living -> valid(boss,living))) {
@@ -98,17 +107,18 @@ public final class HeavenlyPunishment {
             return;
         }
         int rainTick = tick - CHARGE.get();
+        if (rainTick == 0)
+            boss.advanceCombatCue("HEAVENLY_PUNISHMENT", ShenronCombatCue.Stage.RELEASE, center);
+        if (tick == duration() - 1)
+            boss.advanceCombatCue("HEAVENLY_PUNISHMENT", ShenronCombatCue.Stage.AFTERMATH, center);
         if (rainTick == 0 || tick == duration()-1)
             level.playSound(null,boss.blockPosition(),ModSounds.SOVEREIGN_RELEASE.get(),SoundSource.HOSTILE,4, rainTick==0?1:.65F);
         if (rainTick % 4 != 0) return;
         var targets = level.getEntitiesOfClass(LivingEntity.class,area,living -> valid(boss,living));
         int[] visualSlot = {0};
         beams(boss,rainTick/4,beam -> {
-            var at = beam.getCenter();
-            var column = new SkyLaserPacket.Column(new Vec3(at.x, beam.maxY, at.z),
-                    new Vec3(at.x, beam.minY, at.z), true);
             SkyLaserPacket.send(level, boss.getId(), level.getGameTime(), visualSlot[0]++,
-                    column, level.getGameTime(), SkyLaserPacket.Stage.IMPACT);
+                    column(beam), level.getGameTime(), (float) (beam.getXsize() * .5), SkyLaserPacket.Stage.IMPACT);
             if (level.random.nextInt(50)==0) level.playSound(null,beam.getCenter().x,beam.minY,beam.getCenter().z,
                     SoundEvents.LIGHTNING_BOLT_IMPACT,SoundSource.HOSTILE,2,.75F);
             for (var target : targets) {
@@ -123,6 +133,11 @@ public final class HeavenlyPunishment {
             }
         });
     }
+    private static SkyLaserPacket.Column column(AABB beam) {
+        var at = beam.getCenter();
+        return new SkyLaserPacket.Column(new Vec3(at.x, beam.maxY, at.z), new Vec3(at.x, beam.minY, at.z), true);
+    }
+
     private static boolean valid(ShenronBossEntity boss, LivingEntity target) {
         return boss.isValidCombatTarget(target) || target instanceof ServerPlayer player && player.isCreative()
                 && !player.isSpectator() && player.isAlive() && !boss.isAlliedTo(player)

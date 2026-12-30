@@ -1,0 +1,26 @@
+{
+  "warden_sculk": {
+    "base": "shenronvoid:shared/ground_decal",
+    "palette": "warden_sculk"
+  },
+  "warden_soul": {
+    "base": "shenronvoid:shared/wandering_soul",
+    "palette": "warden_soul"
+  },
+  "wither_ash": {
+    "base": "shenronvoid:shared/soft_fog",
+    "palette": "wither_ash"
+  },
+  "wither_magma": {
+    "base": "shenronvoid:shared/plasma_core",
+    "palette": "wither_magma"
+  },
+  "ender_nebula": {
+    "base": "shenronvoid:shared/gravity_well",
+    "palette": "ender_nebula"
+  },
+  "ender_guard": {
+    "base": "shenronvoid:shared/energy_shield",
+    "palette": "ender_gravity"
+  }
+}

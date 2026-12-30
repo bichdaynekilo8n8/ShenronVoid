@@ -120,17 +120,14 @@ final class CinematicLights {
         for (var lamp : BANK.slots) if (owner.equals(lamp.owner)) lamp.reset();
     }
 
-    static void render(net.minecraft.client.renderer.MultiBufferSource batch,
-                       com.mojang.blaze3d.vertex.PoseStack pose, RenderContext context) {
-        if (world != context.level()) return;
-        var camera = context.eye();
+    static void submit(ClientLevel level) {
+        if (world != level) return;
         for (int i = 0; i < limit; i++) {
             Lamp lamp = BANK.slots[i];
-            if (lamp.owner == null || lamp.until < clock) continue;
-            int alpha = (int)(lamp.power * (lamp.until == clock ? 34 : 58));
-            double size = lamp.range * .105;
-            CinematicMaterials.billboard(batch.getBuffer(CinematicMaterials.FLOW), pose,
-                    lamp.position, camera, size, size, (alpha << 24) | lamp.color, CinematicMaterials.emissiveLight());
+            if (lamp.owner == null || lamp.until < clock || !VfxRenderBackend.detail(lamp.position)) continue;
+            VfxRenderBackend.show(lamp, 0, PhotonSkillRuntime.Mode.SPRITE, VfxMaterialRegistry.ENERGY_GLOW.texture,
+                    lamp.position, lamp.position, lamp.range * .105, lamp.color,
+                    lamp.power * (lamp.until == clock ? .13 : .23), i, false);
         }
     }
 

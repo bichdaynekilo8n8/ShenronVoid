@@ -160,7 +160,6 @@ public final class UnknownGatewayRenderer {
         var mc = Minecraft.getInstance();
         if (portalPass() || mc.isPaused()) return;
         var scene = UnknownGatewayPacket.client(mc.level);
-        SpatialSoundController.tick(mc);
         CinematicLights.tick(mc);
         GatewayLighting.tick(mc, scene);
     }
@@ -226,6 +225,7 @@ public final class UnknownGatewayRenderer {
 
     @SubscribeEvent
     public static void shake(ViewportEvent.ComputeCameraAngles event) {
+        if (!com.bich.shenron.client.renderer.ShenronVisualBudget.allowShake()) return;
         var mc = Minecraft.getInstance();
         var level = mc.level;
         var current = UnknownGatewayPacket.client(level);

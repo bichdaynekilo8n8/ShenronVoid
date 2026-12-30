@@ -108,7 +108,7 @@ final class CosmicWorld {
             int tint = tint(gain * (.92 - l * .09), lerpColor(0x9b87b7, 0xf1dfff, hot * flash));
             for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
                 double u = (double)x / n, v = (double)y / n, a = (double)(x + 1) / n, b = (double)(y + 1) / n;
-                quad(out, cloud(center, radius, seed + l, u, v), cloud(center, radius, seed + l, a, v),
+                decal(out, cloud(center, radius, seed + l, u, v), cloud(center, radius, seed + l, a, v),
                         cloud(center, radius, seed + l, a, b), cloud(center, radius, seed + l, u, b), u, v, a, b, tint);
             }
         }
@@ -140,7 +140,7 @@ final class CosmicWorld {
                 var r = roof(level, at.add(Math.cos(b) * (radius + 1.1), 0, Math.sin(b) * (radius + 1.1)));
                 var s = roof(level, at.add(Math.cos(a) * (radius + 1.1), 0, Math.sin(a) * (radius + 1.1)));
                 if (p != null && q != null && r != null && s != null && Math.abs(p.y - r.y) < 1.1 && Math.abs(q.y - s.y) < 1.1)
-                    quad(out, p, q, r, s, i * .13, 0, (i + 1) * .13, 1, tint(gain * Math.sin(travel * Math.PI), 0xffa379));
+                    decal(out, p, q, r, s, i * .13, 0, (i + 1) * .13, 1, tint(gain * Math.sin(travel * Math.PI), 0xffa379));
             }
             return;
         }
@@ -155,7 +155,7 @@ final class CosmicWorld {
             var c = roof(level, frame.point(at, z, 0, y1 + size));
             var d = roof(level, frame.point(at, x, 0, y0 + size));
             if (a != null && b != null && c != null && d != null && Math.abs(a.y - b.y) <= 1)
-                quad(out, a, b, c, d, u * 2, 0, v * 2, 1, tint(gain * .89, 0xff9d78));
+                decal(out, a, b, c, d, u * 2, 0, v * 2, 1, tint(gain * .89, 0xff9d78));
         }
     }
 
@@ -189,8 +189,8 @@ final class CosmicWorld {
             if (t < 0) {
                 if (rupture || t < -6 || !track.hazardous()) continue;
                 var bolt = state.bolt(i);
-                tube(world(pose, CosmicMesh.Map.BOLT), bolt.streamer, .038, 4, smooth(t, -6, 0), tint(gain * .74, rgb));
-                tube(world(pose, CosmicMesh.Map.BOLT), bolt.main, .032, 4, smooth(t, -4, 0) * .94, tint(gain * .53, rgb));
+                conduit(world(pose, CosmicMesh.Map.BOLT), bolt.streamer, .038, smooth(t, -6, 0), tint(gain * .74, rgb));
+                conduit(world(pose, CosmicMesh.Map.BOLT), bolt.main, .032, smooth(t, -4, 0) * .94, tint(gain * .53, rgb));
                 continue;
             }
             if (!fired) continue;
@@ -201,15 +201,15 @@ final class CosmicWorld {
                 double stroke = Math.max(1 - smooth(t, .8, 2.7), .62 * smooth(t, 3, 3.6) * (1 - smooth(t, 4.3, 7.6)));
                 double contrast = CovenantClientConfig.REALITY_REDUCED_FLASH.get() ? .65 : 1;
                 var plasma = frame(world(pose, BOLT_ATLAS), (int)(t * 2.4));
-                tube(plasma, bolt.main, .38, 6, 1, tint(gain * stroke * contrast * .57, rgb));
+                conduit(plasma, bolt.main, .38, 1, tint(gain * stroke * contrast * .57, rgb));
                 var out = world(pose, CosmicMesh.Map.BOLT);
-                tube(out, bolt.main, .105, 6, 1, tint(Math.max(.40, gain) * stroke, WHITE));
+                conduit(out, bolt.main, .105, 1, tint(Math.max(.40, gain) * stroke, WHITE));
                 int branches = detail && eye.distanceToSqr(track.to()) <= CovenantClientConfig.REALITY_LIGHTNING.get().range
                         * CovenantClientConfig.REALITY_LIGHTNING.get().range ? bolt.forks.length : 2;
                 for (int j = 0; j < branches; j++) {
                     var branch = bolt.forks[j];
                     if (visibleBranch(level, branch))
-                        tube(out, branch, .06, 4, 1, tint(gain * stroke * .78, rgb));
+                        conduit(out, branch, .06, 1, tint(gain * stroke * .78, rgb));
                 }
             }
             if (track.hazardous()) impactMesh(pose, level, track.to(), t, gain, rgb, state.seed + i, detail);
@@ -238,7 +238,7 @@ final class CosmicWorld {
             var point = at.add(Math.cos(yaw) * speed * t, Math.max(0, t * (.16 + .43 * noise(seed, i + 80)) - .018 * t * t),
                     Math.sin(yaw) * speed * t);
             if (point.y > at.y + .06)
-                prism(out, HORIZONTAL, point, .12 + noise(seed, i + 24) * .22, yaw + t * .18,
+                chip(out, HORIZONTAL, point, .12 + noise(seed, i + 24) * .22, yaw + t * .18,
                         tint(gain * (1 - t / 29), water ? 0x81dfff : surface.materialColor));
         }
         if (!water && t >= 1 && t < 12) {
@@ -248,8 +248,8 @@ final class CosmicWorld {
                 var probe = at.add(Math.cos(a) * (1 + t * .23), 1, Math.sin(a) * (1 + t * .23));
                 var target = ground(level, probe, 3);
                 if (target != null && clear(level, at.add(0, .11, 0), target.add(0, .11, 0)))
-                    tube(out, new Vec3[]{at.add(0, .15, 0), at.lerp(target, .43).add(.14, .24, -.14),
-                            target.add(0, .12, 0)}, .039, 4, 1, tint(gain * (1 - t / 12), rgb));
+                    conduit(out, new Vec3[]{at.add(0, .15, 0), at.lerp(target, .43).add(.14, .24, -.14),
+                            target.add(0, .12, 0)}, .039, 1, tint(gain * (1 - t / 12), rgb));
             }
         }
     }
@@ -268,11 +268,11 @@ final class CosmicWorld {
         Vec3 pupil = track == null ? e.origin() : track.from();
         Vec3 eye = pupil.subtract(direction.scale(2.6));
         double charge = smooth(t, -LEAD_TICKS, -5) * (1 - smooth(t, 0, 6));
-        sphere(world(pose, RIFT_DEPTH), frame, eye, 7.6 * open, .39, detail ? 28 : 16, tint(gain * .92, 0x5e2976));
-        disc(world(pose, IRIS), frame, pupil, (2.7 + charge * 1.2) * open, 2.3 * open, 56,
+        shell(world(pose, RIFT_DEPTH), frame, eye, 7.6 * open, .39, tint(gain * .92, 0x5e2976));
+        celestialLayer(world(pose, IRIS), frame, pupil, (2.7 + charge * 1.2) * open, 2.3 * open,
                 tint(gain, lerpColor(0xd799ff, WHITE, charge)));
-        disc(horizon(pose), frame, pupil.add(direction.scale(.06)), (.76 - .31 * charge) * open,
-                1.94 * open, 44, 0xff07040a);
+        celestialLayer(horizon(pose), frame, pupil.add(direction.scale(.06)), (.76 - .31 * charge) * open,
+                1.94 * open, 0xff07040a);
         if (track == null || t < -LEAD_TICKS || t > 104) return;
         if (t < 3) groundPatch(pose, level, track.to(), GAZE, WARNING, Math.max(.27, gain) * charge, 0xff8be1, .019);
         if (t < 0 || !e.phenomenon().fired(0)) return;
@@ -280,8 +280,8 @@ final class CosmicWorld {
             double beam = gain * (1 - smooth(t, 3, 13));
             var out = world(pose, FLOW);
             Vec3[] path = {pupil, pupil.lerp(track.to(), .54), track.to()};
-            tube(out, path, .49, 9, 1, tint(beam, 0xf3afff));
-            tube(world(pose, CosmicMesh.Map.BOLT), path, .16, 7, 1, tint(beam, WHITE));
+            conduit(out, path, .49, 1, tint(beam, 0xf3afff));
+            conduit(world(pose, CosmicMesh.Map.BOLT), path, .16, 1, tint(beam, WHITE));
         }
         impactMesh(pose, level, track.to(), t, gain, COLD, state.seed, detail);
     }
@@ -313,9 +313,9 @@ final class CosmicWorld {
             if (p == null || q == null || r == null || s == null || Math.abs(p.y - r.y) > 3
                     || Math.abs(q.y - s.y) > 3) continue;
             double h = .4 + noise(seed, i) * 1.25;
-            quad(out, p.add(0, .026, 0), q.add(0, .026, 0), r.add(0, .034, 0), s.add(0, .034, 0),
+            decal(out, p.add(0, .026, 0), q.add(0, .026, 0), r.add(0, .034, 0), s.add(0, .034, 0),
                     i * .16, 0, (i + 1) * .16, 1, tint(gain, COLD));
-            quad(out, s.add(0, .03, 0), r.add(0, .03, 0), r.add(0, h, 0), s.add(0, h, 0),
+            decal(out, s.add(0, .03, 0), r.add(0, .03, 0), r.add(0, h, 0), s.add(0, h, 0),
                     i * .16, 0, (i + 1) * .16, 1, tint(gain * .64, WHITE));
         }
     }
@@ -341,7 +341,7 @@ final class CosmicWorld {
             var r = decalPoint(level, at, radius, s, t, lift);
             var b = decalPoint(level, at, radius, u, t, lift);
             if (p != null && q != null && r != null && b != null && Math.abs(p.y - r.y) < 1.1
-                    && Math.abs(q.y - b.y) < 1.1) quad(out, p, q, r, b, u, v, s, t, tint(gain, rgb));
+                    && Math.abs(q.y - b.y) < 1.1) decal(out, p, q, r, b, u, v, s, t, tint(gain, rgb));
         }
     }
 
@@ -370,7 +370,7 @@ final class CosmicWorld {
         double radius = CORE_RADIUS * active;
         if (radius < .14) return;
         Frame frame = Frame.facing(new Vec3(.30, .86, .46));
-        sphere(horizon(pose), frame, at, radius, 1, detail ? 28 : 16, 0xff000000);
+        shell(horizon(pose), frame, at, radius, 1, 0xff000000);
         var out = world(pose, ACCRETION);
         accretion(out, frame, at, radius * 1.21, 12.8 * active, .32 * active, age * .038, age,
                 detail ? 76 : 38, tint(gain * active * .69, 0xe4a2ec));
@@ -384,7 +384,7 @@ final class CosmicWorld {
             var q = cameraPlane.point(at, Math.cos(b) * inner, Math.sin(b) * inner, .21);
             var r = cameraPlane.point(at, Math.cos(b) * outer, Math.sin(b) * outer, .21);
             var s = cameraPlane.point(at, Math.cos(a) * outer, Math.sin(a) * outer, .21);
-            quad(out, p, q, r, s, a + age * .06, 0, b + age * .06, 1, tint(gain * .91, 0xffe6e8));
+            decal(out, p, q, r, s, a + age * .06, 0, b + age * .06, 1, tint(gain * .91, 0xffe6e8));
         }
         shards(pose, frame, at, age, active * gain, seed, detail ? 30 : 12, DRAW * .92);
         if (phase > .83 && phase < .97) groundWave(pose, level, at, 6 + (phase - .83) * 162,
@@ -401,7 +401,7 @@ final class CosmicWorld {
                 var q = orbit(plane, at, b, inner, thickness, age);
                 var r = orbit(plane, at, b, outer, thickness * .19, age);
                 var s = orbit(plane, at, a, outer, thickness * .19, age);
-                quad(out, p, q, r, s, (a + rotation) * 1.3, 0, (b + rotation) * 1.3, 1, tint);
+                decal(out, p, q, r, s, (a + rotation) * 1.3, 0, (b + rotation) * 1.3, 1, tint);
             }
         }
     }
@@ -418,7 +418,7 @@ final class CosmicWorld {
             double yaw = i * GOLDEN + t * t * 9;
             double radius = 1 + outer * (1 - t) * (1 - t);
             Vec3 point = orbit(frame, at, yaw, radius, (noise(~seed, i) - .5) * 5 * (1 - t), age);
-            prism(out, frame, point, .20 + .62 * noise(seed, i + 15), yaw + age * .04,
+            chip(out, frame, point, .20 + .62 * noise(seed, i + 15), yaw + age * .04,
                     tint(gain * Math.sin(t * Math.PI), i % 3 == 0 ? WHITE : COLD));
         }
     }
@@ -432,8 +432,8 @@ final class CosmicWorld {
             var out = world(pose, FLOW);
             double lift = 4 + 13 * smooth(age, 20 + i * 6, 110 + i * 5);
             var point = site.add(Math.cos(age * .046 + i) * .78, lift, Math.sin(age * .046 + i) * .78);
-            tube(out, new Vec3[]{site, site.lerp(point, .52).add(.8, 0, -.6), point}, .51, 6, 1, tint(gain, COLD));
-            prism(world(pose, RIFT_DEPTH), HORIZONTAL, point, 1.64, age * .072 + i, tint(gain, WHITE));
+            conduit(out, new Vec3[]{site, site.lerp(point, .52).add(.8, 0, -.6), point}, .51, 1, tint(gain, COLD));
+            chip(world(pose, RIFT_DEPTH), HORIZONTAL, point, 1.64, age * .072 + i, tint(gain, WHITE));
         }
     }
 
