@@ -1,4 +1,16 @@
 {
+  "cinematic.covenant_fracture": {"sounds":[{"name":"shenronvoid:cinematic/covenant_fracture","attenuation_distance":64}]},
+  "cinematic.covenant_iron": {"sounds":[{"name":"shenronvoid:cinematic/covenant_iron","attenuation_distance":64}]},
+  "cinematic.silver_bloom": {"sounds":[{"name":"shenronvoid:cinematic/silver_bloom","attenuation_distance":64}]},
+  "cinematic.abyss_compression": {"sounds":[{"name":"shenronvoid:cinematic/abyss_compression","attenuation_distance":64}]},
+  "cinematic.invocation_exhale": {"sounds":[{"name":"shenronvoid:cinematic/invocation_exhale","attenuation_distance":64}]},
+  "cinematic.sovereign_lock": {"sounds":[{"name":"shenronvoid:cinematic/sovereign_lock","attenuation_distance":64}]},
+  "cinematic.sovereign_release": {"sounds":[{"name":"shenronvoid:cinematic/sovereign_release","attenuation_distance":64}]},
+  "cinematic.rage_overload": {"sounds":[{"name":"shenronvoid:cinematic/rage_overload","attenuation_distance":64}]},
+  "cinematic.death_glass": {"sounds":[{"name":"shenronvoid:cinematic/death_glass","attenuation_distance":64}]},
+  "cinematic.death_departure": {"sounds":[{"name":"shenronvoid:cinematic/death_departure","attenuation_distance":64}]},
+  "cinematic.ritual_pressure": {"sounds":[{"name":"shenronvoid:cinematic/ritual_pressure","attenuation_distance":64}]},
+  "cinematic.rage_bed": {"sounds":[{"name":"shenronvoid:cinematic/rage_bed","attenuation_distance":64}]},
   "summoning_music": {
     "sounds": [
       {

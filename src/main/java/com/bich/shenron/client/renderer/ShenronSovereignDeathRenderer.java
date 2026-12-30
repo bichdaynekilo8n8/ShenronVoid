@@ -1,9 +1,7 @@
 package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.ShenronMod;
-import com.bich.shenron.client.animation.ShenronSovereignDeathPose;
 import com.bich.shenron.client.model.ShenronGeoModel;
-import com.bich.shenron.combat.ShenronPhase5Rules;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.world.altar.AltarEncounter;
 import com.bich.shenron.world.altar.ArenaBoundary;
@@ -25,7 +23,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
 import software.bernie.geckolib.cache.GeckoLibCache;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.renderer.GeoObjectRenderer;
@@ -42,7 +39,7 @@ import static com.bich.shenron.entity.ShenronDeathCinematic.*;
 /** World-space presentation anchored by the existing encounter snapshot. */
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 public final class ShenronSovereignDeathRenderer {
-    private static final int SILVER_TINT = 0xE9E5FF, VIOLET = 0xAA77EE, CYAN = 0x71DEEE, GOLD = 0xFFDA84;
+    private static final int SILVER_TINT = 0xE9E5FF;
     private static final GeoObjectRenderer<ShenronBossEntity> MEMORY_RENDERER = new GeoObjectRenderer<>(new ShenronGeoModel());
     private static final Echo[] MEMORIES = {
             echo("shenron_phase1", "shenron_void_shield_00", 0xC3C9F8, 1.08F),
@@ -63,20 +60,6 @@ public final class ShenronSovereignDeathRenderer {
     }
 
     @SubscribeEvent public static void frame(RenderFrameEvent.Pre event) { capturedCore = null; }
-
-    @SubscribeEvent public static void ash(ClientTickEvent.Post event) {
-        var mc = Minecraft.getInstance();
-        var level = mc.level;
-        if (level == null || mc.player == null || mc.isPaused()) return;
-        var state = ShenronMusicPacket.lastCovenant(level);
-        if (state == null) return;
-        int age = state.ticks(level.getGameTime());
-        if (age < RELEASE || age >= END || (age - RELEASE) % (CinematicMaterials.reduced() ? 24 : 12) != 0) return;
-        var at = state.packet().deathScene().body(age).add(0, 1.5, 0);
-        if (at.distanceToSqr(mc.player.position()) > 52 * 52) return;
-        if (CinematicMaterials.reserveParticles(level, 1) > 0)
-            level.addParticle(net.minecraft.core.particles.ParticleTypes.ASH, at.x, at.y, at.z, .024, .04, -.01);
-    }
 
     public static double radius(int layout) {
         if (ArenaBoundary.forLayout(layout) == null) return 29;
@@ -140,7 +123,6 @@ public final class ShenronSovereignDeathRenderer {
                 || Math.hypot(camera.x - gate.x, camera.z - gate.z) > range) return;
         boolean high = !CinematicMaterials.reduced()
                 && minecraft.options.particles().get().getId() == 0 && camera.distanceToSqr(floor) < 94 * 94;
-        Vec3 delta = floor.subtract(gate);
         Vec3 body = scene.body(t).subtract(gate);
         Vec3 core = capturedCore != null && owner.equals(capturedCore.owner)
                 ? capturedCore.position.subtract(gate) : body.add(0, 1.65, 0);
@@ -151,39 +133,12 @@ public final class ShenronSovereignDeathRenderer {
                     net.minecraft.client.renderer.LevelRenderer.getLightColor(level,
                             net.minecraft.core.BlockPos.containing(gate.add(body).add(0, 2, 0))));
             drawMemories(pose, buffers, core, t, high);
-            Vec3 heart = gate.add(core);
-            CovenantStormRenderer.sky(owner, gate, t, storm(t) * .83, rift(t),
-                    CovenantStormRenderer.DEATH_RIFT_HEIGHT, Math.max(.9, radius / 50));
             double seal = smooth(t, TREMBLE, 155) * (1 - smooth(t, END - 18, END + AFTERGLOW));
             SkillMeshes.ground(Asset.SUMMON_SEAL, new Key(owner, 2, 0), gate.add(0, .09, 0),
                     radius, radius, seal, t, Priority.BODY);
-            if (t >= SWORD && t < ECHOES)
-                SkillMeshes.beam(Asset.BEAM_CORE, new Key(owner, 2, 1), floor, gate.add(0, 20.1, 0),
-                        .3, rift(t) * (1 - smooth(t, 283, ECHOES)), t, Priority.BODY);
-            CovenantStormRenderer.wave(owner, 7, gate, t - 291, 35, radius, .66);
             if (t < TREMBLE)
                 SkillMeshes.ground(Asset.SWORD_FAULT, new Key(owner, 2, 2), gate.add(0, .08, 0),
                         radius, radius, smooth(t, 0, TREMBLE), t, Priority.BODY);
-            if (t >= 449 && t < END) {
-                double spread = 1 - .89 * smooth(t, SILENCE, RELEASE);
-                SkillMeshes.model(Asset.SILVER_SHARDS, new Key(owner, 2, 3), heart, SkillMeshes.FORWARD,
-                        5 * spread, 4 * spread, 5 * spread, 1 - smooth(t, RELEASE, END), t, Priority.BODY);
-            }
-            if (t >= SILENCE && t < RELEASE) {
-                double size = radius * (1 - smooth(t, SILENCE, RELEASE));
-                SkillMeshes.ground(Asset.BLACK_COLLAPSE, new Key(owner, 2, 4), gate.add(0, .12, 0),
-                        size, size, .81, t, Priority.CUE);
-            }
-            if (t >= RELEASE && t < DISSOLVE) {
-                SkillMeshes.beam(Asset.BEAM_PLASMA, new Key(owner, 2, 5), floor, heart.add(0, 42, 0),
-                        2.1, 1 - smooth(t, RELEASE, DISSOLVE), t, Priority.CUE);
-                CovenantStormRenderer.wave(owner, 8, floor, t - RELEASE, DISSOLVE - RELEASE,
-                        radius + delta.horizontalDistance(), .94);
-            }
-            if (t >= DISSOLVE && t < END)
-                SkillMeshes.model(Asset.SUMMON_MOTES, new Key(owner, 2, 6), heart.add(0, 8 * (1 - smooth(t, DISSOLVE, END)), 0),
-                        SkillMeshes.FORWARD, 6, 8, 6, 1 - smooth(t, END - 12, END), t, Priority.DECORATION);
-            CovenantStormRenderer.wave(owner, 9, heart, t - END, 11, 3.3, .58);
         } finally {
             pose.popPose();
         }
@@ -260,28 +215,7 @@ public final class ShenronSovereignDeathRenderer {
         return new Vec3(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
     }
 
-    /** Called in the transformed sovereign_core frame, not an estimated chest position. */
-    public static void core(PoseStack stack,MultiBufferSource buffers,ShenronBossEntity boss,float partial){
-        float t=ShenronSovereignDeathPose.time(boss,partial);
-        float opacity=ShenronSovereignDeathPose.alpha("sovereign_core",ShenronSovereignDeathPose.progress(boss,t),0);
-        if(opacity<=0)return;
-        var point = stack.last().pose().getTranslation(new org.joml.Vector3f());
-        capturedCore = new Core(boss.getUUID(), Minecraft.getInstance().gameRenderer.getMainCamera()
-                .getPosition().add(point.x, point.y, point.z));
-        var mc=Minecraft.getInstance();
-        double distance=boss.distanceToSqr(mc.gameRenderer.getMainCamera().getPosition());
-        if(distance>96*96)return;
-        float glow = opacity * smooth(t, 10, 62) * (.68F + .32F * smooth(t, END - 13, END));
-        double width = .23 + .13 * storm(t);
-        SkillMeshes.model(Asset.RAGE_CORE, new Key(boss.getUUID(), 2, 9), capturedCore.position, SkillMeshes.FORWARD,
-                width, width, width, glow, t, Priority.BODY);
-    }
-
-    public static void crown(PoseStack stack, MultiBufferSource buffers, float tick) {
-        float age = tick - 30;
-        double opacity = ShenronPhase5Rules.between(age, 0, 8) * (1 - ShenronPhase5Rules.between(age, 40, 60));
-        Vec3 point = SkillMeshes.socket(stack, 0, 0, 0);
-        SkillMeshes.model(Asset.SILVER_SHARDS, new Key(point, 2, 10), point, SkillMeshes.FORWARD,
-                .42, .4, .42, opacity, age, Priority.DECORATION);
+    public static void captureCore(UUID boss, Vec3 point) {
+        capturedCore = new Core(boss, point);
     }
 }

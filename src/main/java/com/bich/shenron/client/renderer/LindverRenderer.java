@@ -17,7 +17,6 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
     @Override public boolean shouldShowName(LindverEntity entity){return !entity.isLinkedMaterializing()&&!entity.isPhaseFourFarewell()&&super.shouldShowName(entity);}
     private final CastingSocketLayer<LindverEntity> socketLayer = new CastingSocketLayer<>(this);
     private final com.bich.shenron.client.renderer.layer.DeferredBoneRender invocationDeferred=new com.bich.shenron.client.renderer.layer.DeferredBoneRender();
-    private final com.bich.shenron.client.renderer.layer.InvocationAnchorLayer<LindverEntity> invocationAnchors;
     private final ShadowChainHandLayer<LindverEntity> chainHand = new ShadowChainHandLayer<>(this);
     private final LindverPowerAuraLayer powerAura = new LindverPowerAuraLayer(this);
     private final LindverClawTrailLayer clawTrail = new LindverClawTrailLayer(this);
@@ -38,7 +37,7 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
         super(context, new Model());
         this.shadowRadius = 0.8F;
         this.addRenderLayer(socketLayer);
-        invocationAnchors=new com.bich.shenron.client.renderer.layer.InvocationAnchorLayer<>(this,invocationDeferred);this.addRenderLayer(invocationAnchors);
+        this.addRenderLayer(new com.bich.shenron.client.renderer.layer.ShenronCinematicAnchorLayer<>(this, invocationDeferred));
         this.addRenderLayer(new com.bich.shenron.client.renderer.layer.LindverFarewellLayer(this));
         addRenderLayer(chainHand);
         addRenderLayer(phantom);
@@ -116,7 +115,7 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
                 ? 0.72F + 0.28F * progress
                 : 1.0F;
 
-        invocationDeferred.beginFrame();invocationAnchors.begin(entity,partialTick,poseStack);
+        invocationDeferred.beginFrame();
         this.shadowRadius=entity.isLinkedMaterializing()?.8F*progress:.8F;
         if (abyssalPhantom) this.shadowRadius *= (float) (.55 * LindverPhantomRenderer.appearance(entity, partialTick));
         if(entity.isPhaseFourFarewell())this.shadowRadius*=com.bich.shenron.combat.ShenronPhase5Rules.farewellOpacity(entity.getFarewellTicks()+partialTick);
@@ -171,8 +170,6 @@ public final class LindverRenderer extends LindverRigRenderer<LindverEntity> {
                     .getBone(LindverWeaponDefinition.ROOT_BONE);
             LindverAirSlashRenderer.charge(entity, partialTick, weapon, modelRenderTranslations, poseStack, buffers);
         }
-        if (entity.isPhaseFourFarewell())
-            ShenronSovereignRenderer.renderFarewell(entity, partialTick, poseStack, buffers);
     }
 
     static boolean shenronEncounter(LindverEntity entity) {

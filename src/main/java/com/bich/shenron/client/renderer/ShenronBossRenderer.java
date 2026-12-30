@@ -31,9 +31,6 @@ public class ShenronBossRenderer
     private final DeferredBoneRender deferredBoneRender = new DeferredBoneRender();
     private final com.bich.shenron.client.renderer.layer.ShenronScytheLayer scytheLayer;
     private final float ordinaryShadowRadius;
-    private final com.bich.shenron.client.renderer.layer.SilverAwakeningVfx silverVfx;
-    private final com.bich.shenron.client.renderer.layer.InvocationAnchorLayer<ShenronBossEntity> invocationAnchors;
-    private final com.bich.shenron.client.renderer.layer.AbyssalAwakeningVfx abyssalVfx;
     private final CovenantSwordRenderer.PortalClip covenantClip = new CovenantSwordRenderer.PortalClip();
     private boolean clippingCovenant;
     @Override
@@ -213,9 +210,6 @@ public class ShenronBossRenderer
         MultiBufferSource bodyBuffers = capture == null ? buffers : capture.buffers(buffers,
                 getRenderType(entity, getTextureLocation(entity), buffers, partialTick));
         deferredBoneRender.beginFrame();
-        silverVfx.begin(entity,partialTick,poseStack,buffers);
-        invocationAnchors.begin(entity,partialTick,poseStack);
-        abyssalVfx.begin(entity,partialTick,poseStack,buffers);
         scytheLayer.begin(entity,partialTick,poseStack,buffers);
         if (entity.isCovenantSummoning()) {
             double age = entity.covenantAge(partialTick);
@@ -246,12 +240,8 @@ public class ShenronBossRenderer
         } finally {
             sovereignWheel.reset();
         }
-        ShenronSovereignRenderer.render(entity, partialTick, poseStack, buffers);
+        ShenronSovereignRenderer.render(entity, partialTick);
         ShenronOrbitalShieldRenderer.render(entity, partialTick, poseStack, buffers);
-        if (entity.isDeathCinematic() && !entity.isPhase5()) {
-            ShenronDragonDeathRays.render(poseStack, buffers,
-                    entity.getDeathCinematicTicks() + partialTick);
-        }
     }
 
     @Override
@@ -322,12 +312,7 @@ public class ShenronBossRenderer
         this.withScale(1.2F, 1.2F);
         this.addRenderLayer(sovereignWheel);
         this.addRenderLayer(new CovenantGripLayer(this, deferredBoneRender));
-        silverVfx=new com.bich.shenron.client.renderer.layer.SilverAwakeningVfx(this,deferredBoneRender);
-        this.addRenderLayer(silverVfx);
-        invocationAnchors=new com.bich.shenron.client.renderer.layer.InvocationAnchorLayer<>(this,deferredBoneRender);
-        this.addRenderLayer(invocationAnchors);
-        abyssalVfx=new com.bich.shenron.client.renderer.layer.AbyssalAwakeningVfx(this,deferredBoneRender);
-        this.addRenderLayer(abyssalVfx);
+        this.addRenderLayer(new com.bich.shenron.client.renderer.layer.ShenronCinematicAnchorLayer<>(this, deferredBoneRender));
 
         // The vanilla explosion layer owns the death effect; normal armor
         // glow never overlays the dragon explosion shader.

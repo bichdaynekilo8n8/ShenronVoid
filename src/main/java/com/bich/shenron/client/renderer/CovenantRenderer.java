@@ -2,19 +2,15 @@ package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.world.altar.VoidColosseum;
 import com.bich.shenron.ShenronMod;
-import com.bich.shenron.client.event.ShenronDeathCameraShake;
 import com.bich.shenron.combat.ShenronSwordRules;
-import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.registry.ModItems;
 import com.bich.shenron.world.altar.AltarEncounter;
-import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.bich.shenron.world.altar.CovenantPacket;
 import com.bich.shenron.world.altar.CovenantPillars;
 import com.bich.shenron.world.altar.ShatteredVoidSigilItem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -23,18 +19,15 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
-import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import software.bernie.geckolib.animatable.client.GeoRenderProvider;
 
 import com.bich.shenron.client.renderer.SkillMeshes.*;
-import static com.bich.shenron.client.renderer.ShenronVfxGeometry.color;
 import static com.bich.shenron.world.altar.CovenantTimeline.*;
 
-/** Client-local geometry and brief impulses, driven by the altar's server start tick. */
+/** Authored altar and sword models driven by the altar server clock. */
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 public final class CovenantRenderer {
     private static final Vec3 CENTER = AltarEncounter.anchor();
@@ -57,7 +50,6 @@ public final class CovenantRenderer {
         var scene = CovenantPacket.scene(level);
         if (scene == null) return;
         var camera = event.getCamera().getPosition();
-        double distance = camera.distanceToSqr(CENTER);
         if (!visibleFrom(scene.altarLayout(), camera)) return;
         float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         double age = Math.max(0, level.getGameTime() - scene.start() + partial);
@@ -73,7 +65,6 @@ public final class CovenantRenderer {
         }
         var bounds = scene.altarLayout() == VoidColosseum.VERSION ? ExpandedVolume.BOUNDS : VOLUME;
         if (!bounds.contains(camera) && !event.getFrustum().isVisible(bounds)) return;
-        Vec3 actor = actorOffset(level, scene, age, partial);
         stack.pushPose();
         try {
             stack.translate(CENTER.x - camera.x, CENTER.y - camera.y, CENTER.z - camera.z);
@@ -99,18 +90,9 @@ public final class CovenantRenderer {
                         pillar.tip(), CENTER.add(PORTAL_CENTER), .22, glow * envelope(age, SKY, RIFT, EMERGE, GRIP),
                         age, Priority.DECORATION);
             }
-            CovenantStormRenderer.summon(scene.id(), CENTER, age, actor);
         } finally {
             stack.popPose();
         }
-    }
-
-    private static Vec3 actorOffset(ClientLevel level, CovenantPacket scene, double age, float partial) {
-        if (age < EMERGE || age > GRIP + 10) return null;
-        for (var boss : level.getEntitiesOfClass(ShenronBossEntity.class, new AABB(CENTER, CENTER).inflate(3),
-                b -> b.isCovenantSummoning() && b.getUUID().equals(scene.id())))
-            return arrivalOffset(age, Mth.rotLerp(partial, boss.yBodyRotO, boss.yBodyRot));
-        return null;
     }
 
     @SubscribeEvent
@@ -124,21 +106,6 @@ public final class CovenantRenderer {
         event.setRed(Mth.lerp(weight, event.getRed(), .027F));
         event.setGreen(Mth.lerp(weight, event.getGreen(), .013F));
         event.setBlue(Mth.lerp(weight, event.getBlue(), .071F));
-    }
-
-    @SubscribeEvent
-    public static void flash(RenderGuiEvent.Post event) {
-        var mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null || CovenantClientConfig.REDUCED.get()
-                || mc.player.distanceToSqr(CENTER) > 36 * 36) return;
-        var scene = CovenantPacket.scene(mc.level);
-        if (scene == null) return;
-        double age = mc.level.getGameTime() - scene.start() + event.getPartialTick().getGameTimeDeltaPartialTick(false);
-        double flash = .32 * envelope(age, SWORD_IMPACT - .35, SWORD_IMPACT + .65, SWORD_IMPACT + 1.2, SWORD_IMPACT + 4)
-                + .34 * ShenronSwordRules.between(age, END - 1.15, END - .24);
-        if (flash <= 0) return;
-        var gui = event.getGuiGraphics();
-        gui.fill(0, 0, gui.guiWidth(), gui.guiHeight(), color(flash, 0xBFE8FF));
     }
 
     private static void sigil(PoseStack stack, MultiBufferSource.BufferSource buffers, double age, float partial) {
@@ -163,23 +130,4 @@ public final class CovenantRenderer {
         return 2.65 + (PORTAL_HEIGHT - 2.65) * ShenronSwordRules.between(age, 74, 164) + .19 * Math.sin(age * .13);
     }
 
-    @SubscribeEvent
-    public static void effects(ClientTickEvent.Post event) {
-        var mc = Minecraft.getInstance();
-        var level = mc.level;
-        if (level == null || mc.player == null || mc.isPaused()
-                || CAGE_BOUNDS.distanceToSqr(mc.player.position()) > 24 * 24) return;
-        var scene = CovenantPacket.scene(level);
-        if (scene == null) return;
-        long age = level.getGameTime() - scene.start();
-        boolean reduced = CovenantClientConfig.REDUCED.get();
-        boolean nearAltar = mc.player.distanceToSqr(CENTER) <= 48 * 48;
-        if (nearAltar && !reduced && (age == SWORD_IMPACT || age == LAND || age == END - 1)) {
-            ShenronDeathCameraShake.register(level, CENTER, age == END - 1 ? 12 : 20, 0,
-                    age == SWORD_IMPACT ? 23 : 12, age == LAND ? .37F : .65F,
-                    () -> Minecraft.getInstance().level == level && (age == END - 1 || CovenantPacket.scene(level) == scene));
-        }
-        if (nearAltar && (age == SWORD_IMPACT || age == LAND))
-            CombatBursts.play(CombatBursts.Cue.CINEMATIC, scene.id(), age, CENTER, SkillMeshes.UP);
-    }
 }

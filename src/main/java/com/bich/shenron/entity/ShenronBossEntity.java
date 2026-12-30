@@ -4941,17 +4941,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                     this.entityData.get(DATA_AWAKENING_TICKS) < 120 ? 0.72F : 1.12F);
         }
 
-        // 8.2s: roar pose and sonic impact.
+        // The shared cinematic director handles the roar's light, particles and impact.
         if (this.entityData.get(DATA_AWAKENING_TICKS) == AWAKENING_ROAR_TICK) {
-            double centerY = this.getY() + this.getBbHeight() * 0.52D;
-            serverLevel.sendParticles(ParticleTypes.FLASH,
-                    this.getX(), centerY + 0.35D, this.getZ(),
-                    2, 0.0D, 0.0D, 0.0D, 0.0D);
-            serverLevel.sendParticles(ParticleTypes.END_ROD,
-                    this.getX(), centerY, this.getZ(),
-                    110, 2.4D, 2.0D, 2.4D, 0.28D);
-            serverLevel.playSound(null, this.getX(), this.getY(), this.getZ(),
-                    SoundEvents.WARDEN_SONIC_BOOM, SoundSource.HOSTILE, 2.0F, 0.72F);
             serverLevel.playSound(null, this.getX(), this.getY(), this.getZ(),
                     SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 1.45F, 0.88F);
         }
@@ -4997,34 +4988,6 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         }
 
         final double radius = 10.0D;
-
-        serverLevel.sendParticles(
-                ParticleTypes.EXPLOSION_EMITTER,
-                this.getX(),
-                this.getY() + 1.0D,
-                this.getZ(),
-                1,
-                0.0D, 0.0D, 0.0D,
-                0.0D
-        );
-        serverLevel.sendParticles(
-                ParticleTypes.POOF,
-                this.getX(),
-                this.getY() + 1.0D,
-                this.getZ(),
-                80,
-                2.0D, 1.3D, 2.0D,
-                0.18D
-        );
-        serverLevel.sendParticles(
-                ParticleTypes.END_ROD,
-                this.getX(),
-                this.getY() + 1.0D,
-                this.getZ(),
-                120,
-                2.3D, 1.6D, 2.3D,
-                0.25D
-        );
 
         serverLevel.playSound(
                 null,

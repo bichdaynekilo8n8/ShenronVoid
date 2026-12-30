@@ -46,9 +46,7 @@ public final class ShenronDeathAudio {
             new Cue(291, ModSounds.SOVEREIGN_RELEASE, .32F, .83F),
             new Cue(318, ModSounds.SOVEREIGN_REBIRTH, .36F, .72F),
             new Cue(471, ModSounds.SOVEREIGN_HEARTBEAT, .53F, .81F),
-            new Cue(518, ModSounds.SOVEREIGN_FRACTURE, .38F, .77F),
-            new Cue(LAST_HEARTBEAT, ModSounds.SOVEREIGN_HEARTBEAT, .52F, .64F),
-            new Cue(RELEASE, ModSounds.SOVEREIGN_RELEASE, .66F, .82F)
+            new Cue(518, ModSounds.SOVEREIGN_FRACTURE, .38F, .77F)
     };
     private ShenronDeathAudio() { }
     @SubscribeEvent public static void cue(PlaySoundEvent event){

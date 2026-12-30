@@ -114,6 +114,18 @@ public final class ModSounds {
     }
 
     static {
+        registerCue("cinematic.covenant_fracture", 96);
+        registerCue("cinematic.covenant_iron", 96);
+        registerCue("cinematic.silver_bloom", 96);
+        registerCue("cinematic.abyss_compression", 96);
+        registerCue("cinematic.invocation_exhale", 96);
+        registerCue("cinematic.sovereign_lock", 96);
+        registerCue("cinematic.sovereign_release", 96);
+        registerCue("cinematic.rage_overload", 96);
+        registerCue("cinematic.death_glass", 96);
+        registerCue("cinematic.death_departure", 96);
+        registerCue("cinematic.ritual_pressure", 96);
+        registerCue("cinematic.rage_bed", 96);
         registerCue("gateway.abyssal_loop", 128);
         registerCue("gateway.bass", 128);
         registerCue("gateway.breath", 128);

@@ -232,6 +232,7 @@ public final class VfxDirector {
         tick = world.getGameTime();
 
         ShenronCombatVfx.tick(world);
+        ShenronCinematicVfx.tick(world);
         ACTIVE.values().removeIf(instance -> {
             if (!advance(instance)) return false;
             retire(instance);
@@ -324,6 +325,7 @@ public final class VfxDirector {
 
     private static void bind(ClientLevel level) {
         if (level == world && (level == null || tick <= level.getGameTime())) return;
+        ShenronCinematicVfx.clear(false);
         ACTIVE.values().forEach(VfxDirector::retire);
         ACTIVE.clear();
         REVISIONS.clear();
@@ -338,6 +340,11 @@ public final class VfxDirector {
         BurstEmitter.clear(level);
         world = level;
         tick = Long.MIN_VALUE;
+    }
+
+    @SubscribeEvent
+    public static void fog(net.neoforged.neoforge.client.event.ViewportEvent.ComputeFogColor event) {
+        ShenronCinematicVfx.fog(event);
     }
 
     @SubscribeEvent

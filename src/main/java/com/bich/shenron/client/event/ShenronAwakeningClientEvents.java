@@ -20,7 +20,6 @@ import java.util.Comparator;
 public final class ShenronAwakeningClientEvents {
     private static final double CAMERA_RADIUS = 48.0D;
     private static ShenronBossEntity ritualBoss;
-    private static final java.util.Map<ShenronBossEntity,Integer> soulTicks=new java.util.WeakHashMap<>();
 
     public static ShenronBossEntity getRitualBoss() {
         Minecraft mc = Minecraft.getInstance();
@@ -36,8 +35,6 @@ public final class ShenronAwakeningClientEvents {
     public static void onClientTick(ClientTickEvent.Post event) {
         ShenronBossEntity previous=ritualBoss;
         Minecraft minecraft = Minecraft.getInstance();
-        com.bich.shenron.client.renderer.layer.SilverAwakeningVfx.tick(minecraft);
-        soulTicks.keySet().removeIf(b->b.level()!=minecraft.level || b.isRemoved() || !b.isPhaseFiveAwakening());
         if(minecraft.player==null||minecraft.level==null){ritualBoss=null;return;}
         if(minecraft.isPaused())return;
         ritualBoss=null;
@@ -57,28 +54,6 @@ public final class ShenronAwakeningClientEvents {
                 &&previous.distanceToSqr(camera)<=48*48&&(boss==null||Math.sqrt(previous.distanceToSqr(camera))<=Math.sqrt(boss.distanceToSqr(camera))+2))boss=previous;
         if (boss == null) return;
         ritualBoss = boss;
-        spawnSouls(minecraft, boss);
-    }
-
-    private static void spawnSouls(Minecraft mc, ShenronBossEntity boss) {
-        int elapsed=(int)boss.getCinematicTicks(0);
-        int t=com.bich.shenron.combat.ShenronCinematicPresentation.soulInterval(
-                elapsed,soulTicks.getOrDefault(boss,-1));
-        // At most one current interval; late joins never replay the backlog.
-        if(t<0)return;
-        soulTicks.put(boss,t);
-        // At most 21 live particles per ritual; mesh souls remain visible at minimal particles.
-        Vec3 core = com.bich.shenron.client.renderer.ShenronSovereignRenderer.coreOffset(boss,0);
-        Vec3 source=boss.getRebirthSoulOrigin(0);
-        int count=t<100?3:t<124?2:1;
-        for (int i=0;i<count;i++) {
-            double a=t*.13+i*Math.PI*2/3;
-            double r=1.1+(i*.20);
-            double x=source.x+Math.cos(a)*r, y=source.y+.4+i*.35;
-            double z=source.z+Math.sin(a)*r;
-            mc.level.addParticle(com.bich.shenron.registry.ModParticles.SOVEREIGN_SOUL.get(),
-                    x,y,z,boss.getX()+core.x-x,boss.getY()+core.y-y,boss.getZ()+core.z-z);
-        }
     }
 
     @SubscribeEvent

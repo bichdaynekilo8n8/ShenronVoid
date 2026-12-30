@@ -106,6 +106,7 @@ final class SpatialSoundController {
         RelicAudioController.tick(mc);
         VfxDirector.audio(level);
         ShenronCombatVfx.audio(level);
+        ShenronCinematicVfx.audio(level);
         refreshEnvironment(mc);
         if (voices.isEmpty()) return;
 

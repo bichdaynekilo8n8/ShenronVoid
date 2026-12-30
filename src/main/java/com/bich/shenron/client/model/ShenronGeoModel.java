@@ -198,7 +198,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         state.setData(software.bernie.geckolib.constant.DataTickets.TICK,
                 (double) entity.tickCount + entity.temporalRenderPartial(partial) - partial);
         super.handleAnimations(entity, instanceId, state, partial);
-        long generation=com.bich.shenron.client.renderer.layer.AbyssalAwakeningVfx.generation();
+        long generation=com.bich.shenron.client.renderer.ShenronCinematicVfx.generation();
         if(p3Generation!=generation){p3EntryPoses.clear();p3Generation=generation;}
         if(!entity.isPhase3Awakening()&&!entity.isPhaseFourSummoning()&&entity.getCombatPhase()!=2&&entity.getCombatPhase()!=3){p3EntryPoses.remove(entity);return;}
         // One presentation owner: blend from this entity's last visible pose, never another boss's cached rig.

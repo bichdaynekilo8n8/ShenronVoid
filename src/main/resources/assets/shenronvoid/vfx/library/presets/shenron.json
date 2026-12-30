@@ -117,5 +117,119 @@
         "opacity": 0.78
       }
     ]
+  },
+  "covenant_aperture": {
+    "family": "dimensional_rift",
+    "palette": "shenron_void",
+    "radius": 8,
+    "duration": 40,
+    "fade_in": 2,
+    "fade_out": 5,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "rift",
+        "model": "shenronvoid:models/vfx/cinematic/summon/rift_0.obj",
+        "opacity": 0.9
+      },
+      {
+        "shape": "ground",
+        "material": "sigil",
+        "start_size": 1.07,
+        "end_size": 1.12,
+        "opacity": 0.32,
+        "accent": true
+      },
+      {
+        "shape": "sprite",
+        "material": "fog",
+        "offset": [
+          0,
+          0.13,
+          0
+        ],
+        "start_size": 0.8,
+        "end_size": 1.3,
+        "opacity": 0.42,
+        "detail": true
+      }
+    ]
+  },
+  "sovereign_glyph": {
+    "family": "shield",
+    "palette": "shenron_royal",
+    "radius": 4,
+    "duration": 30,
+    "fade_in": 3,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "ground",
+        "material": "sigil",
+        "opacity": 0.66
+      },
+      {
+        "shape": "ground",
+        "material": "wave",
+        "start_size": 1.12,
+        "end_size": 1.18,
+        "opacity": 0.27,
+        "accent": true,
+        "detail": true
+      }
+    ]
+  },
+  "death_shards": {
+    "family": "debris",
+    "palette": "silver",
+    "radius": 3,
+    "duration": 40,
+    "fade_in": 2,
+    "fade_out": 5,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "dissolve",
+        "model": "shenronvoid:models/vfx/skills/facets.obj",
+        "opacity": 0.72,
+        "spin": 0.8
+      },
+      {
+        "shape": "sprite",
+        "material": "soul",
+        "start_size": 0.78,
+        "end_size": 1.12,
+        "opacity": 0.27,
+        "accent": true,
+        "detail": true
+      }
+    ]
+  },
+  "ending_wave": {
+    "family": "shockwave",
+    "palette": "silver",
+    "radius": 18,
+    "duration": 35,
+    "fade_in": 2,
+    "fade_out": 6,
+    "layers": [
+      {
+        "shape": "ground",
+        "material": "wave",
+        "start_size": 0.09,
+        "end_size": 2,
+        "opacity": 0.86
+      },
+      {
+        "shape": "ground",
+        "material": "wave",
+        "start_size": 0.08,
+        "end_size": 1.81,
+        "opacity": 0.43,
+        "accent": true,
+        "detail": true,
+        "from": 0.08
+      }
+    ]
   }
 }

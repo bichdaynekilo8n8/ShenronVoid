@@ -269,11 +269,6 @@ public final class AltarCovenant {
         }
         switch (age) {
             case CovenantTimeline.SKY -> level.playSound(null, CORE, SoundEvents.PORTAL_AMBIENT, SoundSource.HOSTILE, 2F, .44F);
-            case CovenantTimeline.RIFT -> level.playSound(null, CORE, SoundEvents.WARDEN_SONIC_CHARGE, SoundSource.HOSTILE, 2F, .59F);
-            case CovenantTimeline.SWORD_IMPACT -> {
-                level.playSound(null, CORE, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.HOSTILE, 2.7F, .51F);
-                level.playSound(null, CORE, SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.HOSTILE, 1.4F, .68F);
-            }
             case CovenantTimeline.EMERGE -> level.playSound(null, CORE, SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 1.9F, .66F);
             case CovenantTimeline.LAND -> level.playSound(null, CORE, SoundEvents.ANVIL_LAND, SoundSource.HOSTILE, 1.8F, .54F);
             case CovenantTimeline.GRIP + 3 -> level.playSound(null, CORE, SoundEvents.TRIDENT_RETURN, SoundSource.HOSTILE, 1.4F, .66F);

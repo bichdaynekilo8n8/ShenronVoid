@@ -126,11 +126,6 @@ public final class CombatBursts {
                 var tip = new VfxAttachment.World(frame.world(com.bich.shenron.combat.ScythePose.TIP));
                 CombatVfxReceipts.sustain(level, key, tip, null, .5, 0xe2a9ff, .94, false);
             }
-            if (ShenronFinalRageAuraRenderer.active(boss)) {
-                ShenronFinalRageAuraRenderer.sustain(boss);
-                long tick = TemporalEntityTime.time(boss);
-                if (tick % 14 == 0) play(Cue.AURA, boss.getUUID(), tick, boss.position().add(0, .3, 0), null);
-            }
         } else if (actor instanceof com.bich.shenron.entity.ShenronGiantShadowEntity shadow) {
             double age = shadow.elapsed(0);
             if (age < 44) {
@@ -172,6 +167,7 @@ public final class CombatBursts {
                 com.bich.shenron.client.particle.ShenronThroatGrabParticle.clearHolds();
                 BurstEmitter.reload(resources);
                 PhotonSkillVfx.reload();
+                ShenronCinematicVfx.clear(true);
                 VfxRegistry.reload(resources);
                 VfxRenderBackend.release();
                 PhotonOdmEffects.reload();

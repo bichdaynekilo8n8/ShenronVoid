@@ -1,7 +1,15 @@
 package com.bich.shenron.client.renderer.layer;
 
+import com.bich.shenron.client.animation.ShenronSovereignDeathPose;
+import com.bich.shenron.client.renderer.CinematicRenderPipeline;
+import com.bich.shenron.client.renderer.ShenronCinematicVfx;
+import com.bich.shenron.client.renderer.ShenronSovereignDeathRenderer;
 import com.bich.shenron.client.renderer.ShenronSovereignRenderer;
+import com.bich.shenron.client.renderer.SkillMeshes;
+import com.bich.shenron.combat.ShenronCinematicPresentation;
+import com.bich.shenron.combat.ShenronPhase5Rules;
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.entity.ShenronDeathCinematic;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -11,55 +19,60 @@ import software.bernie.geckolib.renderer.GeoRenderer;
 import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
 import software.bernie.geckolib.util.RenderUtil;
 
-/** Follows the real core joint through the authored full-body animation. */
+/** Sends the posed core and each visible armor piece to the cinematic director. */
 public final class ShenronSovereignCoreLayer extends GeoRenderLayer<ShenronBossEntity> {
     private final DeferredBoneRender deferred;
+
     public ShenronSovereignCoreLayer(GeoRenderer<ShenronBossEntity> renderer, DeferredBoneRender deferred) {
         super(renderer);
         this.deferred = deferred;
     }
+
     @Override
-    public void renderForBone(PoseStack stack, ShenronBossEntity boss, GeoBone bone,
-                              RenderType type, MultiBufferSource buffers, VertexConsumer consumer,
-                              float partial, int light, int overlay) {
-        if (bone.isHidden()||boss.isInvisible()||(!boss.shouldRenderSovereign()
-                &&!com.bich.shenron.client.renderer.ShenronSovereignDeathRenderer.active(boss))||boss.isDeathLanding())return;
-        if(boss.isPhaseFiveAwakening()&&!boss.canRenderRebirth())return;
-        float time=boss.isPhaseFiveAwakening()?boss.getCinematicTicks(partial):boss.tickCount+partial;
-        float glint=boss.canRenderRebirth()?com.bich.shenron.combat.ShenronCinematicPresentation.armorGlint(bone.getName(),time):0;
-        if(com.bich.shenron.client.renderer.ShenronSovereignDeathRenderer.active(boss)
-                &&com.bich.shenron.combat.ShenronPhase5Rules.armorOrder(bone.getName())>=0){
-            float t=com.bich.shenron.client.animation.ShenronSovereignDeathPose.time(boss,partial);
-            float progress=com.bich.shenron.client.animation.ShenronSovereignDeathPose.progress(boss,t);
-            glint=(.32F*com.bich.shenron.entity.ShenronDeathCinematic.smooth(t,15,80)
-                    +.27F*com.bich.shenron.entity.ShenronDeathCinematic.smooth(t,440,515))
-                    *com.bich.shenron.client.animation.ShenronSovereignDeathPose.alpha(bone.getName(),progress,bone.getPivotY());
-            var mc=net.minecraft.client.Minecraft.getInstance();
-            if(mc.options.particles().get().getId()==2
-                    ||boss.distanceToSqr(mc.gameRenderer.getMainCamera().getPosition())>48*48)glint=0;
-            if(bone.getName().equals("void_armor_crown")&&t>=30&&t<90){
-                stack.pushPose();try{
-                    RenderUtil.translateToPivotPoint(stack,bone);
-                    deferred.enqueue(stack,pose->com.bich.shenron.client.renderer.ShenronSovereignDeathRenderer.crown(pose,buffers,t));
-                }finally{stack.popPose();}
+    public void renderForBone(PoseStack stack, ShenronBossEntity boss, GeoBone bone, RenderType type,
+                              MultiBufferSource buffers, VertexConsumer consumer, float partial, int light, int overlay) {
+        boolean dying = ShenronSovereignDeathRenderer.active(boss);
+        if (bone.isHidden() || boss.isInvisible() || boss.isDeathLanding() || !CinematicRenderPipeline.mainView()
+                || (!boss.shouldRenderSovereign() && !dying)) return;
+        boolean rebirth = boss.canRenderRebirth();
+        if (boss.isPhaseFiveAwakening() && !rebirth) return;
+        String name = bone.getName();
+        int slot = ShenronPhase5Rules.armorOrder(name);
+        if (slot >= 0 && (dying || rebirth)) {
+            float gain;
+            if (dying) {
+                float tick = ShenronSovereignDeathPose.time(boss, partial);
+                float progress = ShenronSovereignDeathPose.progress(boss, tick);
+                gain = (.30F * ShenronDeathCinematic.smooth(tick, 20, 80)
+                        + .24F * ShenronDeathCinematic.smooth(tick, 440, 515))
+                        * (1 - ShenronDeathCinematic.smooth(tick, 540, 660))
+                        * ShenronSovereignDeathPose.alpha(name, progress, bone.getPivotY());
+            } else {
+                gain = ShenronCinematicPresentation.armorGlint(name, boss.getCinematicTicks(partial));
             }
+            if (gain <= 0) return;
+            stack.pushPose();
+            try {
+                RenderUtil.translateToPivotPoint(stack, bone);
+                deferred.enqueue(stack, pose -> ShenronCinematicVfx.armor(boss, slot, SkillMeshes.socket(pose, 0, 0, 0), gain));
+            } finally {
+                stack.popPose();
+            }
+            return;
         }
-        final float fractureLight=glint;
-        if(glint>0){
-            stack.pushPose();try{
-                RenderUtil.translateToPivotPoint(stack,bone);
-                deferred.enqueue(stack,pose->ShenronSovereignRenderer.armorLockGlint(pose,buffers,fractureLight));
-            }finally{stack.popPose();}
-        }
-        if(!"sovereign_core".equals(bone.getName()))return;
+        if (!name.equals("sovereign_core")) return;
         stack.pushPose();
-        RenderUtil.translateToPivotPoint(stack, bone);
-        boolean ritual=boss.isPhaseFiveAwakening();
-        deferred.enqueue(stack, pose -> {
-            if(boss.isPhase5()&&(boss.isDeathCharging()||boss.isDeathCinematic()))
-                com.bich.shenron.client.renderer.ShenronSovereignDeathRenderer.core(pose,buffers,boss,partial);
-            else ShenronSovereignRenderer.core(pose,buffers,time,ritual);
-        });
-        stack.popPose();
+        try {
+            RenderUtil.translateToPivotPoint(stack, bone);
+            deferred.enqueue(stack, pose -> {
+                var point = SkillMeshes.socket(pose, 0, 0, 0);
+                if (dying) ShenronSovereignDeathRenderer.captureCore(boss.getUUID(), point);
+                if (ShenronCinematicVfx.captures(boss))
+                    ShenronCinematicVfx.bone(boss, ShenronCinematicVfx.Socket.CHEST, point);
+                else ShenronSovereignRenderer.core(pose, boss.tickCount + partial);
+            });
+        } finally {
+            stack.popPose();
+        }
     }
 }
