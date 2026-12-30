@@ -19,14 +19,23 @@ import com.bich.shenron.ShenronMod;
 @EventBusSubscriber(modid = ShenronMod.MODID)
 public final class ODMNetworking {
     private static Player localPilot;
+    private static java.util.function.Predicate<Player> localTravel = player -> false;
+    private static java.util.function.Predicate<Player> localJump = player -> false;
 
     private ODMNetworking() {}
 
     public static boolean controlsLocalTravel(Player player) { return player == localPilot; }
     static void setLocalPilot(Player player) { localPilot = player; }
+    static void setLocalFlightHandlers(java.util.function.Predicate<Player> travel, java.util.function.Predicate<Player> suppressJump) {
+        localTravel = travel;
+        localJump = suppressJump;
+    }
+    public static boolean advancedProfile() { return ODMConfig.SPEC.isLoaded() && ODMConfig.advanced(); }
+    public static boolean advancedLocalTravel(Player player) { return advancedProfile() && localTravel.test(player); }
+    public static boolean suppressLocalJump(Player player) { return advancedProfile() && localJump.test(player); }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("bichsan_odm_9")
+        event.registrar("bichsan_odm_10")
                 .playToServer(BladeAirSwingPayload.TYPE, BladeAirSwingPayload.CODEC,
                         (p, c) -> { if (c.player() instanceof ServerPlayer player) ODMBladeCombat.slash(player); })
                 .playToServer(ODMHookUpdatePayload.TYPE, ODMHookUpdatePayload.STREAM_CODEC,
@@ -104,6 +113,7 @@ public final class ODMNetworking {
         PacketDistributor.sendToPlayer(watcher, new ReverseGripsPayload(target.getUUID(),
                 ODMSkills.active(target, ODMSkills.Skill.REVERSE_GRIP)));
         ODMBladeCombat.syncTracking(watcher, target);
+        ODMFlight.syncTracking(watcher, target);
     }
 
     record LegacyControls(boolean releaseGuardCharge, boolean torpedo, boolean reel, boolean realisticResources) implements CustomPacketPayload {
@@ -120,9 +130,10 @@ public final class ODMNetworking {
     }
 
     record Motion(int entity, long tick, int sequence, Vec3 position, Vec3 velocity, ODMFlightPhysics.State physics,
-                  int gas, boolean controlling, boolean torpedo, boolean onGround, boolean closed)
+                  int gas, boolean controlling, boolean torpedo, boolean onGround, boolean closed,
+                  ODMAdvancedPhysics.State advanced, ODMAdvancedPhysics.Torpedo torpedoDrive)
             implements CustomPacketPayload {
-        static final Type<Motion> TYPE = new Type<>(OdmItems.id("odm_motion"));
+        static final Type<Motion> TYPE = new Type<>(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, "odm_motion"));
         static final StreamCodec<FriendlyByteBuf, Motion> CODEC = StreamCodec.of((buf, p) -> {
             buf.writeVarInt(p.entity);
             buf.writeVarLong(p.tick);
@@ -144,6 +155,13 @@ public final class ODMNetworking {
             buf.writeBoolean(p.torpedo);
             buf.writeBoolean(p.onGround);
             buf.writeBoolean(p.closed);
+            buf.writeBoolean(p.advanced != null);
+            if (p.advanced != null) {
+                writeAdvanced(buf, p.advanced);
+                buf.writeByte(p.torpedoDrive.ticks());
+                buf.writeByte(p.torpedoDrive.cooldown());
+                buf.writeBoolean(p.torpedoDrive.armed());
+            }
         }, buf -> {
             int entity = buf.readVarInt();
             long tick = buf.readVarLong();
@@ -152,10 +170,69 @@ public final class ODMNetworking {
             var state = new ODMFlightPhysics.State(buf.readDouble(), buf.readDouble(), buf.readVarInt() - 1,
                     buf.readVec3(), buf.readVarInt() - 1, buf.readBoolean() ? buf.readVec3() : null,
                     buf.readDouble(), buf.readVarInt(), buf.readBoolean());
-            return new Motion(entity, tick, sequence, position, velocity, state, buf.readVarInt(),
-                    buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readBoolean());
+            int gas = buf.readVarInt();
+            boolean controlling = buf.readBoolean(), torpedo = buf.readBoolean(), grounded = buf.readBoolean(), closed = buf.readBoolean();
+            var advanced = buf.readBoolean() ? readAdvanced(buf) : null;
+            var drive = advanced == null ? ODMAdvancedPhysics.Torpedo.READY
+                    : new ODMAdvancedPhysics.Torpedo(buf.readUnsignedByte(), buf.readUnsignedByte(), buf.readBoolean());
+            return new Motion(entity, tick, sequence, position, velocity, state, gas, controlling, torpedo, grounded, closed, advanced, drive);
         });
         @Override public Type<Motion> type() { return TYPE; }
+    }
+
+    private static void writeAdvanced(FriendlyByteBuf buf, ODMAdvancedPhysics.State state) {
+        buf.writeDouble(state.pressure());
+        buf.writeVec3(state.thrust());
+        buf.writeVarInt(state.fraction());
+        writeRope(buf, state.left());
+        writeRope(buf, state.right());
+        buf.writeEnum(state.mode());
+        buf.writeByte(state.ignition());
+        buf.writeByte(state.burst());
+        buf.writeByte(state.cooldown());
+        buf.writeByte(state.coast());
+        buf.writeByte(state.launch());
+        buf.writeDouble(state.launchY());
+        buf.writeVec3(state.wall());
+        buf.writeByte(state.wallTicks());
+        buf.writeBoolean(state.kicked());
+        buf.writeByte(state.impactCooldown());
+        buf.writeByte(state.modeTicks());
+    }
+
+    private static ODMAdvancedPhysics.State readAdvanced(FriendlyByteBuf buf) {
+        return new ODMAdvancedPhysics.State(buf.readDouble(), buf.readVec3(), buf.readVarInt(), readRope(buf), readRope(buf),
+                buf.readEnum(ODMAdvancedPhysics.Mode.class), buf.readUnsignedByte(), buf.readUnsignedByte(), buf.readUnsignedByte(),
+                buf.readUnsignedByte(), buf.readUnsignedByte(), buf.readDouble(), buf.readVec3(), buf.readUnsignedByte(), buf.readBoolean(),
+                buf.readUnsignedByte(), buf.readUnsignedByte());
+    }
+
+    private static void writeRope(FriendlyByteBuf buf, ODMAdvancedPhysics.Rope rope) {
+        buf.writeBoolean(rope != null);
+        if (rope == null) return;
+        var anchor = rope.anchor();
+        buf.writeVarInt(anchor.castId());
+        buf.writeVec3(anchor.point());
+        buf.writeVec3(anchor.previous());
+        buf.writeCollection(anchor.wraps(), (b, point) -> b.writeVec3(point));
+        buf.writeVec3(rope.attachment());
+        buf.writeDouble(rope.length());
+        buf.writeDouble(rope.targetLength());
+        buf.writeDouble(rope.reelVelocity());
+        buf.writeDouble(rope.tension());
+        buf.writeDouble(rope.slack());
+        buf.writeDouble(rope.compliance());
+        buf.writeByte(rope.age());
+    }
+
+    private static ODMAdvancedPhysics.Rope readRope(FriendlyByteBuf buf) {
+        if (!buf.readBoolean()) return null;
+        int cast = buf.readVarInt();
+        Vec3 point = buf.readVec3(), previous = buf.readVec3();
+        java.util.List<Vec3> wraps = buf.readCollection(FriendlyByteBuf.limitValue(java.util.ArrayList<Vec3>::new, 5), FriendlyByteBuf::readVec3);
+        var anchor = new ODMAdvancedPhysics.Anchor(cast, point, previous, java.util.List.copyOf(wraps));
+        return new ODMAdvancedPhysics.Rope(anchor, buf.readVec3(), buf.readDouble(), buf.readDouble(), buf.readDouble(),
+                buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readUnsignedByte());
     }
 
     record Torpedo(int entity, boolean active) implements CustomPacketPayload {

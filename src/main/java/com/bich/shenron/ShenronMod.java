@@ -59,6 +59,8 @@ public final class ShenronMod {
                 com.bich.shenron.world.NoOxygenConfig.SPEC, "shenronvoid-no-oxygen-server.toml");
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,
                 com.bich.shenron.odm.ODMConfig.SPEC, "shenronvoid-odm-server.toml");
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT,
+                com.bich.shenron.odm.ODMConfig.PRESENTATION, "shenronvoid-odm-client.toml");
         com.bich.shenron.world.shattered.ShatteredWorldFeatures.register(modEventBus);
         com.bich.shenron.world.fracture.DomainBlocks.register(modEventBus);
         ModEntities.ENTITY_TYPES.register(modEventBus);

@@ -61,6 +61,8 @@ public final class ODMPlayerAnimations {
         boolean flying, ejected, loadedLeft, loadedRight, highSpeed, rising, wasArmed;
         boolean wasTorpedo;
         long torpedoCoastUntil;
+        ODMAdvancedPhysics.Mode maneuver = ODMAdvancedPhysics.Mode.FREE;
+        long maneuverStart;
         float firstPersonGuard, previousFirstPersonGuard;
     }
 
@@ -130,6 +132,28 @@ public final class ODMPlayerAnimations {
             state.wasTorpedo = true;
             state.torpedoCoastUntil = 0;
             return Action.loop("double_hook_torpedo");
+        }
+        if (ODMNetworking.advancedProfile()) {
+            ODMAdvancedPhysics.Mode mode = player == Minecraft.getInstance().player ? ODMAdvancedPrediction.state().mode()
+                    : hooks == null ? ODMAdvancedPhysics.Mode.FREE
+                    : ODMAdvancedPhysics.Mode.values()[Math.clamp(hooks.maneuver, 0, ODMAdvancedPhysics.Mode.values().length - 1)];
+            if (state.maneuver != mode) {
+                state.maneuver = mode;
+                state.maneuverStart = now;
+            }
+            Action posture = switch (mode) {
+                case LAUNCH -> Action.once("odm_launch", state.maneuverStart, 9);
+                case DIVE -> Action.loop("odm_dive");
+                case BRAKE -> Action.loop("odm_brake");
+                case WALL_RUN -> Action.loop("odm_wall_run");
+                case WALL_KICK -> Action.once("odm_wall_kick", state.maneuverStart, 7);
+                case SLIDE -> Action.loop("odm_slide");
+                case BURST, PULL_UP, SLINGSHOT, SLINGSHOT_RELEASE -> Action.loop("double_hook_flying_boost");
+                case ROLL -> Action.once("odm_roll", state.maneuverStart, 10);
+                case STAGGER -> Action.once("odm_stagger", state.maneuverStart, 8);
+                default -> null;
+            };
+            if (posture != null) return posture;
         }
         if (latched || player.onGround()) state.torpedoCoastUntil = 0;
         else if (state.wasTorpedo) state.torpedoCoastUntil = now + 20;

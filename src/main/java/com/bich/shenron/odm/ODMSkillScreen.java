@@ -22,6 +22,7 @@ final class ODMSkillScreen extends Screen {
     }
 
     static boolean reverseGrip() { return (state.active() & ODMSkills.Skill.REVERSE_GRIP.mask()) != 0; }
+    static boolean torpedoSkill() { return (state.active() & ODMSkills.Skill.TORPEDO_DASH.mask()) != 0; }
 
     static void reset() { state = ODMSkills.State.EMPTY; }
 

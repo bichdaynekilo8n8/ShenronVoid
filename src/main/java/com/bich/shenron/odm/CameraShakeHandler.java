@@ -34,6 +34,21 @@ final class CameraShakeHandler {
         } else {
             swingDip *= 0.8F;
         }
+        if (ODMNetworking.advancedProfile()) {
+            var state = ODMAdvancedPrediction.state();
+            var acceleration = ODMAdvancedPrediction.acceleration();
+            var lateral = net.minecraft.world.phys.Vec3.directionFromRotation(0, player.getYRot() + 90);
+            boolean flying = ODMClient.isFlying();
+            float targetRoll = flying ? (float) Math.clamp(acceleration.dot(lateral) * 75, -16, 16) : 0;
+            float targetFov = flying ? (float) (Math.clamp((player.getDeltaMovement().length() - .24) * 4.8, 0, 11)
+                    + Math.min(3, state.thrust().length() * 14)) : 0;
+            roll = Mth.lerp(.28F, roll, targetRoll);
+            fov = Mth.lerp(.21F, fov, targetFov);
+            torpedoFov = 0;
+            if (state.modeTicks() == 0 && state.mode() == ODMAdvancedPhysics.Mode.STAGGER) odmRumble(1.1F);
+            if (state.modeTicks() == 0 && state.mode() == ODMAdvancedPhysics.Mode.BURST) odmRumble(.38F);
+            return;
+        }
         boolean left = ODMClient.hookLatched(0), right = ODMClient.hookLatched(1);
         int held = ODMClient.heldFlightInput();
         if (left || right) landed = false;
@@ -62,15 +77,19 @@ final class CameraShakeHandler {
 
     @SubscribeEvent static void camera(ViewportEvent.ComputeCameraAngles event) {
         var player = Minecraft.getInstance().player;
-        if (player == null || event.getCamera().getEntity() != player) return;
+        if (player == null || event.getCamera().getEntity() != player || ODMConfig.REDUCED_MOTION.get()) return;
         double phase = (player.tickCount + event.getPartialTick()) * 2.4;
-        event.setRoll(event.getRoll() + Mth.lerp((float) event.getPartialTick(), previousRoll, roll) + (float) Math.sin(phase) * strength);
-        event.setPitch(event.getPitch() + (float) Math.cos(phase * 1.4) * strength * 0.5F
-                + Mth.lerp((float) event.getPartialTick(), previousSwingDip, swingDip));
+        if (ODMConfig.CAMERA_ROLL.get()) event.setRoll(event.getRoll() + Mth.lerp((float) event.getPartialTick(), previousRoll, roll));
+        if (ODMConfig.CAMERA_IMPACTS.get()) {
+            event.setRoll(event.getRoll() + (float) Math.sin(phase) * strength);
+            event.setPitch(event.getPitch() + (float) Math.cos(phase * 1.4) * strength * 0.5F
+                    + Mth.lerp((float) event.getPartialTick(), previousSwingDip, swingDip));
+        }
     }
 
     @SubscribeEvent static void fov(ViewportEvent.ComputeFov event) {
-        if (!event.usedConfiguredFov() || event.getCamera().getEntity() != Minecraft.getInstance().player) return;
+        if (!event.usedConfiguredFov() || event.getCamera().getEntity() != Minecraft.getInstance().player
+                || !ODMConfig.CAMERA_FOV.get() || ODMConfig.REDUCED_MOTION.get()) return;
         float partial = (float) event.getPartialTick();
         event.setFOV(event.getFOV() + Mth.lerp(partial, previousFov, fov) + Mth.lerp(partial, previousTorpedoFov, torpedoFov));
     }

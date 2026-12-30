@@ -53,7 +53,16 @@ public class ODMSoundManager {
       if (data != null && data.reeling && !data.perching && reelingMoving(player, reelingSounds.get(player.getUUID()))) {
          playLocalLoop(reelingSounds, player, OdmItems.sound("odm_reeling"), speedVolume(player), pitch * reelingPitch(player), 0.1F, 0.05F);
       } else {
-         stopLocalLoop(reelingSounds, player);
+         var state = ODMAdvancedPrediction.state();
+         double tension = Math.max(state.left() == null ? 0 : state.left().tension(), state.right() == null ? 0 : state.right().tension());
+         if (tension > .06) playLocalLoop(reelingSounds, player, OdmItems.sound("odm_reeling"),
+               (float) Math.min(.34, tension * .8), .62F + pitch * .18F, .08F, .05F);
+         else stopLocalLoop(reelingSounds, player);
+      }
+      if (ODMNetworking.advancedProfile()) {
+         var mode = ODMAdvancedPrediction.state().mode();
+         if (mode == ODMAdvancedPhysics.Mode.DIVE) pitch *= 1.14F;
+         if (mode == ODMAdvancedPhysics.Mode.BRAKE) pitch *= .86F;
       }
       playLocalLoop(flightSounds, player, OdmItems.sound("odm_flight"), speedVolume(player), pitch, 0.1F, 0.05F);
    }
@@ -156,7 +165,7 @@ public class ODMSoundManager {
             if (entityId != localPlayerId) {
                RemoteHookTracker.RemoteHookData data = entry.getValue();
                Entity entity = mc.level.getEntity(entityId);
-               if (entity != null) {
+               if (entity != null && entity.distanceToSqr(mc.player) <= 56 * 56 && activeIds.size() < 8) {
                   activeIds.add(entityId);
                   boolean hasLatchedHook = data.leftActive && !data.leftExtending && !data.leftRetracting
                      || data.rightActive && !data.rightExtending && !data.rightRetracting;

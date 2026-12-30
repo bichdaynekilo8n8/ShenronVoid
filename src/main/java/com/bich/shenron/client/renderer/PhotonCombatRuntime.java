@@ -31,7 +31,7 @@ import java.util.List;
 import java.util.Map;
 
 final class PhotonCombatRuntime {
-    private record Definition(Cue cue, int count) {}
+    private record Definition(String name, int count) {}
 
     private static final Map<Definition, FXData> definitions = new HashMap<>();
 
@@ -39,8 +39,12 @@ final class PhotonCombatRuntime {
 
     static Runnable play(ClientLevel level, Cue cue, Style style, Preset preset, int count,
                          Vec3 position, Vec3 axis) {
-        FXData data = definitions.computeIfAbsent(new Definition(cue, count),
-                key -> create(cue, style, count, preset));
+        return play(level, cue.name(), style, preset, count, position, axis);
+    }
+
+    static Runnable play(ClientLevel level, String name, Style style, Preset preset, int count,
+                         Vec3 position, Vec3 axis) {
+        FXData data = definitions.computeIfAbsent(new Definition(name, count), key -> create(name, style, count, preset));
         FXRuntime runtime = new FXRuntime(data.copy(false));
         runtime.root.transform().position(position.toVector3f());
         if (axis != null && Double.isFinite(axis.lengthSqr()) && axis.lengthSqr() > 1e-6) {
@@ -61,9 +65,9 @@ final class PhotonCombatRuntime {
         definitions.clear();
     }
 
-    private static FXData create(Cue cue, Style style, int count, Preset preset) {
+    private static FXData create(String name, Style style, int count, Preset preset) {
         var emitter = new ParticleEmitter();
-        if (cue.name().startsWith("GATEWAY_")) emitter.setName("Shenron Gateway " + cue.name());
+        if (name.startsWith("GATEWAY_")) emitter.setName("Shenron Gateway " + name);
         var config = emitter.config;
         config.setDuration(1);
         config.setLooping(false);
@@ -133,6 +137,18 @@ final class PhotonCombatRuntime {
             config.noise.setPosition(new NumberFunction3(sway, new Constant(.078F), sway));
         }
         config.colorOverLifetime.setColor(new Gradient(gradient));
+
+        if (style.texture().equals("odm/vapor")) {
+            config.uvAnimation.setEnable(true);
+            config.uvAnimation.setTiles(new org.joml.Vector2i(4, 1));
+            config.uvAnimation.setFrameOverTime(new Curve(0, 3.99F, 0, 4, "age", "frame",
+                    new ECBCurves(0, 0, 1, 1)));
+        }
+        if (name.equals("ODM_AIR") || name.equals("ODM_SPARK")) {
+            config.renderer.setRenderMode(com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleRendererSetting.Mode.StretchedBillboard);
+            config.renderer.setLengthScale(name.equals("ODM_AIR") ? 5 : 2.4F);
+            config.renderer.setVelocityScale(3);
+        }
 
         var texture = ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, "textures/particle/" + style.texture() + ".png");
         var material = new TextureMaterial(texture);

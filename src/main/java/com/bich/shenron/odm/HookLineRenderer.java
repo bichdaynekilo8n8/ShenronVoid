@@ -6,6 +6,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource.BufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.phys.Vec3;
@@ -18,6 +21,7 @@ final class HookLineRenderer {
     private static final Vec3 EAST = new Vec3(1, 0, 0);
     private static final int SEGMENTS = 30;
     private static final double WIDTH = 0.03;
+    private static final RenderType CABLE = RenderType.entityCutoutNoCull(OdmItems.id("textures/entity/odm_cable.png"));
    private static final int[] HOOK_COLOR = new int[]{78, 80, 86};
    private static final Vec3 LIGHT = new Vec3(0.3, 1.0, 0.5).normalize();
    private static final double[][][] HOOK_SHAPE = new double[][][]{
@@ -66,15 +70,36 @@ final class HookLineRenderer {
                     var hook = data == null ? null : left ? data.left : data.right;
                     if (local) hook = ODMClient.displayHook(side, hook, tick);
                     if (hook == null) continue;
-                    Vec3 start = anchor(player, left, hook.getCurrentPosition(), partial, game, event, apg, rig);
-                    Vec3 end = hook.head(start, tick, partial);
-                    double length = start.distanceTo(end);
+                    boolean advanced = ODMNetworking.advancedProfile();
+                    boolean latched = !hook.isExtending && !hook.isRetracting;
+                    Vec3 start = advanced && latched ? ODMAdvancedPhysics.attachment(player.getPosition(partial),
+                            Mth.rotLerp(partial, player.yRotO, player.getYRot()), side)
+                            : anchor(player, left, hook.getCurrentPosition(), partial, game, event, apg, rig);
+                    var retract = hook.isRetracting ? hook.retraction(start, tick, partial) : null;
+                    Vec3 end = retract == null ? hook.head(start, tick, partial) : retract.head();
+                    var rope = local && advanced ? side == 0 ? ODMAdvancedPrediction.state().left()
+                            : ODMAdvancedPrediction.state().right() : null;
+                    boolean predicted = rope != null && rope.anchor().castId() == hook.castId();
+                    var wraps = retract != null ? retract.wraps() : latched && predicted ? rope.anchor().wraps() : hook.wraps();
+                    Vec3 last = wraps.isEmpty() ? start : wraps.getFirst();
+                    double length = last.distanceTo(end);
                     if (length < 0.05) continue;
-                    Vec3 direction = end.subtract(start).scale(1 / length);
+                    Vec3 direction = end.subtract(last).scale(1 / length);
                     float wave = hook.isExtending || hook.isRetracting ? 1 - hook.progress(tick, partial) : 0;
                     double back = Math.min(HOOK_BACK, length * 0.4);
-                    ribbon(event.getPoseStack().last().pose(), buffers, start.subtract(camera),
-                            end.subtract(direction.scale(back)).subtract(camera), bend, wave);
+                    int light = LevelRenderer.getLightColor(game.level, BlockPos.containing(start));
+                    Vec3 cursor = start;
+                    double slack = predicted ? rope.slack() : hook.slack();
+                    double tension = predicted ? rope.tension() : hook.tension();
+                    Vec3 sag = advanced ? new Vec3(0, -Math.min(.75, slack * .6) / (1 + tension * 5), 0) : bend;
+                    for (int i = wraps.size() - 1; i >= 0; i--) {
+                        Vec3 point = wraps.get(i);
+                        cable(event.getPoseStack().last(), buffers, cursor.subtract(camera), point.subtract(camera),
+                                i == wraps.size() - 1 ? sag : Vec3.ZERO, 0, light);
+                        cursor = point;
+                    }
+                    cable(event.getPoseStack().last(), buffers, cursor.subtract(camera),
+                            end.subtract(direction.scale(back)).subtract(camera), wraps.isEmpty() ? sag : Vec3.ZERO, wave, light);
                     renderHookHead(event.getPoseStack(), buffers, end, direction, camera);
                 }
             }
@@ -84,11 +109,13 @@ final class HookLineRenderer {
                     if (!PrototypeOdmArms.holdsApgGun(player, left)) continue;
                     Vec3 forward = player.getViewVector(partial).scale(4);
                     Vec3 start = anchor(player, left, player.getEyePosition(partial).add(forward), partial, game, event, true, false);
-                    ribbon(event.getPoseStack().last().pose(), buffers, start.subtract(camera), start.add(forward).subtract(camera), Vec3.ZERO, 0);
+                    cable(event.getPoseStack().last(), buffers, start.subtract(camera), start.add(forward).subtract(camera),
+                            Vec3.ZERO, 0, LevelRenderer.getLightColor(game.level, BlockPos.containing(start)));
                 }
             }
         }
         buffers.endBatch(RenderType.debugQuads());
+        buffers.endBatch(CABLE);
     }
 
     private static Vec3 anchor(AbstractClientPlayer player, boolean left, Vec3 target, float partial, Minecraft game,
@@ -112,31 +139,37 @@ final class HookLineRenderer {
         return belt(player, left, partial);
     }
 
-    private static void ribbon(Matrix4f matrix, BufferSource buffers, Vec3 start, Vec3 end, Vec3 bend, float wave) {
+    private static void cable(PoseStack.Pose pose, BufferSource buffers, Vec3 start, Vec3 end, Vec3 bend, float wave, int light) {
         Vec3 line = end.subtract(start);
         double distance = line.length();
         if (distance < 0.01) return;
         Vec3 axis = line.scale(1 / distance);
         Vec3 normal = perpendicular(axis, UP).normalize();
         Vec3 flex = bend.subtract(axis.scale(bend.dot(axis)));
-        var buffer = buffers.getBuffer(RenderType.debugQuads());
+        var buffer = buffers.getBuffer(CABLE);
         int segments = Math.min(SEGMENTS, Math.max(4, Mth.ceil(distance * 3)));
         double frequency = Math.clamp(distance / 4, 1, 7) * Math.PI * 2;
         Vec3 previous = start;
-        Vec3 previousSide = perpendicular(axis, start.scale(-1)).normalize().scale(WIDTH * 0.5);
+        Vec3 up = axis.cross(normal).normalize();
+        Vec3[] crossSection = {normal, up, normal.scale(-1), up.scale(-1)};
         for (int i = 1; i <= segments; i++) {
             double t = (double) i / segments;
             double envelope = 4 * t * (1 - t);
             Vec3 point = start.add(line.scale(t)).add(flex.scale(envelope))
                     .add(normal.scale(Math.sin(t * frequency) * 0.3 * wave * envelope));
-            Vec3 side = perpendicular(point.subtract(previous), point.scale(-1)).normalize().scale(WIDTH * 0.5);
-            if (side.dot(previousSide) < 0) side = side.scale(-1);
-            vertex(buffer, matrix, previous.add(previousSide));
-            vertex(buffer, matrix, previous.subtract(previousSide));
-            vertex(buffer, matrix, point.subtract(side));
-            vertex(buffer, matrix, point.add(side));
+            float u0 = (float) ((i - 1) * distance / segments * 2);
+            float u1 = (float) (i * distance / segments * 2);
+            for (int face = 0; face < 4; face++) {
+                Vec3 a = crossSection[face], b = crossSection[(face + 1) % 4];
+                Vec3 n = a.add(b).normalize();
+                Vec3 da = a.scale(WIDTH * .5), db = b.scale(WIDTH * .5);
+                float v0 = face * .25F, v1 = v0 + .25F;
+                cableVertex(buffer, pose, previous.add(da), n, u0, v0, light);
+                cableVertex(buffer, pose, previous.add(db), n, u0, v1, light);
+                cableVertex(buffer, pose, point.add(db), n, u1, v1, light);
+                cableVertex(buffer, pose, point.add(da), n, u1, v0, light);
+            }
             previous = point;
-            previousSide = side;
         }
     }
 
@@ -146,8 +179,10 @@ final class HookLineRenderer {
         return side.lengthSqr() < 1e-8 ? axis.cross(EAST) : side;
     }
 
-    private static void vertex(VertexConsumer buffer, Matrix4f matrix, Vec3 p) {
-        buffer.addVertex(matrix, (float) p.x, (float) p.y, (float) p.z).setColor(16, 17, 19, 255);
+    private static void cableVertex(VertexConsumer buffer, PoseStack.Pose pose, Vec3 p, Vec3 normal, float u, float v, int light) {
+        buffer.addVertex(pose.pose(), (float) p.x, (float) p.y, (float) p.z).setColor(255, 255, 255, 255)
+                .setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
+                .setNormal(pose, (float) normal.x, (float) normal.y, (float) normal.z);
     }
 
    private static void renderHookHead(PoseStack poseStack, BufferSource bufferSource, Vec3 end, Vec3 aim, Vec3 cameraPos) {
