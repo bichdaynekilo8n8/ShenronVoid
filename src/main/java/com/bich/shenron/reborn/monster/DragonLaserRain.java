@@ -72,7 +72,8 @@ public final class DragonLaserRain {
       ServerPlayer focus = data.ai.rainTarget(level,now,warning,area);
       double spacing = Math.max(SPACING, BEDConfig.num(BEDConfig.DRAGON_RAIN_RADIUS)*2+1);
       Vec3 center = Vec3.atBottomCenterOf(podium);
-      for (int i=0; i<TRIES; i++) {
+      if (focus==null && !BEDConfig.on(BEDConfig.DRAGON_SHOWCASE)) return null;
+      for (int i=0;i<TRIES;i++) {
          boolean targeted = i == 0 && focus != null && data.ai.canSee(dragon,focus);
          Vec3 aim;
          if (targeted) {
@@ -81,11 +82,17 @@ public final class DragonLaserRain {
             // Golden angle distributes the remaining warnings across the existing arena.
             double angle = (now+i*13)*2.39996323;
             double r = area*Math.sqrt(Math.floorMod(now*37+i*31,101)/101.0);
+            if (focus!=null) {
+               // Keep one deterministic sector around a moving target empty for each wave.
+               var approach=focus.position().subtract(center).multiply(1,0,1).normalize();
+               var direction=new Vec3(Math.cos(angle),0,Math.sin(angle));
+               if (direction.dot(approach)>.63) continue;
+            }
             aim = center.add(Math.cos(angle)*r,0,Math.sin(angle)*r);
          }
          if (aim.subtract(center).horizontalDistanceSqr() > area*area) continue;
          Vec3 point = ground(level,aim.x,aim.z,podium.getY()+MAX_RISE);
-         if (point == null || !data.ai.trackedBeamAllowed(point, spacing)) continue;
+         if (point==null || !data.ai.trackedBeamAllowed(point,spacing) || !data.ai.areaFree(point,spacing,now+warning)) continue;
          SkyBeam beam = new SkyBeam(level,dragon,point,warning,false);
          if (!level.addFreshEntity(beam)) return null;
          data.ai.track(beam);

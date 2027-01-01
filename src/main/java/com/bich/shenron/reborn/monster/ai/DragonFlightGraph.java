@@ -102,6 +102,7 @@ final class DragonFlightGraph {
     }
 
     boolean allowedToCast() { return leg == Leg.ATTACK_PASS; }
+    boolean preparationWindow() { return leg==Leg.OBSERVE || leg==Leg.APPROACH; }
     boolean leaving() { return leg == Leg.EXIT || leg == Leg.CLIMB || leg == Leg.REJOIN; }
     String state() { return leg + "/" + orbit + "/" + direction; }
 
@@ -201,8 +202,7 @@ final class DragonFlightGraph {
     private boolean planPass(EnderDragon d, FlightEnvelope world, FlightPose pose, Perception.Contact target,
                              Vec3 heading, int crystals, long now) {
         Vec3 here = d.position();
-        double observation = Math.max(165, r(Ring.OUTER) + 22);
-        if (now < choiceSince + 14 || here.distanceToSqr(target.pos) > observation * observation) return false;
+        if (now < choiceSince + 14 || here.distanceToSqr(target.pos)>DomainAwareness.APPROACH*DomainAwareness.APPROACH) return false;
         choiceSince = now;
         Vec3 observed = target.pos;
         boolean centralLanding = crystals == 0 && observed.subtract(center).horizontalDistanceSqr() < 22 * 22;

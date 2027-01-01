@@ -34,7 +34,7 @@ public final class CovenantClientConfig {
     public static final ModConfigSpec.DoubleValue REALITY_VOLUME;
     public static final ModConfigSpec.IntValue REALITY_RANGE;
     public enum GatewayQuality {
-        LOW(400, 96, 1, 5), MEDIUM(900, 144, 2, 3), HIGH(1800, 210, 3, 2), ULTRA(3500, 240, 5, 1);
+        LOW(150,96,1,5), MEDIUM(350,144,2,3), HIGH(700,210,3,2), ULTRA(1200,240,5,1);
         public final int particles, distance, arcs, lightTicks;
         GatewayQuality(int particles, int distance, int arcs, int lightTicks) {
             this.particles = particles;

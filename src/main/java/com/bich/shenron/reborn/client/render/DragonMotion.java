@@ -20,6 +20,11 @@ final class DragonMotion {
         FIREBALL("attack_fireball",20,false), BUFFET("wing_buffet",18,false),
         SWEEP("tail_sweep",32,false), RAPT("rapt",60,false), FRACAS("fracas",44,false),
         GALE("wing_gale",64,false), PLASMA("plasma_barrage",80,false), LASER("crystal_laser",80,false),
+        VOID_STRAFING_RUN("void_strafing_run",78,false), ECLIPSE_DIVE("eclipse_dive",83,false),
+        CRYSTAL_RESONANCE("crystal_resonance",79,false), VOID_CYCLONE("void_cyclone",121,false),
+        ABYSSAL_SWEEP("abyssal_sweep",105,false), PREDATORS_FEINT("predators_feint",68,false),
+        ETERNITY_CROSS("eternity_cross",125,false), FALL_OF_ETERNITY("fall_of_eternity",288,false),
+        ETERNITY_EXHAUSTED("eternity_exhausted",160,false),
         SPAWN("spawn",168,false), DEATH("death",200,false);
         final String key;
         final double ticks;

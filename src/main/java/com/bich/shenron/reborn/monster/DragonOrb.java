@@ -44,20 +44,25 @@ final class DragonOrb {
       }
    }
 
-   private static void launch(EnderDragon dragon, ServerLevel level, ServerData data) {
+   private static void launch(EnderDragon dragon,ServerLevel level,ServerData data) {
+      launch(dragon,level,data,false);
+   }
+
+   private static void launch(EnderDragon dragon,ServerLevel level,ServerData data,boolean fixture) {
       // Orbs are transient, one reference per owner. Never scan the outer island for duplicates.
       var center = net.minecraft.world.level.levelgen.feature.EndPodiumFeature.getLocation(dragon.getFightOrigin());
       data.orbLaunchAt = level.getGameTime() + 20;
       if (!level.hasChunkAt(center)) return;
 
-      Vec3 from = dragon.getSubEntities()[5].position().add(0.0, 1.0, 0.0);
-      BlockPos podium = level.getHeightmapPos(Types.MOTION_BLOCKING_NO_LEAVES, center);
-      Vec3 post = Vec3.atBottomCenterOf(podium).add(0.0, 14.0, 0.0);
+      Vec3 from=dragon.getSubEntities()[TAIL_TIP].getBoundingBox().getCenter();
+      Vec3 post=fixture?Vec3.atBottomCenterOf(level.getHeightmapPos(Types.MOTION_BLOCKING_NO_LEAVES,center))
+            .add(0,POST_HEIGHT,0):data.ai.orbPost(dragon,level,level.getGameTime());
+      if (post==null) return;
       VoidOrb orb = new VoidOrb(level, dragon, from, post);
       if (level.addFreshEntity(orb)) {
          data.orb = orb;
          setOrbOut(dragon, true);
-         level.sendParticles(ParticleTypes.END_ROD, from.x, from.y, from.z, 20, 0.3, 0.3, 0.3, 0.15);
+         DragonEffects.plasmaBurst(level,from,2.5,.55f);
          level.playSound(null, from.x, from.y, from.z, SoundEvents.BEACON_POWER_SELECT, SoundSource.HOSTILE, 4.0F, 1.4F);
          level.playSound(null, from.x, from.y, from.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE, 4.0F, 0.6F);
          DragonSkills.debug(level, "orb_launch", null);
@@ -83,7 +88,7 @@ final class DragonOrb {
    }
 
    static String selfTest(EnderDragon dragon, ServerLevel level, ServerData data, long now) {
-      tick(dragon, level, data, now);
+      if (BEDConfig.on(BEDConfig.DRAGON_ORB)) launch(dragon,level,data,true);
       VoidOrb orb = data.orb;
       if (orb == null) {
          return "orb not launched";

@@ -31,7 +31,7 @@ public final class BossMusicInstance extends AbstractTickableSoundInstance {
         looping = true;
         relative = true;
         attenuation = Attenuation.NONE;
-        volume = abyssal ? (resumeTicks > 0 ? .75f : .05f) : 1f;
+        volume = abyssal ? (resumeTicks > 0 ? .75f : .24f) : 1f;
     }
 
     public void fadeOut(boolean fade) { retiring = fade; }
@@ -70,7 +70,7 @@ public final class BossMusicInstance extends AbstractTickableSoundInstance {
             volume = Math.max(0, volume - .015f);
             if (volume == 0) stop();
         } else {
-            volume = Math.min(.75f, volume + .02f);
+            volume = Math.min(.75f, volume + .11f);
         }
     }
 }

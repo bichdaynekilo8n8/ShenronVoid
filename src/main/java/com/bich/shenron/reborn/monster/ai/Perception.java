@@ -65,17 +65,15 @@ final class Perception {
         tracker.memory.prune(now);
         contacts.values().removeIf(c -> now-c.memory.seen > 60 || level.getEntity(c.id) == null);
         for (Contact c : contacts.values()) c.visible = false;
-        if (now >= terrainAt) {
-            terrainAt = now + 16;
+        if (now>=terrainAt) {
+            terrainAt=now+16;
             crystals.clear();
-            level.getEntities(EntityTypeTest.forClass(EndCrystal.class), d.getBoundingBox().inflate(55),
-                    e -> e.isAlive() && arena.inside(e.position())
-                            && com.bich.shenron.reborn.world.EternityArena.get(level).isOwned(e), crystals, 16);
+            crystals.addAll(com.bich.shenron.reborn.world.EternityArena.get(level).loadedCrystals(level));
         }
         var players = level.players();
         int size = players.size();
         Vec3 front = front(d);
-        double observation = Math.clamp(arena.radius * .86, 208, 420);
+        double observation=DomainAwareness.OBSERVATION;
         for (int i = 0; i < Math.min(64, size); i++) {
             ServerPlayer p = players.get((cursor+i) % size);
             if (!DomainAwareness.valid(p, level) || !arena.inside(p.position())
@@ -111,7 +109,11 @@ final class Perception {
                 c.tower = ground.is(Blocks.OBSIDIAN) || ground.is(Blocks.CRYING_OBSIDIAN)
                         || ground.is(Blocks.PURPUR_BLOCK) || ground.is(Blocks.PURPUR_PILLAR);
                 c.portal = c.pos.subtract(arena.podium).horizontalDistanceSqr() < 11*11;
-                c.sky = DomainAwareness.exposed(level,at);
+                c.sky=DomainAwareness.exposed(level,at);
+                if (ground.is(net.minecraft.tags.BlockTags.BEDS)
+                        || level.getBlockState(at.offset((int)Math.signum(flat.x),0,(int)Math.signum(flat.z))).is(net.minecraft.tags.BlockTags.BEDS))
+                    c.memory.blast=Math.max(c.memory.blast,.64);
+
             }
             c.pressure = AntiCheese.pressure(c.memory, c.tower, c.portal, !c.sky);
             double speed = Math.sqrt(c.memory.vx*c.memory.vx + c.memory.vy*c.memory.vy + c.memory.vz*c.memory.vz);
@@ -132,8 +134,10 @@ final class Perception {
         if (size > 64) cursor = (cursor + 12) % size;
         for (Contact c : contacts.values()) {
             if (!c.visible) continue;
+            int checked=0;
             for (Contact other : contacts.values()) {
-                if (c == other || !other.visible) continue;
+                if (c==other || !other.visible) continue;
+                if (++checked>14) break;
                 if (c.pos.distanceToSqr(other.pos) < 81) c.cluster++;
                 else if (other.distance < 42 && c.pos.subtract(d.position()).dot(other.pos.subtract(d.position())) < 0)
                     c.flanked = true;

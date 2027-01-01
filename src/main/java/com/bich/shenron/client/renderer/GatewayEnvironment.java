@@ -27,30 +27,30 @@ final class GatewayEnvironment {
         }
     }
 
-    private static double ritual(int duration, double age) {
-        return .29 * progress(duration, Phase.AWAKENING, age)
-                + .27 * progress(duration, Phase.ABYSSAL, age)
-                + .27 * progress(duration, Phase.ETERNITY, age)
-                + .17 * progress(duration, Phase.TEAR, age);
+    private static double ritual(int duration,double age) {
+        double clock=canonicalAge(duration,age);
+        return .28*ease(clock,0,61)+.38*ease(clock,60,244)
+                +.27*ease(clock,240,481)+.07*ease(clock,519,680);
     }
 
     static double envelope(Scene scene, double age) {
         return switch (scene.stage()) {
-            case OPENING -> ritual(scene.duration(), age);
+            case OPENING -> ritual(scene.duration(),age);
             case OPEN, RETURN -> 1;
-            case CLOSING -> 1 - ease(age, 0, CLOSE);
-            case FAILED -> ritual(1500, scene.carrierId()) * (1 - ease(age, 0, FAILURE));
+            case CLOSING -> 1-ease(age,0,CLOSE);
+            case FAILED, CANCELLED -> ritual(com.bich.shenron.world.fracture.UnknownGateway.DURATION,scene.collapseAt())
+                    *(1-ease(age,0,FAILURE));
             default -> 0;
         };
     }
 
     static double falloff(double distance) {
-        return ease(distance, 6, 16) * (1 - ease(distance, 64, RADIUS));
+        return ease(distance,8,24)*(1-ease(distance,64,RADIUS));
     }
 
     private static Field field(Scene scene, Vec3 eye, long offset, float partial) {
         if (scene == null) return Field.NONE;
-        float height = scene.legacy() ? 2.65f : (float) GatewayGeometry.HEIGHT;
+        float height=scene.height();
         Vec3 relative = Vec3.atBottomCenterOf(scene.base()).subtract(eye);
         float intensity = (float) envelope(scene, scene.age(offset, partial));
         // A viewer beyond the server sync radius cannot contribute visible gateways.

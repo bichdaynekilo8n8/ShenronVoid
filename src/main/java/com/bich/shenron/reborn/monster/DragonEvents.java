@@ -88,7 +88,7 @@ public final class DragonEvents {
         var direct = source.getDirectEntity();
         var attacker = direct instanceof AreaEffectCloud cloud ? cloud.getOwner() : source.getEntity();
         if (!(attacker instanceof EnderDragon d) || !BetterEnderDragon.active(d)) return;
-        Action kind = direct instanceof PlasmaBolt ? Action.PLASMA : direct instanceof VoidOrb ? Action.ORB
+        Action kind = direct instanceof PlasmaBolt bolt ? bolt.castAction() : direct instanceof VoidOrb ? Action.ORB
                 : direct instanceof SkyBeam ? Action.RAIN : direct instanceof DragonFireball || direct instanceof AreaEffectCloud
                 ? Action.FIREBALL : null;
         var data = ServerData.of(d);

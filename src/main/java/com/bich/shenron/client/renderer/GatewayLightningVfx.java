@@ -17,7 +17,7 @@ final class GatewayLightningVfx {
 
     static void rim(Minecraft mc, Scene scene, Vec3 center, double spread, double alpha, double clock, double distance, boolean closing) {
         int detail = distance > 60 ? 1 : quality().arcs;
-        double height = scene.legacy() ? 2.65 : GatewayGeometry.HEIGHT;
+        double height = scene.height();
         for (int i = 0; i < detail; i++) {
             int cadence = closing ? 15 : switch (i) {
                 case 1 -> 170;
@@ -39,7 +39,7 @@ final class GatewayLightningVfx {
             if (i == 1 && distance < 28) {
                 // Ground arc: use the actual first hit along the slanted discharge.
                 var outward = Vec3.atLowerCornerOf(scene.facing().getCounterClockWise().getNormal()).scale(side);
-                end = start.add(outward.scale(1.4 + random * 2)).add(0, -height - 2, 0);
+                end = start.add(outward.scale((1.4 + random * 2)*scene.heightScale())).add(0, -height - 2, 0);
                 var hit = mc.level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, mc.player));
                 if (hit.getType() != HitResult.Type.BLOCK) continue;
                 end = hit.getLocation();
@@ -47,7 +47,7 @@ final class GatewayLightningVfx {
             } else if (i == 2) {
                 // Spatial arc escapes the plane in the direction of the active face.
                 var normal = Vec3.atLowerCornerOf(scene.facing().getNormal());
-                end = edge(scene, center, t + .18, side, spread).add(normal.scale(side * (.7 + random)));
+                end = edge(scene, center, t + .18, side, spread).add(normal.scale(side*(.7+random)*scene.heightScale()));
             } else end = edge(scene, center, t + .20, side, spread);
             bolt(mc, scene, 810 + i, start, end, .15 + .09 * random, alpha * (1 - tick / lifespan), clock,
                     BOLTS[Math.floorMod(cycle + i, BOLTS.length)], tick < 1 && i < 3);
@@ -58,17 +58,13 @@ final class GatewayLightningVfx {
         double y = GatewayGeometry.HEIGHT * t;
         double x = (GatewayGeometry.drift(y) + side * (GatewayGeometry.width(y) + .1)) * spread;
         var tangent = scene.facing().getCounterClockWise();
-        return base.add(x * tangent.getStepX() * (scene.legacy() ? .295 : 1),
-                y * (scene.legacy() ? 2.65 / 11 : 1), x * tangent.getStepZ() * (scene.legacy() ? .295 : 1));
+        return base.add(x*tangent.getStepX()*scene.heightScale(),
+                y*scene.heightScale(),x*tangent.getStepZ()*scene.heightScale());
     }
 
     static void bolt(Minecraft mc, Scene scene, int slot, Vec3 start, Vec3 end,
                      double width, double alpha, double time, long seed) {
         bolt(mc, scene, slot, start, end, width, alpha, time, BOLTS[Math.floorMod(seed, BOLTS.length)], true);
-    }
-
-    static void destruction(Minecraft mc, Scene scene, int slot, Vec3 start, Vec3 end, double alpha, double time) {
-        bolt(mc, scene, slot, start, end, .28, alpha, time, GATEWAY_RUIN_ARC, true);
     }
 
     private static void bolt(Minecraft mc, Scene scene, int slot, Vec3 start, Vec3 end,

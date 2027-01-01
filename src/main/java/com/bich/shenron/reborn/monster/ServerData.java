@@ -20,9 +20,17 @@ public final class ServerData {
    DragonSkills.@Nullable Skill dragonSkill;
    Controller ai = new Controller(readyAt);
    long takeoffUntil;
+   boolean ultimateUsed;
+   long exhaustedUntil;
 
    public static Controller intelligence(EnderDragon dragon) {
       return of(dragon).ai;
+   }
+
+   public static boolean holdsSupport(EnderDragon dragon, long now) {
+      var data = of(dragon);
+      return now < data.exhaustedUntil
+            || data.dragonSkill instanceof DragonTactics && data.dragonSkill.start >= 0;
    }
 
    final ChargeBite bite = new ChargeBite();
@@ -43,8 +51,10 @@ public final class ServerData {
          Codec.LONG.fieldOf("ground_until").forGetter(d -> d.groundUntil),
          Codec.LONG.fieldOf("crystal_next").forGetter(d -> d.crystalNextAt),
          Codec.DOUBLE.fieldOf("rain_credit").forGetter(d -> d.rainCredit),
-         Codec.BOOL.fieldOf("casting").forGetter(d -> d.dragonSkill != null)
-   ).apply(i, (cooldowns, orb, ground, crystal, rain, casting) -> {
+         Codec.BOOL.fieldOf("casting").forGetter(d -> d.dragonSkill != null),
+         Codec.BOOL.optionalFieldOf("eternity_ultimate",false).forGetter(d -> d.ultimateUsed),
+         Codec.LONG.optionalFieldOf("eternity_exhausted",0L).forGetter(d -> d.exhaustedUntil)
+   ).apply(i, (cooldowns, orb, ground, crystal, rain, casting, ultimate, exhaustion) -> {
       ServerData state = new ServerData();
       state.readyAt.putAll(cooldowns);
       state.orbLaunchAt = orb;
@@ -52,6 +62,8 @@ public final class ServerData {
       state.crystalNextAt = crystal;
       state.rainCredit = rain;
       state.interrupted = casting;
+      state.ultimateUsed=ultimate;
+      state.exhaustedUntil=exhaustion;
       return state;
    }));
 
@@ -68,6 +80,7 @@ public final class ServerData {
          data.groundUntil = -1;
          MonsterStates.play(dragon, "", now);
          dragon.setData(BEDAttachments.LASER, Laser.NONE);
+         dragon.setData(BEDAttachments.CAST,DragonCast.NONE);
          data.cooldown("dragon_skill", now, BEDConfig.num(BEDConfig.DRAGON_SKILL_COOLDOWN));
          data.interrupted = false;
       }

@@ -35,6 +35,7 @@ public final class GatewayAudioController {
     private static Vec3 leakSource;
     private static long previousRealmTick = -1;
     private static int previousTier;
+    private static long recalled=-1;
 
     private GatewayAudioController() {}
 
@@ -44,9 +45,7 @@ public final class GatewayAudioController {
         final BlockPos base;
         int age, previous = -1;
         boolean seen, paused, freshStart;
-        long thunderDue = -1, lastSky = Long.MIN_VALUE;
-        Vec3 thunderSource;
-        final long[] discharges = new long[9];
+        final long[] discharges = new long[3];
 
         Track(Scene s) {
             seed = s.seed();
@@ -94,6 +93,7 @@ public final class GatewayAudioController {
         realmMix = leak = 0;
         leakSource = null;
         crossing = false;
+        recalled=-1;
     }
 
     static void tick(Minecraft mc, Received received) {
@@ -114,12 +114,12 @@ public final class GatewayAudioController {
                 if ((next == null || !next.base().equals(b.base)) && (existing == null || !existing.base().equals(b.base)))
                     cancel(portalId(b.base));
                 tracks.remove(i);
-            } else if (!b.paused && b.thunderDue >= 0 && now >= b.thunderDue) {
-                double distance = mc.player.getEyePosition().distanceTo(b.thunderSource);
-                one(b.owner,distance < 43 ? "gateway.thunder_near" : "gateway.thunder_far",
-                        b.thunderSource,.68,1-.14*ease(distance,21,137),160,THUNDER,INTERACTION,36);
-                b.thunderDue = -1;
             }
+        }
+        if (received!=null && received.packet().recallAt()>=0 && recalled!=received.packet().recallAt()) {
+            recalled=received.packet().recallAt();
+            if (now-recalled<=7) one(WORLD,"relic.core_pulse",RelicHand.destination(mc.player,null,1),
+                    .39,.83,12,RELIC,INTERACTION,4);
         }
         int tier = received == null ? 0 : received.packet().resonance();
         if (tier == 5 && previousTier != 5)
@@ -141,7 +141,7 @@ public final class GatewayAudioController {
     }
 
     private static void update(Minecraft mc, Received packet, Scene s, long now) {
-        if (s == null || s.stage() == Stage.PREVIEW || s.stage() == Stage.CLOSE_PREVIEW) return;
+        if (s == null || s.stage() == Stage.PREVIEW) return;
         var b = find(s);
         if (b == null) {
             b = new Track(s);
@@ -155,14 +155,13 @@ public final class GatewayAudioController {
             if (!b.paused) cancel(b.owner);
             b.paused = true;
             b.previous = Math.max(b.age,b.previous);
-            b.thunderDue = -1;
             return;
         }
         b.paused = false;
         Vec3 center = Vec3.atBottomCenterOf(s.base());
-        if (s.stage() == Stage.OPENING) GatewayRitualAudio.opening(mc,s,b,center);
-        if (s.stage() == Stage.CLOSING) GatewayRitualAudio.closing(mc,s,b,center);
-        if (s.stage() == Stage.FAILED) GatewayRitualAudio.failure(s,b,center);
+        if (s.stage() == Stage.OPENING) GatewayRitualAudio.opening(mc,s,b);
+        if (s.stage() == Stage.CLOSING) GatewayRitualAudio.closing(s,b);
+        if (s.stage()==Stage.FAILED || s.stage()==Stage.CANCELLED) GatewayRitualAudio.failure(s,b,center);
         else portal(mc,s,b,center,now);
         b.previous = Math.max(b.age,b.previous);
         b.freshStart = false;
@@ -174,7 +173,7 @@ public final class GatewayAudioController {
         if (aperture <= .008 || distance > 53) return;
         long id = portalId(s);
         double proximity = 1-ease(distance,5,25);
-        Vec3 mouth = center.add(0,s.legacy() ? 1.3 : 2.3,0);
+        Vec3 mouth = center.add(0,s.height()*.45,0);
         loop(id,"gateway.ambient_loop",mouth,aperture*(.37+.28*proximity),.85+.16*proximity,54,PORTAL,MOVING);
         if (mc.level.dimension()==Level.OVERWORLD) {
             double other = CinematicMix.leak(distance)*aperture;
@@ -226,57 +225,19 @@ public final class GatewayAudioController {
         previousRealmTick = now;
     }
 
-    static void thunder(Minecraft mc, Track b, Vec3 point, int elapsed) {
-        int delay = CinematicMix.propagation(mc.player.getEyePosition().distanceTo(point));
-        b.thunderDue = mc.level.getGameTime()+Math.max(0,delay-elapsed);
-        b.thunderSource = point;
-    }
-
     private static long portalId(Scene s) { return portalId(s.base()); }
 
     private static long portalId(BlockPos base) { return base.asLong() ^ 0x706f7274616cL; }
 
-    static void discharge(Minecraft mc, Scene s, int slot, Vec3 start, Vec3 end, double time) {
-        Track b = find(s);
-        if (b==null || b.paused || mc.player==null) return;
-        long now = mc.level.getGameTime();
-        if (s.stage()==Stage.OPENING && time>=prime(s.duration()) && time<strike(s.duration())) return;
-        int key = switch (slot) {
-            case 810,811,812 -> slot-810;
-            case 720 -> 3;
-            case 110 -> 4;
-            case 59 -> 5;
-            case 98 -> 6;
-            case 60,61,62 -> 7;
-            case 190,191,192 -> 8;
-            default -> -1;
-        };
-        if (key<0 || now<b.discharges[key]) return;
-        b.discharges[key] = now+(key<3 ? 9 : key==8 ? 10 : 32);
-        if (slot==720) {
-            int passed = (int)now-s.carrierId();
-            if (passed<0 || b.lastSky==s.carrierId()) return;
-            b.lastSky = s.carrierId();
-            if (passed <= 1) one(b.owner,"gateway.lightning_heavy",end,.79,.98,122,THUNDER,IMPACT,70);
-            // A late packet may miss the crack while its distant thunder is still in flight.
-            if (passed <= CinematicMix.propagation(mc.player.getEyePosition().distanceTo(end)))
-                thunder(mc,b,end,passed);
-        } else if (slot==110) {
-            if (time-strike(s.duration())<1)
-                one(b.owner,"gateway.divine_strike",start,.73,1,184,THUNDER,IMPACT,38);
-        } else if (slot==811 && start.y-end.y>1) {
-            one(portalId(s),"gateway.ground_arc",start,.51,.96,40,PORTAL,INTERACTION,75);
-            contact(mc,b.owner,end,.42);
-            one(b.owner,"gateway.spark",end,.26,1.03,25,PORTAL,DETAIL,56);
-        } else if (slot==812) {
-            one(portalId(s),"gateway.dimensional_lightning",end,.48,.94,47,PORTAL,INTERACTION,190);
-        } else if (slot==810 || slot==811) {
-            one(portalId(s),"gateway.rim_arc",end,.36,1,32,PORTAL,DETAIL,s.stage()==Stage.CLOSING ? 10 : 19);
-        } else {
-            String id = slot==59 ? "relic.destruction.arc" : slot==98 || key==8 ?
-                    "gateway.lightning_small" : "gateway.lightning_medium";
-            one(b.owner,id,start.lerp(end,.41),.29,.96,109,RITUAL,DETAIL,31);
-        }
+    static void discharge(Minecraft mc,Scene s,int slot,Vec3 start,Vec3 end,double time) {
+        var track=find(s);
+        int lane=slot-810;
+        if (track==null || track.paused || mc.player==null || lane<0 || lane>=3) return;
+        long now=mc.level.getGameTime();
+        if (now<track.discharges[lane]) return;
+        track.discharges[lane]=now+14;
+        if (lane==1 && start.y-end.y>1) contact(mc,track.owner,end,.36);
+        one(portalId(s),lane==2?"gateway.dimensional_lightning":"gateway.rim_arc",end,.27,.94,36,PORTAL,DETAIL,22);
     }
 
     static void contact(Minecraft mc,long owner, Vec3 point, double gain) {

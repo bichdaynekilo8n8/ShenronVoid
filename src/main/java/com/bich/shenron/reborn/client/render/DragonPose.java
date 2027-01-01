@@ -130,8 +130,11 @@ final class DragonPose {
             else pose[i]=mix(pose[i],v,alpha);
         }
     }
-    private static boolean ranged(Clip c) { return c==LASER || c==PLASMA || c==FIREBALL; }
-    private static boolean locksHead(Clip c) { return c==SWEEP || c==BITE || c==ROAR; }
+    private static boolean ranged(Clip c) {
+        return c==LASER || c==PLASMA || c==FIREBALL || c==VOID_STRAFING_RUN || c==ABYSSAL_SWEEP
+                || c==PREDATORS_FEINT || c==FALL_OF_ETERNITY;
+    }
+    private static boolean locksHead(Clip c) { return c==SWEEP || c==BITE || c==ROAR || c==ECLIPSE_DIVE; }
 
     private void spread(double alpha) {
         for(Curve c:tracks[GLIDE.ordinal()]) {

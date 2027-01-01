@@ -7,6 +7,7 @@ public final class Config {
     private final ModConfigSpec.DoubleValue difficulty, aggression, adaptation, horizon, cooldown, speed;
     private final ModConfigSpec.BooleanValue debug;
     private final ModConfigSpec.IntValue stall;
+    private final java.util.EnumMap<Action,ModConfigSpec.BooleanValue> moves=new java.util.EnumMap<>(Action.class);
 
     public Config(ModConfigSpec.Builder b) {
         b.push("ender_dragon.intelligence");
@@ -18,17 +19,28 @@ public final class Config {
         speed = b.defineInRange("flight_speed", 1.25, .65, 1.8);
         stall = b.defineInRange("stall_interval_ticks", 5, 4, 10);
         debug = b.define("debug", false);
-        b.pop(2);
+        b.push("maneuvers");
+        for (Action a:Action.values()) if (a.maneuver()) moves.put(a,b.define(a.key,true));
+        b.pop(3);
     }
 
     double learning(int phase) {
         return BEDConfig.num(adaptation)*BEDConfig.num(difficulty)*(phase == 1 ? .32 : phase == 2 ? .72 : 1);
     }
     double prediction(int phase) {
-        return Math.min(18, BEDConfig.num(horizon)*BEDConfig.num(difficulty)*(.46 + phase*.18));
+        return Math.min(phase==1?9:phase==2?13:18,
+                BEDConfig.num(horizon)*BEDConfig.num(difficulty)*(phase==1?.62:phase==2?.90:1.23));
     }
     double pace() { return BEDConfig.num(aggression); }
     double recovery() { return BEDConfig.num(cooldown)/Math.sqrt(pace()); }
+    public boolean enabled(Action a) { return !a.maneuver() || BEDConfig.on(moves.get(a)); }
+
+    public static double patrolSpeed(int phase) { return phase==1?1.15:phase==2?1.40:1.65; }
+    public static double diveSpeed(int phase) { return phase==1?1.85:phase==2?2.25:2.65; }
+    public static double cooldownScale(int phase) { return phase==1?1:phase==2?.82:.68; }
+
+    public double flightSpeed(int phase) { return patrolSpeed(phase)*speed()/1.25; }
+    public double attackSpeed(int phase) { return diveSpeed(phase)*speed()/1.25; }
     public double speed() { return BEDConfig.num(speed); }
     int stall() { return BEDConfig.num(stall); }
     boolean debug() { return BEDConfig.on(debug); }

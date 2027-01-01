@@ -86,7 +86,7 @@ public record FlightPose(float yaw, float pitch, float look, float bank, float t
                 Mth.lerp(t,left,other.left),Mth.lerp(t,right,other.right));
     }
 
-    Vec3 wing(int side,double reach) {
+    public Vec3 wing(int side,double reach) {
         double roll=Math.toRadians(bank), h=Math.toRadians(yaw), incline=Math.toRadians(pitch);
         double fold=side<0?left:right;
         double arm=(.75+(reach-.75)*(1-.47*fold))*side;
@@ -98,7 +98,7 @@ public record FlightPose(float yaw, float pitch, float look, float bank, float t
                 Math.sin(h)*width+Math.cos(h)*back);
     }
 
-    Vec3 offset(int index) {
+    public Vec3 offset(int index) {
         float a = yaw * Mth.DEG_TO_RAD, p = pitch * Mth.DEG_TO_RAD;
         float sin = Mth.sin(a), cos = Mth.cos(a);
         if (index <= 1) {

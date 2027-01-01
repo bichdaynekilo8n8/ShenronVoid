@@ -8,7 +8,6 @@ import java.util.Arrays;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import com.bich.shenron.world.fracture.GuardianImpact;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -40,7 +39,9 @@ public final class DragonSkills {
    public static final String PLASMA_BARRAGE = "plasma_barrage";
    public static final String CRYSTAL_LASER = "crystal_laser";
    private static final Action[] SHOWCASE_ORDER = {Action.GALE, Action.RAPT, Action.PLASMA, Action.LASER,
-         Action.FRACAS, Action.BUFFET, Action.SWEEP};
+         Action.FRACAS, Action.BUFFET, Action.SWEEP, Action.VOID_STRAFING_RUN, Action.ECLIPSE_DIVE,
+         Action.CRYSTAL_RESONANCE, Action.VOID_CYCLONE, Action.ABYSSAL_SWEEP, Action.PREDATORS_FEINT,
+         Action.ETERNITY_CROSS, Action.FALL_OF_ETERNITY};
 
    private DragonSkills() {}
 
@@ -83,7 +84,7 @@ public final class DragonSkills {
 
          boolean ground = data.groundUntil >= 0 && phases.getCurrentPhase().isSitting();
          if (!ground) data.groundUntil = -1;
-         if (ground && (now >= data.groundUntil || ai.takeoff() || !ai.flight.supported(dragon))
+         if (ground && (now >= data.groundUntil || now >= data.exhaustedUntil && ai.takeoff() || !ai.flight.supported(dragon))
                && ai.flight.beginTakeoff(dragon)) {
             data.groundUntil = -1;
             data.takeoffUntil = now + 20;
@@ -96,6 +97,14 @@ public final class DragonSkills {
             return;
          }
          if (!ground && current != EnderDragonPhase.HOLDING_PATTERN) phases.setPhase(EnderDragonPhase.HOLDING_PATTERN);
+         if (now<data.exhaustedUntil) {
+            var marker=dragon.getExistingDataOrNull(BEDAttachments.STATE);
+            if (marker==null || !marker.action().equals("eternity_exhausted"))
+               MonsterStates.play(dragon,"eternity_exhausted",data.exhaustedUntil-160);
+            if (ground) FlightController.stop(dragon);
+            else ai.maneuver(dragon,level,now,false);
+            return;
+         }
          if (ai.due(now)) {
             ServerPlayer p = ai.select(dragon, level, now, ground);
             if (p != null && data.ready("dragon_skill", now) && ai.within(dragon, p)) {
@@ -130,11 +139,24 @@ public final class DragonSkills {
          case GALE -> new WingGale(p);
          case LASER -> new CrystalLaser(p);
          case PLASMA -> new PlasmaBarrage(p);
+         case VOID_STRAFING_RUN, ECLIPSE_DIVE, CRYSTAL_RESONANCE, VOID_CYCLONE, ABYSSAL_SWEEP,
+              PREDATORS_FEINT, ETERNITY_CROSS, FALL_OF_ETERNITY -> new DragonTactics(a,p);
          default -> throw new IllegalArgumentException(a.key);
       };
    }
 
    private static boolean enabled(Action a, EnderDragon dragon) {
+      int phase=DragonPhase3.phase(dragon);
+      if (phase<a.minPhase || !BEDConfig.INTELLIGENCE.enabled(a)) return false;
+      if (a.maneuver()) {
+         var data=ServerData.of(dragon);
+         boolean committed=data.dragonSkill!=null && data.dragonSkill.kind==a && data.dragonSkill.start>=0;
+         if (a==Action.FALL_OF_ETERNITY)
+            return committed || dragon.getHealth()<=dragon.getMaxHealth()*.20 && !data.ultimateUsed;
+         if (!committed && (a==Action.CRYSTAL_RESONANCE || a==Action.ETERNITY_CROSS) && dragon.level() instanceof ServerLevel level
+               && com.bich.shenron.reborn.world.EternityArena.get(level).alive() < (a==Action.ETERNITY_CROSS ? 4 : 2)) return false;
+         return true;
+      }
       return switch (a) {
          case FIREBALL -> true;
          case BITE -> BEDConfig.on(BEDConfig.DRAGON_CHARGE_BITE);
@@ -174,6 +196,7 @@ public final class DragonSkills {
       FlightController.stop(dragon);
       if (data.orb != null) data.orb.cancelCharge();
       if (dragon.hasData(BEDAttachments.LASER)) dragon.setData(BEDAttachments.LASER, Laser.NONE);
+      if (dragon.hasData(BEDAttachments.CAST)) dragon.setData(BEDAttachments.CAST,DragonCast.NONE);
    }
 
    public static void cleanup(EnderDragon dragon) {
@@ -266,12 +289,12 @@ public final class DragonSkills {
       level.playSound(null, head.x, head.y, head.z, SoundEvents.ENDER_DRAGON_HURT, SoundSource.HOSTILE, 2.0F, 0.6F);
    }
 
-   private static Controller ai(EnderDragon d) { return ServerData.of(d).ai; }
+   static Controller ai(EnderDragon d) { return ServerData.of(d).ai; }
 
    private static float yawOf(Vec3 dir) { return (float)Math.toDegrees(Mth.atan2(dir.x, -dir.z)); }
 
    private static void setYaw(EnderDragon dragon, float yaw) {
-      if (!ai(dragon).flight.rotate(dragon, yaw, 22))
+      if (!ai(dragon).flight.rotate(dragon,yaw,6))
          ServerData.of(dragon).dragonSkill.fail("rotation blocked");
    }
 
@@ -283,7 +306,8 @@ public final class DragonSkills {
    private static void moveDragon(EnderDragon dragon, Vec3 point, Vec3 facing) {
       var skill = ServerData.of(dragon).dragonSkill;
       boolean dive = skill.kind == Action.FRACAS;
-      if (!ai(dragon).flight.scripted(dragon, point, facing, dive ? 4.0 : 2.55, dive ? 1.4 : .48, 10))
+      if (!ai(dragon).flight.scripted(dragon,point,facing,
+            BEDConfig.INTELLIGENCE.attackSpeed(DragonPhase3.phase(dragon)),dive?.27:.36,8))
          skill.fail("obstructed trajectory");
    }
 
@@ -341,10 +365,17 @@ public final class DragonSkills {
       return hurt(d,l,target,damage,push,true);
    }
 
-   private static boolean hurt(EnderDragon d, ServerLevel level, ServerPlayer target, float damage, Vec3 push, boolean resistible) {
+   private static boolean hurt(EnderDragon d,ServerLevel level,ServerPlayer target,float damage,Vec3 push,boolean resistible) {
+      return hurt(d,level,target,damage,push,resistible,null);
+   }
+
+   static boolean hurt(EnderDragon d,ServerLevel level,ServerPlayer target,float damage,Vec3 push,boolean resistible,Vec3 source) {
       Skill skill = ServerData.of(d).dragonSkill;
       Action kind = skill == null ? Action.BITE : skill.kind;
-      Vec3 from = kind == Action.BITE ? d.head.position() : d.position().add(0, 1.3, 0);
+      Vec3 from=source!=null?source:kind==Action.BITE || kind==Action.RAPT?d.head.position()
+            : kind==Action.SWEEP?d.getSubEntities()[5].getBoundingBox().getCenter()
+            : kind==Action.BUFFET || kind==Action.GALE?d.getSubEntities()[target.distanceToSqr(d.getSubEntities()[6])<
+                  target.distanceToSqr(d.getSubEntities()[7])?6:7].getBoundingBox().getCenter():d.position().add(0,1.3,0);
       if ((skill != null && skill.failed) || !DomainAwareness.allows(d, target)
             || !DomainAwareness.visible(d, from, target.getEyePosition())
             || !ai(d).claim(target, kind, level.getGameTime())) return false;
@@ -354,8 +385,8 @@ public final class DragonSkills {
          var cue = switch (kind) {
             case BITE, RAPT -> GuardianImpact.Cue.DRAGON_FANG;
             case SWEEP -> GuardianImpact.Cue.DRAGON_TAIL;
-            case BUFFET, GALE -> GuardianImpact.Cue.DRAGON_WING;
-            case FRACAS -> GuardianImpact.Cue.DRAGON_LANDING;
+            case BUFFET, GALE, VOID_CYCLONE -> GuardianImpact.Cue.DRAGON_WING;
+            case FRACAS, ECLIPSE_DIVE, FALL_OF_ETERNITY -> GuardianImpact.Cue.DRAGON_LANDING;
             default -> null;
          };
          if (cue != null) {
@@ -411,7 +442,8 @@ public final class DragonSkills {
             }
             return Result.COMPLETED;
          }
-         if (!Holds.isHeldBy(target,d) && !ai(d).canSee(d,target)) {
+         if ((start<0 || !(locked() || kind==Action.BITE || kind==Action.LASER))
+               && !Holds.isHeldBy(target,d) && !ai(d).canSee(d,target)) {
             reason = "line of sight lost";
             return Result.CANCELLED;
          }
@@ -424,10 +456,12 @@ public final class DragonSkills {
             Result ready = prepare(d,level,now);
             if (ready != Result.COMPLETED) return ready;
             start = now;
-            FlightController.stop(d);
+            if (d.getPhaseManager().getCurrentPhase().isSitting()) FlightController.stop(d);
             ai(d).cast(kind,target,now);
+            if (kind==Action.FALL_OF_ETERNITY) ServerData.of(d).ultimateUsed=true;
+            onCommit(d,level,now);
             if (kind != Action.FIREBALL || firesOnAnimation()) MonsterStates.play(d,kind.key,now);
-            if (!showcase()) ServerData.of(d).cooldown(kind.key,now,cooldown());
+            if (!showcase()) ServerData.of(d).cooldown(kind.key,now,cooldown()*Config.cooldownScale(DragonPhase3.phase(d)));
             debug(level,"cast",kind.key);
          }
          int age = (int)(now-start);
@@ -457,6 +491,8 @@ public final class DragonSkills {
             default -> throw new IllegalStateException(kind.key);
          };
       }
+      boolean locked() { return false; }
+      void onCommit(EnderDragon d,ServerLevel level,long now) { }
       abstract void step(EnderDragon d, ServerLevel level, int age);
       EnderDragonPhase<?> nextPhase() { return phase; }
       void release(EnderDragon d) {}
@@ -480,7 +516,7 @@ public final class DragonSkills {
          if (stage == null || now >= reconsider && observed.distanceToSqr(target.position()) > 16) {
             observed = target.position();
             stage = ai(d).flight.stage(d,startPoint(d),observed,kind);
-            reconsider = now+8;
+            reconsider=now+18;
             if (stage == null) {
                reason = "no safe approach";
                return Result.FAILED;
@@ -516,7 +552,14 @@ public final class DragonSkills {
       Fireball(ServerPlayer target, EnderDragonPhase<?> phase) { super(Action.FIREBALL,1,target,phase); }
 
       @Override void step(EnderDragon d, ServerLevel level, int age) {
-         if (age <= 11) turnTo(d, target.position().subtract(d.position()),6);
+         if (age<=11) {
+            Vec3 heading=new Frame(d).front;
+            if (!ai(d).flight.castStep(d,d.position().add(heading.scale(4)),ai(d).predict(d,target,5),
+                  BEDConfig.INTELLIGENCE.flightSpeed(DragonPhase3.phase(d))*.83)) {
+               fail("fireball pass obstructed");
+               return;
+            }
+         }
          if (failed || age != (firesOnAnimation() ? 11 : 0)) return;
          Vec3 from = socket(d,age,DragonSockets.Socket.MOUTH);
          Vec3 aim = ai(d).predict(d,target,from.distanceTo(target.position())/1.25).add(0,target.getBbHeight()*.5,0);
@@ -544,7 +587,7 @@ public final class DragonSkills {
          end = ai(d).intercept(d,target);
          heading = end.subtract(from);
          if (heading.lengthSqr() > 34*34 || heading.multiply(1,0,1).normalize().dot(new Frame(d).front) < .58
-               || !ai(d).flight.corridor(d,end)) {
+               || !ai(d).flight.path(d,heading,end,end.add(heading.multiply(1,0,1).normalize().scale(4)).add(0,2.2,0))) {
             reason = "unsafe intercept";
             return Result.FAILED;
          }
@@ -560,7 +603,8 @@ public final class DragonSkills {
             int exit=age-ChargeBite.IMPACT;
             at=end.add(heading.multiply(1,0,1).normalize().scale(.45*exit)).add(0,.045*exit*exit,0);
          }
-         if (!ai(d).flight.scripted(d, at, heading, 2.7,.48,8)) fail("bite blocked");
+         if (!ai(d).flight.scripted(d,at,heading,BEDConfig.INTELLIGENCE.attackSpeed(DragonPhase3.phase(d)),.30,8))
+            fail("bite blocked");
       }
    }
 
@@ -599,7 +643,7 @@ public final class DragonSkills {
          }
 
          Vec3 crystal = socket(dragon,age,DragonSockets.Socket.CRYSTAL);
-         if (dragon.distanceToSqr(target)>52*52 || !DomainAwareness.visible(dragon,crystal,target.getEyePosition())) {
+         if (dragon.distanceToSqr(target)>65*65) {
             fail("lost laser lane");
             return;
          }
@@ -613,8 +657,9 @@ public final class DragonSkills {
                level.playSound(null, crystal.x, crystal.y, crystal.z, SoundEvents.BEACON_POWER_SELECT, SoundSource.HOSTILE, 5.0F, 0.6F);
                level.playSound(null, crystal.x, crystal.y, crystal.z, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.HOSTILE, 3.0F, 1.4F);
             } else {
-               Vec3 d = aim.subtract(this.end);
-               this.end = this.end.add(d.length() > SPEED ? d.normalize().scale(SPEED) : d);
+               Vec3 lead=aim.subtract(this.end);
+               if (age<CHARGE+12 && DomainAwareness.visible(dragon,crystal,aim))
+                  this.end=this.end.add(lead.length()>SPEED?lead.normalize().scale(SPEED):lead);
             }
 
             if (!DomainAwareness.loaded(level,crystal,end)) { fail("unloaded beam"); return; }
@@ -624,8 +669,8 @@ public final class DragonSkills {
             if ((age - CHARGE) % HIT_EVERY == 0) {
                float damage = (float)BEDConfig.num(BEDConfig.DRAGON_LASER_DAMAGE);
 
-               for (ServerPlayer player : DragonSkills.targets(level, tip, 3.2)) {
-                  if (player.getBoundingBox().inflate(RADIUS).contains(tip)
+               for (ServerPlayer player : level.players()) {
+                  if (DomainAwareness.allows(dragon,player) && DragonTactics.intersects(player,crystal,tip,RADIUS)
                         && DomainAwareness.visible(dragon,crystal,player.getEyePosition())
                         && ai(dragon).claim(player,kind,level.getGameTime())) {
                      com.bich.shenron.world.fracture.DomainCombat.crystalLaser(dragon, player, damage);
@@ -801,9 +846,13 @@ public final class DragonSkills {
 
       @Override
       void step(EnderDragon dragon, ServerLevel level, int age) {
-         FlightController.stop(dragon);
-         if (this.target.isAlive()) {
-            DragonSkills.turnTo(dragon, new Vec3(this.target.getX() - dragon.getX(), 0.0, this.target.getZ() - dragon.getZ()), 6.0F);
+         Vec3 aim=ai(dragon).predict(dragon,target,6);
+         Vec3 radial=awayFromTarget(dragon).multiply(1,0,1).normalize();
+         Vec3 side=radial.yRot((float)(Math.PI*.5));
+         Vec3 goal=aim.add(radial.scale(24)).add(side.scale(6+age*.15)).add(0,12,0);
+         if (!ai(dragon).flight.scripted(dragon,goal,aim.subtract(dragon.position()),.82,.14,5)) {
+            fail("barrage strafe blocked");
+            return;
          }
 
          if (failed) return;
@@ -822,18 +871,6 @@ public final class DragonSkills {
       }
 
       private static void charge(EnderDragon dragon, ServerLevel level, Vec3 mouth, int age) {
-         if (age % 3 == 0) {
-            Vec3 ground = DragonSkills.ground(level, dragon.position().add(0.0, -1.0, 0.0));
-            double radius = 3.0 + age * 0.15;
-
-            for (int i = 0; i < 28; i++) {
-               double a = (Math.PI * 2) * i / 28.0;
-               level.sendParticles(
-                  ParticleTypes.WITCH, ground.x + Math.cos(a) * radius, ground.y + 0.15, ground.z + Math.sin(a) * radius, 1, 0.0, 0.0, 0.0, 0.0
-               );
-            }
-         }
-
          if (age == 0) {
             level.playSound(null, mouth.x, mouth.y, mouth.z, SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 5.0F, 0.5F);
             level.playSound(null, mouth.x, mouth.y, mouth.z, SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 4.0F, 0.6F);
@@ -963,7 +1000,7 @@ public final class DragonSkills {
             Holds.hold(this.target, dragon, 35);
             this.holding = true;
             level.playSound(null, this.target.getX(), this.target.getY(), this.target.getZ(), SoundEvents.ENDER_DRAGON_HURT, SoundSource.HOSTILE, 3.0F, 0.5F);
-            level.sendParticles(ParticleTypes.CLOUD, this.target.getX(), this.target.getY(), this.target.getZ(), 20, 1.0, 0.3, 1.0, 0.05);
+            DragonEffects.shockwave(level,this.target.position(),2.1,.42f);
          }
       }
 
@@ -1026,7 +1063,7 @@ public final class DragonSkills {
                DragonSkills.Frame frame = new DragonSkills.Frame(dragon);
                Vec3 d = frame.flat(target);
                boolean behind = d.dot(frame.front) < -0.5 * d.length();
-               this.spin = behind ? 0.0F : (d.dot(frame.left) >= 0.0 ? 180.0F : -180.0F);
+               this.spin=behind?0:(d.dot(frame.left)>=0?40:-40);
             }
          }
 
@@ -1044,7 +1081,14 @@ public final class DragonSkills {
                if (!(d.length() > 13.0) && !(d.dot(frame.front) > 0.5)) {
                   Vec3 side = frame.left.scale(d.dot(frame.left) >= 0.0 ? 1.0 : -1.0);
                   Vec3 dir = side.add(d.length() < 0.001 ? Vec3.ZERO : d.normalize().scale(0.4)).normalize();
-                  DragonSkills.hurt(dragon, level, player, damage, new Vec3(dir.x * push, 0.4, dir.z * push));
+                  var pose=ai(dragon).flight.pose(dragon);
+                  var tip=dragon.position().add(pose.offset(5));
+                  var base=dragon.position().add(pose.offset(3));
+                  var swept=base.add(tip.subtract(base).yRot((float)Math.toRadians(d.dot(frame.left)>0?30:-30)));
+                  if (DragonTactics.intersects(player,base,tip,1.5)
+                        || DragonTactics.intersects(player,tip,swept,1.65) || DragonTactics.intersects(player,base,swept,1.2))
+                     DragonSkills.hurt(dragon,level,player,damage,new Vec3(dir.x*push,.4,dir.z*push),true,tip);
+
                }
             }
 
@@ -1080,7 +1124,7 @@ public final class DragonSkills {
             ServerPlayer target = this.target;
             if (target != null) {
                Vec3 d = new Vec3(target.getX() - dragon.getX(), 0.0, target.getZ() - dragon.getZ());
-               this.toYaw = this.fromYaw + Mth.wrapDegrees(DragonSkills.yawOf(new Vec3(-d.z, 0.0, d.x)) - this.fromYaw);
+               this.toYaw=this.fromYaw+Mth.clamp(Mth.wrapDegrees(yawOf(new Vec3(-d.z,0,d.x))-this.fromYaw),-33,33);
             }
          }
 
@@ -1093,12 +1137,15 @@ public final class DragonSkills {
             float damage = (float)BEDConfig.num(BEDConfig.DRAGON_WING_BUFFET_DAMAGE);
             double push = BEDConfig.num(BEDConfig.DRAGON_WING_BUFFET_KNOCKBACK);
 
-            for (ServerPlayer player : DragonSkills.targets(level, frame.origin, 9.0)) {
-               Vec3 d = frame.flat(player);
-               if (!(d.length() > 9.0) && (!(d.length() > 0.001) || !(d.normalize().dot(frame.frontLeft) < -0.3))) {
-                  Vec3 away = d.length() < 0.001 ? frame.frontLeft : d.normalize();
-                  DragonSkills.hurt(dragon, level, player, damage, new Vec3(away.x * push, 0.5, away.z * push));
-               }
+            var pose=ai(dragon).flight.pose(dragon);
+            int side=frame.flat(target).dot(frame.left)>=0?1:-1;
+            Vec3 wing=dragon.position().add(pose.wing(side,8));
+            Vec3 shoulder=dragon.position().add(pose.wing(side,3));
+            for (ServerPlayer player:DragonSkills.targets(level,frame.origin,13)) {
+                if (DragonTactics.intersects(player,shoulder,wing,2) && frame.flat(player).dot(frame.left)*side>=-.4) {
+                    var away=player.position().subtract(shoulder).multiply(1,0,1).normalize();
+                    DragonSkills.hurt(dragon,level,player,damage,new Vec3(away.x*push,.45,away.z*push),true,shoulder);
+                }
             }
 
             Vec3 gust = frame.origin.add(frame.frontLeft.scale(4.0));
@@ -1151,31 +1198,7 @@ public final class DragonSkills {
                gust(dragon, level);
             }
 
-            if (age >= push - 3 && age <= push + 8) {
-               wind(dragon, level, age - push);
-            }
-         }
-      }
 
-      private static void wind(EnderDragon dragon, ServerLevel level, int t) {
-         DragonSkills.Frame frame = new DragonSkills.Frame(dragon);
-         Vec3 origin = dragon.position().add(0.0, 2.0, 0.0);
-         int streaks = t < 0 ? 6 : (t <= 3 ? 26 : 12);
-
-         for (int i = 0; i < streaks; i++) {
-            double yaw = (dragon.getRandom().nextDouble() - 0.5) * Math.toRadians(70.0);
-            double pitch = (dragon.getRandom().nextDouble() - 0.6) * Math.toRadians(30.0);
-            Vec3 dir = frame.front.yRot((float)yaw).add(0.0, Math.sin(pitch), 0.0).normalize();
-            double start = 1.5 + dragon.getRandom().nextDouble() * 6.0;
-            Vec3 p = origin.add(dir.scale(start));
-            level.sendParticles(ParticleTypes.CLOUD, p.x, p.y, p.z, 0, dir.x, dir.y, dir.z, 1.1 + dragon.getRandom().nextDouble() * 0.6);
-            if (i % 3 == 0) {
-               level.sendParticles(ParticleTypes.WHITE_SMOKE, p.x, p.y, p.z, 0, dir.x, dir.y, dir.z, 0.9);
-            }
-
-            if (t >= 0 && i % 4 == 0) {
-               level.sendParticles(ParticleTypes.SMALL_GUST, p.x, p.y, p.z, 1, 0.3, 0.3, 0.3, 0.0);
-            }
          }
       }
 
@@ -1199,17 +1222,7 @@ public final class DragonSkills {
             }
          }
 
-         for (int i = 1; i <= 10; i++) {
-            Vec3 p = origin.add(frame.front.scale(i * 2.3)).add(0.0, -i * 0.12, 0.0);
-            double spread = 0.4 + i * 0.4;
-            level.sendParticles(ParticleTypes.CLOUD, p.x, p.y, p.z, 6, spread, spread * 0.5, spread, 0.05);
-            if (i % 3 == 1) {
-               level.sendParticles(ParticleTypes.GUST, p.x, p.y, p.z, 1, spread * 0.5, spread * 0.3, spread * 0.5, 0.0);
-            }
-         }
-
-         level.sendParticles(ParticleTypes.GUST_EMITTER_SMALL, origin.x + frame.front.x * 3.0, origin.y, origin.z + frame.front.z * 3.0, 1, 0.0, 0.0, 0.0, 0.0);
-         level.sendParticles(ParticleTypes.SWEEP_ATTACK, origin.x + frame.front.x * 4.0, origin.y, origin.z + frame.front.z * 4.0, 5, 2.0, 0.6, 2.0, 0.0);
+         DragonEffects.shockwave(level,origin.add(frame.front.scale(3)),6,.52f);
          level.playSound(null, origin.x, origin.y, origin.z, SoundEvents.ENDER_DRAGON_FLAP, SoundSource.HOSTILE, 6.0F, 0.5F);
          level.playSound(null, origin.x, origin.y, origin.z, SoundEvents.BREEZE_WIND_CHARGE_BURST, SoundSource.HOSTILE, 4.0F, 0.6F);
          level.playSound(null, origin.x, origin.y, origin.z, SoundEvents.BREEZE_WHIRL, SoundSource.HOSTILE, 3.0F, 0.7F);

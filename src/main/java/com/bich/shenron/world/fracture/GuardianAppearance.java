@@ -24,6 +24,9 @@ public final class GuardianAppearance {
             DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, ShenronMod.MODID);
     private static final Supplier<AttachmentType<Long>> START = TYPES.register("guardian_appearance",
             () -> AttachmentType.builder(() -> -1L).serialize(Codec.LONG).sync(ByteBufCodecs.VAR_LONG).build());
+    private static final Supplier<AttachmentType<Vec3>> IMPACT_ANCHOR = TYPES.register("guardian_impact_anchor",
+            () -> AttachmentType.builder(() -> Vec3.ZERO).sync(StreamCodec.of(
+                    (RegistryFriendlyByteBuf buf, Vec3 value) -> buf.writeVec3(value), RegistryFriendlyByteBuf::readVec3)).build());
     public record Combat(GuardianAttack attack, int phase, long tick, Vec3 from, Vec3 to, float range, long impact, int lead) {
         public static final Combat NONE = new Combat(GuardianAttack.IDLE, 0, 0, Vec3.ZERO, Vec3.ZERO, 0, -1);
 
@@ -306,8 +309,13 @@ public final class GuardianAppearance {
         }
         if (encounter != null) {
             if (started(boss) != encounter.started) boss.setData(START, encounter.started);
+            if (!encounter.ready && encounter.impact != null && boss.level().getGameTime() < awakeningEnd(boss)) {
+                Vec3 anchor = encounter.origin.add(0, boss instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon ? -1.4 : -.2, 0);
+                if (!anchor.equals(boss.getExistingDataOrNull(IMPACT_ANCHOR))) boss.setData(IMPACT_ANCHOR, anchor);
+            } else if (boss.hasData(IMPACT_ANCHOR)) boss.removeData(IMPACT_ANCHOR);
         } else if (clearAwakening) {
             boss.removeData(START);
+            if (boss.hasData(IMPACT_ANCHOR)) boss.removeData(IMPACT_ANCHOR);
             abyssalVisualAim(boss, null);
             if (boss.hasData(ABYSSAL_HUD)) boss.removeData(ABYSSAL_HUD);
         }
@@ -320,6 +328,13 @@ public final class GuardianAppearance {
 
     public static long awakeningEnd(LivingEntity boss) {
         return started(boss) + GuardianEncounter.AWAKENING_TICKS;
+    }
+
+    public static Vec3 impactAnchor(LivingEntity boss) {
+        long now = boss.level().getGameTime();
+        long start = started(boss);
+        return boss.isAlive() && start >= 0 && now >= start && now < start + GuardianAwakening.DURATION
+                ? boss.getExistingDataOrNull(IMPACT_ANCHOR) : null;
     }
 
     public static Combat combat(LivingEntity boss) {

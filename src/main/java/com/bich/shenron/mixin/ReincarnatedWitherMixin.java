@@ -1,7 +1,6 @@
 package com.bich.shenron.mixin;
 
 import com.bich.shenron.world.fracture.GuardianAppearance;
-import com.bich.shenron.world.fracture.RelicChannel;
 import com.bich.shenron.world.fracture.WitherPhaseProfile;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,15 +21,10 @@ abstract class ReincarnatedWitherMixin extends net.minecraft.world.entity.monste
     // Mob.serverAiStep is already suppressed. WitherBoss.aiStep also steers and dampens Y before it.
     @Inject(method = "aiStep", at = @At("HEAD"), cancellable = true)
     private void shenron$flight(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
-        if (!level().isClientSide && (shenron$reincarnated() || RelicChannel.bound(this))) {
+        if (!level().isClientSide && shenron$reincarnated()) {
             super.aiStep();
             ci.cancel();
         }
-    }
-
-    @Inject(method = "performRangedAttack(IDDDZ)V", at = @At("HEAD"), cancellable = true)
-    private void shenron$sealSkulls(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
-        if (RelicChannel.bound(this)) ci.cancel();
     }
 
     @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "performRangedAttack(IDDDZ)V",

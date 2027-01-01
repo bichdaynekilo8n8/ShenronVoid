@@ -143,7 +143,8 @@ public class VoidOrb extends Entity {
                && dragon.getPhaseManager().getCurrentPhase().getPhase() != net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase.DYING
                && DragonPhase2.active(dragon) && BEDConfig.on(BEDConfig.DRAGON_ORB)) {
             this.move();
-            if (DragonPhase3.inTransition(dragon) || DragonPhase2.inTransition(dragon)) {
+            if (DragonPhase3.inTransition(dragon) || DragonPhase2.inTransition(dragon)
+                  || ServerData.holdsSupport(dragon, level.getGameTime())) {
                cancelCharge();
                return;
             }

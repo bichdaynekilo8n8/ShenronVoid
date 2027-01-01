@@ -10,7 +10,6 @@ import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.BossEvent;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -86,16 +85,12 @@ public final class GuardiansOfReality {
                 || data.domains.values().stream().anyMatch(d -> d.energy == energy);
     }
 
-    static boolean begin(ServerPlayer player, InteractionHand hand, LivingEntity boss, RelicEnergy energy, FractureData data) {
+    static boolean begin(ServerPlayer player, LivingEntity boss, RelicEnergy energy, FractureData data,
+                         Vec3 impact) {
         var level = player.serverLevel();
         long now = level.getGameTime();
         var trial = new GuardianEncounter(boss.getUUID(), now, auraOrigin(boss), boss.blockPosition());
-        boolean right = (player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT)
-                == (hand == InteractionHand.MAIN_HAND);
-        double yaw = Math.toRadians(player.getYRot());
-        double side = right ? .38 : -.38;
-        trial.relicOrigin = player.position().add(-Math.cos(yaw) * side - Math.sin(yaw) * .42,
-                player.getBbHeight() * .67, -Math.sin(yaw) * side + Math.cos(yaw) * .42);
+        trial.impact = impact;
         trial.track(boss);
         DomainInstance domain;
         try { domain = DomainInstance.create(energy,trial,level); }
@@ -255,6 +250,7 @@ public final class GuardiansOfReality {
             return;
         }
         if (event.getEntity() instanceof LivingEntity boss && awakening(boss)) {
+            if (GuardianAppearance.impactAnchor(boss) != null) return;
             if (boss instanceof EnderDragon dragon && dragon.level() instanceof ServerLevel end && end.getDragonFight() != null)
                 end.getDragonFight().updateDragon(dragon);
             boss.setDeltaMovement(Vec3.ZERO);
@@ -817,12 +813,13 @@ public final class GuardiansOfReality {
         long age = now - guardian.started;
         if (guardian.ready || age < 0 || age >= GuardianEncounter.AWAKENING_TICKS || player.level().dimension() != energy.realm()) return;
         var domain = data.domains.get(guardian.id);
-        if (energy.closed() && data.parties.get(player.getUUID()) != domain) return;
+        if (energy.closed() && domain!=null && !domain.inPlace() && data.parties.get(player.getUUID()) != domain) return;
         if (player.distanceToSqr(guardian.origin) > RANGE * RANGE
                 && (domain == null || !domain.members.containsKey(player.getUUID()))) return;
         if (!guardian.viewers.add(player.getUUID()) && !force) return;
         var boss = guardian.find(player.serverLevel());
         FracturePacket.send(player, data, new FracturePacket.Effect(FracturePacket.Kind.AWAKENING, guardian.origin,
-                boss == null ? 0 : boss.getId(), guardian.relicOrigin, energy, 1, guardian.started, (int) age, data.energyMask));
+                boss == null ? 0 : boss.getId(), guardian.impact, energy, 1, guardian.started, (int) age, data.energyMask,
+                null, null, new FracturePacket.Source(boss == null ? 0 : boss.getId(), guardian.id)));
     }
 }

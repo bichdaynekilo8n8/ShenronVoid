@@ -6,7 +6,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.LongTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
@@ -60,8 +59,7 @@ final class FractureData extends SavedData {
     long gatewayActivatedAt = -1;
     Direction gatewayFacing = Direction.NORTH;
     Direction ritualFacing = Direction.NORTH;
-    boolean gatewayLegacy;
-    List<BlockPos> ritualPads = List.of();
+    int gatewayHeight, ritualHeight;
     final Map<UUID, Integer> pendingAdvancements = new HashMap<>();
     transient long missingSince = -1;
     transient long nextAttempt;
@@ -135,6 +133,11 @@ final class FractureData extends SavedData {
             location = position;
             setDirty();
         }
+    }
+
+    private static int readGatewayHeight(CompoundTag tag,String key) {
+        int height=tag.getInt(key);
+        return height>=GatewayGeometry.MIN_HEIGHT && height<=GatewayGeometry.HEIGHT ? height : 0;
     }
 
     static FractureData load(CompoundTag tag, HolderLookup.Provider registries) {
@@ -220,13 +223,12 @@ final class FractureData extends SavedData {
         data.ritualStarted = tag.contains("GatewayRitualStart") ? tag.getLong("GatewayRitualStart") : -1;
         data.ritualPausedAt = tag.contains("GatewayRitualPause") ? tag.getLong("GatewayRitualPause") : -1;
         data.ritualDuration = tag.contains("GatewayRitualDuration")
-                ? Math.clamp(tag.getInt("GatewayRitualDuration"), 1, UnknownGateway.DURATION) : UnknownGateway.LEGACY_DURATION;
-        data.gatewayLegacy = tag.contains("GatewayLegacy") ? tag.getBoolean("GatewayLegacy") : data.portal != null;
-        var pads = tag.getList("GatewayPads", Tag.TAG_LONG);
-        var points = new ArrayList<BlockPos>(GatewayGeometry.POINTS);
-        for (int i = 0; i < Math.min(GatewayGeometry.POINTS, pads.size()); i++)
-            if (pads.get(i) instanceof LongTag pos) points.add(BlockPos.of(pos.getAsLong()));
-        data.ritualPads = List.copyOf(points);
+                ? Math.clamp(tag.getInt("GatewayRitualDuration"), 1, 1500) : 300;
+        data.gatewayHeight = readGatewayHeight(tag,"GatewayHeight");
+        data.ritualHeight = readGatewayHeight(tag,"GatewayRitualHeight");
+        if (data.gatewayHeight==0 && data.portal!=null && (!tag.contains("GatewayLegacy") || tag.getBoolean("GatewayLegacy")))
+            data.gatewayHeight=GatewayGeometry.MIN_HEIGHT;
+        if (data.ritual!=null && data.reservedGateway==null) data.reservedGateway=data.ritual;
         data.ritualOpener = uuid(tag, "GatewayRitualOpener");
         data.ritualSeed = tag.getLong("GatewayRitualSeed");
         if (data.ritualSeed == 0 && data.ritual != null)
@@ -297,11 +299,9 @@ final class FractureData extends SavedData {
         tag.putLong("GatewayRitualStart", ritualStarted);
         tag.putLong("GatewayRitualPause", ritualPausedAt);
         tag.putInt("GatewayRitualDuration", ritualDuration);
-        tag.putBoolean("GatewayLegacy", gatewayLegacy);
+        tag.putInt("GatewayHeight",gatewayHeight);
+        tag.putInt("GatewayRitualHeight",ritualHeight);
         tag.putString("GatewayRitualFacing", ritualFacing.getName());
-        var pads = new ListTag();
-        ritualPads.forEach(pos -> pads.add(LongTag.valueOf(pos.asLong())));
-        tag.put("GatewayPads", pads);
         uuid(tag, "GatewayRitualOpener", ritualOpener);
         tag.putLong("GatewayRitualSeed", ritualSeed);
         tag.putBoolean("GatewayRitualOffHand", ritualOffHand);

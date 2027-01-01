@@ -10,7 +10,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
@@ -53,7 +52,7 @@ public final class GuardianCommands {
         if (level.dimension() != Level.OVERWORLD) return gatewayError(source, "dimension");
         var forward = Direction.fromYRot(source.getRotation().y);
         var site = pos == null ? GatewayGeometry.inFront(level, BlockPos.containing(source.getPosition()), forward)
-                : new GatewayGeometry.Site(pos, forward.getOpposite(), false);
+                : GatewayGeometry.adapt(level,pos,forward.getOpposite());
         String error = UnknownGateway.openDirect(level, site);
         if (error != null) return gatewayError(source, error);
         source.sendSuccess(() -> Component.translatable("commands.shenronvoid.gateway.opened",
@@ -123,7 +122,7 @@ public final class GuardianCommands {
             boss = energy == RelicEnergy.ABYSSAL ? EntityType.WARDEN.create(level) : EntityType.WITHER.create(level);
             if (boss == null || !place(player, boss) || !level.addFreshEntity(boss)) return fail(source, "space");
         }
-        if (!GuardiansOfReality.begin(player, InteractionHand.MAIN_HAND, boss, energy, data)) {
+        if (!GuardiansOfReality.begin(player, boss, energy, data, boss.getBoundingBox().getCenter())) {
             if (energy.closed()) boss.discard();
             return fail(source, "busy");
         }

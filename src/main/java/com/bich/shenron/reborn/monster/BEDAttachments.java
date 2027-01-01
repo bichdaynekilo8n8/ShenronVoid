@@ -21,6 +21,8 @@ public final class BEDAttachments {
       "reborn_laser", () -> AttachmentType.builder(() -> Laser.NONE).sync(Laser.STREAM_CODEC.cast()).build()
    );
 
+   public static final DeferredHolder<AttachmentType<?>, AttachmentType<DragonCast>> CAST = TYPES.register(
+         "eternity_cast", () -> AttachmentType.builder(() -> DragonCast.NONE).sync(DragonCast.CODEC.cast()).build());
    public static final DeferredHolder<AttachmentType<?>, AttachmentType<FlightCue>> FLIGHT = TYPES.register(
       "reborn_flight", () -> AttachmentType.builder(() -> FlightCue.NONE).sync(FlightCue.CODEC.cast()).build()
    );

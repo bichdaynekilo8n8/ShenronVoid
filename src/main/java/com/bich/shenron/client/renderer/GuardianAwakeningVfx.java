@@ -8,6 +8,8 @@ import com.bich.shenron.world.fracture.FracturePacket;
 import com.bich.shenron.world.fracture.GuardianAppearance;
 import com.bich.shenron.world.fracture.GuardianAttack;
 import com.bich.shenron.world.fracture.GuardianAwakening;
+import com.bich.shenron.world.fracture.RelicFlight;
+import com.bich.shenron.world.fracture.RelicVisualPath;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -245,7 +247,8 @@ public final class GuardianAwakeningVfx {
         if (fx.kind() != FracturePacket.Kind.AWAKENING || current == null || fx.energy() == null
                 || !fx.energy().accepts(current.dimension())) return null;
         return current.getEntity(fx.actorId()) instanceof LivingEntity boss && boss.isAlive()
-                && !boss.isInvisible() && GuardianAppearance.started(boss) == fx.started()
+                && !boss.isInvisible() && (fx.source()==null || boss.getUUID().equals(fx.source().uuid()))
+                && GuardianAppearance.started(boss) == fx.started()
                 && GuardianModels.profile(boss) == GuardianAwakening.forEnergy(fx.energy()) ? boss : null;
     }
 
@@ -322,10 +325,10 @@ public final class GuardianAwakeningVfx {
             double power = infusion * (1 - smooth(age, phase.burst, phase.reveal() + 5));
             if (phase == GuardianAwakening.SCULK)
                 power *= .81 + .19 * Math.pow(Math.max(0, Math.sin(age * .18)), 3);
-            var stage = phase.stage(age);
-            if (stage == GuardianAwakening.Stage.ENERGY_INFUSION
-                    || stage == GuardianAwakening.Stage.BODY_TRANSFORMATION
-                    || stage == GuardianAwakening.Stage.ENERGY_COMPRESSION) {
+            var stage = RelicFlight.stage(age,true,phase);
+            if (stage == RelicFlight.Stage.INFUSION
+                    || stage == RelicFlight.Stage.TRANSFORMATION
+                    || stage == RelicFlight.Stage.COMPRESSION) {
                 double radius = boss instanceof EnderDragon ? 1.9 : .82;
                 FracturePresentationVfx.point(level, preset + "_core", owner, cast, 0, core,
                         radius * (.68 + .68 * infusion - .78 * pressure), .94 * power);
@@ -333,21 +336,16 @@ public final class GuardianAwakeningVfx {
                 for (int i = 0; i < count; i++) {
                     int socket = phase == GuardianAwakening.VOID ? i + 2 : i + 1;
                     Vec3 point = socketPoint(boss, energy, socket, 0);
-                    if (phase == GuardianAwakening.VOID) {
-                        var surface = SURFACES.get(boss);
-                        if (surface != null && !surface.sources.isEmpty() && i < surface.sources.size())
-                            point = surface.sources.get(i);
-                    }
-                    if (phase == GuardianAwakening.SCULK && age < phase.compression)
-                        point = point.lerp(boss.position(), .42);
-                    FracturePresentationVfx.stream(level, preset + "_beam", owner, cast, i + 1,
-                            point, core, .15 + .17 * pressure, power * .82);
+                    double spread=smooth(age,phase.infusion+i*2,phase.transform+4+i*3)*(1-pressure);
+                    Vec3 current=RelicVisualPath.channelPoint(energy,core,point,spread);
+                    FracturePresentationVfx.point(level,preset+"_core",owner,cast,i+1,current,
+                            radius*(.22+.28*spread),power*(.44+.3*spread));
                 }
             }
             if (age >= phase.burst && age <= phase.burst + 2)
                 FracturePresentationVfx.once(level, preset + "_burst", owner, cast, 8, cast + phase.burst,
                         core, boss instanceof EnderDragon ? 3.1 : 1.58, 1.1);
-            if (stage == GuardianAwakening.Stage.AWAKENED_REVEAL)
+            if (age >= phase.reveal())
                 FracturePresentationVfx.point(level, preset + "_core", owner, cast, 0, core,
                         boss instanceof EnderDragon ? 1.18 : .57, .72 * smooth(age, phase.reveal(), phase.reveal() + 14));
         }

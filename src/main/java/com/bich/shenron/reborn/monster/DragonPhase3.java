@@ -4,9 +4,6 @@ import com.bich.shenron.reborn.BEDConfig;
 import com.bich.shenron.reborn.BEDSounds;
 import com.bich.shenron.reborn.entity.SkyBeam;
 import java.util.List;
-import net.minecraft.core.particles.ColorParticleOption;
-import net.minecraft.core.particles.ParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -124,7 +121,6 @@ public final class DragonPhase3 {
       DragonEffects.shockwave(level, DragonPhase2.ground(level, dragon.position()), 32.0, 2.0F);
       DragonEffects.plasmaBurst(level, body, 10.0, 2.0F);
       DragonEffects.shake(level, body, 96.0, 1.5F, 40);
-      DragonPhase2.send(level, ParticleTypes.FLASH, body, 3, Vec3.ZERO, 0.0);
       level.playSound(null, body.x, body.y, body.z, SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 10.0F, 0.4F);
       level.playSound(null, body.x, body.y, body.z, (SoundEvent)BEDSounds.PHASE3.value(), SoundSource.HOSTILE, 8.0F, 1.0F);
       DragonSkills.debug(level, "phase3_start", null);
@@ -134,22 +130,6 @@ public final class DragonPhase3 {
       ServerData.intelligence(dragon).flight.transition(dragon);
       dragon.setHealth(dragon.getHealth() + (dragon.getMaxHealth() - dragon.getHealth()) / (float)Math.max(1L, ticksLeft));
       Vec3 body = DragonPhase2.body(dragon);
-
-      for (int k = 0; k < 12; k++) {
-         double a = age * -0.45 + k * Math.PI / 6.0;
-         double r = 12.0 - age % 20 * 0.45;
-         Vec3 from = body.add(Math.cos(a) * r, Math.sin(age * 0.25 + k) * 4.0, Math.sin(a) * r);
-         Vec3 in = body.subtract(from).normalize();
-         ParticleOptions p = (ParticleOptions)(k % 3 == 0
-            ? ColorParticleOption.create(ParticleTypes.ENTITY_EFFECT, -6274817)
-            : (k % 3 == 1 ? ColorParticleOption.create(ParticleTypes.ENTITY_EFFECT, -45144) : ParticleTypes.REVERSE_PORTAL));
-         DragonPhase2.send(level, p, from, 0, in, r * 0.1);
-      }
-
-      DragonPhase2.send(level, ParticleTypes.ELECTRIC_SPARK, body, 10, new Vec3(3.0, 2.0, 3.0), 0.4);
-      if (age % 8 == 0) {
-         DragonPhase2.send(level, ParticleTypes.END_ROD, body, 30, new Vec3(2.0, 1.2, 2.0), 0.45);
-      }
 
       if (age == 40) {
          MonsterStates.play(dragon, "roar", now);
@@ -199,46 +179,8 @@ public final class DragonPhase3 {
          }
 
          Vec3 body = DragonPhase2.body(dragon);
-         DragonPhase2.send(level, ParticleTypes.FLASH, body, 3, Vec3.ZERO, 0.0);
          DragonEffects.plasmaBurst(level, body, 8.0, 1.5F);
          DragonSkills.debug(level, "phase3_ready", null);
-      }
-   }
-
-   static void aura(EnderDragon dragon, ServerLevel level, long now) {
-      Vec3 body = DragonPhase2.body(dragon);
-
-      for (int k = 0; k < 2; k++) {
-         double a = (k == 0 ? now : -now) * 0.15 + k * Math.PI;
-         Vec3 at = body.add(Math.cos(a) * 6.0, Math.sin(now * 0.07 + k) * 1.5, Math.sin(a) * 6.0);
-         DragonPhase2.send(level, ColorParticleOption.create(ParticleTypes.ENTITY_EFFECT, k == 0 ? -45144 : -6274817), at, 1, Vec3.ZERO, 0.0);
-      }
-
-      DragonPhase2.send(level, ParticleTypes.ELECTRIC_SPARK, body, 2, new Vec3(3.0, 1.5, 3.0), 0.05);
-      if (now % 2L == 0L) {
-         DragonPhase2.send(
-            level,
-            ParticleTypes.DRAGON_BREATH,
-            body.add(
-               (dragon.getRandom().nextDouble() - 0.5) * 6.0, (dragon.getRandom().nextDouble() - 0.5) * 2.0, (dragon.getRandom().nextDouble() - 0.5) * 6.0
-            ),
-            0,
-            new Vec3(0.0, 1.0, 0.0),
-            0.08
-         );
-      }
-
-      if (now % 4L == 0L) {
-         DragonPhase2.send(level, ParticleTypes.END_ROD, body, 1, new Vec3(2.5, 1.0, 2.5), 0.02);
-      }
-
-      if (now % 20L == 0L) {
-         for (int k = 0; k < 24; k++) {
-            double a = k * Math.PI / 12.0;
-            DragonPhase2.send(
-               level, ColorParticleOption.create(ParticleTypes.ENTITY_EFFECT, -45144), body.add(Math.cos(a) * 7.0, 0.0, Math.sin(a) * 7.0), 1, Vec3.ZERO, 0.0
-            );
-         }
       }
    }
 

@@ -50,30 +50,27 @@ public final class UnknownGatewayRenderer {
         Vec3 normal = Vec3.atLowerCornerOf(scene.facing().getNormal());
         double distance = camera.distanceTo(center);
         boolean opening = scene.stage() == Stage.OPENING;
-        boolean failing = scene.stage() == Stage.FAILED;
-        boolean preview = scene.stage() == Stage.PREVIEW || scene.stage() == Stage.CLOSE_PREVIEW;
+        boolean failing = scene.stage() == Stage.FAILED || scene.stage() == Stage.CANCELLED;
+        boolean preview = scene.stage() == Stage.PREVIEW;
         boolean closing = scene.stage() == Stage.CLOSING;
         double range = Math.min(quality().distance, Math.max(96, mc.options.getEffectiveRenderDistance()*16 + 32));
         if (distance > range) return;
-        double radius = opening || failing ? 41 : preview ? 16 : 7;
-        var bounds = new AABB(center, center).inflate(radius, 3, radius).expandTowards(0, opening || failing ? 85 : 14, 0);
+        double radius=2+scene.height()*.74;
+        var bounds = new AABB(center, center).inflate(radius, 3, radius).expandTowards(0, scene.height()+3, 0);
         if (!bounds.contains(camera) && event.getFrustum() != null && !event.getFrustum().isVisible(bounds)) return;
         double clock = opening || closing || failing ? age : mc.level.getGameTime() + partial;
-        if (opening) ThreeRealmsRitualRenderer.draw(event.getPoseStack(), mc, scene, center, camera, age, clock, partial);
-        if (preview) ThreeRealmsRitualRenderer.preview(scene, center, clock);
-        if (failing) {
-            ThreeRealmsRitualRenderer.failure(mc, scene, center, age);
-            return;
-        }
-        double spread = aperture(scene, age);
-        if (spread < .008) return;
-        if (scene.stage() == Stage.CLOSE_PREVIEW) return;
+        if (opening) ThreeRealmsRitualRenderer.draw(event,mc,scene,camera,age,partial);
+        if (preview) ThreeRealmsRitualRenderer.preview(scene,center,clock);
+        if (failing || closing) ThreeRealmsRitualRenderer.collapse(event,scene,age);
+        if (failing) return;
+        double spread=aperture(scene,age);
+        if (spread<.008) return;
         double breathing = .955 + .045 * Math.sin(clock * .047);
         double alpha = preview ? .65 : breathing * ease(spread, 0, .11);
-        double x = spread * (scene.legacy() ? .295 : 1);
-        double height = scene.legacy() ? 2.65 : GatewayGeometry.HEIGHT;
+        double x=spread*scene.heightScale();
+        double height=scene.height();
         double stretch = opening ? .38 + .62 * ease(spread, .015, .72)
-                : closing ? 1 - .88 * ease(age, 37, CLOSE) : 1;
+                : closing ? 1 - .88 * ease(age, 7, 39) : 1;
         double y = height * stretch / GatewayGeometry.HEIGHT;
         Vec3 base = center.add(0, height * (1 - stretch) * .47, 0);
         var tangent = Vec3.atLowerCornerOf(scene.facing().getCounterClockWise().getNormal());
@@ -95,6 +92,8 @@ public final class UnknownGatewayRenderer {
         model(GATEWAY_RIM, scene, 700, base.add(towardCamera.scale(.10)), normal,
                 x * (.993 + .009 * Math.sin(clock * .056)), y, 1, alpha, clock * .20);
         if (preview || scene.paused()) return;
+        if (!reduced() && distance < 24 && spread > .6)
+            FractureLens.skill(base.add(0,height*.51,0),height*.63,.12*alpha,clock,true);
         GatewayLighting.ground(scene, alpha * spread, clock);
         if (stretch > .93)
             GatewayLightningVfx.rim(mc, scene, center, spread, alpha * .68, clock, distance, closing);
@@ -103,14 +102,14 @@ public final class UnknownGatewayRenderer {
             for (int i = 0; i < shards; i++) {
                 double phase = (i + 1) * 2.39996;
                 double loop = clock * (.018 + .002 * i) + phase;
-                double approach = closing ? ease(age, 4 + i * 2, 83) : .56 + .44 * Math.sin(loop);
-                double orbit = spread * (2.6 + .9 * Math.sin(phase)) * (1 - .88 * approach);
+                double approach = closing ? ease(age,4+i*2,39) : .56 + .44 * Math.sin(loop);
+                double orbit = x * (2.6 + .9 * Math.sin(phase)) * (1 - .88 * approach);
                 double side = Math.sin(phase) < 0 ? -1 : 1;
                 double elevation = height * (.22 + i * .095 + .09 * Math.sin(loop));
-                var crystal = center.add(tangent.scale(side * (.8 * spread + orbit)))
+                var crystal = center.add(tangent.scale(side * (.8 * x + orbit)))
                         .add(normal.scale(Math.sin(loop * .81) * orbit * .74))
                         .add(0, elevation * (1 - .48 * approach) + height * .35 * approach, 0);
-                double size = (.32 + .17 * Math.cos(phase)) * (closing ? 1 - .88 * approach : 1);
+                double size = (.32 + .17 * Math.cos(phase)) * (closing ? 1 - .88 * approach : 1)*Math.max(.38,scene.heightScale());
                 var rotation = new org.joml.Quaternionf().rotationXYZ((float) (loop + phase),
                         (float) (loop * 1.3), (float) (phase + Math.sin(loop)));
                 SovereignAssetRenderer.submitRotated(GATEWAY_SHARD, key(scene, 725 + i), crystal, rotation,
@@ -124,33 +123,17 @@ public final class UnknownGatewayRenderer {
             long offset = tick + (scene.seed() & 31);
             if (offset % cadence == 0 && spread > .18) {
                 double side = (offset / cadence & 1) == 0 ? 1 : -1;
-                var mist = center.add(tangent.scale(side * 2.1 * spread)).add(0, .29, 0);
+                var mist = center.add(tangent.scale(side * 2.1 * x)).add(0, .29, 0);
                 var flow = closing ? center.add(0, .8, 0).subtract(mist) : tangent.scale(side).add(0, .09, 0);
                 burst(mc.level, CombatBursts.Cue.GATEWAY_MIST, scene, 705, tick, mist, flow);
-            }
-        }
-        if (closing && scene.carrierId() != 0
-                && mc.level.getEntity(scene.carrierId()) instanceof net.minecraft.world.entity.player.Player holder) {
-            var hand = RelicHand.destination(holder, RelicHand.offHand(holder), null, partial);
-            double drift = ease(age,26,CLOSE);
-            var transfer = center.add(0,y*4,0).lerp(hand,drift);
-            if (transfer.distanceToSqr(center) <= 25*25)
-                model(GATEWAY_CORE_CONVERGENCE, scene, 719, transfer, normal, .58,.58,.58,
-                        ease(age,12,37)*(1-ease(age,83,CLOSE)), age);
-        }
-        if (scene.stage() == Stage.OPEN && scene.carrierId() != 0) {
-            int elapsed = (int)mc.level.getGameTime() - scene.carrierId();
-            if (elapsed >= 0 && elapsed < 12) {
-                var apex = center.add(0, GatewayGeometry.HEIGHT * y, 0);
-                GatewayLightningVfx.bolt(mc, scene, 720, apex.add(-3, 44, 2), apex, 1.3,
-                        1-ease(elapsed, 0, 12), clock, scene.seed());
             }
         }
     }
 
     static double aperture(Scene scene, double age) {
+        if (scene.stage() == Stage.CANCELLED || scene.stage() == Stage.FAILED) return 0;
         if (scene.stage() == Stage.OPENING) return com.bich.shenron.world.fracture.GatewayRitualTimeline.aperture(scene.duration(), age);
-        if (scene.stage() == Stage.CLOSING) return 1-ease(age, 0, CLOSE);
+        if (scene.stage() == Stage.CLOSING) return 1-ease(age,0,43);
         return 1;
     }
 
@@ -210,7 +193,8 @@ public final class UnknownGatewayRenderer {
         int hit = strike(scene.duration());
         double distance = event.getCamera().getPosition().distanceTo(Vec3.atBottomCenterOf(scene.base()));
         double time = age-hit-Math.min(8,distance*.12);
-        double strength = ease(time, -1, 3)*(1-ease(time, 3, 39))*(1-ease(distance, 8, 72))
+        double suspense=ease(age,at(scene.duration(),Phase.SILENCE),hit)*(1-ease(age,hit,hit+2))*.16;
+        double strength = (suspense+ease(time,-1,3)*(1-ease(time,3,30)))*(1-ease(distance,5,Math.max(12,scene.height()*6)))
                 * CovenantClientConfig.GATEWAY_SHAKE.get() * mc.options.screenEffectScale().get();
         event.setPitch(event.getPitch() + (float)(2.1*strength*Math.sin(age*.71)));
         event.setRoll(event.getRoll() + (float)(1.5*strength*Math.cos(age*.51)));

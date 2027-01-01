@@ -99,6 +99,9 @@ public final class DragonBossHud {
                 : vanilla == EnderDragonPhase.SITTING_FLAMING ? 3
                 : vanilla == EnderDragonPhase.CHARGING_PLAYER ? 2
                 : vanilla == EnderDragonPhase.SITTING_ATTACKING ? 1 : 0;
+        var maneuver = action == null ? null : com.bich.shenron.reborn.monster.ai.Action.byKey(action.action());
+        state.maneuver = action != null && (type==5 || maneuver != null && maneuver.maneuver())
+                ? Component.translatable("hud.shenronvoid.ender_dragon."+action.action()).getString() : "";
         float elapsed = action == null ? -1 : now - action.start() + timer.getGameTimeDeltaPartialTick(false);
         boolean glow = DragonPhase2.inTransition(dragon) || DragonPhase3.inTransition(dragon)
                 || DragonPhase2.orbOut(dragon) || type == 4;

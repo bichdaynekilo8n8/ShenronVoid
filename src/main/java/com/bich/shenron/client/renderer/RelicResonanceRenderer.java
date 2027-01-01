@@ -1,95 +1,139 @@
 package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.world.fracture.FracturePacket.Effect;
-import com.bich.shenron.world.fracture.FracturePacket.Kind;
-import com.bich.shenron.world.fracture.RelicEnergy;
+import com.bich.shenron.world.fracture.RelicFlight;
 import com.bich.shenron.world.fracture.RelicVisualPath;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayDeque;
+
+import static com.bich.shenron.client.renderer.SkillMeshes.Asset.*;
 import static com.bich.shenron.world.fracture.FractureTimeline.smooth;
 
 final class RelicResonanceRenderer {
-    private static final Vec3 UP = SkillMeshes.UP;
+    private record Frame(int age, Vec3 point, Vec3 velocity) {}
+
+    static final class Track {
+        private final ArrayDeque<Frame> frames = new ArrayDeque<>(12);
+        private Vec3 offset;
+        private boolean launched;
+
+        void accept(Effect sample) {
+            if (sample.elapsed()<RelicFlight.CHARGE || sample.destination()==null
+                    || !SharedVfx.finite(sample.origin()) || !SharedVfx.finite(sample.destination())
+                    || !frames.isEmpty() && frames.getLast().age>=sample.elapsed()) return;
+            launched |= sample.elapsed()==RelicFlight.CHARGE && frames.isEmpty();
+            frames.addLast(new Frame(sample.elapsed(),sample.origin(),sample.destination()));
+            if (frames.size()>11) frames.removeFirst();
+        }
+
+        Vec3 point(Vec3 hand, double age, double viewAge) {
+            if (frames.isEmpty()) return hand;
+            var first=frames.getFirst();
+            if (offset==null && launched) {
+                var shift=hand.subtract(first.point.subtract(first.velocity));
+                offset=shift.lengthSqr()<2.25 ? shift : Vec3.ZERO;
+            }
+            Vec3 center=interpolate(age-RelicFlight.SAMPLE_INTERVAL*.5);
+            if (offset!=null) center=center.add(offset.scale(1-smooth(age,RelicFlight.CHARGE,RelicFlight.CHARGE+6)));
+            if (launched) center=hand.lerp(center,smooth(viewAge,RelicFlight.CHARGE-1,RelicFlight.CHARGE+2));
+            return center;
+        }
+
+        private Vec3 interpolate(double time) {
+            Frame previous=null;
+            for (var next:frames) {
+                if (time<=next.age) {
+                    if (previous==null) return next.point;
+                    double dt=next.age-previous.age;
+                    double t=(time-previous.age)/dt, t2=t*t, t3=t2*t;
+                    var straight=previous.point.lerp(next.point,t);
+                    var curve=previous.point.scale(2*t3-3*t2+1).add(previous.velocity.scale(dt*(t3-2*t2+t)))
+                            .add(next.point.scale(3*t2-2*t3)).add(next.velocity.scale(dt*(t3-t2)));
+                    var bend=curve.subtract(straight);
+                    return straight.add(bend.scale(Math.min(1,.42/Math.max(.001,bend.length()))));
+                }
+                previous=next;
+            }
+            var last=frames.getLast();
+            return last.point.add(last.velocity.scale(Math.clamp(time-last.age,0,1.5)));
+        }
+    }
 
     private RelicResonanceRenderer() {}
 
-    private static LivingEntity boss(ClientLevel level,Effect e) {
-        if(e.link()!=null && level.getEntity(e.actorId()) instanceof LivingEntity boss && boss.isAlive()
-                && boss.getUUID().equals(e.link().boss())) return boss;
-        return null;
+    static Vec3 position(RelicCinematics.Passage state, Vec3 hand, double age) {
+        double motion=Math.max(RelicFlight.CHARGE,age);
+        if (RelicPreview.owns(state.effect))
+            return RelicVisualPath.channelPoint(state.effect.energy(),hand,state.effect.origin().add(0,2.3,0),
+                    smooth(motion,RelicFlight.CHARGE,44)*(1-.4*smooth(age,44,132)));
+        return state.flight.point(hand,motion,age);
     }
 
-    static Vec3 core(ClientLevel level,Effect e,float partial) {
-        var actor=boss(level,e);
-        if(actor!=null) return GuardianAwakeningVfx.socketPoint(actor,e.energy(),0,partial);
-        if (RelicPreview.owns(e)) return e.origin().add(0, 2.3, 0);
-        return e.energy()==RelicEnergy.ETERNITY ? e.origin().add(0,3.1,0) : null;
+    static void detect(ClientLevel level,RelicCinematics.Passage state,double age,double continuous,double gain,
+                       float partial,boolean reduced,RelicEnergyRender ribbons) {
+        var e=state.effect;
+        if (!RelicPreview.owns(e) && !e.energy().accepts(level.dimension())) return;
+        var actor=level.getEntity(e.actorId());
+        Vec3 body;
+        LivingEntity boss=actor instanceof LivingEntity living && living.isAlive()
+                && living.getUUID().equals(e.link().boss()) ? living : null;
+        if (boss!=null) body=GuardianAwakeningVfx.socketPoint(boss,e.energy(),0,partial);
+        else if (RelicPreview.owns(e)) body=e.origin().add(0,2.3,0);
+        else return;
+        double power=smooth(continuous,0,8)*(1-smooth(age,27,48))*gain;
+        var profile=RelicEnergyRender.Profile.of(e.energy());
+        double pulse=reduced ? .68 : profile.pulse(continuous,.48);
+        double size=(profile==RelicEnergyRender.Profile.ETERNITY?.65:.29)*ribbons.nearScale(body);
+        RelicCinematics.look(e.energy()).model(state.lanes[0],body,SkillMeshes.UP,size,size*1.32,size,power*pulse,continuous);
+        ribbons.veil(profile,body,size*1.38,power*.25,continuous);
+        if (boss==null || reduced || profile==RelicEnergyRender.Profile.ABYSSAL || !VfxDirector.decorationRoom()) return;
+        boolean wither=profile==RelicEnergyRender.Profile.DESTRUCTION;
+        for (int i=0;i<(wither?3:2);i++) {
+            var socket=GuardianAwakeningVfx.socketPoint(boss,e.energy(),i+(wither?1:2),partial);
+            double echo=(1-smooth(continuous,5+2*i,17+2*i))*smooth(continuous,2*i,5+2*i);
+            if (echo>.01) ribbons.veil(profile,socket,size*(wither?.72:1.24),power*echo*.38,continuous);
+        }
     }
 
-    static void draw(ClientLevel level,Effect e,Object[] lanes,Vec3 hand,double age,double continuous,double gain,float partial,
-                     boolean reduced, RelicEnergyRender ribbons) {
-        if(e.energy()==null || e.link()==null || (!RelicPreview.owns(e) && level.dimension()!=e.energy().realm())) return;
-        Vec3 body=core(level,e,partial);
-        if(body==null) return;
-        var style=RelicCinematics.look(e.energy());
-        var visual=RelicEnergyRender.Profile.of(e.energy());
-        boolean target=e.kind()==Kind.RELIC_TARGET, dragon=e.energy()==RelicEnergy.ETERNITY;
-        double materialize=smooth(continuous,0,20);
-        double fade=target ? 1-smooth(age,32,48) : 1-smooth(age,192,200);
-        double power=materialize*fade*gain;
-        double pulse=reduced ? .78 : .71+.19*Math.pow(Math.max(0,Math.sin(continuous*(dragon?.13:.24))),3);
-        double size=(dragon?.94:.40)*ribbons.nearScale(body);
-        style.model(lanes[0],body,UP,size,size*1.27,size,power*pulse,continuous);
-        ribbons.veil(visual,body,size*1.67,power*.33,continuous);
-        if(target) {
-            RelicCinematics.ground(level,style,lanes[1],e.origin(),dragon?5.6:1.62,power*.47,age);
-            return;
-        }
-        double connection=RelicVisualPath.channelTravel(age,false);
-        double charge=smooth(age,20,55);
-        double ramp=smooth(age,101,141);
-        double bloom=smooth(age,174,196);
-        Vec3 direction=body.subtract(hand).normalize();
-        double local=ribbons.nearScale(hand);
-        style.model(lanes[2],hand.add(direction.scale(.14)),direction,(.10+charge*.12)*local,.17*local,.12*local,
-                power*charge*.65*local,age);
-        if(connection<.001) return;
-        Vec3 head=RelicVisualPath.channelHead(e.energy(), hand, body, age);
-        double width=(.092+.069*charge+.061*bloom)*(dragon?1.46:1);
+    static void flight(RelicCinematics.Passage state,Vec3 hand,double age,double gain,RelicEnergyRender ribbons) {
+        var energy=state.effect.energy();
+        var profile=RelicEnergyRender.Profile.of(energy);
+        var head=position(state,hand,age);
+        Vec3 heading=head.subtract(position(state,hand,age-1.5)).normalize();
+        if (heading.lengthSqr()<.01) heading=SkillMeshes.UP;
+        double charge=smooth(age,0,RelicFlight.CHARGE);
+        double launch=smooth(age,RelicFlight.CHARGE,RelicFlight.CHARGE+5);
+        double pulse=profile.pulse(age,.3);
+        double scale=(.16+.16*charge+.06*launch)*ribbons.nearScale(head);
+        double power=gain*(.26+.65*charge)*(.78+.22*pulse);
+        RelicCinematics.look(energy).model(state.lanes[0],head,heading,scale,scale*(1+.42*launch),scale,power,age);
+        ribbons.veil(profile,head,scale*1.54,power*.32,age);
+        if (charge>.25) CinematicLights.cinematic(state.lanes[0],"flight",head,energy.relicLight(),
+                power*.35,2.8+scale*4);
+        if (!CinematicMaterials.reduced() && profile!=RelicEnergyRender.Profile.ABYSSAL && age>RelicFlight.CHARGE)
+            FractureLens.skill(head,scale*3,power*.11,age,profile==RelicEnergyRender.Profile.ETERNITY);
 
-        if (age < 108) {
-            Vec3 tangent = head.subtract(RelicVisualPath.channelHead(e.energy(),hand,body,age-2));
-            double headGlow = power * (1 - smooth(age, 98, 108));
-            style.model(lanes[4],head,tangent,width*1.5,width*2.1,width*1.5,headGlow,age);
-            ribbons.veil(visual,head,width*2.5,headGlow*.47,age);
-        }
-        var boss=boss(level,e);
-        if(ramp>.005) {
-            int branchCount=e.energy()==RelicEnergy.DESTRUCTION?3:dragon?4:3;
-            for(int i=0;i<branchCount;i++) {
-                int slot=e.energy()==RelicEnergy.DESTRUCTION?1+i:dragon?2+i:i+1;
-                var at=boss==null ? body.add((i-1.5)*2.8,.9+(i&1),1.7-i)
-                        : GuardianAwakeningVfx.socketPoint(boss,e.energy(),slot,partial);
-                Vec3 tip=RelicVisualPath.channelPoint(e.energy(),body,at,ramp);
-
-                double branchCore=width*ribbons.nearScale(tip);
-                style.model(lanes[10+i],tip,UP,branchCore*1.37,branchCore*1.51,branchCore*1.37,power*ramp*.63,age+i);
-            }
-        }
-        if(age>138) {
-            double wave=(age-138)%22;
-            RelicCinematics.ground(level,style,lanes[16],e.origin(),size*(1.2+wave*.18),
-                    power*smooth(age,138,155)*(1-smooth(wave,11,22))*.67,age);
-        }
-        if(bloom>.01) style.model(lanes[19],body,UP,size*(1+bloom*.74),size*1.35,size*(1+bloom*.74),power*bloom*.71,age);
-    }
-
-    static void channel(RelicEnergyRender ribbons, RelicEnergy energy, Vec3 from, Vec3 to,
-                        double progress, double width, double gain, double age) {
-        if (progress < .002 || from.distanceToSqr(to) < .002) return;
-        ribbons.stream(RelicEnergyRender.Profile.of(energy), t -> RelicVisualPath.channelPoint(energy,from,to,t*progress),
-                width,gain,age,true);
+        if (age<=RelicFlight.CHARGE) return;
+        var flow=switch (energy) {
+            case ABYSSAL -> RELIC_ABYSS_FLOW;
+            case DESTRUCTION -> RELIC_RUIN_FLOW;
+            case ETERNITY -> RELIC_ETERNITY_FLOW;
+        };
+        double span=switch (energy) {
+            case ABYSSAL -> 8.0;
+            case DESTRUCTION -> 5.5;
+            case ETERNITY -> 10.5;
+        };
+        ribbons.ribbon(profile,t -> position(state,hand,age-span*t),scale*.54,power*launch,age);
+        double stretch=switch (energy) {
+            case ABYSSAL -> 2.6;
+            case DESTRUCTION -> 1.55+.7*pulse;
+            case ETERNITY -> 3.3;
+        };
+        SkillMeshes.model(flow,state.lanes[1],position(state,hand,age-1.1),heading,scale*1.38,scale*stretch,
+                scale*.83,power*launch*.64,age*profile.art.persistence,SkillMeshes.Priority.BODY);
     }
 }

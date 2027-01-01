@@ -7,13 +7,11 @@ import com.bich.shenron.world.fracture.RelicComponents;
 import com.bich.shenron.world.fracture.RelicEnergy;
 import com.bich.shenron.world.fracture.UnknownGateway;
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -52,33 +50,22 @@ public final class SkyfractureRelicItem extends Item implements GeoItem {
 
     @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         var stack = player.getItemInHand(hand);
-        if (veiled(stack) || RelicEnergy.awakened(stack.getOrDefault(RelicComponents.ENERGY.get(), 0)))
-            return InteractionResultHolder.pass(stack);
+        if (veiled(stack)) return InteractionResultHolder.pass(stack);
+        if (RelicEnergy.awakened(stack.getOrDefault(RelicComponents.ENERGY.get(),0))) {
+            if (!player.isShiftKeyDown()) return InteractionResultHolder.pass(stack);
+            if (player instanceof ServerPlayer server) UnknownGateway.use(server,null,null,stack);
+            return InteractionResultHolder.sidedSuccess(stack,level.isClientSide());
+        }
         return RelicChannel.use(player, hand) ? InteractionResultHolder.consume(stack) : InteractionResultHolder.pass(stack);
-    }
-
-    @Override public int getUseDuration(ItemStack stack, LivingEntity user) { return RelicChannel.DURATION; }
-
-    @Override public void onUseTick(Level level, LivingEntity user, ItemStack stack, int remaining) {
-        if (user instanceof ServerPlayer player) RelicChannel.advance(player, remaining);
-    }
-
-    @Override public void releaseUsing(ItemStack stack, Level level, LivingEntity user, int remaining) {
-        if (user instanceof ServerPlayer player) RelicChannel.release(player);
-    }
-
-    @Override public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity user) {
-        if (user instanceof ServerPlayer player) RelicChannel.finish(player);
-        return stack;
     }
 
     @Override public InteractionResult useOn(UseOnContext context) {
         if (veiled(context.getItemInHand())) return InteractionResult.PASS;
         var level = context.getLevel();
         var pos = context.getClickedPos();
-        if (context.getClickedFace() != Direction.UP || context.getPlayer() == null
+        if (context.getPlayer() == null
                 || !context.getPlayer().isShiftKeyDown()) return InteractionResult.PASS;
-        if (context.getPlayer() instanceof ServerPlayer player) UnknownGateway.use(player, pos, context.getItemInHand());
+        if (context.getPlayer() instanceof ServerPlayer player) UnknownGateway.use(player,pos,context.getClickedFace(),context.getItemInHand());
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 

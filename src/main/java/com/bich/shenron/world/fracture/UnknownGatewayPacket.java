@@ -14,11 +14,9 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.WeakHashMap;
 
-public record UnknownGatewayPacket(Scene scene, int resonance, Scene existing) implements CustomPacketPayload {
+public record UnknownGatewayPacket(Scene scene, int resonance, Scene existing, long recallAt) implements CustomPacketPayload {
     public enum Travel implements CustomPacketPayload {
         START, ARRIVE, CANCEL;
 
@@ -29,15 +27,12 @@ public record UnknownGatewayPacket(Scene scene, int resonance, Scene existing) i
         @Override public Type<Travel> type() { return ID; }
     }
 
-    public enum Stage { OPENING, OPEN, RETURN, PREVIEW, CLOSE_PREVIEW, CLOSING, FAILED }
-    public record Scene(Stage stage, BlockPos base, BlockPos focus, Direction facing, int elapsed,
-                        int duration, List<BlockPos> pads, int carrierId, boolean legacy, long seed,
-                        boolean paused, boolean valid, boolean offHand) {
-        public Scene(Stage stage, BlockPos base, BlockPos focus, Direction facing, int elapsed,
-                     int duration, List<BlockPos> pads, int carrierId, boolean legacy) {
-            this(stage, base, focus, facing, elapsed, duration, pads, carrierId, legacy,
-                    base.asLong(), false, true, false);
-        }
+    public enum Stage { OPENING, OPEN, RETURN, PREVIEW, CLOSING, CANCELLED, FAILED }
+    public record Scene(Stage stage, BlockPos base, Direction facing, int height, int elapsed, int duration,
+                        int carrierId, long seed, long serverStart, boolean paused, boolean offHand, int collapseAt) {
+        public double heightScale() { return height / (double) GatewayGeometry.HEIGHT; }
+
+        public Vec3 center() { return Vec3.atBottomCenterOf(base); }
 
         public double age(long sincePacket, float partial) {
             return Math.min(duration, elapsed + (paused ? 0 : Math.max(0, sincePacket + partial)));
@@ -51,12 +46,13 @@ public record UnknownGatewayPacket(Scene scene, int resonance, Scene existing) i
         }
     }
 
-    public UnknownGatewayPacket(Scene scene, int resonance) { this(scene, resonance, null); }
+    public UnknownGatewayPacket(Scene scene, int resonance) { this(scene, resonance, null, -1); }
 
     public static final Type<UnknownGatewayPacket> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, "unknown_gateway"));
     public static final StreamCodec<RegistryFriendlyByteBuf, UnknownGatewayPacket> CODEC = StreamCodec.of(
             (buf, packet) -> {
                 buf.writeByte(packet.resonance);
+                buf.writeLong(packet.recallAt);
                 write(buf, packet.scene);
                 write(buf, packet.existing);
             }, UnknownGatewayPacket::decode);
@@ -64,7 +60,8 @@ public record UnknownGatewayPacket(Scene scene, int resonance, Scene existing) i
 
     private static UnknownGatewayPacket decode(RegistryFriendlyByteBuf buf) {
         int resonance = Math.clamp(buf.readByte(), 0, 5);
-        return new UnknownGatewayPacket(read(buf), resonance, read(buf));
+        long recall=buf.readLong();
+        return new UnknownGatewayPacket(read(buf),resonance,read(buf),recall);
     }
 
     private static void write(RegistryFriendlyByteBuf buf, Scene scene) {
@@ -72,38 +69,31 @@ public record UnknownGatewayPacket(Scene scene, int resonance, Scene existing) i
         if (scene == null) return;
         buf.writeEnum(scene.stage);
         buf.writeBlockPos(scene.base);
-        buf.writeBlockPos(scene.focus);
         buf.writeEnum(scene.facing);
+        buf.writeByte(scene.height);
         buf.writeVarInt(scene.elapsed);
         buf.writeVarInt(scene.duration);
         buf.writeVarInt(scene.carrierId);
-        buf.writeBoolean(scene.legacy);
         buf.writeLong(scene.seed);
-        // Bit 1 is reserved for compatibility with the previous gateway packet.
-        int flags = (scene.paused ? 1 : 0) | (scene.valid ? 4 : 0) | (scene.offHand ? 8 : 0);
-        buf.writeByte(flags);
-        buf.writeByte(scene.pads.size());
-        for (var pad : scene.pads) buf.writeBlockPos(pad);
+        buf.writeLong(scene.serverStart);
+        buf.writeByte((scene.paused ? 1 : 0) | (scene.offHand ? 2 : 0));
+        buf.writeVarInt(scene.collapseAt);
     }
 
     private static Scene read(RegistryFriendlyByteBuf buf) {
         if (!buf.readBoolean()) return null;
-        var stage = buf.readEnum(Stage.class);
-        var base = buf.readBlockPos();
-        var focus = buf.readBlockPos();
-        var facing = buf.readEnum(Direction.class);
-        int elapsed = buf.readVarInt(), duration = buf.readVarInt(), carrierId = buf.readVarInt();
-        boolean legacy = buf.readBoolean();
-        long seed = buf.readLong();
-        int flags = buf.readUnsignedByte();
-        int count = buf.readUnsignedByte();
-        if (count > GatewayGeometry.POINTS || !facing.getAxis().isHorizontal() || duration < 0 || duration > UnknownGateway.DURATION
-                || stage == Stage.OPENING && duration == 0 || elapsed < 0 || elapsed > duration)
+        var stage=buf.readEnum(Stage.class);
+        var base=buf.readBlockPos();
+        var facing=buf.readEnum(Direction.class);
+        int height=buf.readUnsignedByte(), elapsed=buf.readVarInt(), duration=buf.readVarInt(), carrier=buf.readVarInt();
+        long seed=buf.readLong(), start=buf.readLong();
+        int flags=buf.readUnsignedByte(), collapseAt=buf.readVarInt();
+        if (!facing.getAxis().isHorizontal() || height<GatewayGeometry.MIN_HEIGHT || height>GatewayGeometry.HEIGHT
+                || duration<=0 || duration>UnknownGateway.DURATION || elapsed<0 || elapsed>duration
+                || collapseAt<0 || collapseAt>UnknownGateway.DURATION || carrier<0)
             throw new IllegalArgumentException("Invalid gateway scene");
-        var pads = new ArrayList<BlockPos>(count);
-        for (int i = 0; i < count; i++) pads.add(buf.readBlockPos());
-        return new Scene(stage, base, focus, facing, elapsed, duration, List.copyOf(pads), carrierId, legacy, seed,
-                (flags & 1) != 0, (flags & 4) != 0, (flags & 8) != 0);
+        return new Scene(stage,base,facing,height,elapsed,duration,carrier,seed,start,
+                (flags&1)!=0,(flags&2)!=0,collapseAt);
     }
 
     @Override public Type<UnknownGatewayPacket> type() { return TYPE; }

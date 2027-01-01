@@ -74,6 +74,10 @@ public final class UnknownRealm {
     }
 
     public static boolean safe(ServerLevel level, Vec3 point) {
+        return safe(level,point,false);
+    }
+
+    private static boolean safe(ServerLevel level,Vec3 point,boolean blocksOnly) {
         if (!Double.isFinite(point.x) || !Double.isFinite(point.y) || !Double.isFinite(point.z)) return false;
         BlockPos feet=BlockPos.containing(point);
         var body = new AABB(point.x-.31,point.y,point.z-.31,point.x+.31,point.y+1.85,point.z+.31);
@@ -82,7 +86,19 @@ public final class UnknownRealm {
         BlockPos floor=feet.below(); BlockState support=level.getBlockState(floor);
         return support.isFaceSturdy(level,floor,Direction.UP) && harmless(support)
                 && harmless(level.getBlockState(feet)) && harmless(level.getBlockState(feet.above()))
-                && level.noCollision(body);
+                && (blocksOnly ? !level.getBlockCollisions(null,body).iterator().hasNext() : level.noCollision(body));
+    }
+
+    public static boolean safeGatewayLanding(ServerLevel level, Vec3 point) {
+        if (safe(level,point,true)) return true;
+        if (level.dimension()!=Level.OVERWORLD) return false;
+        var feet=BlockPos.containing(point);
+        if (level.isOutsideBuildHeight(feet.above(2)) || level.isOutsideBuildHeight(feet.below())) return false;
+        var below=level.getBlockState(feet.below());
+        var body=new AABB(point.x-.31,point.y,point.z-.31,point.x+.31,point.y+1.85,point.z+.31);
+        return below.is(Blocks.WATER) && below.getFluidState().isSource()
+                && level.getBlockState(feet).isAir() && level.getBlockState(feet.above()).isAir()
+                && level.getWorldBorder().isWithinBounds(body) && !level.getBlockCollisions(null,body).iterator().hasNext();
     }
 
     private static boolean harmless(BlockState state) {
@@ -192,7 +208,8 @@ public final class UnknownRealm {
         boolean matches = saved != null && saved.dimension.equals(target.dimension())
                 && BlockPos.containing(saved.position).equals(target.pos());
         Vec3 origin = matches ? saved.position : Vec3.atBottomCenterOf(target.pos());
-        Vec3 point = nearby(level, origin, 12);
+        if (level==null) return null;
+        Vec3 point = safeGatewayLanding(level,origin) ? origin : nearby(level, origin, 12);
         if (point == null && target.equals(gatewayEmergencyTarget(player.getServer()))) {
             for (var pos : BlockPos.spiralAround(target.pos(), 12, Direction.EAST, Direction.SOUTH)) {
                 var surface = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos);
@@ -212,7 +229,7 @@ public final class UnknownRealm {
         if (!player.level().dimension().equals(KEY) || !gatewayReturnReady(player.getServer(), target)) return false;
         var point = gatewayReturnPoint(player, target);
         if (point == null) return false;
-        boolean moved = teleport(player, player.getServer().getLevel(point.dimension), point.position, point.yaw, point.pitch);
+        boolean moved = teleport(player, player.getServer().getLevel(point.dimension), point.position, point.yaw, point.pitch, true);
         if (moved) player.getPersistentData().remove(PLAYER_DATA);
         return moved;
     }
@@ -235,7 +252,7 @@ public final class UnknownRealm {
             return false;
         }
         ServerLevel origin = player.serverLevel();
-        ReturnPoint preferred = gatewayLanding != null && !origin.dimension().equals(KEY) && safe(origin, gatewayLanding)
+        ReturnPoint preferred = gatewayLanding != null && !origin.dimension().equals(KEY) && safeGatewayLanding(origin, gatewayLanding)
                 ? new ReturnPoint(origin.dimension(), gatewayLanding, player.getYRot(), player.getXRot()) : null;
         var previous = player.getPersistentData().get(PLAYER_DATA);
         var previousOverride = GATEWAY_ORIGIN.get();
@@ -279,7 +296,12 @@ public final class UnknownRealm {
     }
 
     private static boolean teleport(ServerPlayer player,ServerLevel destination,Vec3 position,float yaw,float pitch) {
-        if (!safe(destination, position) || !destination.noCollision(player, player.getBoundingBox().move(position.subtract(player.position())))) return false;
+        return teleport(player,destination,position,yaw,pitch,false);
+    }
+
+    private static boolean teleport(ServerPlayer player,ServerLevel destination,Vec3 position,float yaw,float pitch,boolean gateway) {
+        if (!(gateway ? safeGatewayLanding(destination,position) : safe(destination,position))
+                || !destination.noCollision(player,player.getBoundingBox().move(position.subtract(player.position())))) return false;
         player.teleportTo(destination,position.x,position.y,position.z,Set.of(),yaw,pitch);
         boolean moved=player.serverLevel()==destination && player.position().distanceToSqr(position)<.01;
         if(moved){player.setDeltaMovement(Vec3.ZERO);player.fallDistance=0;}

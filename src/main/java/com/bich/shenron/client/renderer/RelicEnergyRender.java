@@ -1,6 +1,10 @@
 package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.world.fracture.RelicEnergy;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
@@ -14,6 +18,8 @@ final class RelicEnergyRender {
         ABYSSAL, DESTRUCTION, ETERNITY, SILVER;
 
         final SharedVfx.Profile art = SharedVfx.Profile.valueOf(name());
+
+        final RenderType ribbon = CinematicMaterials.glow(SharedVfxArt.texture(art.texture(art==SharedVfx.Profile.SILVER ? "trail" : "flight_ribbon")));
 
         static Profile of(RelicEnergy energy) {
             if (energy == null) return SILVER;
@@ -35,11 +41,14 @@ final class RelicEnergyRender {
     }
 
     private final Vec3 eye;
+    private final PoseStack.Pose pose;
+    private boolean hasRibbon;
     private final int detail;
     private long sequence;
 
     RelicEnergyRender(RenderLevelStageEvent event, int detail, long sceneId) {
         eye = event.getCamera().getPosition();
+        pose = event.getPoseStack().last();
         this.detail = detail;
         sequence = sceneId;
     }
@@ -57,6 +66,47 @@ final class RelicEnergyRender {
                     width * (tip && i == parts ? .72 : 1), alpha * profile.pulse(age, along), ++sequence);
             from = to;
         }
+    }
+
+    private record Edge(Vec3 center, Vec3 side, double t, int alpha) {}
+
+    void ribbon(Profile profile,DoubleFunction<Vec3> path,double width,double alpha,double age) {
+        if (alpha<.015 || width<.01) return;
+        Vec3 head=path.apply(0), tail=path.apply(1);
+        if (head.distanceToSqr(tail)<.015) return;
+        int segments=head.distanceToSqr(eye)>56*56 ? 6 : 8+detail*4;
+        var out=CinematicMaterials.SHEETS.getBuffer(profile.ribbon);
+        hasRibbon=true;
+        var from=head;
+        Edge last=null;
+        for (int i=0;i<=segments;i++) {
+            double t=i/(double)segments;
+            Vec3 to=path.apply(Math.min(1,t+1.0/segments));
+            Vec3 tangent=(i==segments ? from.subtract(last.center) : to.subtract(from)).normalize();
+            Vec3 side=tangent.cross(eye.subtract(from)).normalize();
+            if (side.lengthSqr()<.01 && last!=null) side=last.side.normalize();
+            if (last!=null && side.dot(last.side)<0) side=side.scale(-1);
+            double taper=(1-t)*(.66+.34*profile.pulse(age,t));
+            int opacity=(int)(216*alpha*nearScale(from)*profile.pulse(age,t)*taper);
+            var edge=new Edge(from,side.scale(width*taper),t,opacity);
+            if (last!=null && from.distanceToSqr(last.center)>.000001) {
+                vertex(out,last,-1); vertex(out,last,1);
+                vertex(out,edge,1); vertex(out,edge,-1);
+            }
+            last=edge;
+            from=to;
+        }
+    }
+
+    private void vertex(VertexConsumer out,Edge edge,int side) {
+        var p=edge.center.subtract(eye).add(edge.side.scale(side));
+        out.addVertex(pose,(float)p.x,(float)p.y,(float)p.z).setColor(255,255,255,edge.alpha)
+                .setUv((side+1)*.5f,(float)edge.t).setOverlay(OverlayTexture.NO_OVERLAY)
+                .setLight(CinematicMaterials.emissiveLight()).setNormal(pose,0,1,0);
+    }
+
+    void flush() {
+        if (hasRibbon) CinematicMaterials.SHEETS.endBatch();
     }
 
     void veil(Profile profile, Vec3 center, double radius, double gain, double age) {

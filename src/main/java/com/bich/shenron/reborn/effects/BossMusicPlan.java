@@ -3,7 +3,7 @@ package com.bich.shenron.reborn.effects;
 /** One continuous theme per successful relic awakening, including the opening cinematic. */
 public enum BossMusicPlan {
     // Leave a short margin before the first audible samples of the original Vorbis streams.
-    ABYSSAL("music.abyssal_warden", 0), WITHER("music.wither", 6300), DRAGON("sigmadragontheme", 150);
+    ABYSSAL("music.abyssal_warden", 270), WITHER("music.wither", 6370), DRAGON("sigmadragontheme", 175);
 
     public final String key;
 

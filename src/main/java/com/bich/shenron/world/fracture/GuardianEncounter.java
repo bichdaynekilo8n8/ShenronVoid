@@ -27,7 +27,7 @@ final class GuardianEncounter {
     final UUID id;
     final long started;
     final Vec3 origin;
-    Vec3 relicOrigin;
+    Vec3 impact;
     BlockPos lastPosition;
     boolean ready;
     int participants = 1;
@@ -56,7 +56,7 @@ final class GuardianEncounter {
         tag.putUUID("Entity", id);
         tag.putLong("Started", started);
         GuardianScenes.writePoint(tag, "Origin", origin);
-        if (relicOrigin != null) GuardianScenes.writePoint(tag, "RelicOrigin", relicOrigin);
+        if (impact != null) GuardianScenes.writePoint(tag, "Impact", impact);
         tag.putLong("Pos", lastPosition.asLong());
         tag.putBoolean("Ready", ready);
         tag.putInt("Participants", participants);
@@ -76,9 +76,9 @@ final class GuardianEncounter {
         if (!tag.hasUUID("Entity")) return null;
         var encounter = new GuardianEncounter(tag.getUUID("Entity"), tag.getLong("Started"),
                 GuardianScenes.readPoint(tag, "Origin"), BlockPos.of(tag.getLong("Pos")));
+        if (tag.contains("Impact")) encounter.impact = GuardianScenes.readPoint(tag, "Impact");
         encounter.ready = tag.getBoolean("Ready");
         encounter.participants = Math.max(1, tag.getInt("Participants"));
-        if (tag.contains("RelicOrigin")) encounter.relicOrigin = GuardianScenes.readPoint(tag, "RelicOrigin");
         encounter.combatPhase = Math.clamp(tag.getInt("CombatPhase"), 1, 3);
         encounter.witherArmor = tag.getBoolean("WitherArmor");
         encounter.witherTransition = tag.getBoolean("WitherTransition");

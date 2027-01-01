@@ -82,11 +82,7 @@ public final class ModSounds {
 
     public static final DeferredHolder<SoundEvent, SoundEvent> GATEWAY_RITUAL_BEGIN = gateway("ritual_begin", 64);
     public static final DeferredHolder<SoundEvent, SoundEvent> GATEWAY_SEPARATION = gateway("separation", 64);
-    public static final DeferredHolder<SoundEvent, SoundEvent> GATEWAY_PILLAR_ABYSSAL = gateway("pillar_abyssal", 88);
-    public static final DeferredHolder<SoundEvent, SoundEvent> GATEWAY_PILLAR_DESTRUCTION = gateway("pillar_destruction", 96);
-    public static final DeferredHolder<SoundEvent, SoundEvent> GATEWAY_PILLAR_ETERNITY = gateway("pillar_eternity", 88);
     public static final DeferredHolder<SoundEvent, SoundEvent> GATEWAY_SINGULARITY = gateway("singularity", 132);
-    public static final DeferredHolder<SoundEvent, SoundEvent> GATEWAY_SKY_STRIKE = gateway("sky_strike", 125);
     public static final DeferredHolder<SoundEvent, SoundEvent> GATEWAY_REALITY_TEAR = gateway("reality_tear", 86);
     public static final DeferredHolder<SoundEvent, SoundEvent> GATEWAY_STABILIZE = gateway("stabilize", 72);
     public static final DeferredHolder<SoundEvent, SoundEvent> GATEWAY_AMBIENT_LOOP = gateway("ambient_loop", 55);
@@ -143,7 +139,6 @@ public final class ModSounds {
         registerCue("cinematic.death_departure", 96);
         registerCue("cinematic.ritual_pressure", 96);
         registerCue("cinematic.rage_bed", 96);
-        registerCue("gateway.abyssal_loop", 128);
         registerCue("gateway.bass", 128);
         registerCue("gateway.breath", 128);
         registerCue("gateway.contact_dirt", 128);
@@ -155,11 +150,8 @@ public final class ModSounds {
         registerCue("gateway.contact_wood", 128);
         registerCue("gateway.crack", 128);
         registerCue("gateway.debris", 128);
-        registerCue("gateway.destruction_loop", 128);
         registerCue("gateway.dimensional_lightning", 128);
-        registerCue("gateway.divine_strike", 128);
         registerCue("gateway.echo", 128);
-        registerCue("gateway.eternity_loop", 128);
         registerCue("gateway.gravity", 128);
         registerCue("gateway.ground_arc", 128);
         registerCue("gateway.lightning_heavy", 128);

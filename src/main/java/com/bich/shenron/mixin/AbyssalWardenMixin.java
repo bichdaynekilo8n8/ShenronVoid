@@ -1,7 +1,6 @@
 package com.bich.shenron.mixin;
 
 import com.bich.shenron.world.fracture.GuardianAppearance;
-import com.bich.shenron.world.fracture.RelicChannel;
 import com.bich.shenron.world.fracture.abyssal.WRSounds;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.monster.warden.Warden;
@@ -35,7 +34,7 @@ abstract class AbyssalWardenMixin {
 
     @Inject(method = "doHurtTarget", at = @At("HEAD"), cancellable = true)
     private void shenron$guardianMelee(CallbackInfoReturnable<Boolean> cir) {
-        if (shenron$abyssal() || RelicChannel.bound((Warden)(Object)this)) cir.setReturnValue(false);
+        if (shenron$abyssal() || GuardianAppearance.impactAnchor((Warden)(Object)this) != null) cir.setReturnValue(false);
     }
 
     @Inject(method = "getSoundVolume", at = @At("HEAD"), cancellable = true)

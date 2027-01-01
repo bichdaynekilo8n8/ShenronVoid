@@ -237,6 +237,10 @@ final class DragonHudRenderer {
         String title = name.getString();
         if (font.width(title) > 220) title = font.plainSubstrByWidth(title, 208) + "...";
         label(g, font, title, 21, Math.min(2.9f, 265f / Math.max(1, font.width(title))), tint(0xffeaff, alpha));
+        if (!s.maneuver.isBlank() && !s.dying()) {
+            String caption=font.plainSubstrByWidth(s.maneuver,164);
+            label(g,font,caption,41,Math.min(1.4f,210f/Math.max(1,font.width(caption))),tint(0xe3b9ff,alpha));
+        }
         label(g, font, s.numbers, 85, Math.min(2.42f, 191f / Math.max(1, font.width(s.numbers))),
                 tint(mix(0xe4caff, 0xff94af, s.danger), alpha));
     }

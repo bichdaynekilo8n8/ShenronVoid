@@ -19,7 +19,26 @@ import net.minecraft.world.phys.Vec3;
 import static com.bich.shenron.client.renderer.GuardianCombatVfx.*;
 import static com.bich.shenron.world.fracture.FractureTimeline.smooth;
 
-final class EternityCombatVfx {
+@net.neoforged.fml.common.EventBusSubscriber(modid="shenronvoid",value=net.neoforged.api.distmarker.Dist.CLIENT)
+public final class EternityCombatVfx {
+    private static java.lang.ref.WeakReference<EnderDragon> sovereign=new java.lang.ref.WeakReference<>(null);
+
+    @net.neoforged.bus.api.SubscribeEvent
+    public static void color(net.neoforged.neoforge.client.event.ViewportEvent.ComputeFogColor event) {
+        var dragon=sovereign.get();
+        if (dragon==null || !dragon.isAlive() || !CinematicRenderPipeline.mainView()
+                || dragon.level()!=net.minecraft.client.Minecraft.getInstance().level
+                || !CovenantClientConfig.REALITY_EFFECTS.get() || !PhenomenonPresentation.clearView(event.getCamera())) return;
+        var cast=dragon.getExistingDataOrNull(BEDAttachments.CAST);
+        if (cast==null || cast.action()!=com.bich.shenron.reborn.monster.ai.Action.FALL_OF_ETERNITY) return;
+        double age=dragon.level().getGameTime()+event.getPartialTick()-cast.start();
+        double near=1-smooth(event.getCamera().getPosition().distanceTo(dragon.position()),38,117);
+        float weight=(float)((ShaderPackState.active()?.21:.46)*near*smooth(age,6,48)*(1-smooth(age,207,280)));
+        event.setRed(event.getRed()*(1-weight)+.11f*weight);
+        event.setGreen(event.getGreen()*(1-weight)+.031f*weight);
+        event.setBlue(event.getBlue()*(1-weight)+.19f*weight);
+    }
+
     private EternityCombatVfx() {}
 
     static void dragon(ClientLevel level, EnderDragon dragon, long now) {
@@ -77,6 +96,7 @@ final class EternityCombatVfx {
             }
         }
 
+        tactics(level,dragon,now,chest);
         String action = state == null ? "" : state.action();
         double age = state == null ? 0 : now - state.start();
         var mouth = DragonRenderer.visualSocket(dragon, Socket.MOUTH);
@@ -126,6 +146,75 @@ final class EternityCombatVfx {
         if (moving && rich(dragon) && !action.equals(DragonSkills.WING_BUFFET) && !action.equals(DragonSkills.WING_GALE)) {
             point(level, ETERNITY + "trail", dragon, awakening, 24, left, .41, .71);
             point(level, ETERNITY + "trail", dragon, awakening, 25, right, .41, .71);
+        }
+    }
+
+    private static void tactics(ClientLevel level,EnderDragon dragon,long now,Vec3 chest) {
+        var cast=dragon.getExistingDataOrNull(BEDAttachments.CAST);
+        if (cast==null || cast.start()<0 || now<cast.start() || now-cast.start()>=cast.action().duration) return;
+        double age=now-cast.start();
+        var mouth=DragonRenderer.visualSocket(dragon,Socket.MOUTH);
+        Vec3 source=mouth==null?chest:mouth;
+        double load=smooth(age,0,Math.max(1,cast.action().impact))*(1-smooth(age,cast.action().duration-16,cast.action().duration));
+        var action=cast.action();
+        if (action==com.bich.shenron.reborn.monster.ai.Action.FALL_OF_ETERNITY && sovereign.get()!=dragon)
+            sovereign=new java.lang.ref.WeakReference<>(dragon);
+        switch (action) {
+            case CRYSTAL_RESONANCE, ETERNITY_CROSS -> point(level,ETERNITY+"core",dragon,cast.start(),40,
+                    chest,1.25,.71*load);
+            case VOID_CYCLONE, VOID_STRAFING_RUN -> {
+                point(level,ETERNITY+"trail",dragon,cast.start(),41,DragonRenderer.visualSocket(dragon,Socket.LEFT_WING),1.08,.62*load);
+                point(level,ETERNITY+"trail",dragon,cast.start(),42,DragonRenderer.visualSocket(dragon,Socket.RIGHT_WING),1.08,.62*load);
+            }
+            case FALL_OF_ETERNITY -> {
+                point(level,ETERNITY+"core",dragon,cast.start(),40,chest,1.8+2.4*load,load);
+                point(level,ETERNITY+"dissolve",dragon,cast.start(),41,source,1.05+1.6*load,.64*load);
+            }
+            case ECLIPSE_DIVE, PREDATORS_FEINT, ABYSSAL_SWEEP ->
+                    point(level,ETERNITY+"core",dragon,cast.start(),40,source,.72+.6*load,.78*load);
+            default -> { }
+        }
+
+        for (int index=0;index<cast.marks().size();index++) {
+            var mark=cast.marks().get(index);
+            double delay=mark.fire()-age;
+            if (delay>48 || age>mark.until()+4 || mark.crystal()!=0
+                    && !(level.getEntity(mark.crystal()) instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal crystal && crystal.isAlive())) continue;
+            int lane=50+index*3;
+            double strength=delay>0?.45+.45*(1-smooth(delay,0,46))
+                    :1-smooth(age,mark.until()-1,mark.until()+4);
+            double radius=mark.radius();
+            Vec3 from=mark.from(), to=mark.to();
+            switch (mark.shape()) {
+                case LINK -> {
+                    if (chest!=null) beam(level, ETERNITY+"thread", dragon,cast.start(),lane,
+                            from,chest,radius,strength*.72);
+                }
+                case BEAM, COLUMN -> {
+                    boolean damage=delay<=0 && (mark.shape()!=com.bich.shenron.reborn.monster.DragonCast.Shape.COLUMN || age-mark.fire()<=4);
+                    if (damage || delay>0) beam(level,ETERNITY+(damage?"beam":"thread"),dragon,cast.start(),lane,
+                            from,to,damage ? (mark.shape()==com.bich.shenron.reborn.monster.DragonCast.Shape.COLUMN?.42:radius*.79):.12,strength*.91);
+                }
+                case STRIKE, ORB -> {
+                    point(level,ETERNITY+"warning",dragon,cast.start(),lane,to,radius,strength);
+                    if (mark.shape()==com.bich.shenron.reborn.monster.DragonCast.Shape.ORB && delay>0 && source!=null)
+                        point(level,ETERNITY+"core",dragon,cast.start(),lane+1,source,2.7-.03*delay,.74*strength);
+                }
+                case WAVE -> {
+                    double swept=action==com.bich.shenron.reborn.monster.ai.Action.FALL_OF_ETERNITY && delay<=0
+                            ? Math.max(.35,radius*(age-mark.fire()+1)/Math.max(1,mark.until()-mark.fire())):radius;
+                    point(level,ETERNITY+"warning",dragon,cast.start(),lane,to,swept,.70*strength);
+                }
+                case VORTEX -> {
+                    point(level,ETERNITY+"warning",dragon,cast.start(),lane,to,radius,.75*strength);
+                    point(level,ETERNITY+"breath",dragon,cast.start(),lane+1,to.add(0,1.8,0),radius*.52,.64*strength);
+                }
+            }
+            if (delay<=0 && delay>=-2 && switch (mark.shape()) {
+                case STRIKE, ORB, LINK -> false;
+                default -> true;
+            }) burst(level,ETERNITY+"rupture",dragon,cast.start(),lane+2,
+                    cast.start()+mark.fire(),to,Math.min(4,radius),.76);
         }
     }
 

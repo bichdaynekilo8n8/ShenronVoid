@@ -14,7 +14,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 public final class DomainAwareness {
-    public static final double REACH = 80, ORB_RANGE = 75;
+    public static final double OBSERVATION = 210, APPROACH = 145, REACH = 85, ORB_RANGE = 75;
     final Vec3 podium, center;
     final double radius;
     final EternityArenaLayout layout;

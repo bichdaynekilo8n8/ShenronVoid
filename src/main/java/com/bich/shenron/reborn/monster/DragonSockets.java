@@ -37,7 +37,9 @@ public final class DragonSockets {
                 }
             }
             var clips=asset("animations/entity/better_ender_dragon.animation.json").getAsJsonObject("animations");
-            for(Action action:new Action[]{Action.FIREBALL,Action.LASER,Action.PLASMA,Action.BITE}) {
+            for(Action action:Action.values()) {
+                if (!action.maneuver() && action!=Action.FIREBALL && action!=Action.LASER
+                        && action!=Action.PLASMA && action!=Action.BITE) continue;
                 var bones=clips.getAsJsonObject("animation.better_ender_dragon."+action.key).getAsJsonObject("bones");
                 var curves=new DragonCurve[9];
                 for(int i=2;i<=8;i++) {
@@ -66,8 +68,8 @@ public final class DragonSockets {
             var joint=PIVOTS[i];
             double share=i<3 ? 0 : FlightPose.share(i-3);
             double pitch=i==0 ? Math.toRadians(p.pitch()) : i==1 ? 0 : curves[i].at(age);
-            if(action!=Action.BITE) pitch+=share*(Math.toRadians(tilt)-curves[2].at(age));
-            double yaw=action==Action.BITE ? 0 : -share*Math.toRadians(p.look());
+            if(action!=Action.BITE && action!=Action.ECLIPSE_DIVE) pitch+=share*(Math.toRadians(tilt)-curves[2].at(age));
+            double yaw=action==Action.BITE || action==Action.ECLIPSE_DIVE ? 0 : -share*Math.toRadians(p.look());
             transform.translate(joint.x,joint.y,joint.z)
                     .rotateZYX(Math.toRadians(p.bank())*(i==1?1:-.9*share),yaw,pitch)
                     .translate(-joint.x,-joint.y,-joint.z);

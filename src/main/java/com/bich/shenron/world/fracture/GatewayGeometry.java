@@ -4,22 +4,20 @@ import com.bich.shenron.world.UnknownRealm;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.ArrayList;
-import java.util.List;
-
 public final class GatewayGeometry {
-    public static final double HEIGHT = 11.0;
-    public static final double HALF_WIDTH = 3.40;
-    public static final int PILLAR_HEIGHT = 74;
-    public static final int APERTURE_SEGMENTS = 32;
-    public static final int POINTS = 3;
-    private static final int[] STEPS = {0, 1, -1, 2, -2};
-    private static final int[] LEGACY_HEIGHTS = {0, -1, -2, -3, 1, 2};
+    public static final int MIN_HEIGHT = 3;
+    public static final int HEIGHT = 11;
+    private static final int[] OFFSETS = {0, 1, -1, 2, -2};
+    private static final int[] HEIGHT_OFFSETS = {0, -1, 1, -2, 2, -3, 3, -4};
+    private static final int[] DISTANCES = {5, 4, 3, 6, 2, 8, 10};
+    private static final Direction[] SIDES = {Direction.EAST, Direction.SOUTH, Direction.NORTH, Direction.WEST};
 
-    private GatewayGeometry() { }
+    private GatewayGeometry() {}
 
     public static double width(double y) {
         double t = Math.clamp(y / HEIGHT, 0, 1);
@@ -31,171 +29,118 @@ public final class GatewayGeometry {
         return .29 * Math.sin(Math.TAU * t) + .34 * Math.sin(Math.PI * t * 3);
     }
 
-    record Site(BlockPos base, Direction facing, boolean legacy) { }
-
-    static double height(Site site) { return site.legacy ? 2.65 : HEIGHT; }
-
-    static double halfWidth(Site site) { return HALF_WIDTH * (site.legacy ? .295 : 1); }
+    record Site(BlockPos base, Direction facing, int height) {
+        Vec3 center() { return Vec3.atBottomCenterOf(base); }
+        double scale() { return height / (double) HEIGHT; }
+    }
 
     static boolean crosses(Site site, Vec3 previous, Vec3 current, double bodyHeight) {
-        var center = Vec3.atBottomCenterOf(site.base());
-        var normal = Vec3.atLowerCornerOf(site.facing().getNormal());
-        double before = previous.subtract(center).dot(normal);
-        double after = current.subtract(center).dot(normal);
+        var center = site.center();
+        var normal = Vec3.atLowerCornerOf(site.facing.getNormal());
+        double before = previous.subtract(center).dot(normal), after = current.subtract(center).dot(normal);
         if (before == 0 || before * after > 0 || before == after) return false;
         var hit = previous.lerp(current, before / (before - after)).subtract(center);
         double y = hit.y + Math.min(1, bodyHeight * .55);
-        if (y < .05 || y > height(site)) return false;
-        double lateral = -hit.dot(Vec3.atLowerCornerOf(site.facing().getClockWise().getNormal()));
-        return site.legacy() ? Math.abs(lateral) <= .89 : Math.abs(lateral - drift(y)) <= width(y) + .12;
+        if (y < .05 || y > site.height || hit.y < -.65 || hit.y + bodyHeight > site.height + .12) return false;
+        double lateral = hit.dot(Vec3.atLowerCornerOf(site.facing.getCounterClockWise().getNormal()));
+        return Math.abs(lateral - drift(y / site.scale()) * site.scale()) <= width(y / site.scale()) * site.scale();
     }
 
     static Site inFront(ServerLevel level, BlockPos origin, Direction forward) {
-        Site fallback = null;
-        for (int distance : new int[]{6, 8, 5, 10, 4, 12}) for (int offset : STEPS) {
-            var column = origin.relative(forward, distance).relative(forward.getClockWise(), offset);
-            if (!loaded(level, column) || !level.getWorldBorder().isWithinBounds(column)) continue;
-            int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, column.getX(), column.getZ());
-            if (y > origin.getY() + 4 || y < origin.getY() - 16) continue;
-            var site = new Site(new BlockPos(column.getX(), y, column.getZ()), forward.getOpposite(), false);
-            if (portalApproach(level, site)) return site;
-            if (fallback == null && fits(level, site)) fallback = site;
-        }
-        return fallback;
+        return inFront(level,origin,forward,null);
     }
 
-    static boolean portalApproach(ServerLevel level, Site site) {
-        if (!loadedForRitual(level, site, List.of()) || !fits(level, site)) return false;
-        var tangent = site.facing.getClockWise();
-        int radius = site.legacy ? 1 : 2;
-        for (int x = -radius; x <= radius; x++) for (int z = -1; z <= 1; z++) {
-            var foot = site.base.relative(tangent, x).relative(site.facing, z);
-            if (!loaded(level, foot) || !UnknownRealm.safe(level, Vec3.atBottomCenterOf(foot))) return false;
+    static Site inFront(ServerLevel level, BlockPos origin, Direction forward, net.minecraft.world.entity.player.Player player) {
+        for (int distance : DISTANCES) for (int offset : OFFSETS) {
+            var column = origin.relative(forward,distance).relative(forward.getClockWise(),offset);
+            for (int dy : HEIGHT_OFFSETS) {
+                var foot = column.above(dy);
+                if (!supported(level,foot)) continue;
+                if (player != null && level.clip(new ClipContext(player.getEyePosition(),
+                        Vec3.atBottomCenterOf(foot).add(0,1.1,0),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,player))
+                        .getType() != HitResult.Type.MISS) continue;
+                var site = adapt(level,foot,forward.getOpposite());
+                if (site != null) return site;
+            }
         }
-        return true;
+        return null;
+    }
+
+    static Site adapt(ServerLevel level, BlockPos base, Direction facing) {
+        if (!supported(level, base)) return null;
+        for (int size = HEIGHT; size >= MIN_HEIGHT; size--) {
+            var site = new Site(base,facing,size);
+            if (fits(level,site)) return site;
+        }
+        return null;
+    }
+
+    private static boolean supported(ServerLevel level,BlockPos foot) {
+        return loaded(level,foot) && UnknownRealm.safeGatewayLanding(level,Vec3.atBottomCenterOf(foot));
     }
 
     static boolean fits(ServerLevel level, Site site) {
-        return site.legacy ? legacyFits(level, site) : aperture(level, site) && landing(level, site) != null;
+        if (!supported(level,site.base) || site.base.getY()+site.height > level.getMaxBuildHeight()
+                || !loadedForRitual(level,site)) return false;
+        var center = site.center();
+        var side = Vec3.atLowerCornerOf(site.facing.getCounterClockWise().getNormal());
+        // The same normalized profile is used by the OBJ rim and the crossing test.
+        for (int i=0;i<site.height*2;i++) {
+            double y = i*.5;
+            double left = Double.POSITIVE_INFINITY, right = Double.NEGATIVE_INFINITY;
+            for (int sample=0;sample<=2;sample++) {
+                double h=(y+.25*sample)/site.scale();
+                left=Math.min(left,(drift(h)-width(h))*site.scale());
+                right=Math.max(right,(drift(h)+width(h))*site.scale());
+            }
+            var a=center.add(side.scale(left-.12)).add(0,y,0);
+            var b=center.add(side.scale(right+.12)).add(0,y+.5,0);
+            var slice=new AABB(a,b).inflate(.27* Math.abs(site.facing.getStepX()),0,.27*Math.abs(site.facing.getStepZ()));
+            if (!level.getWorldBorder().isWithinBounds(slice) || level.getBlockCollisions(null,slice).iterator().hasNext()) return false;
+        }
+        return landing(level,site)!=null;
     }
 
-    static boolean aperture(ServerLevel level, Site site) {
-        var base = site.base;
-        if (base.getY() < level.getMinBuildHeight() + 2 || base.getY() + HEIGHT + 1 >= level.getMaxBuildHeight()) return false;
-        var tangent = site.facing.getClockWise();
-        for (int x = -3; x <= 3; x++) for (int z = -1; z <= 1; z++) {
-            var foot = base.relative(tangent, x).relative(site.facing, z);
-            if (!loaded(level, foot) || !level.getWorldBorder().isWithinBounds(foot)) return false;
-            for (int y = 0; y <= HEIGHT; y++) {
-                if (Math.abs(x) > width(y + .5) + Math.abs(drift(y + .5)) + .45) continue;
-                var state = level.getBlockState(foot.above(y));
-                if (!state.isAir()) return false;
+    static Vec3 landing(ServerLevel level, Site site) {
+        for (Direction direction : new Direction[]{site.facing,site.facing.getOpposite()}) {
+            // Require at least one walkable or swimmable approach, also used as the return point.
+            var nearest=site.base.relative(direction);
+            for (int y : new int[]{0,1,-1}) {
+                var first=nearest.above(y);
+                if (!supported(level,first) || !clearStep(level,site.base,first)) continue;
+                var second=first.relative(direction);
+                if (supported(level,second) && clearStep(level,first,second)) return Vec3.atBottomCenterOf(second);
+                return Vec3.atBottomCenterOf(first);
             }
         }
-        return UnknownRealm.safe(level, Vec3.atBottomCenterOf(base)) && openSky(level, base);
+        return null;
     }
 
-    static List<BlockPos> pads(ServerLevel level, Site site) {
-        if (site.base.getY() + PILLAR_HEIGHT + 5 >= level.getMaxBuildHeight()) return List.of();
-        var result = new ArrayList<BlockPos>(POINTS);
-        var base = site.base;
-        double forward = Math.toRadians(site.facing.toYRot());
-        for (int i = 0; i < POINTS; i++) {
-            double a = forward + 1.57 + (i + .5) * Math.TAU / POINTS;
-            int dx = (int) Math.round(Math.cos(a) * 12), dz = (int) Math.round(Math.sin(a) * 12);
-            BlockPos found = null;
-            search: for (int x : STEPS) for (int z : STEPS) {
-                var column = base.offset(dx + x, 0, dz + z);
-                if (!loaded(level, column) || !level.getWorldBorder().isWithinBounds(column)) continue;
-                int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, column.getX(), column.getZ());
-                if (Math.abs(y - base.getY()) > 9 || y + PILLAR_HEIGHT + 5 >= level.getMaxBuildHeight()) continue;
-                var candidate = new BlockPos(column.getX(), y, column.getZ());
-                if (padFits(level, candidate)) { found = candidate; break search; }
-            }
-            if (found == null) return List.of();
-            result.add(found);
-        }
-        return List.copyOf(result);
-    }
-
-    static boolean padFits(ServerLevel level, BlockPos pad) {
-        return loaded(level, pad) && level.getWorldBorder().isWithinBounds(pad) && openSky(level, pad)
-                && UnknownRealm.safe(level, Vec3.atBottomCenterOf(pad));
+    private static boolean clearStep(ServerLevel level,BlockPos a,BlockPos b) {
+        int top=Math.max(a.getY(),b.getY());
+        var start=Vec3.atBottomCenterOf(a.atY(top));
+        var end=Vec3.atBottomCenterOf(b.atY(top)).add(0,1.85,0);
+        return !level.getBlockCollisions(null,new AABB(start,end).inflate(.31,0,.31)).iterator().hasNext();
     }
 
     static boolean loaded(ServerLevel level, BlockPos pos) {
         return level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) != null;
     }
 
-    private static boolean openSky(ServerLevel level, BlockPos pos) {
-        return level.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ()) <= pos.getY();
-    }
-
-    private static boolean legacyFits(ServerLevel level, Site site) {
-        var width = site.facing.getClockWise();
-        for (int x = -1; x <= 1; x++) {
-            var foot = site.base.relative(width, x);
-            if (!loaded(level, foot) || !UnknownRealm.safe(level, Vec3.atBottomCenterOf(foot))) return false;
-            for (int y = 0; y < 3; y++) if (!level.getBlockState(foot.above(y)).isAir()) return false;
-        }
-        return landing(level, site) != null;
-    }
-
-    static Vec3 landing(ServerLevel level, Site site) {
-        int maxStep = site.legacy ? 2 : 4;
-        int minStep = site.legacy ? 1 : 2;
-        for (Direction direction : new Direction[]{site.facing, site.facing.getOpposite()}) {
-            for (int distance = maxStep; distance >= minStep; distance--) {
-                for (int dy : site.legacy ? new int[]{0} : STEPS) {
-                    var pos = site.base.relative(direction, distance).above(dy);
-                    var point = Vec3.atBottomCenterOf(pos);
-                    if (loaded(level, pos) && UnknownRealm.safe(level, point)
-                            && (site.legacy || connected(level, site.base, direction, distance, dy))) return point;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static boolean connected(ServerLevel level, BlockPos base, Direction side, int distance, int end) {
-        int from = 0;
-        for (int i = 1; i <= distance; i++) {
-            var foot = base.relative(side, i);
-            if (!loaded(level, foot)) return false;
-            int selected = Integer.MAX_VALUE;
-            for (int dy : STEPS) {
-                if (Math.abs(dy - from) > 1 || i == distance && dy != end) continue;
-                if (UnknownRealm.safe(level, Vec3.atBottomCenterOf(foot.above(dy)))) { selected = dy; break; }
-            }
-            if (selected == Integer.MAX_VALUE) return false;
-            from = selected;
-        }
-        return true;
-    }
-
-    static boolean loadedForRitual(ServerLevel level, Site site, List<BlockPos> pads) {
-        var tangent = site.facing.getClockWise();
-        int radius = site.legacy ? 2 : 4;
-        for (int x : new int[]{-radius, radius}) for (int z : new int[]{-radius, radius}) {
-            if (!loaded(level, site.base.relative(tangent, x).relative(site.facing, z))) return false;
-        }
-        for (var pad : pads) if (!loaded(level, pad)) return false;
+    static boolean loadedForRitual(ServerLevel level, Site site) {
+        var tangent=site.facing.getClockWise();
+        int radius=(int)Math.ceil(3.5*site.scale());
+        for (int x : new int[]{-radius,radius}) for (int z : new int[]{-2,2})
+            if (!loaded(level,site.base.relative(tangent,x).relative(site.facing,z))) return false;
         return true;
     }
 
     static Site returnExit(ServerLevel level, BlockPos origin) {
-        for (int distance = 4; distance <= 8; distance++) {
-            for (var direction : new Direction[]{Direction.EAST, Direction.SOUTH, Direction.NORTH, Direction.WEST}) {
-                for (int dy : LEGACY_HEIGHTS) for (int lateral : STEPS) {
-                    var base = origin.relative(direction, distance).relative(direction.getClockWise(), lateral).above(dy);
-                    var site = new Site(base, direction, true);
-                    if (fits(level, site)) {
-                        var full = new Site(base, direction, false);
-                        return fits(level, full) ? full : site;
-                    }
-                }
+        for (int distance=4;distance<=8;distance++) for (var direction:SIDES)
+            for (int dy:HEIGHT_OFFSETS) for (int lateral:OFFSETS) {
+                var site=adapt(level,origin.relative(direction,distance).relative(direction.getClockWise(),lateral).above(dy),direction);
+                if (site!=null) return site;
             }
-        }
         return null;
     }
 }

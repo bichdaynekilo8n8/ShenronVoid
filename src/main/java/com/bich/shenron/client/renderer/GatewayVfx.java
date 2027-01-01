@@ -20,11 +20,7 @@ final class GatewayVfx {
     static final int ABYSSAL = 0x00e6c3, DESTRUCTION = 0xff2418, ETERNITY = 0x922bff, RIFT = 0xbc66ff;
     static final int[] COLORS = {ABYSSAL, DESTRUCTION, ETERNITY};
     static final Asset[] CORE = {Asset.GATEWAY_CORE_ABYSS, Asset.GATEWAY_CORE_RUIN, Asset.GATEWAY_CORE_ETERNITY};
-    static final Asset[] PILLAR = {Asset.GATEWAY_PILLAR_ABYSS, Asset.GATEWAY_PILLAR_RUIN, Asset.GATEWAY_PILLAR_ETERNITY};
-    static final Asset[] BEND = {Asset.GATEWAY_BEND_ABYSS, Asset.GATEWAY_BEND_RUIN, Asset.GATEWAY_BEND_ETERNITY};
     static final Asset[] AURA = {Asset.GATEWAY_AURA_ABYSS, Asset.GATEWAY_AURA_RUIN, Asset.GATEWAY_AURA_ETERNITY};
-    static final Asset[] SEAL = {Asset.GATEWAY_SIGIL_ABYSS, Asset.GATEWAY_SIGIL_RUIN, Asset.GATEWAY_SIGIL_ETERNITY};
-    static final Asset[] IMPACT = {Asset.GATEWAY_IMPACT_ABYSS, Asset.GATEWAY_IMPACT_RUIN, Asset.GATEWAY_IMPACT_ETERNITY};
     static final CombatBursts.Cue[] IONS = {CombatBursts.Cue.GATEWAY_SOUL, CombatBursts.Cue.GATEWAY_CINDER,
             CombatBursts.Cue.GATEWAY_CRYSTAL};
     private record Spawn(Key key, CombatBursts.Cue cue, Stage stage, long beat, long until, int count) {}
@@ -60,6 +56,17 @@ final class GatewayVfx {
         var lower = point.subtract(0, search, 0);
         var hit = mc.level.clip(new ClipContext(upper, lower, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player));
         return hit.getType() == HitResult.Type.BLOCK ? hit.getLocation().add(0, .038, 0) : point.add(0, .04, 0);
+    }
+
+    static CombatBursts.Cue terrain(ClientLevel level,Vec3 surface) {
+        var pos=net.minecraft.core.BlockPos.containing(surface.add(0,-.06,0));
+        var block=level.getBlockState(pos);
+        if (block.getFluidState().is(net.minecraft.tags.FluidTags.WATER)) return CombatBursts.Cue.GATEWAY_SURF;
+        if (block.is(net.minecraft.tags.BlockTags.SNOW) || block.is(net.minecraft.tags.BlockTags.ICE)
+                || level.getBlockState(pos.above()).is(net.minecraft.tags.BlockTags.SNOW)) return CombatBursts.Cue.GATEWAY_FROST;
+        if (block.is(net.minecraft.tags.BlockTags.LEAVES) || block.is(net.minecraft.tags.BlockTags.DIRT))
+            return CombatBursts.Cue.GATEWAY_FOLIAGE;
+        return CombatBursts.Cue.GATEWAY_STONE_DUST;
     }
 
     static void burst(ClientLevel level, CombatBursts.Cue cue, Scene scene, int slot, long tick, Vec3 at, Vec3 axis) {

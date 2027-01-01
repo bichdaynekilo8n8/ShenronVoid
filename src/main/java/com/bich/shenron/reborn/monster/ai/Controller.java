@@ -77,6 +77,7 @@ public final class Controller {
         focus = null;
         decisionAt = domainAt = 0;
         combo.cancel(now);
+        hazards.clear();
         attempts.clear();
         for (var e : effects) if (!e.isRemoved()) e.discard();
         effects.clear();
@@ -155,8 +156,8 @@ public final class Controller {
     public Action choose(EnderDragon d, ServerPlayer p, long now, boolean ground, boolean wing, boolean tail,
                          boolean grab, Predicate<Action> enabled) {
         if (flight.escaping() || focus == null || !focus.visible || now < recovery || now < relocateUntil
-                || !within(d,p) || Holds.isHeld(p) || combo.step == ComboPlanner.Step.TAKEOFF
-                || !ground && !flight.attackWindow()) return null;
+                || !within(d,p) || d.distanceToSqr(p)>DomainAwareness.REACH*DomainAwareness.REACH || Holds.isHeld(p) || combo.step == ComboPlanner.Step.TAKEOFF
+                || !ground && !flight.attackWindow() && !flight.preparationWindow()) return null;
         var c = focus;
         boolean danger = AntiCheese.retreat(c.memory,c.distance,sensors.nearBlast(d,now));
         if (combo.step == ComboPlanner.Step.DEFEND && c.distance > 32
@@ -169,6 +170,8 @@ public final class Controller {
                 bitePath, ground, wing, tail, c.cluster, c.pressure, danger, c.edge,
                 INTELLIGENCE.learning(phase), INTELLIGENCE.pace());
         Action choice = utility.choose(context, c.memory, combo, now, a -> enabled.test(a)
+                && (ground || flight.attackWindow() || a==VOID_STRAFING_RUN || a==CRYSTAL_RESONANCE
+                      || a==ETERNITY_CROSS || a==FALL_OF_ETERNITY)
                 && (a.lane != Lane.HEAVY && a != GALE || BEDConfig.num(BEDConfig.DRAGON_AIR_SKILL_CHANCE) > 0)
                 && UtilityAI.ready(clocks, a, now, combo.wants(a))
                 && (combo.step != ComboPlanner.Step.WAIT_ORB || a.melee() || a == GALE || c.distance > 52)
@@ -187,11 +190,29 @@ public final class Controller {
                 phase, now, INTELLIGENCE, now < recovery);
     }
 
+    public void castFlight(EnderDragon d,ServerLevel level,long now,boolean exiting) {
+        flight.tick(d,level,arena,sensors,focus,exiting?ComboPlanner.Step.EXIT:ComboPlanner.Step.NONE,
+                phase,now,INTELLIGENCE,exiting);
+        state=exiting?State.EXIT:State.EXECUTE;
+    }
+
+    public Vec3 constrain(EnderDragon d,Vec3 at) { return arena.constrain(at,(ServerLevel)d.level()); }
+
+    public boolean reserveArea(Vec3 at,double radius,long from,long end) {
+        return hazards.reserveArea(at,radius,from,end);
+    }
+
+    public void clearArea() { hazards.clearArea(); }
+
+    public boolean areaFree(Vec3 point,double radius,long tick) {
+        return hazards.areaFree(point,radius,tick);
+    }
+
     public boolean takeoff() { return unsafeGround || combo.step == ComboPlanner.Step.TAKEOFF; }
     public void leaveGround(long now) { unsafeGround = false; walker = new GroundController(); combo.cancel(now); relocateUntil = now + 22; }
 
     public boolean within(EnderDragon d, ServerPlayer p) {
-        return arena != null && arena.inside(p.position()) && d.distanceToSqr(p) <= DomainAwareness.REACH*DomainAwareness.REACH;
+        return arena!=null && arena.inside(p.position()) && d.distanceToSqr(p)<=DomainAwareness.APPROACH*DomainAwareness.APPROACH;
     }
 
     public boolean canSee(EnderDragon d, ServerPlayer p) { return sensors.clear(d, p); }
@@ -205,7 +226,7 @@ public final class Controller {
         combo.committed(a,p.getUUID(),now);
         utility.used(a, now);
         hazards.reserve(p.getUUID(), a, now+a.impact);
-        state = State.CAST;
+        state = State.COMMIT;
     }
 
     public boolean clearWindow(ServerPlayer p, Action action, long now) {
@@ -213,8 +234,14 @@ public final class Controller {
     }
 
     public void advance(Action a, int age) {
-        state = age < a.impact ? State.CAST : State.EXECUTE;
-        if (a == BITE || a == FRACAS || a == RAPT) flight.mode = State.Flight.DIVE_ATTACK;
+        int exit = switch (a) {
+            case ECLIPSE_DIVE -> 53;
+            case FALL_OF_ETERNITY -> 207;
+            default -> a.movingCast() ? a.duration - 12 : Integer.MAX_VALUE;
+        };
+        state = age < a.impact ? State.COMMIT : age < exit ? State.EXECUTE : State.EXIT;
+        if (a == BITE || a == FRACAS || a == RAPT || a == ECLIPSE_DIVE && age < exit)
+            flight.mode = State.Flight.DIVE_ATTACK;
         else if (a.melee()) flight.mode = State.Flight.GROUND_COMBAT;
         else flight.mode = State.Flight.STRAFING;
     }
@@ -229,7 +256,7 @@ public final class Controller {
         castShots.clear();
         int initiative = Math.max(1, BEDConfig.num(BEDConfig.DRAGON_AIR_SKILL_CHANCE));
         int heavy = (int)Math.round(BEDConfig.num(BEDConfig.DRAGON_SKILL_COOLDOWN)*20*Math.sqrt(20.0/initiative));
-        recovery = UtilityAI.recovery(clocks, a, now, INTELLIGENCE.recovery(), heavy, done);
+        recovery = UtilityAI.recovery(clocks,a,now,INTELLIGENCE.recovery(),heavy,done,phase);
         if (BEDConfig.on(BEDConfig.DRAGON_SHOWCASE)) {
             recovery = now + Math.max(10, Math.round(BEDConfig.num(BEDConfig.DRAGON_SKILL_COOLDOWN)*20));
             clocks.put("dragon_skill", recovery);
@@ -330,6 +357,24 @@ public final class Controller {
                 - (focus != null && focus.id.equals(id) && !chain ? 7 : 0);
     }
 
+    public Vec3 orbPost(EnderDragon dragon,ServerLevel level,long now) {
+        if (arena==null || !control) return null;
+        Vec3 best=null;
+        double value=Double.NEGATIVE_INFINITY;
+        for (var c:sensors.contacts.values()) {
+            if (!c.visible || !c.sky || c.edge || c.distance>DomainAwareness.ORB_RANGE
+                    || !(level.getEntity(c.id) instanceof ServerPlayer p) || !DomainAwareness.valid(p,level)) continue;
+            Vec3 aim=predict(dragon,p,14);
+            Vec3 from=aim.subtract(arena.podium).multiply(1,0,1);
+            Vec3 at=arena.podium.add(MovementPredictor.limit(from,54)).add(0,17,0);
+            if (!arena.inside(at) || !DomainAwareness.visible(dragon,at,aim.add(0,1,0))
+                    || !DomainAwareness.visible(dragon,dragon.head.position(),at)) continue;
+            double score=supportScore(p,ORB,now,22);
+            if (score>value) { best=at;value=score; }
+        }
+        return best;
+    }
+
     public ServerPlayer rainTarget(ServerLevel level, long now, int warning, double area) {
         if (!control || arena == null) return null;
         ServerPlayer best = null;
@@ -348,7 +393,7 @@ public final class Controller {
 
     public void orbFired(ServerPlayer p, long now) {
         if (focus != null && focus.visible && focus.id.equals(p.getUUID())
-                && state != State.CAST && state != State.EXECUTE && BEDConfig.on(BEDConfig.DRAGON_LASER))
+                && state != State.COMMIT && state != State.EXECUTE && BEDConfig.on(BEDConfig.DRAGON_LASER))
             combo.executed(ORB,focus.id,phase,false,now);
     }
 
@@ -356,11 +401,11 @@ public final class Controller {
         hazards.reserve(p.getUUID(), action, now+warning);
         launched(p,action,now,warning+6);
         if (action == RAIN && phase == 3 && focus != null && focus.id.equals(p.getUUID())
-                && state != State.EXECUTE && state != State.CAST && BEDConfig.on(BEDConfig.DRAGON_PLASMA)
+                && state != State.EXECUTE && state != State.COMMIT && BEDConfig.on(BEDConfig.DRAGON_PLASMA)
                 && (!orbOut || focus.cluster > 0 || focus.memory.dodge > .3))
             combo.wrath(p.getUUID(),now);
         else if (action == RAIN && orbOut && focus != null && focus.id.equals(p.getUUID())
-                && state != State.EXECUTE && state != State.CAST
+                && state != State.EXECUTE && state != State.COMMIT
                 && BEDConfig.on(BEDConfig.DRAGON_ORB) && BEDConfig.on(BEDConfig.DRAGON_LASER)
                 && BEDConfig.on(BEDConfig.DRAGON_PLASMA) && BEDConfig.num(BEDConfig.DRAGON_AIR_SKILL_CHANCE) > 0
                 && clocks.getOrDefault(LASER.key,0L) <= now+75)

@@ -7,6 +7,7 @@ import com.bich.shenron.world.fracture.GuardianAwakening;
 import com.bich.shenron.world.fracture.RealityFracture;
 import com.bich.shenron.world.fracture.RelicComponents;
 import com.bich.shenron.world.fracture.RelicEnergy;
+import com.bich.shenron.world.fracture.RelicFlight;
 import com.bich.shenron.world.fracture.RelicVisualPath;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -30,7 +31,9 @@ final class RelicAudioController {
     private static final long FORMATION = 0x52454C4943464F52L;
     private static final RelicEnergy[] ENERGIES = RelicEnergy.values();
     private static final String[] TRAILS = {"relic.abyssal.trail","relic.destruction.trail","relic.eternity.trail"};
-    private static final String[] RESPONSES = {"relic.abyssal.heartbeat","relic.destruction.arc","relic.eternity.chime"};
+    private static final String[] RESPONSES = {
+            "relic.abyssal.heartbeat", "relic.destruction.growl", "relic.eternity.echo"
+    };
     private static final HashMap<UUID,Carrier> carriers = new HashMap<>();
     private static int formed = -1;
     private static UUID detected;
@@ -172,7 +175,8 @@ final class RelicAudioController {
             }
             case RELIC_TARGET -> {
                 if (!fx.link().boss().equals(detected) && age <= 1)
-                    one(fx.link().boss().getLeastSignificantBits(),RESPONSES[energy.ordinal()],at,.34,1,24,Bus.RELIC,INTERACTION,100);
+                    one(fx.link().boss().getLeastSignificantBits(),RESPONSES[energy.ordinal()],fx.origin(),
+                            .24+.10*fx.strength(),1,40,Bus.RELIC,INTERACTION,100);
                 detected = fx.link().boss();
                 seenTarget = level.getGameTime();
             }
@@ -182,7 +186,7 @@ final class RelicAudioController {
                 lastConvergence = level.getGameTime()-age;
                 convergence(level,p,age,at);
             }
-            case AWAKENING -> awaken(level,p,age,energy,at);
+            case AWAKENING -> awaken(level,p,age,energy);
             default -> { }
         }
     }
@@ -201,29 +205,20 @@ final class RelicAudioController {
     }
 
     private static void channel(Passage p,int age,RelicEnergy e,Vec3 origin) {
-        int i = e.ordinal();
-        double charge = smooth(age,20,180);
-        if (cross(p,age,1)) sound(p.owner,"relic.channel_start",origin,.56,.92+i*.055);
-        if (cross(p,age,10)) sound(p.owner,"relic.shell_open",origin,.37,.93);
-        if (age >= 20 && age < 199)
-            loop(p.owner,"relic.channel_loop",origin,(.18+.17*charge)*(1-smooth(age,177,199)),
-                    .72+i*.11+.25*charge,70,Bus.RELIC,MOVING);
-        if (p.to == null) return;
-        var head = RelicVisualPath.channelHead(e,origin,p.to,age);
-        if (age >= 56 && age < 192) {
-            loop(p.owner,"relic.channel_beam",head,.34*smooth(age,56,69)*(1-smooth(age,166,192)),
-                    .86+charge*.23,112,Bus.RELIC,MOVING);
-            loop(p.owner,TRAILS[i],p.to,.27*smooth(age,93,134)*(1-smooth(age,180,200)),
-                    .9+charge*.18,112,Bus.RELIC,MOVING);
+        int i=e.ordinal();
+        int release=RelicFlight.CHARGE;
+        if (age<=release+4 && cross(p,age,1)) sound(p.owner,"relic.channel_start",origin,.45,.92+i*.055);
+        if (age<=release+4 && cross(p,age,release-4)) sound(p.owner,"relic.shell_open",origin,.29,.89+i*.06);
+        if (age<release) {
+            loop(p.owner,"relic.channel_loop",origin,.26*smooth(age,0,release),.81+i*.13+.15*age/release,
+                    36,Bus.RELIC,MOVING);
+            return;
         }
-        if (cross(p,age,100)) sound(p.owner,RESPONSES[i],head,.49,.86);
-        if (cross(p,age,140)) sound(p.owner,switch(e) {
-            case ABYSSAL -> "relic.abyssal.sculk";
-            case DESTRUCTION -> "relic.destruction.flame";
-            case ETERNITY -> "relic.eternity.glass";
-        },p.to,.47,1);
-        if (cross(p,age,179)) sound(p.owner,"relic.overload",origin,.39,.94);
-        if (cross(p,age,192)) sound(p.owner,"relic.core_pulse",head,.65,.73);
+        if (p.from==null) return;
+        if (age<=release+4 && cross(p,age,release)) sound(p.owner,"relic.energy_flow",p.from,.48,.90+i*.10);
+        double speed=p.effect.destination()==null || RelicPreview.owns(p.effect) ? .5 : p.effect.destination().length();
+        loop(p.owner,TRAILS[i],p.from,.32*smooth(age,release,release+5),
+                .86+i*.06+.24*smooth(speed,.2,3.8),112,Bus.RELIC,MOVING);
     }
 
     private static void absorption(Passage p,int age,RelicEnergy energy,Vec3 target) {
@@ -316,12 +311,20 @@ final class RelicAudioController {
         if (cross(p,age,120)) sound(id,"relic.awakened",at,.73,.99);
     }
 
-    private static void awaken(ClientLevel level,Passage p,int age,RelicEnergy e,Vec3 target) {
+    private static void awaken(ClientLevel level,Passage p,int age,RelicEnergy e) {
         var boss = GuardianAwakeningVfx.actor(level,p.effect);
         Vec3 at = boss == null ? p.effect.origin().add(0,2,0) : GuardianAwakeningVfx.socketPoint(boss,e,0,0);
         var t = GuardianAwakening.forEnergy(e);
         long id = p.owner;
-        if (cross(p,age,2)) sound(id,"relic.crystal_vibrate",target,.34,.9);
+        if (age>=0 && age<=3 && p.previous<0) {
+            Vec3 contact=p.effect.destination()==null || RelicPreview.owns(p.effect) ? at : p.effect.destination();
+            one(id,"relic.core_pulse",contact,.54,.84+e.ordinal()*.09,112,Bus.RELIC,IMPACT,12);
+            sound(id,switch(e) {
+                case ABYSSAL -> "relic.abyssal.wave";
+                case DESTRUCTION -> "relic.destruction.explosion";
+                case ETERNITY -> "relic.eternity.echo";
+            },contact,.45,.89);
+        }
         switch (e) {
             case ABYSSAL -> {
                 if (age > p.previous && GuardianAwakening.heartbeat(age)) sound(id,"relic.abyssal.heartbeat",at,.42,age < 70 ? .79 : .94);
@@ -334,7 +337,7 @@ final class RelicAudioController {
             case DESTRUCTION -> {
                 if (cross(p,age,t.infusion)) sound(id,"relic.destruction.growl",at,.47,.87);
                 if (cross(p,age,t.transform)) sound(id,"relic.awakening_charge",at,.48,.95);
-                for (int i=0;i<3;i++) if (cross(p,age,70+i*8))
+                for (int i=0;i<3;i++) if (cross(p,age,t.transform+8+i*8))
                     sound(id,"relic.destruction.arc",boss == null ? at : GuardianAwakeningVfx.socketPoint(boss,e,i,0),.3,.86+i*.16);
                 if (cross(p,age,t.compression)) sound(id,"relic.destruction.merge",at,.45,.94);
                 if (cross(p,age,t.burst)) sound(id,"relic.awakening_spawn",at,.71,.91);

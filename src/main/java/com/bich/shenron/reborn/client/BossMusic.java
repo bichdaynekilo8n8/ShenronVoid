@@ -9,6 +9,7 @@ import com.bich.shenron.reborn.effects.BossMusicPlan;
 import com.bich.shenron.registry.ModSounds;
 import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.bich.shenron.world.fracture.GuardianAppearance;
+import com.bich.shenron.world.fracture.FracturePacket;
 import com.bich.shenron.world.fracture.ReincarnatedSounds;
 import com.bich.shenron.world.fracture.abyssal.WRSounds;
 import net.minecraft.client.Minecraft;
@@ -125,13 +126,23 @@ public final class BossMusic {
         int priority = -1;
         double distance = Double.MAX_VALUE;
         dragonNearby = false;
+        var receipts=FracturePacket.clientEffects(mc.level);
         for (int i = 0; i < TRACKED.size(); i++) {
             var boss = TRACKED.get(i);
             if (boss.level() != mc.level || boss.isRemoved()) continue;
             long start = GuardianAppearance.started(boss);
-            if (start < 0) continue;
-            if (!(boss instanceof EnderDragon) && (com.bich.shenron.client.renderer.DomainClient.introducing(boss)
-                    || now < GuardianAppearance.awakeningEnd(boss))) continue;
+            if (start < 0) {
+                for (var active:receipts) {
+                    var effect=active.effect();
+                    var source=effect.source();
+                    if (effect.kind()==FracturePacket.Kind.AWAKENING && source!=null
+                            && source.id()==boss.getId() && source.uuid().equals(boss.getUUID())) {
+                        start=effect.started();
+                        break;
+                    }
+                }
+                if (start<0) continue;
+            }
             double range = boss.distanceToSqr(mc.player);
             BossMusicPlan candidate;
             int rank;
@@ -190,6 +201,6 @@ public final class BossMusic {
         music = new BossMusicInstance(owner, sound, stage, 0);
         mc.getMusicManager().stopPlaying();
         sounds.play(music);
-        nextCue = now + 10; // Retry only if streaming failed.
+        nextCue = now + 40; // Allow the Vorbis stream to open before retrying.
     }
 }

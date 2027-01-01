@@ -10,7 +10,7 @@ out vec4 fragColor;
 
 float density(vec3 point, vec4 field) {
     float distanceToRift = length(point - field.xyz);
-    return field.w * smoothstep(6.0, 16.0, distanceToRift)
+    return field.w * smoothstep(8.0, 24.0, distanceToRift)
         * (1.0 - smoothstep(64.0, 128.0, distanceToRift));
 }
 

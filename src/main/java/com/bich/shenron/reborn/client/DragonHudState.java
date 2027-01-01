@@ -12,6 +12,7 @@ final class DragonHudState {
     private double switched = -100;
     boolean started;
     String numbers;
+    String maneuver = "";
     float age, entry, exit, fill, trail, damage, breakAt, danger, attack, resonance, light, breath, phaseLight;
 
     void sample(double now, float health, float maximum, boolean spawning, int phase,
@@ -68,6 +69,7 @@ final class DragonHudState {
             case 2 -> .48f * burst(pulse, 8);                // sweep
             case 3 -> .85f * burst(pulse, 13);               // breath
             case 4 -> burst(pulse, 17);                      // crystal laser
+            case 5 -> .29f;
             default -> 0;
         };
         if (reduced) resonance *= .3f;
@@ -87,7 +89,10 @@ final class DragonHudState {
             case "wing_buffet", "fracas", "attack_fireball", "roar" -> 1;
             case "rapt", "attack_charge", "tail_sweep" -> 2;
             case "breath", "wing_gale", "plasma_barrage" -> 3;
-            case "crystal_laser" -> 4;
+            case "crystal_laser", "abyssal_sweep", "crystal_resonance", "eternity_cross", "fall_of_eternity" -> 4;
+            case "void_strafing_run", "void_cyclone" -> 3;
+            case "eclipse_dive", "predators_feint" -> 2;
+            case "eternity_exhausted" -> 5;
             default -> 0;
         };
     }

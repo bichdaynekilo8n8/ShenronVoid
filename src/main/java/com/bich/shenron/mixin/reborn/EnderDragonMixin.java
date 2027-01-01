@@ -4,7 +4,7 @@ import com.bich.shenron.reborn.monster.DragonSkills;
 import com.bich.shenron.reborn.monster.BEDAttachments;
 import com.bich.shenron.reborn.monster.ServerData;
 import com.bich.shenron.reborn.monster.ai.FlightPose;
-import com.bich.shenron.world.fracture.RelicChannel;
+import com.bich.shenron.world.fracture.GuardianAppearance;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import net.minecraft.world.entity.boss.EnderDragonPart;
 import org.spongepowered.asm.mixin.Unique;
@@ -44,7 +44,7 @@ public abstract class EnderDragonMixin implements FlightPose.Client {
    @Inject(method = "aiStep", at = @At("HEAD"), cancellable = true)
    private void betterenderdragon$beforeAiStep(CallbackInfo ci) {
       EnderDragon dragon = (EnderDragon)(Object)this;
-      if (RelicChannel.bound(dragon)) return;
+      if (GuardianAppearance.impactAnchor(dragon) != null) return;
       if (dragon.level() instanceof ServerLevel level && (dragon.hasData(com.bich.shenron.reborn.monster.BEDAttachments.SERVER) || com.bich.shenron.reborn.BetterEnderDragon.active(dragon))) {
          DragonSkills.tick(dragon, level);
       }
@@ -99,7 +99,7 @@ public abstract class EnderDragonMixin implements FlightPose.Client {
    private void reborn$preserveTerrain(net.minecraft.world.phys.AABB box,
          org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> result) {
       EnderDragon dragon = (EnderDragon)(Object)this;
-      if (RelicChannel.bound(dragon)) result.setReturnValue(false);
+      if (GuardianAppearance.impactAnchor(dragon) != null) result.setReturnValue(false);
       else if (DragonSkills.pausesPhase(dragon))
          result.setReturnValue(ServerData.intelligence(dragon).flight.touchesWall(dragon,box));
    }
@@ -125,7 +125,7 @@ public abstract class EnderDragonMixin implements FlightPose.Client {
    @org.spongepowered.asm.mixin.Unique
    private List<Entity> reborn$filterContact(List<Entity> targets) {
       EnderDragon dragon = (EnderDragon)(Object)this;
-      if (RelicChannel.bound(dragon)) return List.of();
+      if (GuardianAppearance.impactAnchor(dragon) != null) return List.of();
       if (targets.isEmpty() || !DragonSkills.pausesPhase(dragon)) return targets;
       return targets.stream().filter(e -> !(e instanceof ServerPlayer p) || !DragonSkills.replacesContact(dragon, p)).toList();
    }
@@ -163,7 +163,7 @@ public abstract class EnderDragonMixin implements FlightPose.Client {
    )
    private void betterenderdragon$phaseTick(DragonPhaseInstance phase) {
       EnderDragon dragon = (EnderDragon)(Object)this;
-      if (!RelicChannel.bound(dragon) && !DragonSkills.pausesPhase(dragon)) {
+      if (GuardianAppearance.impactAnchor(dragon) == null && !DragonSkills.pausesPhase(dragon)) {
          phase.doServerTick();
       }
    }
@@ -172,7 +172,7 @@ public abstract class EnderDragonMixin implements FlightPose.Client {
    @WrapWithCondition(method = "aiStep", at = @At(value = "INVOKE",
          target = "Lnet/minecraft/world/entity/boss/enderdragon/phases/DragonPhaseInstance;doClientTick()V"))
    private boolean reborn$allowPhaseEffects(DragonPhaseInstance phase) {
-      return !RelicChannel.bound((EnderDragon)(Object)this);
+      return GuardianAppearance.impactAnchor((EnderDragon)(Object)this) == null;
    }
 
    @Redirect(
@@ -184,6 +184,6 @@ public abstract class EnderDragonMixin implements FlightPose.Client {
    )
    private @Nullable Vec3 betterenderdragon$flyTarget(DragonPhaseInstance phase) {
       EnderDragon dragon = (EnderDragon)(Object)this;
-      return RelicChannel.bound(dragon) || DragonSkills.pausesPhase(dragon) ? null : phase.getFlyTargetLocation();
+      return GuardianAppearance.impactAnchor(dragon) != null || DragonSkills.pausesPhase(dragon) ? null : phase.getFlyTargetLocation();
    }
 }

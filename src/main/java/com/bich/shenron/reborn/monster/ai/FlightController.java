@@ -64,7 +64,8 @@ public final class FlightController {
 
     public boolean stalled() { return blocked >= 8*BEDConfig.INTELLIGENCE.stall(); }
     public boolean escaping() { return blocked >= 4*BEDConfig.INTELLIGENCE.stall() || escape != null; }
-    boolean attackWindow() { return graph != null && graph.allowedToCast(); }
+    boolean attackWindow() { return graph!=null && graph.allowedToCast(); }
+    boolean preparationWindow() { return graph!=null && graph.preparationWindow(); }
     public void handoff(EnderDragon dragon, long now) {
         route.clear();
         waypoint = null;
@@ -186,6 +187,32 @@ public final class FlightController {
                     (float)(steered.bank()*level),steered.trail(),steered.left(),steered.right());
         }
         return move(d,next,steered,false);
+    }
+
+    /** A committed pass steers the body along its route and spends only the neck's range on targeting. */
+    public boolean castStep(EnderDragon d,Vec3 waypoint,Vec3 look,double speed) {
+        FlightPose p=pose(d);
+        Vec3 old=d.getDeltaMovement();
+        Vec3 want=MovementPredictor.limit(waypoint.subtract(d.position()),speed);
+        Vec3 next=old.add(MovementPredictor.limit(want.subtract(old),.22));
+        float heading=next.horizontalDistanceSqr()<.01?p.yaw():yaw(next);
+        float aim=yaw(look.subtract(d.position()));
+        float step=Mth.clamp(Mth.wrapDegrees(heading-p.yaw()),-7,7);
+        var steer=p.steer(step,aim,next,next.horizontalDistance()-old.horizontalDistance(),step,false,grounded(d));
+        return move(d,next,steer,false);
+    }
+
+    public boolean castRoute(EnderDragon d,Vec3[] points) {
+        FlightPose start=pose(d);
+        for (int i=1;i<points.length;i++) {
+            Vec3 direction=points[i].subtract(points[i-1]);
+            float heading=direction.horizontalDistanceSqr()<1?start.yaw():yaw(direction);
+            if (Math.abs(Mth.wrapDegrees(heading-start.yaw()))> (i==1?45:67)) return false;
+            FlightPose end=FlightPose.level(heading);
+            if (!clearLeg(points[i-1],start,points[i],end)) return false;
+            start=end;
+        }
+        return true;
     }
 
     public boolean corridor(EnderDragon d, Vec3 end) {
@@ -495,7 +522,7 @@ public final class FlightController {
             case ATTACK_PASS -> STRAFING;
             case EXIT, CLIMB, REJOIN -> RECOVERY;
         };
-        double speed = cfg.speed();
+        double speed = cfg.flightSpeed(phase);
         if (course.leg() == DragonFlightGraph.Leg.ATTACK_PASS) speed *= 1.06;
         if (course.leg() == DragonFlightGraph.Leg.CLIMB) speed *= .82;
         if (sensors.dodge != null && now >= nextDodge && graph.leaving()) {

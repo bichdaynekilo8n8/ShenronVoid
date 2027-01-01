@@ -7,6 +7,7 @@ import com.bich.shenron.world.fracture.FracturePacket.ActiveEffect;
 import com.bich.shenron.world.fracture.FracturePacket.Effect;
 import com.bich.shenron.world.fracture.FracturePacket.Kind;
 import com.bich.shenron.world.fracture.RelicEnergy;
+import com.bich.shenron.world.fracture.RelicFlight;
 import com.bich.shenron.world.fracture.RelicVisualPath;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -69,10 +70,10 @@ final class RelicCinematics {
         Vec3 from, to;
         java.util.UUID seal;
         long seen;
-        boolean trackedHolder, trackedBoss;
+        final RelicResonanceRenderer.Track flight = new RelicResonanceRenderer.Track();
+        boolean trackedHolder;
         int previous = -1;
         long cancel = -1;
-        double retract;
 
         Passage(Identity id, Effect effect, long received) {
             this.id = id;
@@ -116,12 +117,13 @@ final class RelicCinematics {
         }
         if (!state.effect.origin().equals(effect.origin())) state.source=null;
         state.effect=effect;
+        if (effect.kind()==Kind.RELIC_CHANNEL && !RelicPreview.owns(effect)) state.flight.accept(effect);
         return state;
     }
 
     static void draw(RenderLevelStageEvent event, Minecraft mc, boolean reduced) {
         var level=mc.level;
-        if (!CovenantClientConfig.REALITY_EFFECTS.get() || level == null || ShaderPackState.shadowPass()) return;
+        if (!CovenantClientConfig.REALITY_EFFECTS.get() || level == null || !CinematicRenderPipeline.mainView() || ShaderPackState.shadowPass()) return;
         int detail=detail(mc,reduced);
         float partial=event.getPartialTick().getGameTimeDeltaPartialTick(false);
         Vec3 eye=event.getCamera().getPosition();
@@ -135,10 +137,17 @@ final class RelicCinematics {
             double tail=state.cancel < 0 ? 1 : 1-smooth(level.getGameTime()-state.cancel+partial,0,12);
             if (tail <= 0 || state.cancel >= 0 && e.kind()==Kind.RELIC_CHANNEL) continue;
             var target=state.cancel >= 0 && state.to != null ? state.to : target(level,state,partial);
-            double distance=Math.min(eye.distanceTo(e.origin()),eye.distanceTo(target));
+            Vec3 start=e.origin(), end=target;
+            if (e.kind()==Kind.RELIC_CHANNEL) {
+                start=RelicResonanceRenderer.position(state,target,age);
+                end=RelicResonanceRenderer.position(state,target,age-8);
+            } else if (e.kind()==Kind.AWAKENING) {
+                end=e.destination()==null || RelicPreview.owns(e) ? start : e.destination();
+            }
+            double distance=Math.min(eye.distanceTo(start),eye.distanceTo(end));
             boolean longLink=e.energy()==RelicEnergy.ETERNITY && e.kind().relicLink();
             if (distance>(longLink ? 264 : 138)) continue;
-            var bounds=new AABB(e.origin(),target).inflate(longLink ? 12 : 8);
+            var bounds=new AABB(start,end).inflate(longLink ? 12 : 8);
             if (!bounds.contains(eye) && !event.getFrustum().isVisible(bounds)) continue;
             double gain=tail*e.strength()*(1-smooth(distance,longLink?194:78,longLink?264:138));
             if (reduced) gain*=.79;
@@ -146,9 +155,10 @@ final class RelicCinematics {
                 case ABSORPTION -> absorption(level,state,target,age,gain,partial,detail==0,ribbons);
                 case CLAIM -> claim(level,state,target,age,gain,ribbons);
                 case FINAL_CONVERGENCE -> convergence(level,state,target,age,gain,detail,ribbons);
-                case RELIC_CHANNEL, RELIC_TARGET -> RelicResonanceRenderer.draw(level,state.effect,state.lanes,target,age,
+                case RELIC_CHANNEL -> RelicResonanceRenderer.flight(state,target,age,gain,ribbons);
+                case RELIC_TARGET -> RelicResonanceRenderer.detect(level,state,age,
                         Math.max(age,level.getGameTime()-state.received+partial),gain,partial,detail==0,ribbons);
-                case AWAKENING -> awakening(level,state,target,age,gain,partial,detail==0,ribbons);
+                case AWAKENING -> awakening(level,state,age,gain,partial,ribbons);
                 case GUARDIAN_READY, GUARDIAN_DENIED, GUARDIAN_ACTIVE -> {
                     double t=age/e.duration();
                     look(e.energy()).model(state.lanes[0],target.add(0,.7+t,0),UP,.38+t,.63,.38+t,
@@ -158,13 +168,13 @@ final class RelicCinematics {
             }
         }
         for (var state:PASSAGES.values()) {
-            if (state.id.kind!=Kind.RELIC_CHANNEL || state.cancel<0 || state.from==null || state.to==null) continue;
+            if (state.id.kind!=Kind.RELIC_CHANNEL || state.cancel<0 || state.from==null) continue;
             double age=level.getGameTime()-state.cancel+partial;
-            if(age>=0 && age<12) {
-                RelicResonanceRenderer.channel(ribbons,state.effect.energy(),state.from,state.to,
-                        state.retract*RelicVisualPath.channelTravel(age,true),.17,(1-smooth(age,0,12))*.83,state.previous+age);
-            }
+            if(age>=0 && age<10 && eye.distanceToSqr(state.from)<80*80)
+                look(state.effect.energy()).model(state.lanes[0],state.from,UP,.32,.48,.32,
+                        (1-smooth(age,0,10))*.57,state.previous+age);
         }
+        ribbons.flush();
     }
 
     private static double sceneAge(ClientLevel level, ActiveEffect active,double partial) {
@@ -186,6 +196,7 @@ final class RelicCinematics {
             var energy=effect.kind()==Kind.FINAL_CONVERGENCE || effect.kind()==Kind.CLAIM ? null : effect.energy();
             return RelicHand.destination(player,state.seal,energy,partial);
         }
+        if (effect.kind()==Kind.RELIC_CHANNEL && !RelicPreview.owns(effect)) return effect.origin();
         return effect.destination()==null ? effect.origin() : effect.destination();
     }
 
@@ -246,7 +257,8 @@ final class RelicCinematics {
                 double a=i*GOLDEN+age*.067;
                 Vec3 from=energy==RelicEnergy.DESTRUCTION ? i==0 ? state.source : i==1 ? state.sourceRight : state.sourceLeft
                         : state.source.add(Math.cos(a)*.96,-.16+i*.4,Math.sin(a)*.96);
-                RelicResonanceRenderer.channel(ribbons,energy,from,center,1,.24+form*.24,strength*.83,age+i*7);
+                ribbons.stream(RelicEnergyRender.Profile.of(energy),
+                        t -> RelicVisualPath.channelPoint(energy,from,center,t),.24+form*.24,strength*.83,age+i*7,true);
             }
         }
         if (age > 112 && age < 226) {
@@ -328,31 +340,29 @@ final class RelicCinematics {
         if(age>=119) UNION.model(state.lanes[21],at,UP,.24*local,.37*local,.24*local,(1-smooth(age,131,140))*gain,age);
     }
 
-    private static void awakening(ClientLevel level,Passage state,Vec3 target,double age,double gain,float partial,
-                                  boolean reduced, RelicEnergyRender ribbons) {
+    private static void awakening(ClientLevel level,Passage state,double age,double gain,float partial,
+                                  RelicEnergyRender ribbons) {
         var e=state.effect;
-        if(e.energy()==null) return;
         var boss=GuardianAwakeningVfx.actor(level,e);
-        Vec3 core=boss==null ? e.origin().add(0,2,0):GuardianAwakeningVfx.socketPoint(boss,e.energy(),0,partial);
-        var style=look(e.energy());
-        var profile=com.bich.shenron.world.fracture.GuardianAwakening.forEnergy(e.energy());
-        double release=age-profile.burst;
-        double a=gain*smooth(age,2,16)*(1-smooth(age,profile.burst+11,profile.burst+42));
-        double size=(e.energy()==RelicEnergy.ETERNITY?1.8:.72)*(1+.85*smooth(release,-2,5));
-        style.model(state.lanes[0],core,UP,size,size*1.34,size,a,age);
-        var visual=RelicEnergyRender.Profile.of(e.energy());
-        ribbons.veil(visual,core,size*1.42,a*.52,age);
-        if(age<profile.transform && target.distanceTo(core)>1)
-            RelicResonanceRenderer.channel(ribbons,e.energy(),target,core,smooth(age,profile.infusion,profile.infusion+12),.28,
-                    a*(1-smooth(age,profile.transform-9,profile.transform)),age);
-        double spread=smooth(age,profile.transform,profile.compression);
-        if (boss!=null && a>.02 && spread>.01) {
-            for (int i=1;i<=3;i++) {
-                var socket=GuardianAwakeningVfx.socketPoint(boss,e.energy(),i,partial);
-                RelicResonanceRenderer.channel(ribbons,e.energy(),core,socket,spread,.21,a*.74,age+i*5);
-            }
+        Vec3 fallback=e.origin().add(0,2,0);
+        Vec3 contact=e.destination()==null || RelicPreview.owns(e) ? fallback : e.destination();
+        Vec3 socket=boss==null ? fallback : GuardianAwakeningVfx.socketPoint(boss,e.energy(),0,partial);
+        var timeline=com.bich.shenron.world.fracture.GuardianAwakening.forEnergy(e.energy());
+        double transfer=smooth(age,0,timeline.infusion+3);
+        double impact=1-smooth(age,1,11);
+        double pressure=smooth(age,timeline.compression,timeline.burst)*(1-smooth(age,timeline.burst,timeline.burst+5));
+        double visibility=1-smooth(age,timeline.burst,timeline.burst+18);
+        Vec3 core=contact.lerp(socket,transfer);
+        double size=(e.energy()==RelicEnergy.ETERNITY?1.48:.58)*(.78+.6*impact+.33*pressure);
+        double power=gain*visibility*(.38+.55*impact+.48*pressure);
+        if(CovenantClientConfig.REALITY_REDUCED_FLASH.get()) power*=.76;
+        look(e.energy()).model(state.lanes[0],core,SkillMeshes.UP,size,size*1.35,size,power,age);
+        var material=RelicEnergyRender.Profile.of(e.energy());
+        ribbons.veil(material,core,size*1.54,power*.48,age);
+        if (age<12) {
+            CinematicLights.cinematic(state.lanes[0],"contact",contact,e.energy().relicLight(),impact*.62,3.5+size*4);
+            FractureLens.skill(contact,size*4,impact*.22,age,e.energy()==RelicEnergy.ETERNITY);
         }
-        if(release>=0) ground(level,style,state.lanes[4],core,1+release*.47,a*(reduced?.48:.78),age);
     }
 
     static void photon(ClientLevel level) {
@@ -370,37 +380,6 @@ final class RelicCinematics {
             if (age < 0 || age >= e.duration() || e.strength() <= 0) continue;
             long cast = e.started() >= 0 ? e.started() : active.at();
             switch (e.kind()) {
-                case RELIC_CHANNEL -> {
-                    if (energy == null || e.link() == null || !(level.getEntity(e.holderId()) instanceof Player player)
-                            || !player.isAlive()) continue;
-                    if (!RelicPreview.owns(e) && player == Minecraft.getInstance().player && (!player.isUsingItem()
-                            || e.offHand() != (player.getUsedItemHand() == net.minecraft.world.InteractionHand.OFF_HAND))) continue;
-                    var from = RelicHand.capturedPosition(player, e.offHand(), 0, energy.ordinal() + 1);
-                    var core = RelicResonanceRenderer.core(level, e, 0);
-                    if (from == null && RelicPreview.owns(e)) from = e.destination();
-                    if (from == null || core == null) continue;
-                    var head = RelicVisualPath.channelHead(energy, from, core, age);
-                    double load = smooth(age, 12, 154);
-                    double power = smooth(age, 0, 10) * (1 - .75 * smooth(age, 195, e.duration()));
-                    power *= .7 + .25 * RelicEnergyRender.Profile.of(energy).pulse(age, .5);
-                    FracturePresentationVfx.stream(level, style + "_beam", e.link().boss(), cast, 0,
-                            from, head, .105 + .17 * load, power);
-                    FracturePresentationVfx.point(level, style + "_core", e.link().boss(), cast, 1, head,
-                            .18 + .53 * load, power * .81);
-                    if (age > 102 && showLinkBranches()) {
-                        var boss = level.getEntity(e.actorId());
-                        if (boss instanceof LivingEntity living && living.getUUID().equals(e.link().boss())) {
-                            int lanes = energy == RelicEnergy.DESTRUCTION ? 3 : 2;
-                            double split = smooth(age, 102, 157);
-                            for (int lane = 0; lane < lanes; lane++) {
-                                var socket = GuardianAwakeningVfx.socketPoint(living, energy,
-                                        energy == RelicEnergy.ETERNITY ? lane + 2 : lane + 1, 0);
-                                FracturePresentationVfx.stream(level, style + "_beam", e.link().boss(), cast, lane + 2,
-                                        core, core.lerp(socket, split), .12 + .06 * split, power * split * .62);
-                            }
-                        }
-                    }
-                }
                 case ABSORPTION, CLAIM, FINAL_CONVERGENCE -> {
                     var state = passage(active);
                     if (state.cancel >= 0) continue;
@@ -449,10 +428,6 @@ final class RelicCinematics {
         }
     }
 
-    private static boolean showLinkBranches() {
-        return VfxDirector.decorationRoom() && !CinematicMaterials.reduced();
-    }
-
     static void tick(Minecraft mc) {
         var level=mc.level;
         if(level!=world){clear();world=level;}
@@ -489,18 +464,15 @@ final class RelicCinematics {
             }
             var target=target(level,state,0);
             if(kind==Kind.RELIC_CHANNEL) {
-                var boss=level.getEntity(effect.actorId());
-                boolean hasBoss=boss instanceof LivingEntity actor && actor.isAlive() && actor.getUUID().equals(effect.link().boss());
-                // A far dragon may be outside entity tracking at the start of the channel.
-                if (state.trackedHolder && !hasHolder || state.trackedBoss && !hasBoss) {
-                    cancel(level,state,now,visuals,false);
-                    continue;
-                }
-                state.trackedHolder|=hasHolder;
-                state.trackedBoss|=hasBoss;
-                state.from=target;
-                state.to=RelicResonanceRenderer.core(level,effect,0);
-                if (visuals && age>75 && age%12==3) particles(level,bossCue(effect.energy()),state.id,now,state.to,UP);
+                state.from=RelicResonanceRenderer.position(state,target,age);
+                if (visuals && age>=RelicFlight.CHARGE && VfxDirector.decorationRoom()
+                        && age% (effect.energy()==RelicEnergy.DESTRUCTION?4:6)==0)
+                    particles(level,bossCue(effect.energy()),state.id,now,state.from,
+                            state.from.subtract(RelicResonanceRenderer.position(state,target,age-2)));
+            } else if(visuals && kind==Kind.AWAKENING && age>=0 && age<=3 && state.previous<0) {
+                Vec3 contact=effect.destination()==null || RelicPreview.owns(effect)
+                        ? effect.origin().add(0,1,0) : effect.destination();
+                particles(level,bossCue(effect.energy()),state.id,now,contact,UP);
             } else if(kind==Kind.ABSORPTION && effect.energy()!=null) {
                 if (state.trackedHolder && !hasHolder) {
                     cancel(level,state,now,visuals,false);
@@ -546,7 +518,6 @@ final class RelicCinematics {
     private static void cancel(ClientLevel level, Passage state, long now, boolean visuals, boolean explicit) {
         if (state.cancel>=0) return;
         state.cancel=now;
-        state.retract=RelicVisualPath.channelTravel(state.previous,false);
         if (explicit) RelicAudioController.interrupt(state);
         else {
             SpatialSoundController.cancel(state.owner);
@@ -555,6 +526,7 @@ final class RelicCinematics {
                 SpatialSoundController.cancel(state.owner+2);
             }
         }
+        CinematicLights.stop(state.lanes[0]);
         for (var particle:RELIC_CUES) CombatBursts.stop(particle,state.id);
         if (visuals && explicit) particles(level,CombatBursts.Cue.RELIC_CANCEL,state.id,now,state.from,UP);
     }

@@ -22,6 +22,8 @@ import static com.bich.shenron.world.fracture.GatewayRitualTimeline.ease;
 public final class GatewayTransition {
     private static final ResourceLocation VEIL = ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID,
             "textures/vfx/gateway/eclipse_crossing.png");
+    private static final ResourceLocation TUNNEL=ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID,
+            "textures/vfx/gateway/trinity_tunnel.png");
     private static final long COVER = 250, REVEAL = 420, TIMEOUT = 3600;
     private static ClientLevel origin;
     private static long started = -1, reveal = -1;
@@ -36,7 +38,10 @@ public final class GatewayTransition {
             started = now;
             reveal = -1;
             arrived = false;
-            origin = Minecraft.getInstance().level;
+            var mc=Minecraft.getInstance();
+            origin=mc.level;
+            if (mc.player!=null) SpatialSoundController.one(0x5452494e495459L,"gateway.snap",mc.player.getEyePosition(),
+                    .39,.85,15,SpatialSoundController.Bus.PORTAL,SpatialSoundController.Priority.MOVING,10);
         } else if (started >= 0) {
             if (travel == Travel.ARRIVE) arrived = true;
             else fade(now);
@@ -80,7 +85,21 @@ public final class GatewayTransition {
         com.mojang.blaze3d.systems.RenderSystem.enableBlend();
         graphics.setColor(1, 1, 1, opacity * (GatewayVfx.reduced() ? .38f : .7f));
         try {
-            graphics.blit(VEIL, 0, 0, width, height, 0, 0, 256, 256, 256, 256);
+            graphics.blit(VEIL,0,0,width,height,0,0,256,256,256,256);
+            if (!GatewayVfx.reduced()) {
+                var pose=graphics.pose();
+                pose.pushPose();
+                try {
+                    pose.translate(width*.5,height*.5,0);
+                    double age=(now-started)/1000.0;
+                    pose.mulPose(com.mojang.math.Axis.ZP.rotation((float)(.17*Math.sin(age*3.1))));
+                    int size=(int)(Math.hypot(width,height)*(1+.33*ease(age,.02,.62)));
+                    graphics.setColor(.84f,.66f,1,opacity*.66f);
+                    graphics.blit(TUNNEL,-size/2,-size/2,size,size,0,0,256,256,256,256);
+                } finally {
+                    pose.popPose();
+                }
+            }
         } finally {
             graphics.setColor(1, 1, 1, 1);
             com.mojang.blaze3d.systems.RenderSystem.disableBlend();

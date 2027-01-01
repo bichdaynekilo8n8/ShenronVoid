@@ -1,7 +1,7 @@
 package com.bich.shenron.reborn.monster.ai;
 
 public enum State {
-    OBSERVE, MANEUVER, PREPARE, CAST, EXECUTE, RECOVERY, TRANSITION;
+    OBSERVE, MANEUVER, PREPARE, COMMIT, EXECUTE, EXIT, RECOVERY, TRANSITION;
 
     public enum Result { RUNNING, COMPLETED, CANCELLED, FAILED, INTERRUPTED }
     public enum Flight {

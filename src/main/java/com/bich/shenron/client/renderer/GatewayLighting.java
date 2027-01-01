@@ -2,7 +2,7 @@ package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.bich.shenron.world.fracture.GatewayGeometry;
-import com.bich.shenron.world.fracture.GatewayRitualTimeline.Phase;
+import com.bich.shenron.world.fracture.TrinityOrbitSolver;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket.Received;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket.Scene;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket.Stage;
@@ -22,9 +22,6 @@ import static com.bich.shenron.world.fracture.GatewayRitualTimeline.*;
 import static com.bich.shenron.client.renderer.SkillMeshes.Asset.GATEWAY_GROUND;
 
 final class GatewayLighting {
-    private static final Phase[] LANES = {Phase.ABYSSAL, Phase.DESTRUCTION, Phase.ETERNITY};
-    private static final String[] PAD = {"abyss", "ruin", "eternity"};
-    private static final String[] PILLAR = {"abyss-height", "ruin-height", "eternity-height"};
     private record Patch(Vec3 at, double radius, double alpha) {}
     private record Pool(long sampledAt, List<Patch> patches) {}
     private static final Map<BlockPos, Pool> POOLS = new HashMap<>();
@@ -50,41 +47,35 @@ final class GatewayLighting {
         addScene(mc, existing, now - received.receivedAt(), now);
     }
 
-    private static void addScene(Minecraft mc, Scene scene, long sincePacket, long now) {
-        if (scene == null || scene.paused() || scene.stage() == Stage.PREVIEW || scene.stage() == Stage.CLOSE_PREVIEW
-                || scene.stage() == Stage.FAILED) return;
-        var center = Vec3.atBottomCenterOf(scene.base());
-        if (mc.player.distanceToSqr(center) > 112*112) return;
-        double age = scene.age(sincePacket, 0);
-        double spread = UnknownGatewayRenderer.aperture(scene, age);
-        if (spread > .02 && mc.player.distanceToSqr(center) < 54 * 54) {
-            Pool previous = POOLS.get(scene.base());
-            if (previous == null || now - previous.sampledAt >= 8 || now < previous.sampledAt)
-                POOLS.put(scene.base(), sampleGround(mc, scene, center, now));
-        } else POOLS.remove(scene.base());
-        if (scene.stage() == Stage.OPEN && scene.carrierId() != 0) {
-            int elapsed = (int)now - scene.carrierId();
-            if (elapsed >= 0 && elapsed < 12)
-                CinematicLights.fx(scene.base(), "thunder", center.add(0,scene.legacy() ? 2.6 : 11,0), 0xc688ff,
-                        (GatewayVfx.reduced() ? .48 : 1.04)*(1-ease(elapsed,0,12)), 30);
+    private static void addScene(Minecraft mc, Scene scene,long sincePacket,long now) {
+        if (scene==null || scene.stage()==Stage.PREVIEW || scene.paused() || !mc.level.hasChunkAt(scene.base())) return;
+        Vec3 center=scene.center();
+        double distance=mc.player.distanceToSqr(center);
+        if (distance>100*100) return;
+        double age=scene.age(sincePacket,0);
+        double spread=UnknownGatewayRenderer.aperture(scene,age);
+        if (spread>.015) {
+            CinematicLights.cinematic(scene.base(),"rift",TrinityOrbitSolver.singularity(scene),0xbb83f6,
+                    .65*spread,3.5+scene.height()*.68);
+            if (distance<34*34) {
+                var pool=POOLS.get(scene.base());
+                if (pool==null || now-pool.sampledAt>=14) POOLS.put(scene.base(),sampleGround(mc,scene,center,now));
+            }
         }
-        if (scene.stage() != Stage.OPENING) return;
-        double release = 1-progress(scene.duration(), Phase.STABILIZATION, age);
-        for (int lane = 0; lane < 3; lane++) {
-            double ignite = at(scene.duration(), LANES[lane]);
-            double power = ease(age, ignite, ignite+18)*release;
-            if (power < .02) continue;
-            var pad = ThreeRealmsRitualRenderer.pad(scene, center, lane);
-            CinematicLights.fx(scene.base(), PAD[lane], pad.add(0,1.6,0), GatewayVfx.COLORS[lane], .77*power, 13);
-            if (GatewayVfx.quality().arcs > 1)
-                CinematicLights.fx(scene.base(), PILLAR[lane], pad.add(0, 17, 0), GatewayVfx.COLORS[lane], .29*power, 22);
+        if (scene.stage()!=Stage.OPENING && scene.stage()!=Stage.CLOSING && scene.stage()!=Stage.CANCELLED
+                && scene.stage()!=Stage.FAILED) return;
+        boolean open=scene.stage()==Stage.OPENING;
+        double canonical=open?canonicalAge(scene.duration(),age):0;
+        double gain=open?ease(canonical,65,180)*(1-ease(canonical,445,480)):1-ease(age,12,scene.duration());
+        for (int i=0;i<3;i++) {
+            var pos=open?TrinityOrbitSolver.opening(scene,i,age):TrinityOrbitSolver.retreat(scene,i,age);
+            CinematicLights.cinematic(scene.base(),"trinity_"+i,pos,GatewayVfx.COLORS[i],gain*.36,scene.height()*.46+2);
         }
-        double strike = strike(scene.duration());
-        if (age >= strike && age <= strike+14)
-            CinematicLights.fx(scene.base(), "strike", center.add(0,3.7,0), 0xb55bff, (GatewayVfx.reduced() ? .41 : 1.16)*(1-ease(age,strike,strike+14)), 42);
-        if (GatewayVfx.quality().arcs > 2)
-            CinematicLights.fx(scene.base(), "singularity", center.add(0,GatewayGeometry.PILLAR_HEIGHT,0), 0x781cde,
-                    .77*progress(scene.duration(),Phase.CONVERGENCE,age)*(1-ease(age,strike,strike+33)), 23);
+        if (open) {
+            double pulse=ease(canonical,402,500)*(1-ease(canonical,522,550));
+            CinematicLights.cinematic(scene.base(),"singularity",TrinityOrbitSolver.singularity(scene),0xd8b6ff,
+                    pulse*.57,scene.height()*.57+2);
+        }
     }
 
     static void ground(Scene scene, double alpha, double clock) {
@@ -99,8 +90,8 @@ final class GatewayLighting {
 
     private static Pool sampleGround(Minecraft mc, Scene scene, Vec3 center, long now) {
         var patches = new ArrayList<Patch>();
-        Vec3 source = center.add(0, scene.legacy() ? 1 : 1.95, 0);
-        double scale = scene.legacy() ? .65 : 1;
+        Vec3 source = center.add(0, scene.height()*.23, 0);
+        double scale = Math.max(.5,scene.heightScale());
         for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
             double distance = Math.hypot(x, z);
             if (distance > 2.65) continue;

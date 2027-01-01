@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -12,47 +13,43 @@ import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.UUID;
 
 import static com.bich.shenron.world.fracture.FracturePacket.Kind.*;
 
-/** One transient use for the world's one sealed relic. No lock is written to either entity. */
+/** Owns one airborne cast for the world's canonical relic. */
 public final class RelicChannel {
-    public static final int DURATION = 200;
     private static final int RANGE = 29;
     private static final int END_RANGE = 256;
+
     private record Target(UUID holder, UUID boss, int actor, InteractionHand hand, RelicEnergy energy, long since) {
         boolean matches(ServerPlayer player, LivingEntity entity, InteractionHand which) {
             return hand == which && holder.equals(player.getUUID()) && actor == entity.getId() && boss.equals(entity.getUUID());
         }
     }
-    private record Binding(Vec3 at, Vec3 velocity, UUID seal, int mask, ItemStack stack) { }
+
+    private static final class Cast {
+        final UUID seal;
+        final int mask;
+        final ItemStack stack;
+        RelicFlight.Sample core;
+        boolean launched;
+
+        Cast(UUID seal, int mask, ItemStack stack, Vec3 origin) {
+            this.seal = seal;
+            this.mask = mask;
+            this.stack = stack;
+            core = new RelicFlight.Sample(origin, Vec3.ZERO);
+        }
+    }
 
     private Target target;
-    private Binding binding;
-    private int held, lastUseTick;
+    private Cast cast;
     private long nextScan, nextPreview;
     private int previousUser, nextStart;
-
-    public static boolean bound(Entity entity) { return anchor(entity) != null; }
-
-    public static Vec3 anchor(Entity entity) {
-        if (!(entity instanceof Warden || entity instanceof WitherBoss || entity instanceof EnderDragon)
-                || !entity.isAlive()) return null;
-        if (entity.level() instanceof ServerLevel level) {
-            if (level.getServer().overworld() == null) return null;
-            var state = FractureData.get(level.getServer()).channel;
-            var t = state.target;
-            if (state.binding == null || t == null || level.dimension() != t.energy.realm()
-                    || t.actor != entity.getId() || !t.boss.equals(entity.getUUID())) return null;
-            return state.binding.at;
-        }
-        var view = FracturePacket.clientLink(entity.level());
-        return view != null && view.kind() == RELIC_CHANNEL && view.actorId() == entity.getId()
-                && view.link().boss().equals(entity.getUUID()) ? view.origin() : null;
-    }
 
     private static boolean eligible(FractureData data, ServerPlayer player, ItemStack stack) {
         return data.fractured && data.collected && data.returned && player.isAlive() && !player.isSpectator()
@@ -112,10 +109,8 @@ public final class RelicChannel {
         if (user.isUsingItem()) return false;
         if (!(user instanceof ServerPlayer player)) {
             var preview = FracturePacket.clientLink(user.level());
-            if (preview == null || preview.kind() != RELIC_TARGET || preview.holderId() != user.getId()
-                    || preview.offHand() != (hand == InteractionHand.OFF_HAND)) return false;
-            user.startUsingItem(hand);
-            return true;
+            return preview != null && preview.kind() == RELIC_TARGET && preview.holderId() == user.getId()
+                    && preview.offHand() == (hand == InteractionHand.OFF_HAND);
         }
         var data = FractureData.get(player.server);
         return data.channel.start(data, player, hand);
@@ -124,9 +119,10 @@ public final class RelicChannel {
     private boolean start(FractureData data, ServerPlayer player, InteractionHand hand) {
         long now = player.level().getGameTime();
         var stack = player.getItemInHand(hand);
-        if (binding != null || previousUser == player.getId() && player.tickCount < nextStart || !eligible(data, player, stack)) return false;
+        if (cast != null || previousUser == player.getId() && player.tickCount < nextStart || !eligible(data, player, stack))
+            return false;
         previousUser = player.getId();
-        nextStart = player.tickCount + 5;
+        nextStart = player.tickCount + 8;
         var energy = RelicEnergy.forRealm(player.level().dimension());
         var boss = select(data, player, energy);
         if (boss == null) {
@@ -135,57 +131,92 @@ public final class RelicChannel {
                     new FracturePacket.Effect(GUARDIAN_DENIED, at, player.getId(), at, null, 1, now, 0, data.energyMask));
             return false;
         }
-        player.startUsingItem(hand);
-        if (!player.isUsingItem() || player.getUseItem() != stack) return false;
         target = new Target(player.getUUID(), boss.getUUID(), boss.getId(), hand, energy, now);
-        binding = new Binding(boss.position(), boss.getDeltaMovement(), data.seal, data.energyMask, stack);
-        held = 0;
-        lastUseTick = player.tickCount - 1;
-        boss.setDeltaMovement(Vec3.ZERO);
+        cast = new Cast(data.seal, data.energyMask, stack, handPosition(player, hand));
         broadcast(player.serverLevel(), data, boss, player, RELIC_CHANNEL, false);
         return true;
     }
 
+    private static Vec3 handPosition(ServerPlayer player, InteractionHand hand) {
+        boolean right = (player.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT) == (hand == InteractionHand.MAIN_HAND);
+        double yaw = Math.toRadians(player.getYRot());
+        double side = right ? .37 : -.37;
+        return player.getEyePosition().add(-Math.cos(yaw) * side, -.43, -Math.sin(yaw) * side)
+                .add(player.getLookAngle().scale(.46));
+    }
+
     private LivingEntity connected(FractureData data, ServerPlayer player) {
-        if (binding == null || !target.holder.equals(player.getUUID()) || player.level().dimension() != target.energy.realm()
-                || !player.isUsingItem() || player.getUsedItemHand() != target.hand || player.getUseItem() != binding.stack
-                || player.getItemInHand(target.hand) != binding.stack || data.energyMask != binding.mask
-                || !binding.seal.equals(data.seal) || !eligible(data, player, binding.stack)) return null;
+        if (cast == null || !target.holder.equals(player.getUUID()) || player.level().dimension() != target.energy.realm()
+                || player.getItemInHand(target.hand) != cast.stack || data.energyMask != cast.mask
+                || !cast.seal.equals(data.seal) || !eligible(data, player, cast.stack)) return null;
         return player.serverLevel().getEntity(target.boss) instanceof LivingEntity boss && boss.getId() == target.actor
                 && valid(data, player, boss, target.energy) ? boss : null;
     }
 
-    public static void advance(ServerPlayer player, int remaining) {
-        var data = FractureData.get(player.server);
-        var state = data.channel;
-        if (state.binding == null || !state.target.holder.equals(player.getUUID())) {
-            player.stopUsingItem();
+    private void fly(MinecraftServer server, FractureData data, ServerPlayer holder, long now) {
+        var boss = holder == null ? null : connected(data, holder);
+        int age = (int)(now - target.since);
+        if (boss == null || age < 0 || age >= RelicFlight.TIMEOUT) { clear(server, data, true); return; }
+        var level = holder.serverLevel();
+        if (RelicFlight.stage(age,false,GuardianAwakening.forEnergy(target.energy)) == RelicFlight.Stage.CHARGE) {
+            cast.core = new RelicFlight.Sample(handPosition(holder, target.hand), Vec3.ZERO);
             return;
         }
-        if (state.connected(data, player) == null || remaining != DURATION - state.held
-                || player.tickCount <= state.lastUseTick) {
-            state.clear(player.server, data, true);
+        if (!cast.launched) {
+            cast.launched = true;
+            cast.core = new RelicFlight.Sample(handPosition(holder,target.hand),Vec3.ZERO);
+        }
+        var aim = boss instanceof EnderDragon dragon ? dragonBody(dragon)
+                : boss.getBoundingBox().getCenter().add(0, boss.getBbHeight() * .08, 0);
+        var before = cast.core.position();
+        var next = RelicFlight.advance(target.energy, cast.core, aim, age);
+        double arrival = arrival(boss, before, next.position());
+        Vec3 until = before.lerp(next.position(), Math.min(1, arrival));
+        if (!clearShot(level, holder, before, until)) { clear(server, data, true); return; }
+        if (arrival <= 1) {
+            cast.core = new RelicFlight.Sample(until, next.velocity());
+            boolean success = GuardiansOfReality.begin(holder, boss, target.energy, data, until);
+            clear(server, data, !success);
+            if (!success) holder.displayClientMessage(Component.translatable("message.shenronvoid.guardian.unstable"), true);
             return;
         }
-        state.lastUseTick = player.tickCount;
-        state.held++;
+        cast.core = next;
+        if (age == RelicFlight.CHARGE || age % RelicFlight.SAMPLE_INTERVAL == 0)
+            broadcast(level, data, boss, holder, RELIC_CHANNEL, false);
     }
 
-    public static void finish(ServerPlayer player) {
-        var data = FractureData.get(player.server);
-        var state = data.channel;
-        if (state.binding == null || !state.target.holder.equals(player.getUUID())) return;
-        var boss = state.connected(data, player);
-        var t = state.target;
-        boolean success = boss != null && state.held == DURATION && player.tickCount == state.lastUseTick
-                && GuardiansOfReality.begin(player, t.hand, boss, t.energy, data);
-        state.clear(player.server, data, !success);
-        if (!success) player.displayClientMessage(Component.translatable("message.shenronvoid.guardian.unstable"), true);
+    private static Vec3 dragonBody(EnderDragon dragon) {
+        for (var part:dragon.getSubEntities())
+            if (part.name.equals("body")) return part.getBoundingBox().getCenter();
+        return dragon.getBoundingBox().getCenter();
     }
 
-    public static void release(ServerPlayer player) {
-        var state = FractureData.get(player.server).channel;
-        if (state.binding != null && state.target.holder.equals(player.getUUID())) state.leave(player);
+    static double arrival(LivingEntity boss, Vec3 from, Vec3 to) {
+        if (!(boss instanceof EnderDragon dragon)) return contact(boss, from, to);
+        double time = Double.POSITIVE_INFINITY;
+        for (var part : dragon.getSubEntities()) time = Math.min(time, contact(part, from, to));
+        return time;
+    }
+
+    private static double contact(Entity shape, Vec3 from, Vec3 to) {
+        Vec3 movement = shape.position().subtract(shape.xo, shape.yo, shape.zo);
+        if (movement.lengthSqr() > 36) movement = Vec3.ZERO;
+        return RelicFlight.contact(from, to, shape.getBoundingBox(), movement);
+    }
+
+    static boolean clearShot(ServerLevel level, Entity caster, Vec3 from, Vec3 to) {
+        var box = new AABB(from,to).inflate(RelicFlight.CORE_RADIUS);
+        var lo = BlockPos.containing(box.minX,box.minY,box.minZ);
+        var hi = BlockPos.containing(box.maxX,box.maxY,box.maxZ);
+        var border = level.getWorldBorder();
+        if (level.isOutsideBuildHeight(lo) || level.isOutsideBuildHeight(hi)
+                || box.minX < border.getMinX() || box.maxX > border.getMaxX()
+                || box.minZ < border.getMinZ() || box.maxZ > border.getMaxZ()
+                || !level.hasChunksAt(lo,hi)) return false;
+        for (var shape : level.getBlockCollisions(caster,box))
+            for (var block : shape.toAabbs())
+                if (RelicFlight.contact(from,to,block,Vec3.ZERO)<=1) return false;
+        return true;
     }
 
     void leave(Entity actor) {
@@ -198,23 +229,18 @@ public final class RelicChannel {
         var level = server.getLevel(target.energy.realm());
         var holder = server.getPlayerList().getPlayer(target.holder);
         var boss = level == null ? null : level.getEntity(target.boss);
-        var previous = binding;
-        binding = null;
-        if (level != null && previous != null) broadcast(level, data, boss, holder, RELIC_STOP, cancel);
+        if (level != null && cast != null) broadcast(level, data, boss, holder, RELIC_STOP, cancel);
         else if (holder != null && holder.level() == level)
             FracturePacket.send(holder, data, effect(boss, holder, RELIC_STOP, data.energyMask, level.getGameTime()));
         target = null;
+        cast = null;
         nextScan = 0;
-        if (previous == null || !cancel) return;
-        if (boss != null && boss.isAlive() && !boss.isRemoved()) boss.setDeltaMovement(previous.velocity);
-        if (holder != null && holder.getUseItem() == previous.stack) holder.stopUsingItem();
     }
 
     void tick(MinecraftServer server, FractureData data, long now) {
         var holder = data.holder == null ? null : server.getPlayerList().getPlayer(data.holder);
-        if (binding != null) {
-            if (holder == null || connected(data, holder) == null || now > target.since + DURATION + 1)
-                clear(server, data, true);
+        if (cast != null) {
+            fly(server, data, holder, now);
             return;
         }
         if (target == null && now < nextScan) return;
@@ -251,24 +277,32 @@ public final class RelicChannel {
 
     private FracturePacket.Effect effect(Entity boss, ServerPlayer holder, FracturePacket.Kind kind, int mask, long now, boolean interrupted) {
         Vec3 origin = boss == null ? Vec3.ZERO : boss.position();
-        return new FracturePacket.Effect(kind, origin, target.actor, holder == null ? origin : holder.position(),
-                // A completed stop has zero recoil. Interrupted stops still use the existing packet layout.
-                target.energy, kind == RELIC_STOP && !interrupted ? 0 : 1, kind == RELIC_TARGET ? now : target.since,
-                kind == RELIC_CHANNEL ? (int)Math.clamp(now - target.since, 0, DURATION) : 0, mask, null,
+        boolean moving = kind != RELIC_TARGET && cast != null;
+        if (moving) origin = cast.core.position();
+        Vec3 motion = moving ? cast.core.velocity() : holder == null ? origin : holder.position();
+        double proximity = holder != null && boss != null ? 1 - holder.distanceTo(boss) / (target.energy == RelicEnergy.ETERNITY ? END_RANGE : RANGE) : 0;
+        float strength = kind == RELIC_TARGET ? (float)(.26 + .74 * Math.clamp(proximity, 0, 1))
+                : kind == RELIC_STOP && !interrupted ? 0 : 1;
+        int elapsed = moving ? (int)Math.clamp(now - target.since, kind == RELIC_STOP ? 1 : 0, RelicFlight.TIMEOUT) : 0;
+        return new FracturePacket.Effect(kind, origin, target.actor, motion,
+                target.energy, strength, !moving ? now : target.since, elapsed, mask, null,
                 new FracturePacket.Link(target.boss, holder == null ? 0 : holder.getId(), target.hand == InteractionHand.OFF_HAND));
     }
 
     private void broadcast(ServerLevel level, FractureData data, Entity boss, ServerPlayer holder, FracturePacket.Kind kind, boolean interrupted) {
         var effect = effect(boss, holder, kind, data.energyMask, level.getGameTime(), interrupted);
-        for (var viewer : level.players()) FracturePacket.send(viewer, data, effect);
+        for (var viewer : level.players()) {
+            if (kind==RELIC_STOP || viewer==holder || viewer.distanceToSqr(effect.origin())<160*160)
+                FracturePacket.send(viewer,data,effect);
+        }
     }
 
     void sync(ServerPlayer viewer, FractureData data, long now) {
         if (target == null || target.energy.realm() != viewer.level().dimension()) return;
-        if (binding == null && !target.holder.equals(viewer.getUUID())) return;
+        if (cast == null && !target.holder.equals(viewer.getUUID())) return;
         var boss = viewer.serverLevel().getEntity(target.boss);
         var holder = viewer.server.getPlayerList().getPlayer(target.holder);
         if (boss != null && holder != null)
-            FracturePacket.send(viewer, data, effect(boss, holder, binding == null ? RELIC_TARGET : RELIC_CHANNEL, data.energyMask, now));
+            FracturePacket.send(viewer, data, effect(boss, holder, cast == null ? RELIC_TARGET : RELIC_CHANNEL, data.energyMask, now));
     }
 }

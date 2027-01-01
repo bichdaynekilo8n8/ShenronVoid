@@ -9,7 +9,23 @@ public final class HazardCoordinator {
         long last = -100, ccUntil, rain = -100, orb = -100, main = -100, lastOrb = -200, lastRain = -200;
         Action lastKind;
     }
+    private record Area(net.minecraft.world.phys.Vec3 center,double radius,long from,long end) {}
+    private Area active;
     private final LinkedHashMap<UUID, Window> windows = new LinkedHashMap<>(64, .75f, true);
+
+    boolean reserveArea(net.minecraft.world.phys.Vec3 center,double radius,long from,long end) {
+        if (active!=null && from<=active.end) return false;
+        active=new Area(center,radius,from,end);
+        return true;
+    }
+
+    boolean areaFree(net.minecraft.world.phys.Vec3 point,double radius,long tick) {
+        return active==null || tick<active.from || tick>active.end
+                || point.subtract(active.center).horizontalDistanceSqr()>Math.pow(active.radius+radius,2);
+    }
+
+    void clearArea() { active=null; }
+    void clear() { active=null; windows.clear(); }
 
     private Window of(UUID id) {
         Window w = windows.get(id);
@@ -47,12 +63,12 @@ public final class HazardCoordinator {
 
     boolean claim(UUID id, Action a, long now) {
         Window w = of(id);
-        int gap = a == w.lastKind && a == Action.PLASMA ? 4 : 9;
+        int gap = a == w.lastKind && (a==Action.PLASMA || a==Action.VOID_STRAFING_RUN)?5:9;
         if (now - w.last < gap || now < w.ccUntil) return false;
         w.last = now;
         w.lastKind = a;
         if (a == Action.RAPT) w.ccUntil = now + 48;
-        if (a == Action.GALE || a.melee() || a == Action.FRACAS) w.ccUntil = now + 15;
+        if (a == Action.GALE || a.melee() || a == Action.FRACAS || a==Action.ECLIPSE_DIVE) w.ccUntil = now + 15;
         return true;
     }
 

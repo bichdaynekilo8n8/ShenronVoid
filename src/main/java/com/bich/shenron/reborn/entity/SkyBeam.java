@@ -132,7 +132,8 @@ public class SkyBeam extends Entity {
                         || !DomainAwareness.visible(this,p.add(0,1,0),player.getEyePosition())
                         || !ServerData.intelligence(dragon).claim(player,Action.RAIN,level.getGameTime())) continue;
 
-                  player.hurt(this.damageSources().indirectMagic(this, dragon), damage * (float)(1.0 - 0.5 * dist / radius));
+                  if (!player.hurt(this.damageSources().indirectMagic(this,dragon),damage*(float)(1-.5*dist/radius)))
+                     continue;
                   Vec3 out = new Vec3(player.getX() - p.x, 0.0, player.getZ() - p.z);
                   out = out.lengthSqr() < 1.0E-4 ? Vec3.ZERO : out.normalize();
                   player.setDeltaMovement(player.getDeltaMovement().add(out.x * 0.5, 0.3, out.z * 0.5));

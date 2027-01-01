@@ -6,6 +6,8 @@ import com.bich.shenron.world.UnknownRealm;
 import com.bich.shenron.world.fracture.GatewayRitualTimeline.Phase;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -22,7 +24,6 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -32,19 +33,18 @@ import static com.bich.shenron.world.fracture.UnknownGatewayPacket.Stage.*;
 
 @EventBusSubscriber(modid = ShenronMod.MODID)
 public final class UnknownGateway {
-    public static final int DURATION = 1500;
-    public static final int REOPEN_DURATION = 720;
+    public static final int DURATION = 800;
+    public static final int REOPEN_DURATION = 300;
     public static final int VIEW = 240;
     public static final int QUIET_RADIUS = 120;
-    static final int LEGACY_DURATION = 300;
     private static final int PREVIEW_TICKS = 240;
     private static final int TRANSFER_COVER = 5;
     private static final int TRANSFER_TIMEOUT = 60;
     private static final String COOLDOWN = "ShenronUnknownGatewayCooldown";
     private static final Map<MinecraftServer, Runtime> RUNTIMES = new WeakHashMap<>();
 
-    private record Preview(Site site, List<BlockPos> pads, boolean close, long started, UUID seal) { }
-    private record Failure(Site site, List<BlockPos> pads, long started, long seed, int at, int ritualDuration) { }
+    private record Preview(Site site, BlockPos clicked, Direction face, long started, UUID seal) { }
+    private record Failure(Site site, long started, long seed, int at, boolean cancelled, boolean offHand) { }
     private record Viewer(LevelKey level, UnknownGatewayPacket packet, long sentAt) { }
     private enum LevelKey { OVERWORLD, REALM, OTHER }
 
@@ -59,8 +59,7 @@ public final class UnknownGateway {
         final Map<UUID, Transfer> transfers = new HashMap<>();
         final GatewayArrivalTicket arrival = new GatewayArrivalTicket();
         Failure failure;
-        long thunderAt = -1;
-        long lastThunderAt = -1;
+        long lastAction = Long.MIN_VALUE;
         long exitProbeAt;
         Site overworld;
         Site emergencyExit;
@@ -85,75 +84,90 @@ public final class UnknownGateway {
         return RUNTIMES.computeIfAbsent(server, ignored -> new Runtime());
     }
 
-    public static void use(ServerPlayer player, BlockPos surface, ItemStack stack) {
-        var level = player.serverLevel();
-        var data = FractureData.get(player.server);
-        if (!data.returned) return;
-        if (!player.isShiftKeyDown() || level.dimension() != Level.OVERWORLD || !eligible(player)
-                || !player.canInteractWithBlock(surface, 1)) {
-            feedback(player, "overworld");
-            return;
-        }
-        if (!data.collected || !RealityFracture.canonical(data, player, stack)
-                || RealityFracture.carriedRelic(data, player) != stack) {
-            feedback(player, "relic");
+    public static void use(ServerPlayer player, BlockPos clicked, Direction face, ItemStack stack) {
+        var level=player.serverLevel();
+        var data=FractureData.get(player.server);
+        if (!data.returned || !player.isShiftKeyDown() || !eligible(player)) return;
+        if (!data.collected || !RealityFracture.canonical(data,player,stack)
+                || RealityFracture.carriedRelic(data,player)!=stack) {
+            feedback(player,"relic");
             return;
         }
         if (!RelicEnergy.awakened(data.energyMask)) {
-            var missing = RelicEnergy.LIST.stream().filter(energy -> !energy.present(data.energyMask))
+            var missing=RelicEnergy.LIST.stream().filter(energy -> !energy.present(data.energyMask))
                     .map(RelicEnergy::displayName).toList();
             player.displayClientMessage(Component.translatable("message.shenronvoid.gateway.missing_energy",
-                    net.minecraft.network.chat.ComponentUtils.formatList(missing, energy -> energy)), true);
+                    net.minecraft.network.chat.ComponentUtils.formatList(missing,energy -> energy)),true);
             return;
         }
-        if (data.convergence != null) { feedback(player, "converging"); return; }
-        if (opening(data) || data.gatewayClosingAt >= 0) { feedback(player, "ritual"); return; }
-
-        var runtime = runtime(player.server);
-        var base = surface.above();
-        long now = level.getGameTime();
-        boolean close = data.portal != null && data.portal.pos().equals(base);
-        var view = runtime.previews.get(player.getUUID());
-        if (view != null && view.site.base().equals(base) && view.close == close
-                && view.seal.equals(data.seal) && now - view.started < PREVIEW_TICKS) {
-            if (now - view.started < 5) return;
-            if (close) {
-                beginClose(player.server, data, runtime, now);
-                feedback(player, "closing");
-                return;
-            }
-            runtime.previews.clear();
-            if (!valid(level, view.site, view.pads)) {
-                feedback(player, "obstructed");
-                reconcile(player, data, runtime, now);
-                return;
-            }
-            data.ritual = GlobalPos.of(Level.OVERWORLD, base);
-            data.reservedGateway = data.ritual;
-            data.ritualFacing = view.site.facing();
-            data.ritualPads = view.pads;
-            data.ritualStarted = now;
-            data.ritualDuration = data.opened ? REOPEN_DURATION : DURATION;
-            data.ritualOpener = player.getUUID();
-            data.ritualOffHand = player.getOffhandItem() == stack;
-            data.ritualSeed = level.getSeed() ^ base.asLong() ^ Long.rotateLeft(now, 23);
-            runtime.failure = null;
-            data.checkpoint(player.server);
-            reconcileAll(player.server, data, runtime, now);
+        if (data.convergence!=null) { feedback(player,"converging"); return; }
+        var runtime=runtime(player.server);
+        var overworld=player.server.overworld();
+        long now=overworld.getGameTime();
+        if (now==runtime.lastAction) return;
+        runtime.lastAction=now;
+        if (data.gatewayClosingAt>=0) { feedback(player,"closing"); return; }
+        if (opening(data)) {
+            collapse(overworld,data,runtime,reserved(data),ritualAge(data,now),now,true,"cancelled");
+            return;
+        }
+        if (data.portal!=null) {
+            beginClose(player.server,data,runtime,now);
+            feedback(player,"closing");
+            return;
+        }
+        if (level!=overworld || clicked!=null && !player.canInteractWithBlock(clicked,1)) {
+            feedback(player,"overworld");
             return;
         }
 
-        var site = new Site(base, close ? data.gatewayFacing : player.getDirection().getOpposite(), close && data.gatewayLegacy);
-        var pads = close ? List.<BlockPos>of() : GatewayGeometry.pads(level, site);
-        if (!close && pads.size() != GatewayGeometry.POINTS) {
-            runtime.previews.put(player.getUUID(), new Preview(site, pads, false, now, data.seal));
-            feedback(player, "space");
-            reconcile(player, data, runtime, now);
+        if (clicked==null) {
+            var site=GatewayGeometry.inFront(level,player.blockPosition(),player.getDirection(),player);
+            if (site==null) feedback(player,"space");
+            else beginRitual(player,data,runtime,site,stack,now);
             return;
         }
-        runtime.previews.put(player.getUUID(), new Preview(site, pads, close, now, data.seal));
-        feedback(player, close ? "confirm_close" : data.portal == null ? "preview" : "preview_move");
-        reconcile(player, data, runtime, now);
+        var view=runtime.previews.get(player.getUUID());
+        if (view!=null && clicked.equals(view.clicked) && face==view.face && view.seal.equals(data.seal)
+                && now-view.started<PREVIEW_TICKS) {
+            if (GatewayGeometry.fits(level,view.site)) beginRitual(player,data,runtime,view.site,stack,now);
+            else {
+                runtime.previews.remove(player.getUUID());
+                feedback(player,"obstructed");
+                reconcile(player,data,runtime,now);
+            }
+            return;
+        }
+        var facing=face.getAxis().isHorizontal()?face:player.getDirection().getOpposite();
+        var base=clicked.relative(face);
+        var site=GatewayGeometry.adapt(level,base,facing);
+        if (site==null && face.getAxis().isHorizontal())
+            for (int down=1;down<=3 && site==null;down++) site=GatewayGeometry.adapt(level,base.below(down),facing);
+        if (site==null) {
+            runtime.previews.remove(player.getUUID());
+            feedback(player,"space");
+        } else {
+            runtime.previews.put(player.getUUID(),new Preview(site,clicked.immutable(),face,now,data.seal));
+            feedback(player,"preview");
+        }
+        reconcile(player,data,runtime,now);
+    }
+
+    private static void beginRitual(ServerPlayer player,FractureData data,Runtime runtime,Site site,ItemStack stack,long now) {
+        runtime.previews.clear();
+        data.ritual=GlobalPos.of(Level.OVERWORLD,site.base());
+        data.reservedGateway=data.ritual;
+        data.ritualFacing=site.facing();
+        data.ritualHeight=site.height();
+        data.ritualStarted=now;
+        data.ritualPausedAt=-1;
+        data.ritualDuration=data.opened?REOPEN_DURATION:DURATION;
+        data.ritualOpener=player.getUUID();
+        data.ritualOffHand=player.getOffhandItem()==stack;
+        data.ritualSeed=player.serverLevel().getSeed() ^ site.base().asLong() ^ Long.rotateLeft(now,23);
+        runtime.failure=null;
+        data.checkpoint(player.server);
+        reconcileAll(player.server,data,runtime,now);
     }
 
     private static void feedback(ServerPlayer player, String reason) {
@@ -170,7 +184,7 @@ public final class UnknownGateway {
         var data = FractureData.get(server);
         if (opening(data) || data.gatewayClosingAt >= 0) return "busy";
         if (site == null || !GatewayGeometry.fits(level, site)) return "space";
-        if (data.portal != null && data.portal.pos().equals(site.base())) return "exists";
+        if (data.portal != null) return "exists";
         var realm = server.getLevel(UnknownRealm.KEY);
         if (realm == null) return "destination";
         var runtime = runtime(server);
@@ -187,7 +201,13 @@ public final class UnknownGateway {
 
     static String closeDirect(MinecraftServer server) {
         var data = FractureData.get(server);
-        if (opening(data) || data.gatewayClosingAt >= 0) return "busy";
+        if (data.gatewayClosingAt >= 0) return "busy";
+        if (opening(data)) {
+            var runtime=runtime(server);
+            long now=server.overworld().getGameTime();
+            collapse(server.overworld(),data,runtime,reserved(data),ritualAge(data,now),now,true,"cancelled");
+            return null;
+        }
         if (data.portal == null) return "absent";
         beginClose(server, data, runtime(server), server.overworld().getGameTime());
         return null;
@@ -232,8 +252,17 @@ public final class UnknownGateway {
                 return player == null || player.level() != overworld || now - entry.getValue().started >= PREVIEW_TICKS
                         || !entry.getValue().seal.equals(data.seal);
             });
-            var saved = data.portal == null ? null : new Site(data.portal.pos(), data.gatewayFacing, data.gatewayLegacy);
-            runtime.overworld = saved != null && GatewayGeometry.fits(overworld, saved) ? saved : null;
+            if (data.portal==null || data.gatewayClosingAt>=0) runtime.overworld=null;
+            else {
+                var saved=data.gatewayHeight==0
+                        ? GatewayGeometry.adapt(overworld,data.portal.pos(),data.gatewayFacing)
+                        : savedSite(data);
+                runtime.overworld=saved!=null && GatewayGeometry.fits(overworld,saved) ? saved : null;
+                if (data.gatewayHeight==0 && runtime.overworld!=null) {
+                    data.gatewayHeight=saved.height();
+                    data.setDirty();
+                }
+            }
             if (travel) runtime.refreshExit(realm, now);
             reconcileAll(server, data, runtime, now);
         }
@@ -242,7 +271,6 @@ public final class UnknownGateway {
             boolean exit = realm != null && runtime.emergencyExit != null;
             if (entrance && now > data.gatewayActivatedAt) crossings(runtime, overworld, runtime.overworld, now, false);
             if (exit) crossings(runtime, realm, runtime.emergencyExit, now, true);
-            if (data.gatewayClosingAt < 0) thunder(overworld, runtime, now);
             finishTransfers(server, data, runtime, now);
             runtime.positions.clear();
             if (entrance) samplePositions(runtime, overworld, now);
@@ -250,20 +278,24 @@ public final class UnknownGateway {
         }
     }
 
-    private static Site reserved(FractureData data) {
-        return new Site(data.reservedGateway.pos(), data.ritualFacing, data.ritualDuration == LEGACY_DURATION);
+    private static Site savedSite(FractureData data) {
+        return new Site(data.portal.pos(),data.gatewayFacing,
+                data.gatewayHeight==0?GatewayGeometry.HEIGHT:data.gatewayHeight);
     }
 
-    private static boolean valid(ServerLevel level, Site site, List<BlockPos> pads) {
-        if (!GatewayGeometry.fits(level, site)) return false;
-        if (site.legacy()) return true;
-        return pads.size() == GatewayGeometry.POINTS && pads.stream().allMatch(pad -> GatewayGeometry.padFits(level, pad));
+    private static Site reserved(FractureData data) {
+        return new Site(data.reservedGateway.pos(),data.ritualFacing,
+                data.ritualHeight==0?GatewayGeometry.MIN_HEIGHT:data.ritualHeight);
+    }
+
+    private static int ritualAge(FractureData data,long now) {
+        return (int)Math.clamp((data.ritualPausedAt<0?now:data.ritualPausedAt)-data.ritualStarted,0,data.ritualDuration);
     }
 
     private static void tickRitual(ServerLevel level, FractureData data, Runtime runtime, ServerLevel realm, long now) {
         if (now < data.ritualStarted) return;
         var site = reserved(data);
-        if (!GatewayGeometry.loadedForRitual(level, site, data.ritualPads)) {
+        if (!GatewayGeometry.loadedForRitual(level,site)) {
             if (data.ritualPausedAt < 0) {
                 data.ritualPausedAt = now;
                 data.setDirty();
@@ -278,19 +310,32 @@ public final class UnknownGateway {
             data.setDirty();
             reconcileAll(level.getServer(), data, runtime, now);
         }
-        int elapsed = (int) Math.clamp(now - data.ritualStarted, 0, data.ritualDuration);
-        if (elapsed % 10 == 0 || elapsed == data.ritualDuration) {
-            if (!valid(level, site, data.ritualPads)) {
-                failRitual(level, data, runtime, site, elapsed, now, "obstructed");
+        if (data.ritualHeight==0) {
+            // Old pad rituals resume at the corresponding fraction of the new choreography.
+            var adapted=GatewayGeometry.adapt(level,site.base(),site.facing());
+            if (adapted==null) {
+                collapse(level,data,runtime,site,ritualAge(data,now),now,false,"obstructed");
                 return;
             }
+            int duration=data.opened?REOPEN_DURATION:DURATION;
+            int priorAge=ritualAge(data,now);
+            data.ritualStarted=now-Math.round(priorAge*(double)duration/Math.max(1,data.ritualDuration));
+            data.ritualDuration=duration;
+            data.ritualHeight=adapted.height();
+            data.setDirty();
+            site=adapted;
         }
-        if (elapsed >= GatewayRitualTimeline.at(data.ritualDuration, Phase.CONVERGENCE))
+        int elapsed=ritualAge(data,now);
+        if ((elapsed%5==0 || elapsed==data.ritualDuration) && !GatewayGeometry.fits(level,site)) {
+            collapse(level,data,runtime,site,elapsed,now,false,"obstructed");
+            return;
+        }
+        if (elapsed>=GatewayRitualTimeline.at(data.ritualDuration,Phase.COLLAPSE))
             runtime.arrival.preload(realm);
         if (elapsed < data.ritualDuration) return;
         if (!runtime.arrival.landingReady()) {
             if (realm == null || now - data.ritualStarted - data.ritualDuration > 120)
-                failRitual(level, data, runtime, site, elapsed, now, "destination");
+                collapse(level,data,runtime,site,elapsed,now,false,"destination");
             return;
         }
 
@@ -309,49 +354,35 @@ public final class UnknownGateway {
         data.gatewayActivatedAt = now;
         data.portal = GlobalPos.of(Level.OVERWORLD, site.base());
         data.gatewayFacing = site.facing();
-        data.gatewayLegacy = site.legacy();
+        data.gatewayHeight = site.height();
         data.checkpoint(level.getServer());
         if (ritual) FracturePacket.broadcast(level.getServer(), data);
         runtime.arrival.close();
         runtime.overworld = site;
-        runtime.thunderAt = -1;
-        runtime.lastThunderAt = -1;
         runtime.refreshExit(level.getServer().getLevel(UnknownRealm.KEY), now);
         reconcileAll(level.getServer(), data, runtime, now);
     }
 
-    private static void failRitual(ServerLevel level, FractureData data, Runtime runtime, Site site,
-                                   int elapsed, long now, String reason) {
-        runtime.failure = new Failure(site, data.ritualPads, now, data.ritualSeed, elapsed, data.ritualDuration);
+    private static void collapse(ServerLevel level,FractureData data,Runtime runtime,Site site,
+                                 int elapsed,long now,boolean cancelled,String reason) {
+        int canonical=(int)GatewayRitualTimeline.canonicalAge(Math.max(1,data.ritualDuration),elapsed);
+        runtime.failure=new Failure(site,now,data.ritualSeed,canonical,cancelled,data.ritualOffHand);
+        var opener=data.ritualOpener;
         runtime.arrival.close();
         clearRitual(data);
         data.checkpoint(level.getServer());
-        reconcileAll(level.getServer(), data, runtime, now);
-        for (var viewer : level.players()) if (sees(viewer, site.base())) feedback(viewer, reason);
+        reconcileAll(level.getServer(),data,runtime,now);
+        for (var viewer:level.getServer().getPlayerList().getPlayers())
+            if (viewer.getUUID().equals(opener) || viewer.level()==level && sees(viewer,site.base())) feedback(viewer,reason);
     }
 
     private static void clearRitual(FractureData data) {
-        data.ritual = null;
-        data.reservedGateway = null;
-        data.ritualStarted = -1;
-        data.ritualPausedAt = -1;
-        data.ritualOpener = null;
-        data.ritualPads = List.of();
-    }
-
-    private static void thunder(ServerLevel level, Runtime runtime, long now) {
-        var site = runtime.overworld;
-        if (site == null) { runtime.thunderAt = -1; return; }
-        if (runtime.thunderAt < 0) runtime.thunderAt = now + 500 + level.random.nextInt(701);
-        if (now < runtime.thunderAt) return;
-        var center = Vec3.atBottomCenterOf(site.base());
-        if (level.canSeeSky(site.base().above(3))
-                && level.players().stream().anyMatch(p -> p.distanceToSqr(center) <= 50 * 50)) {
-            runtime.thunderAt = now + 500 + level.random.nextInt(701);
-            // Encode the most recent event separately. The cue is positional and delivered only once.
-            runtime.lastThunderAt = now;
-            reconcileAll(level.getServer(), FractureData.get(level.getServer()), runtime, now);
-        } else runtime.thunderAt = now + 40;
+        data.ritual=null;
+        data.reservedGateway=null;
+        data.ritualStarted=-1;
+        data.ritualPausedAt=-1;
+        data.ritualOpener=null;
+        data.ritualHeight=0;
     }
 
     @SubscribeEvent public static void shutdown(ServerStoppingEvent event) {
@@ -427,7 +458,8 @@ public final class UnknownGateway {
             boolean connected = server.getPlayerList().getPlayer(player.getUUID()) == player;
             var active = t.returning ? runtime.emergencyExit : data.gatewayClosingAt < 0 ? runtime.overworld : null;
             boolean valid = connected && player.serverLevel() == t.from && canCross(player) && t.site.equals(active)
-                    && now - t.started < TRANSFER_TIMEOUT;
+                    && now - t.started < TRANSFER_TIMEOUT
+                    && player.position().distanceToSqr(t.site.center()) < 18*18;
             boolean moved = false;
             if (valid) {
                 if (now - t.started < TRANSFER_COVER
@@ -490,76 +522,71 @@ public final class UnknownGateway {
         UnknownGatewayPacket.Scene scene = null;
         int resonance = 0;
         UnknownGatewayPacket.Scene existing = null;
-        if (key == LevelKey.OVERWORLD) {
-            var preview = runtime.previews.get(player.getUUID());
-            if (opening(data) && sees(player, data.reservedGateway.pos())) {
-                boolean paused = data.ritualPausedAt >= 0;
-                int elapsed = (int) Math.clamp((paused ? data.ritualPausedAt : now) - data.ritualStarted, 0, data.ritualDuration - 1);
-                var carrier = data.ritualOpener == null ? null : player.server.getPlayerList().getPlayer(data.ritualOpener);
-                int projectionTarget = carrier != null && carrier.level() == level
-                        && carrier.distanceToSqr(Vec3.atBottomCenterOf(data.reservedGateway.pos())) <= 72 * 72 ? carrier.getId() : 0;
-                scene = new UnknownGatewayPacket.Scene(OPENING, data.reservedGateway.pos(), data.ritual.pos(),
-                        data.ritualFacing, elapsed, data.ritualDuration, data.ritualPads, projectionTarget,
-                        data.ritualDuration == LEGACY_DURATION, data.ritualSeed, paused, true, data.ritualOffHand);
-            } else if (runtime.failure != null && sees(player, runtime.failure.site.base())) {
-                var fail = runtime.failure;
-                scene = new UnknownGatewayPacket.Scene(FAILED, fail.site.base(), fail.site.base(),
-                        fail.site.facing(), (int) Math.clamp(now - fail.started, 0, GatewayRitualTimeline.FAILURE),
-                        GatewayRitualTimeline.FAILURE,
-                        fail.pads, GatewayRitualTimeline.canonicalAge(fail.ritualDuration, fail.at), fail.site.legacy(), fail.seed, false, true, false);
-            } else if (preview != null && now >= preview.started && now - preview.started < PREVIEW_TICKS
-                    && sees(player, preview.site.base())) {
-                scene = new UnknownGatewayPacket.Scene(preview.close ? CLOSE_PREVIEW : PREVIEW, preview.site.base(),
-                        preview.site.base(), preview.site.facing(), (int) (now - preview.started), PREVIEW_TICKS, preview.pads, 0,
-                        preview.site.legacy(), preview.started ^ preview.site.base().asLong(), false,
-                        preview.close || valid(level, preview.site, preview.pads), false);
+        long recall=-1;
+        if (player.getUUID().equals(data.holder)) {
+            if (data.gatewayClosingAt>=0) recall=data.gatewayClosingAt;
+            else if (runtime.failure!=null && runtime.failure.cancelled) recall=runtime.failure.started;
+        }
+        if (key==LevelKey.OVERWORLD) {
+            var preview=runtime.previews.get(player.getUUID());
+            if (opening(data) && sees(player,data.reservedGateway.pos())) {
+                var carrier=data.ritualOpener==null?null:player.server.getPlayerList().getPlayer(data.ritualOpener);
+                int actor=carrier!=null && carrier.level()==level && sees(carrier,data.reservedGateway.pos())?carrier.getId():0;
+                scene=scene(reserved(data),OPENING,ritualAge(data,now),data.ritualDuration,actor,data.ritualSeed,
+                        data.ritualStarted,data.ritualPausedAt>=0,data.ritualOffHand,0);
+            } else if (runtime.failure!=null && sees(player,runtime.failure.site.base())) {
+                var f=runtime.failure;
+                scene=scene(f.site,f.cancelled?CANCELLED:FAILED,(int)Math.clamp(now-f.started,0,GatewayRitualTimeline.FAILURE),
+                        GatewayRitualTimeline.FAILURE,0,f.seed,f.started,false,f.offHand,f.at);
+            } else if (preview!=null && now>=preview.started && now-preview.started<PREVIEW_TICKS
+                    && sees(player,preview.site.base())) {
+                scene=scene(preview.site,PREVIEW,(int)(now-preview.started),PREVIEW_TICKS,0,
+                        preview.started^preview.site.base().asLong(),preview.started,false,false,0);
             }
-            if (runtime.overworld != null && sees(player, runtime.overworld.base())) {
-                var holder = data.gatewayClosingAt < 0 || data.holder == null ? null
-                        : player.server.getPlayerList().getPlayer(data.holder);
-                int recipient = holder != null && holder.level() == level ? holder.getId() : 0;
-                var active = idle(runtime.overworld, OPEN, data.gatewayClosingAt,
-                        now, runtime.lastThunderAt, data.gatewayActivatedAt, recipient);
-                if (scene == null) scene = active;
-                else existing = active;
-                if (data.gatewayClosingAt < 0 && player.getUUID().equals(data.holder) && !RealityFracture.carriedRelic(data, player).isEmpty()) {
-                    resonance = tier(player.position().distanceTo(Vec3.atBottomCenterOf(runtime.overworld.base())));
-                }
+            Site active=data.portal!=null && data.gatewayClosingAt>=0?savedSite(data):runtime.overworld;
+            if (active!=null && sees(player,active.base())) {
+                var plate=idle(active,OPEN,data.gatewayClosingAt,now,data.gatewayActivatedAt);
+                if (scene==null) scene=plate;
+                else existing=plate;
+                if (data.gatewayClosingAt<0 && player.getUUID().equals(data.holder) && !RealityFracture.carriedRelic(data,player).isEmpty())
+                    resonance=tier(player.position().distanceTo(active.center()));
             }
-        } else if (key == LevelKey.REALM) {
-            Site exit = runtime.emergencyExit;
-            if (exit != null && sees(player, exit.base()))
-                scene = idle(exit, RETURN, -1, now, -1, -1, 0);
+        } else if (key==LevelKey.REALM && runtime.emergencyExit!=null && sees(player,runtime.emergencyExit.base())) {
+            scene=idle(runtime.emergencyExit,RETURN,-1,now,-1);
         }
 
         var old = runtime.viewers.get(player.getUUID());
-        var packet = new UnknownGatewayPacket(scene, resonance, existing);
-        if (old == null ? scene != null || resonance != 0
-                : old.level != key || old.packet.resonance() != resonance || !sameScene(old.packet.scene(), scene)
+        var packet = new UnknownGatewayPacket(scene,resonance,existing,recall);
+        if (old == null ? scene != null || resonance != 0 || recall>=0
+                : old.level != key || old.packet.resonance() != resonance || old.packet.recallAt()!=recall || !sameScene(old.packet.scene(), scene)
                 || !sameScene(old.packet.existing(), existing)
                 || scene != null && scene.stage() == OPENING && now - old.sentAt >= 40) {
             UnknownGatewayPacket.send(player, packet);
-            if (scene == null && resonance == 0) runtime.viewers.remove(player.getUUID());
+            if (scene == null && resonance == 0 && recall<0) runtime.viewers.remove(player.getUUID());
             else runtime.viewers.put(player.getUUID(), new Viewer(key, packet, now));
         }
     }
 
-    private static boolean sameScene(UnknownGatewayPacket.Scene a, UnknownGatewayPacket.Scene b) {
-        return a == null || b == null ? a == b : a.stage() == b.stage() && a.base().equals(b.base())
-                && a.facing() == b.facing() && a.carrierId() == b.carrierId() && a.pads().equals(b.pads())
-                && a.seed() == b.seed() && a.paused() == b.paused()
-                && a.valid() == b.valid() && a.offHand() == b.offHand();
+    private static boolean sameScene(UnknownGatewayPacket.Scene a,UnknownGatewayPacket.Scene b) {
+        return a==null || b==null ? a==b : a.stage()==b.stage() && a.base().equals(b.base())
+                && a.facing()==b.facing() && a.height()==b.height() && a.seed()==b.seed()
+                && a.serverStart()==b.serverStart() && a.paused()==b.paused()
+                && a.carrierId()==b.carrierId() && a.offHand()==b.offHand();
     }
 
-    private static UnknownGatewayPacket.Scene idle(Site site, UnknownGatewayPacket.Stage stage,
-                                                     long closing, long now, long thunder, long activated, int recipient) {
-        boolean close = closing >= 0;
-        int duration = close ? GatewayRitualTimeline.CLOSE : 250;
-        int elapsed = activated < 0 && !close ? duration : (int) Math.clamp(now - (close ? closing : activated), 0, duration);
-        return new UnknownGatewayPacket.Scene(close ? CLOSING : stage, site.base(), site.base(), site.facing(),
-                elapsed, duration, List.of(),
-                close ? recipient : thunder >= 0 && now - thunder <= 30 ? (int) thunder : 0, site.legacy(),
-                site.base().asLong() ^ site.facing().ordinal(), false, true, false);
+    private static UnknownGatewayPacket.Scene idle(Site site,UnknownGatewayPacket.Stage stage,long closing,long now,long activated) {
+        boolean close=closing>=0;
+        int duration=close?GatewayRitualTimeline.CLOSE:250;
+        long start=close?closing:activated;
+        int elapsed=start<0?duration:(int)Math.clamp(now-start,0,duration);
+        return scene(site,close?CLOSING:stage,elapsed,duration,0,
+                site.base().asLong()^Long.rotateLeft(start,19),start,false,false,0);
+    }
+
+    private static UnknownGatewayPacket.Scene scene(Site site,UnknownGatewayPacket.Stage stage,int elapsed,int duration,
+                                                    int carrier,long seed,long start,boolean paused,boolean hand,int collapseAt) {
+        return new UnknownGatewayPacket.Scene(stage,site.base(),site.facing(),site.height(),elapsed,duration,
+                carrier,seed,start,paused,hand,collapseAt);
     }
 
     private static boolean sees(ServerPlayer player, BlockPos base) {

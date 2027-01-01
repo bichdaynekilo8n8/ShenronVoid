@@ -1,6 +1,6 @@
 package com.bich.shenron.mixin;
 
-import com.bich.shenron.world.fracture.RelicChannel;
+import com.bich.shenron.world.fracture.GuardianAppearance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
@@ -13,14 +13,14 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Keep hurt timers, effects, client animations and multipart hitboxes ticking during resonance. */
+/** Keep hurt timers, effects, client animations and multipart hitboxes ticking during the committed awakening. */
 @Mixin(Entity.class)
 abstract class RelicBindingMixin {
     @Unique private Vec3 shenron$sealAnchor() {
         Entity e = (Entity)(Object)this;
         if (!(e instanceof Warden || e instanceof WitherBoss || e instanceof EnderDragon) || !e.isAddedToLevel())
             return null;
-        return RelicChannel.anchor(e);
+        return GuardianAppearance.impactAnchor((net.minecraft.world.entity.LivingEntity)e);
     }
 
     @Inject(method = "baseTick", at = @At("HEAD"))
@@ -28,7 +28,7 @@ abstract class RelicBindingMixin {
         Vec3 anchor = shenron$sealAnchor();
         if (anchor == null) return;
         Entity e = (Entity)(Object)this;
-        // A client can still be interpolating the last pre-channel movement packet.
+        // A client can still be interpolating the last pre-impact movement packet.
         if (!anchor.equals(e.position())) e.setPos(anchor);
         if (e.getDeltaMovement().lengthSqr() != 0) e.setDeltaMovement(Vec3.ZERO);
     }

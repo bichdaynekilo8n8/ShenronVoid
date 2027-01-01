@@ -23,20 +23,21 @@ class FracturePresentationTest {
     void timelinesKeepTheirAuthoritativeBoundaries() {
         assertArrayEquals(new int[]{100, 200, 440, 600}, new int[]{
                 FractureTimeline.VICTORY, FractureTimeline.ASSEMBLY, FractureTimeline.CLAIM, FractureTimeline.END});
-        assertEquals(200, RelicChannel.DURATION);
+        assertTrue(RelicFlight.CHARGE >= 6 && RelicFlight.CHARGE <= 12);
+        assertEquals(RelicFlight.TIMEOUT, FracturePacket.Kind.RELIC_CHANNEL.duration());
         assertEquals(240, RelicEnergy.ABSORPTION_TICKS);
         assertEquals(140, GuardianScenes.CONVERGENCE_TICKS);
-        assertEquals(100, GatewayRitualTimeline.CLOSE);
-        assertEquals(72, GatewayRitualTimeline.FAILURE);
+        assertEquals(60, GatewayRitualTimeline.CLOSE);
+        assertEquals(36, GatewayRitualTimeline.FAILURE);
         var phases = GatewayRitualTimeline.Phase.values();
-        int[] first = {0, 160, 400, 480, 560, 700, 1000, 1200, 1435};
-        int[] reopen = {0, 64, 142, 158, 174, 235, 394, 495, 648};
-        assertEquals(1500, UnknownGateway.DURATION);
-        assertEquals(720, UnknownGateway.REOPEN_DURATION);
+        int[] first = {0,60,120,240,380,480,520,560,660,760};
+        int[] reopen = {0,24,46,81,133,173,193,210,245,281};
+        assertEquals(800, UnknownGateway.DURATION);
+        assertEquals(300, UnknownGateway.REOPEN_DURATION);
         for (int i = 0; i < phases.length; i++) {
             assertEquals(first[i], GatewayRitualTimeline.at(UnknownGateway.DURATION, phases[i]));
             assertEquals(reopen[i], GatewayRitualTimeline.at(UnknownGateway.REOPEN_DURATION, phases[i]));
-            assertEquals(first[i], GatewayRitualTimeline.canonicalAge(UnknownGateway.REOPEN_DURATION, reopen[i]));
+            assertEquals(first[i], GatewayRitualTimeline.canonicalAge(UnknownGateway.REOPEN_DURATION, reopen[i]),.00001);
         }
         for (var style : GuardianAwakening.values()) {
             assertEquals(GuardianAwakening.Stage.ENERGY_INFUSION, style.stage(style.infusion));
@@ -101,12 +102,11 @@ class FracturePresentationTest {
     @Test
     void nativeGatewayPacketCarriesPausedRitualAndExistingAperture() {
         var base = new BlockPos(20, 80, -12);
-        var opening = new UnknownGatewayPacket.Scene(UnknownGatewayPacket.Stage.OPENING, base, base.above(2),
-                Direction.EAST, 813, 1500, List.of(base.north(8), base.south(8), base.east(8)),
-                14, false, 63, true, true, true);
-        var existing = new UnknownGatewayPacket.Scene(UnknownGatewayPacket.Stage.CLOSING, base.east(20), base,
-                Direction.WEST, 14, 100, List.of(), 8, false);
-        var packet = new UnknownGatewayPacket(opening, 2, existing);
+        var opening = new UnknownGatewayPacket.Scene(UnknownGatewayPacket.Stage.OPENING,base,
+                Direction.EAST,7,413,800,14,63,400,true,true,0);
+        var existing = new UnknownGatewayPacket.Scene(UnknownGatewayPacket.Stage.CLOSING,base.east(20),
+                Direction.WEST,3,14,60,0,44,800,false,false,0);
+        var packet = new UnknownGatewayPacket(opening,2,existing,800);
         var bytes = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
         try {
             UnknownGatewayPacket.CODEC.encode(bytes, packet);
@@ -115,15 +115,15 @@ class FracturePresentationTest {
         } finally {
             bytes.release();
         }
-        assertEquals(813, opening.age(30, .5f));
+        assertEquals(413, opening.age(30, .5f));
         assertEquals(44.5, existing.age(30, .5f));
-        assertEquals(100, existing.age(120, 0));
+        assertEquals(60, existing.age(120, 0));
     }
 
     @Test
     void gatewayRequiresAPlaneCrossingInsideTheAperture() {
         for (var facing : Direction.Plane.HORIZONTAL) {
-            var site = new GatewayGeometry.Site(new BlockPos(24, 71, -8), facing, false);
+            var site = new GatewayGeometry.Site(new BlockPos(24, 71, -8), facing,11);
             var normal = Vec3.atLowerCornerOf(facing.getNormal());
             var side = Vec3.atLowerCornerOf(facing.getClockWise().getNormal());
             var middle = Vec3.atBottomCenterOf(site.base()).add(0, 3, 0);
@@ -140,8 +140,30 @@ class FracturePresentationTest {
     }
 
     @Test
+    void trinityCoresStaySeparatedThenResolveToTheSamePointInBothTimelines() {
+        for (int duration:new int[]{800,300}) {
+            var scene=new UnknownGatewayPacket.Scene(UnknownGatewayPacket.Stage.OPENING,BlockPos.ZERO,
+                    Direction.SOUTH,7,0,duration,0,158421L,40,false,false,0);
+            var focus=TrinityOrbitSolver.singularity(scene);
+            int fast=GatewayRitualTimeline.at(duration,GatewayRitualTimeline.Phase.ACCELERATION);
+            int collapse=GatewayRitualTimeline.at(duration,GatewayRitualTimeline.Phase.COLLAPSE);
+            int silence=GatewayRitualTimeline.at(duration,GatewayRitualTimeline.Phase.SILENCE);
+            for (int tick=fast;tick<collapse;tick++) {
+                var a=TrinityOrbitSolver.opening(scene,0,tick+.35);
+                var b=TrinityOrbitSolver.opening(scene,1,tick+.35);
+                assertTrue(a.distanceTo(b)>.42);
+                assertTrue(a.distanceTo(TrinityOrbitSolver.opening(scene,0,tick+.36))<.02);
+                assertTrue(a.y>0 && a.y<7);
+            }
+            for (int lane=0;lane<3;lane++) assertEquals(focus,TrinityOrbitSolver.opening(scene,lane,silence));
+            assertEquals(0,GatewayRitualTimeline.aperture(duration,GatewayRitualTimeline.strike(duration)));
+            assertEquals(1,GatewayRitualTimeline.aperture(duration,duration));
+        }
+    }
+
+    @Test
     void migratedGatewayKeepsItsLegacyAperture() {
-        var site = new GatewayGeometry.Site(BlockPos.ZERO, Direction.NORTH, true);
+        var site = new GatewayGeometry.Site(BlockPos.ZERO, Direction.NORTH,3);
         var from = new Vec3(.5, 0, 3);
         var to = new Vec3(.5, 0, -3);
         assertTrue(GatewayGeometry.crosses(site, from, to, 1.8));
@@ -157,16 +179,16 @@ class FracturePresentationTest {
         saved.putBoolean("Opened", true);
         var data = FractureData.load(saved, RegistryAccess.EMPTY);
         assertTrue(data.opened);
-        assertTrue(data.gatewayLegacy);
+        assertEquals(3,data.gatewayHeight);
         assertEquals(position, data.portal);
         assertEquals(-1, data.gatewayActivatedAt);
-        assertEquals(UnknownGateway.LEGACY_DURATION, data.ritualDuration);
+        assertEquals(300,data.ritualDuration);
 
         data.gatewayClosingAt = 5100;
         var restored = FractureData.load(data.save(new CompoundTag(), RegistryAccess.EMPTY), RegistryAccess.EMPTY);
         assertEquals(5100, restored.gatewayClosingAt);
         assertEquals(position, restored.portal);
-        assertTrue(restored.gatewayLegacy);
+        assertEquals(3,restored.gatewayHeight);
     }
 
     @Test
@@ -180,6 +202,54 @@ class FracturePresentationTest {
         assertEquals(active, effects.getFirst().effect());
         assertFalse(FracturePacket.replaceLink(effects, effect(FracturePacket.Kind.RELIC_STOP, link, 100)));
         assertTrue(effects.isEmpty());
+    }
+
+    @Test
+    void reorderedFlightSampleKeepsTheLatestPositionAndLateTrackingAge() {
+        var link = new FracturePacket.Link(new UUID(4, 9), 7, false);
+        var effects = new ArrayDeque<FracturePacket.ActiveEffect>();
+        var older = new FracturePacket.Effect(FracturePacket.Kind.RELIC_CHANNEL, new Vec3(1, 4, 9), 5,
+                new Vec3(.75, 0, .1), RelicEnergy.DESTRUCTION, 1, 100, 21, 0, null, link);
+        var newer = new FracturePacket.Effect(FracturePacket.Kind.RELIC_CHANNEL, new Vec3(4, 4, 9), 5,
+                new Vec3(1.25, 0, .1), RelicEnergy.DESTRUCTION, 1, 100, 24, 0, null, link);
+        effects.add(new FracturePacket.ActiveEffect(newer, 125));
+        assertEquals(26.5, effects.getFirst().age(126, .5));
+        assertFalse(FracturePacket.replaceLink(effects, older));
+        assertEquals(newer, effects.getFirst().effect());
+    }
+
+    @Test
+    void sweptCoreFindsAMovingHitboxInTheMiddleOfATick() {
+        var from = new Vec3(-3, 1, 0);
+        var to = new Vec3(3, 1, 0);
+        var finalBounds = new net.minecraft.world.phys.AABB(-.5, 0, 1.5, .5, 2, 2.5);
+        assertFalse(Double.isFinite(RelicFlight.contact(from, to, finalBounds, Vec3.ZERO)));
+        double impact = RelicFlight.contact(from, to, finalBounds, new Vec3(0, 0, 4));
+        assertTrue(impact > .35 && impact < .6);
+    }
+
+    @Test
+    void homingCatchesMovingTargetsWithBoundedAccelerationAndTurning() {
+        for (var energy : RelicEnergy.values()) {
+            double distance = energy==RelicEnergy.ETERNITY ? 170 : 20;
+            var sample = new RelicFlight.Sample(Vec3.ZERO, Vec3.ZERO);
+            boolean contacted = false;
+            for (int tick=RelicFlight.CHARGE; tick<RelicFlight.TIMEOUT; tick++) {
+                var aim = new Vec3(distance + tick*.17, 4+Math.sin(tick*.09)*3, Math.cos(tick*.12)*6);
+                var next = RelicFlight.advance(energy,sample,aim,tick);
+                assertTrue(next.velocity().length()<=sample.velocity().length()+.250001);
+                assertTrue(next.velocity().length()>=sample.velocity().length()-.380001);
+                if (sample.velocity().lengthSqr()>.01 && next.velocity().lengthSqr()>.01)
+                    assertTrue(next.velocity().normalize().dot(sample.velocity().normalize())>=Math.cos(.501));
+                var bounds = new net.minecraft.world.phys.AABB(aim,aim).inflate(1.3);
+                if (Double.isFinite(RelicFlight.contact(sample.position(),next.position(),bounds,Vec3.ZERO))) {
+                    contacted = true;
+                    break;
+                }
+                sample = next;
+            }
+            assertTrue(contacted,"Moving target for "+energy);
+        }
     }
 
     private static FracturePacket.Effect effect(FracturePacket.Kind kind, FracturePacket.Link link, long start) {

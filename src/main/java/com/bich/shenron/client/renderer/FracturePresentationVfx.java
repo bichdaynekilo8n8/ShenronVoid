@@ -46,13 +46,13 @@ final class FracturePresentationVfx {
     private static void portal(ClientLevel level, UnknownGatewayPacket.Scene scene, long offset) {
         if (scene == null || scene.paused() || !level.hasChunkAt(scene.base())) return;
         double age = scene.age(offset, 0);
-        if (scene.stage() == UnknownGatewayPacket.Stage.PREVIEW || scene.stage() == UnknownGatewayPacket.Stage.CLOSE_PREVIEW) return;
+        if (scene.stage() == UnknownGatewayPacket.Stage.PREVIEW) return;
         var focus = Vec3.atBottomCenterOf(scene.base());
         var camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         double distance = camera.distanceTo(focus);
         if (distance > GatewayVfx.quality().distance) return;
         UUID owner = new UUID(GATEWAY, scene.base().asLong());
-        if (scene.stage() == UnknownGatewayPacket.Stage.FAILED) {
+        if (scene.stage() == UnknownGatewayPacket.Stage.FAILED || scene.stage()==UnknownGatewayPacket.Stage.CANCELLED) {
             double failure = 1 - GatewayRitualTimeline.ease(age, 8, GatewayRitualTimeline.FAILURE);
             if (failure > .01)
                 point(level, "gateway/shroud", owner, scene.seed(), 7, focus.add(0, 1.2, 0), 6, .55 * failure);
@@ -61,10 +61,24 @@ final class FracturePresentationVfx {
 
         double spread = UnknownGatewayRenderer.aperture(scene, age);
         double dark = GatewayEnvironment.envelope(scene, age);
-        var mouth = focus.add(0, scene.legacy() ? 1.32 : GatewayGeometry.HEIGHT * .46, 0);
+        var mouth = focus.add(0, scene.height()*.46, 0);
         if (dark > .01 && distance < 82) {
             point(level, "gateway/shroud", owner, scene.seed(), 0, focus.add(0, .12, 0),
-                    scene.legacy() ? 5 : 15, dark * (GatewayVfx.reduced() ? .62 : .91));
+                    scene.height()*1.37, dark * (GatewayVfx.reduced() ? .62 : .91));
+        }
+        if (scene.stage()==UnknownGatewayPacket.Stage.OPENING) {
+            int hit=GatewayRitualTimeline.strike(scene.duration());
+            if (age>=hit && age<hit+3) {
+                var singularity=com.bich.shenron.world.fracture.TrinityOrbitSolver.singularity(scene);
+                long tick=level.getGameTime()-(int)age+hit;
+                GatewayVfx.burst(level,CombatBursts.Cue.GATEWAY_DEBRIS,scene,747,tick,singularity,SkillMeshes.UP);
+                if (!GatewayVfx.reduced() && distance<35) {
+                    var surface=GatewayVfx.ground(Minecraft.getInstance(),focus,1.2);
+                    GatewayVfx.burst(level,GatewayVfx.terrain(level,surface),scene,748,tick,surface,SkillMeshes.UP);
+                }
+                once(level,"gateway/dissolving_edge",owner,scene.seed(),8,tick,singularity,
+                        scene.height()*.21,GatewayVfx.reduced()?.48:.87);
+            }
         }
         if (spread < .024) return;
         int transition = scene.stage() == UnknownGatewayPacket.Stage.OPENING
@@ -74,7 +88,7 @@ final class FracturePresentationVfx {
             once(level, "gateway/dissolving_edge", owner, scene.seed(), 6,
                     level.getGameTime() - (long) age + transition, mouth, 3.2, .76);
         var normal = Vec3.atLowerCornerOf(scene.facing().getNormal());
-        double rim = scene.legacy() ? .62 : 1.9;
+        double rim = 1.9*scene.heightScale();
         point(level, "gateway/aperture_flow", owner, scene.seed(), 1, mouth.add(normal.scale(.08)),
                 .27 + spread * rim, spread * .51);
         if (distance < 49 && !GatewayVfx.reduced() && VfxDirector.decorationRoom()) {
@@ -85,11 +99,11 @@ final class FracturePresentationVfx {
                 double orbitTick = time + i * 13;
                 double travel = (orbitTick % 39) / 39;
                 double angle = time * .109 + i * Math.TAU / 3;
-                double ring = (1.14 - .93 * travel) * spread * (scene.legacy() ? 1.35 : 4.4);
+                double ring = (1.14 - .93 * travel) * spread * (4.4*scene.heightScale());
                 var tangent = Vec3.atLowerCornerOf(scene.facing().getClockWise().getNormal());
                 var at = mouth.add(tangent.scale(Math.cos(angle) * ring))
                         .add(normal.scale(Math.sin(angle) * ring * .68))
-                        .add(0, (1 - travel) * Math.sin(angle * .79) * 2.1, 0);
+                        .add(0, (1 - travel) * Math.sin(angle * .79) * 2.1*scene.heightScale(), 0);
                 point(level, "gateway/intake", owner, scene.seed() ^ (long) (orbitTick / 39), 2 + i, at, .21 + .12 * spread,
                         Math.sin(Math.PI * travel) * spread * .88);
             }

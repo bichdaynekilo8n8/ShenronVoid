@@ -126,20 +126,19 @@ public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureR
                                        MultiBufferSource buffers, int light, int overlay) {
         var minecraft = Minecraft.getInstance();
         var gateway = UnknownGatewayPacket.client(minecraft.level);
-        boolean localHand = minecraft.player != null && (context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND
-                || context == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND);
+        boolean localHand=minecraft.player!=null && context!=null && context.firstPerson();
         float partial = CinematicRenderPipeline.partialTick(minecraft.getTimer().getGameTimeDeltaPartialTick(false));
-        var scene = gateway == null ? null : gateway.packet().scene();
-        if (localHand && scene != null && scene.stage() == UnknownGatewayPacket.Stage.OPENING
-                && scene.carrierId() == minecraft.player.getId()) {
-            double age = gateway.age(minecraft.level.getGameTime(), partial) * UnknownGateway.DURATION / scene.duration();
-            if (age >= 27 && age < 1465) return;
-        }
         int previousTint = domainTint;
         domainTint = !inHand(context) ? 0
                 : SkyfractureRelicItem.veiled(stack) && VictoryClient.crossing() && CovenantClientConfig.REALITY_EFFECTS.get()
                 ? (CovenantClientConfig.REALITY_REDUCED_FLASH.get() ? 0x42b74f84 : 0xbbef406e)
                 : DomainClient.resonance(stack, partial);
+        if (gateway!=null && inHand(context) && gateway.packet().recallAt()>=0
+                && minecraft.level!=null && RelicEnergy.awakened(stack.getOrDefault(RelicComponents.ENERGY.get(),0))) {
+            double age=minecraft.level.getGameTime()-gateway.packet().recallAt()+partial;
+            double recall=smooth(age,0,5)*(1-smooth(age,20,60));
+            if (recall>.01) domainTint=((int)(136*recall)<<24)|0xbc66ff;
+        }
         int previous = renderedMask;
         int previousResonance = resonance, previousMask = resonanceMask;
         double previousResonancePower = resonancePower, previousResonanceAge = resonanceAge;
@@ -178,11 +177,11 @@ public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureR
                     var hand = effect.offHand() ? owner.getOffhandItem() : owner.getMainHandItem();
                     if (!seal.equals(hand.get(RelicComponents.SEAL.get()))) continue;
                     focus = effect.energy();
-                    double progress = effect.kind() == FracturePacket.Kind.RELIC_CHANNEL ? age / effect.duration() : 0;
-                    double chargeAge = effect.kind() == FracturePacket.Kind.RELIC_TARGET
-                            ? RelicCinematics.targetGlowAge(active,age) : age;
-                    focusPower = (.24 + .72 * progress) * smooth(chargeAge,0,14)
-                            * (1-smooth(age,effect.duration()-9,effect.duration()));
+                    int launch=com.bich.shenron.world.fracture.RelicFlight.CHARGE;
+                    if (effect.kind()==FracturePacket.Kind.RELIC_TARGET) {
+                        double resonance=RelicCinematics.targetGlowAge(active,age);
+                        focusPower=effect.strength()*smooth(resonance,0,8)*(.68+.22*Math.sin(resonance*.28));
+                    } else focusPower=(.28+.68*smooth(age,0,launch))*(1-smooth(age,launch,launch+6));
                     guardianGlow = Math.max(guardianGlow, focusPower);
                     continue;
                 }

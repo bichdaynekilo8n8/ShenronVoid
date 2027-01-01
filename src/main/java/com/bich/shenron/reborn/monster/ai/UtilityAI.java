@@ -43,17 +43,19 @@ final class UtilityAI {
                 && now >= clocks.getOrDefault(chain ? "combo" : a.lane.name(), 0L);
     }
 
-    static long recovery(Map<String, Long> clocks, Action a, long now, double scale, int heavy, boolean done) {
-        long until = now + Math.max(10, Math.round((done ? a.lane == Action.Lane.HEAVY ? 27 : 18 : 13)*scale));
+    static long recovery(Map<String, Long> clocks, Action a, long now, double scale, int heavy, boolean done,int phase) {
+        double base=!done?22:a==Action.FALL_OF_ETERNITY?160:
+                a.lane==Action.Lane.HEAVY || a.goldenWindow() ? (phase==1?55:phase==2?43:34) : 17;
+        long until=now+Math.max(10,Math.round(base*scale));
         clocks.put("dragon_skill", until);
         clocks.put("combo", until + 5);
         int lane = switch (a.lane) {
-            case HEAVY -> heavy;
+            case HEAVY -> Math.min(85,heavy);
             case DEFENSE -> 62;
             case REACTION -> 30;
             default -> 38;
         };
-        clocks.put(a.lane.name(), done ? Math.max(until, now + Math.round(lane*scale)) : until);
+        clocks.put(a.lane.name(), done ? Math.max(until, now + Math.round(lane*scale*Config.cooldownScale(phase))) : until);
         return until;
     }
 }

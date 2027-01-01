@@ -21,7 +21,7 @@ import java.util.WeakHashMap;
 
 public record FracturePacket(boolean fractured, boolean created, boolean collected, int energyMask, boolean opened,
                              boolean returned, Scene scene, Effect effect, int stabilizationAge) implements CustomPacketPayload {
-    public static final String PROTOCOL = "reality_fracture_13";
+    public static final String PROTOCOL = "reality_fracture_14";
 
     public FracturePacket(boolean fractured, boolean created, boolean collected, int energyMask, boolean opened,
                           boolean returned, Scene scene, Effect effect) {
@@ -39,7 +39,7 @@ public record FracturePacket(boolean fractured, boolean created, boolean collect
         ABYSSAL_WATCHER(120), REALITY_COLLAPSE(640),
         AWAKENING(GuardianEncounter.AWAKENING_TICKS), FINAL_CONVERGENCE(GuardianScenes.CONVERGENCE_TICKS),
         GUARDIAN_READY(48), GUARDIAN_DENIED(25), CANCEL_AWAKENING(1), GUARDIAN_ACTIVE(110), GATEWAY_PULSE(75),
-        RELIC_TARGET(48), RELIC_CHANNEL(RelicChannel.DURATION), RELIC_STOP(1);
+        RELIC_TARGET(48), RELIC_CHANNEL(RelicFlight.TIMEOUT), RELIC_STOP(1);
 
         private final int duration;
         Kind(int duration) { this.duration = duration; }
@@ -162,7 +162,7 @@ public record FracturePacket(boolean fractured, boolean created, boolean collect
                         buf.writeVarInt(effect.holderId());
                         buf.writeBoolean(effect.offHand());
                     }
-                    if (effect.kind == Kind.ABSORPTION) {
+                    if (effect.kind == Kind.ABSORPTION || effect.kind == Kind.AWAKENING) {
                         buf.writeBoolean(effect.source != null);
                         if (effect.source != null) {
                             buf.writeVarInt(effect.source.id);
@@ -206,6 +206,7 @@ public record FracturePacket(boolean fractured, boolean created, boolean collect
     private static final WeakHashMap<Level, ArrayDeque<ActiveEffect>> CLIENT_EFFECTS = new WeakHashMap<>();
 
     private static final WeakHashMap<Level, Effect> INTERRUPTED = new WeakHashMap<>();
+    private static final WeakHashMap<Level, Long> RETIRED_CAST = new WeakHashMap<>();
 
     public static boolean interrupted(Level level, Effect channel) {
         var stop = INTERRUPTED.get(level);
@@ -224,7 +225,8 @@ public record FracturePacket(boolean fractured, boolean created, boolean collect
         int elapsed = Math.clamp(buf.readVarInt(), 0, FractureTimeline.RETURN_END);
         int mask = Math.clamp(buf.readByte(), 0, RelicEnergy.ALL);
         Link link = kind.relicLink() ? new Link(buf.readUUID(), buf.readVarInt(), buf.readBoolean()) : null;
-        Source source = kind == Kind.ABSORPTION && buf.readBoolean() ? new Source(buf.readVarInt(), buf.readUUID()) : null;
+        Source source = (kind == Kind.ABSORPTION || kind == Kind.AWAKENING) && buf.readBoolean()
+                ? new Source(buf.readVarInt(), buf.readUUID()) : null;
         Phenomenon event = null;
         if (buf.readBoolean()) {
             var realm = buf.readEnum(PhenomenonRules.Realm.class);
@@ -299,6 +301,7 @@ public record FracturePacket(boolean fractured, boolean created, boolean collect
         CLIENT.remove(level);
         CLIENT_EFFECTS.remove(level);
         INTERRUPTED.remove(level);
+        RETIRED_CAST.remove(level);
     }
 
     public static Received clientScene(Level level) {
@@ -329,7 +332,8 @@ public record FracturePacket(boolean fractured, boolean created, boolean collect
         // A delayed stop may retire only its own session, never the next holder's binding.
         if (incoming.kind == Kind.RELIC_STOP) {
             effects.removeIf(a -> a.effect.link != null && incoming.link.boss.equals(a.effect.link.boss)
-                    && (a.effect.kind == Kind.RELIC_TARGET || a.effect.started == incoming.started));
+                    && (a.effect.kind == Kind.RELIC_TARGET ? a.effect.started <= incoming.started
+                    : a.effect.started == incoming.started));
             return false;
         }
         for (var active : effects) {
@@ -338,6 +342,8 @@ public record FracturePacket(boolean fractured, boolean created, boolean collect
             boolean binding = previous.kind == Kind.RELIC_CHANNEL;
             if (binding && incoming.kind == Kind.RELIC_TARGET) return false;
             if (previous.kind == incoming.kind && previous.started > incoming.started) return false;
+            if (binding && incoming.kind == Kind.RELIC_CHANNEL && previous.started == incoming.started
+                    && previous.elapsed >= incoming.elapsed) return false;
         }
         effects.removeIf(a -> a.effect.link != null);
         return true;
@@ -359,7 +365,7 @@ public record FracturePacket(boolean fractured, boolean created, boolean collect
                 context.enqueueWork(() -> {
                     if (context.player() instanceof ServerPlayer player) FalseVictory.ready(player, message.id());
                 }));
-        UnknownGatewayPacket.register(event.registrar(PROTOCOL + "-gateway2"));
+        UnknownGatewayPacket.register(event.registrar(PROTOCOL + "-gateway_trinity1"));
         AbyssalShake.register(registrar);
         DomainPacket.register(event.registrar(PROTOCOL + "-domain3"));
         registrar.playToClient(TYPE, CODEC, (packet, context) -> context.enqueueWork(() -> {
@@ -368,14 +374,24 @@ public record FracturePacket(boolean fractured, boolean created, boolean collect
             if (packet.effect != null && packet.effect.phenomenon != null
                     && packet.effect.phenomenon.realm != PhenomenonRules.Realm.of(level.dimension())) return;
             if (packet.effect != null && packet.effect.link != null && level.dimension() != packet.effect.energy.realm()) return;
+            if (packet.effect != null && (packet.effect.kind == Kind.AWAKENING || packet.effect.kind == Kind.CANCEL_AWAKENING)
+                    && level.dimension() != packet.effect.energy.realm()) return;
             CLIENT.put(level, new Received(packet, level.getGameTime()));
             if (packet.effect != null) {
                 var effects = CLIENT_EFFECTS.computeIfAbsent(level, ignored -> new ArrayDeque<>());
+                var incoming = packet.effect;
+                if (incoming.kind == Kind.RELIC_CHANNEL
+                        && incoming.started <= RETIRED_CAST.getOrDefault(level, Long.MIN_VALUE)) return;
                 if (packet.effect.link != null && !replaceLink(effects, packet.effect)) {
-                    if (packet.effect.kind == Kind.RELIC_STOP && packet.effect.strength > 0) INTERRUPTED.put(level, packet.effect);
+                    if (incoming.kind == Kind.RELIC_STOP && incoming.elapsed > 0) {
+                        long retired = RETIRED_CAST.getOrDefault(level, Long.MIN_VALUE);
+                        if (incoming.started >= retired) {
+                            RETIRED_CAST.put(level, incoming.started);
+                            if (incoming.strength > 0) INTERRUPTED.put(level, incoming);
+                        }
+                    }
                     return;
                 }
-                var incoming = packet.effect;
                 if (preview(incoming) && incoming.actorId < 0) {
                     effects.removeIf(a -> preview(a.effect) && (incoming.actorId == PREVIEW_CLEAR || a.effect.kind == incoming.kind));
                     return;

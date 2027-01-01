@@ -1,7 +1,6 @@
 package com.bich.shenron.mixin;
 
 import com.bich.shenron.world.fracture.GuardianAppearance;
-import com.bich.shenron.world.fracture.RelicChannel;
 import com.bich.shenron.world.fracture.WitherLegion;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import org.spongepowered.asm.mixin.Mixin;
@@ -39,6 +38,6 @@ abstract class GuardianMobAiMixin {
     @Inject(method = "serverAiStep", at = @At("HEAD"), cancellable = true)
     private void shenron$guardianGoals(CallbackInfo ci) {
         Mob mob = (Mob)(Object)this;
-        if (RelicChannel.bound(mob) || mob instanceof WitherBoss boss && GuardianAppearance.started(boss) >= 0) ci.cancel();
+        if (GuardianAppearance.impactAnchor(mob) != null || mob instanceof WitherBoss boss && GuardianAppearance.started(boss) >= 0) ci.cancel();
     }
 }

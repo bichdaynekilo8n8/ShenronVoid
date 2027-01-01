@@ -42,10 +42,6 @@ public final class RelicVisualPath {
                 .add(new Vec3(axis.z,0,-axis.x).scale(.31*Math.sin(u*Math.TAU)*Math.sin(u*Math.PI)));
     }
 
-    public static Vec3 channelHead(RelicEnergy energy, Vec3 hand, Vec3 core, double age) {
-        return channelPoint(energy, hand, core, channelTravel(age, false));
-    }
-
     public static Vec3 channelPoint(RelicEnergy energy, Vec3 hand, Vec3 core, double progress) {
         double t = Math.clamp(progress, 0, 1);
         Vec3 axis = core.subtract(hand);
@@ -70,7 +66,4 @@ public final class RelicVisualPath {
         return center.add(radius * Math.cos(angle), radius * .49 * Math.sin(angle * 1.3), radius * Math.sin(angle));
     }
 
-    public static double channelTravel(double age, boolean cancel) {
-        return cancel ? 1 - smooth(age, 0, 12) : smooth(age, 51, 100);
-    }
 }
