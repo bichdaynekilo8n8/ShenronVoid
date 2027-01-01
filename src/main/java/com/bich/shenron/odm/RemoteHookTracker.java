@@ -42,8 +42,6 @@ public final class RemoteHookTracker {
         data.flying = packet.flying();
         data.guarding = packet.guarding();
         data.reeling = packet.reeling();
-        data.thrust = packet.thrust();
-        data.maneuver = packet.maneuver();
     }
 
     private static HookPoint update(Wire wire, HookPoint previous, long now) {
@@ -64,8 +62,6 @@ public final class RemoteHookTracker {
         public boolean isBoosting, ropeTilt, climbing, perching, flying, guarding, reeling;
         public float gasPressure;
         public int orbitDir;
-        Vec3 thrust = Vec3.ZERO;
-        int maneuver;
 
         public Vec3 getLeftCurrentPosition() { return left == null ? Vec3.ZERO : left.getCurrentPosition(); }
         public Vec3 getRightCurrentPosition() { return right == null ? Vec3.ZERO : right.getCurrentPosition(); }

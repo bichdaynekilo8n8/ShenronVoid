@@ -54,7 +54,8 @@ public final class OdmItems {
             () -> new BladeItem(new Item.Properties().stacksTo(1)));
     public static final DeferredItem<BladeComponentItem> BLADE_COMPONENT = ModItems.ITEMS.register("blade_component",
             () -> new BladeComponentItem(new Item.Properties().stacksTo(16)));
-    public static final DeferredItem<Item> APG_GUN = ModItems.ITEMS.registerSimpleItem("apg_gun", new Item.Properties().stacksTo(1));
+    public static final DeferredItem<Item> APG_GUN = ModItems.ITEMS.register("apg_gun",
+            () -> new OdmApgGun(new Item.Properties().stacksTo(1)));
     public static final DeferredItem<Item> CARTRIDGE = ModItems.ITEMS.registerSimpleItem("apg_cartridge");
     public static final DeferredItem<Item> WIRES = ModItems.ITEMS.registerSimpleItem("odm_wires");
     public static final DeferredItem<Item> SPRING = ModItems.ITEMS.registerSimpleItem("odm_spring");
@@ -77,6 +78,7 @@ public final class OdmItems {
 
     public static void register(IEventBus bus) {
         IceburstFurnace.register(bus);
+        OdmGasTank.register(bus);
         MATERIALS.register(bus);
         bus.addListener((net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent event) -> event.enqueueWork(OdmHarness::registerSlots));
         COMPONENTS.register(bus);
@@ -91,7 +93,7 @@ public final class OdmItems {
     public static void addCreativeItems(CreativeModeTab.Output output) {
         for (var item : List.of(HARNESS, BOOTS, GEAR, ODM_APG, TRAINING_RIG, GAS, BLADE, BLADE_COMPONENT,
                 APG_GUN, CARTRIDGE, WIRES, SPRING, CYLINDER, ICE_BURST_CLUSTER, SHAFT, LEATHER, STEEL, NUGGET,
-                IceburstFurnace.ITEM, IceburstFurnace.ICEBURST_ITEM)) {
+                IceburstFurnace.ITEM, IceburstFurnace.ICEBURST_ITEM, OdmGasTank.ITEM)) {
             output.accept(item.get());
         }
     }

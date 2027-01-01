@@ -70,36 +70,17 @@ final class HookLineRenderer {
                     var hook = data == null ? null : left ? data.left : data.right;
                     if (local) hook = ODMClient.displayHook(side, hook, tick);
                     if (hook == null) continue;
-                    boolean advanced = ODMNetworking.advancedProfile();
-                    boolean latched = !hook.isExtending && !hook.isRetracting;
-                    Vec3 start = advanced && latched ? ODMAdvancedPhysics.attachment(player.getPosition(partial),
-                            Mth.rotLerp(partial, player.yRotO, player.getYRot()), side)
-                            : anchor(player, left, hook.getCurrentPosition(), partial, game, event, apg, rig);
-                    var retract = hook.isRetracting ? hook.retraction(start, tick, partial) : null;
-                    Vec3 end = retract == null ? hook.head(start, tick, partial) : retract.head();
-                    var rope = local && advanced ? side == 0 ? ODMAdvancedPrediction.state().left()
-                            : ODMAdvancedPrediction.state().right() : null;
-                    boolean predicted = rope != null && rope.anchor().castId() == hook.castId();
-                    var wraps = retract != null ? retract.wraps() : latched && predicted ? rope.anchor().wraps() : hook.wraps();
-                    Vec3 last = wraps.isEmpty() ? start : wraps.getFirst();
+                    Vec3 start = anchor(player, left, hook.getCurrentPosition(), partial, game, event, apg, rig);
+                    Vec3 end = hook.head(start, tick, partial);
+                    Vec3 last = start;
                     double length = last.distanceTo(end);
                     if (length < 0.05) continue;
                     Vec3 direction = end.subtract(last).scale(1 / length);
                     float wave = hook.isExtending || hook.isRetracting ? 1 - hook.progress(tick, partial) : 0;
                     double back = Math.min(HOOK_BACK, length * 0.4);
                     int light = LevelRenderer.getLightColor(game.level, BlockPos.containing(start));
-                    Vec3 cursor = start;
-                    double slack = predicted ? rope.slack() : hook.slack();
-                    double tension = predicted ? rope.tension() : hook.tension();
-                    Vec3 sag = advanced ? new Vec3(0, -Math.min(.75, slack * .6) / (1 + tension * 5), 0) : bend;
-                    for (int i = wraps.size() - 1; i >= 0; i--) {
-                        Vec3 point = wraps.get(i);
-                        cable(event.getPoseStack().last(), buffers, cursor.subtract(camera), point.subtract(camera),
-                                i == wraps.size() - 1 ? sag : Vec3.ZERO, 0, light);
-                        cursor = point;
-                    }
-                    cable(event.getPoseStack().last(), buffers, cursor.subtract(camera),
-                            end.subtract(direction.scale(back)).subtract(camera), wraps.isEmpty() ? sag : Vec3.ZERO, wave, light);
+                    cable(event.getPoseStack().last(), buffers, start.subtract(camera),
+                            end.subtract(direction.scale(back)).subtract(camera), bend, wave, light);
                     renderHookHead(event.getPoseStack(), buffers, end, direction, camera);
                 }
             }

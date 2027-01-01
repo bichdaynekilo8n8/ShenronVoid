@@ -2,7 +2,7 @@ package com.bich.shenron.odm;
 
 
 public final class RealisticODM {
-   private static boolean enabled = true;
+   private static boolean enabled;
    public static final double DRAG_COEFF = 0.02;
    public static final double ROPE_DRAG_COEFF = 0.005;
    public static final double ROPE_SWING_DAMPING = 0.99;

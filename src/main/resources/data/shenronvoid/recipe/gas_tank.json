@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "USU",
+    "UCU",
+    "UCU"
+  ],
+  "key": {
+    "U": {
+      "item": "shenronvoid:ultrahard_steel_ingot"
+    },
+    "S": {
+      "item": "shenronvoid:odm_spring"
+    },
+    "C": {
+      "item": "shenronvoid:gas_canister"
+    }
+  },
+  "result": {
+    "id": "shenronvoid:gas_tank",
+    "count": 1
+  }
+}

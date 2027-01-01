@@ -40,7 +40,6 @@ public final class ODMReleaseSpinHandler {
 
    private static void tickPlayer(Minecraft mc, AbstractClientPlayer player) {
       boolean wearing = OdmItems.isODMGear(OdmHarness.getGear(player).getItem());
-      boolean advanced = ODMNetworking.advancedProfile();
       ODMReleaseSpinHandler.SpinState s = states.get(player.getUUID());
       if (ENABLED && wearing && !player.isPassenger()) {
          if (s == null) {
@@ -56,21 +55,21 @@ public final class ODMReleaseSpinHandler {
             HookPoint l = ODMTickHandler.getLeftHook();
             HookPoint r = ODMTickHandler.getRightHook();
             if (l != null && !l.isExtending && !l.isRetracting) {
-               left = advanced ? l.geometry(player.level().getGameTime()).end() : l.anchor();
+               left = l.anchor();
             }
 
             if (r != null && !r.isExtending && !r.isRetracting) {
-               right = advanced ? r.geometry(player.level().getGameTime()).end() : r.anchor();
+               right = r.anchor();
             }
          } else {
             RemoteHookTracker.RemoteHookData d = RemoteHookTracker.getHookData(player.getId());
             if (d != null) {
                if (d.leftActive && !d.leftExtending && !d.leftRetracting) {
-               left = advanced ? d.left.geometry(player.level().getGameTime()).end() : d.leftPosition;
+               left = d.leftPosition;
                }
 
                if (d.rightActive && !d.rightExtending && !d.rightRetracting) {
-               right = advanced ? d.right.geometry(player.level().getGameTime()).end() : d.rightPosition;
+               right = d.rightPosition;
                }
             }
          }
@@ -80,7 +79,7 @@ public final class ODMReleaseSpinHandler {
          Vec3 vel = new Vec3(
             player.getX() - player.xo, player.getY() - player.yo, player.getZ() - player.zo
          );
-         Vec3 center = player.position().add(0.0, advanced ? .64 : player.getBbHeight() * .5, 0.0);
+         Vec3 center = player.position().add(0.0, player.getBbHeight() * .5, 0.0);
          if (latched) {
             Vec3 sum = Vec3.ZERO;
             int n = 0;

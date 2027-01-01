@@ -96,7 +96,6 @@
     "client.ODMCrouchMixin",
     "client.ODMCombatMouseMixin",
     "client.ODMCombatCameraMixin",
-      "client.ODMFlightCameraMixin",
     "client.ODMReleaseSpinMixin",
     "client.ODMPlayerAnimationMixin",
     "client.DivineSuppressionPoseMixin",

@@ -327,7 +327,7 @@
   "gui.shenronvoid.iceburst_furnace.refill": "Đang nạp khí %s/%s tick",
   "subtitles.shenronvoid.iceburst_gas_refill": "Bình khí đã nạp",
   "block.shenronvoid.block_of_iceburst": "Khối băng nén",
-  "odm.shenronvoid.refuel_furnace": "Nạp bình khí trong lò tôi cứng",
+  "odm.shenronvoid.refuel_furnace": "Nạp bình tại bình chứa khí ODM hoặc lò cường hóa",
   "odm.shenronvoid.no_blades": "Không đủ lưỡi dự phòng",
   "key.shenronvoid.odm_skills": "Kỹ năng ODM",
   "odm.shenronvoid.skills": "Kỹ năng ODM",
@@ -609,5 +609,16 @@
   "hud.shenronvoid.ender_dragon.predators_feint": "Cú săn giả",
   "hud.shenronvoid.ender_dragon.eternity_cross": "Thập tự vĩnh hằng",
   "hud.shenronvoid.ender_dragon.fall_of_eternity": "Vĩnh hằng sụp đổ",
-  "hud.shenronvoid.ender_dragon.eternity_exhausted": "Suy yếu"
+  "hud.shenronvoid.ender_dragon.eternity_exhausted": "Suy yếu",
+  "block.shenronvoid.gas_tank": "B?nh chứa khí ODM",
+  "odm.shenronvoid.tank_gas": "Khí trong bình: %s / %s",
+  "odm.shenronvoid.tank_full": "Bình chứa đã đầy.",
+  "odm.shenronvoid.tank_empty": "Bình chứa đã hết khí.",
+  "odm.shenronvoid.tank_busy": "Người khác đang dùng bình này.",
+  "odm.shenronvoid.tank_gear_full": "Thiết bị ODM đã đầy khí.",
+  "death.attack.shenron_apg": "%1$s bị bắn hạ",
+  "death.attack.shenron_apg.player": "%1$s bị %2$s bắn hạ",
+  "odm.shenronvoid.apg_loaded": "APG đã nạp đạn",
+  "odm.shenronvoid.apg_empty": "APG chưa nạp đạn",
+  "odm.shenronvoid.apg_controls": "Giữ %1$s để ngắm, bấm %2$s để bắn và dùng %3$s để nạp hoặc tháo đạn."
 }

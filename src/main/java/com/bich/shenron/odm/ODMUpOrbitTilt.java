@@ -33,10 +33,6 @@ public final class ODMUpOrbitTilt {
 
    private static void tickPlayer(Minecraft mc, AbstractClientPlayer player) {
       boolean isLocal = mc.player != null && player.getUUID().equals(mc.player.getUUID());
-      if (ODMNetworking.advancedProfile()) {
-         advancedTilt(player, isLocal);
-         return;
-      }
       Vec3 left = null;
       Vec3 right = null;
       boolean ropeTilt;
@@ -114,33 +110,7 @@ public final class ODMUpOrbitTilt {
       }
    }
 
-   private static void advancedTilt(AbstractClientPlayer player, boolean local) {
-      var remote = RemoteHookTracker.getHookData(player.getId());
-      boolean active = !player.onGround() && (local ? ODMClient.isFlying() : remote != null && remote.flying);
-      TiltState state = states.get(player.getUUID());
-      if (state == null && !active) return;
-      if (state == null) {
-         state = new TiltState();
-         states.put(player.getUUID(), state);
-      }
-      var prediction = ODMAdvancedPrediction.state();
-      Vec3 thrust = active ? local ? prediction.thrust() : remote.thrust : Vec3.ZERO;
-      float left = active ? local ? tension(prediction.left()) : tension(remote.left) : 0;
-      float right = active ? local ? tension(prediction.right()) : tension(remote.right) : 0;
-      Vec3 forward = Vec3.directionFromRotation(0, player.yBodyRot);
-      Vec3 side = Vec3.directionFromRotation(0, player.yBodyRot + 90);
-      Vec3 motion = player.position().subtract(player.xo, player.yo, player.zo);
-      float pitch = active ? (float) Math.clamp(motion.dot(forward) * .11 + thrust.dot(forward) * .65, -.27, .36) : 0;
-      float roll = active ? (float) Math.clamp((left - right) * .65 + thrust.dot(side) * 1.8, -.36, .36) : 0;
-      var target = new Quaternionf().fromAxisAngleRad(side.toVector3f(), pitch)
-              .mul(new Quaternionf().fromAxisAngleRad(forward.toVector3f(), roll));
-      state.previousRotation.set(state.rotation);
-      state.rotation.slerp(target, .26F);
-      if (!active && Math.abs(state.rotation.w) > .9999F) states.remove(player.getUUID());
-   }
 
-   private static float tension(ODMAdvancedPhysics.Rope rope) { return rope == null ? 0 : (float) rope.tension(); }
-   private static float tension(HookPoint rope) { return rope == null ? 0 : rope.tension(); }
 
    public static Quaternionf getRenderRotation(UUID uuid, float partialTick) {
       ODMUpOrbitTilt.TiltState s = states.get(uuid);

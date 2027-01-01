@@ -362,7 +362,6 @@ public final class VfxDirector {
         REVISIONS.clear();
         BURSTS.clear();
         if (world != null) {
-            PhotonOdmEffects.clear();
             VfxRenderBackend.release();
             ShenronVisualBudget.clear();
         }

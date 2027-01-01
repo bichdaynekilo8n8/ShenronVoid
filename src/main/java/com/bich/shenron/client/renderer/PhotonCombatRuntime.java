@@ -128,18 +128,6 @@ final class PhotonCombatRuntime {
         }
         config.colorOverLifetime.setColor(new Gradient(gradient));
 
-        if (style.texture().equals("odm/vapor")) {
-            config.uvAnimation.setEnable(true);
-            config.uvAnimation.setTiles(new org.joml.Vector2i(4, 1));
-            config.uvAnimation.setFrameOverTime(new Curve(0, 3.99F, 0, 4, "age", "frame",
-                    new ECBCurves(0, 0, 1, 1)));
-        }
-        if (name.equals("ODM_AIR") || name.equals("ODM_SPARK")) {
-            config.renderer.setRenderMode(com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleRendererSetting.Mode.StretchedBillboard);
-            config.renderer.setLengthScale(name.equals("ODM_AIR") ? 5 : 2.4F);
-            config.renderer.setVelocityScale(3);
-        }
-
         var texture = ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, "textures/particle/" + style.texture() + ".png");
         var material = new TextureMaterial(texture);
         material.setDiscardThreshold(.008F);

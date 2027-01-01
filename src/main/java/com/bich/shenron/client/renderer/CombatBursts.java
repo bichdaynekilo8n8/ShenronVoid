@@ -133,7 +133,6 @@ public final class CombatBursts {
                 ShenronCinematicVfx.clear(true);
                 VfxRegistry.reload(resources);
                 VfxRenderBackend.release();
-                PhotonOdmEffects.reload();
             });
         }
     }

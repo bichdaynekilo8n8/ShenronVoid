@@ -327,7 +327,7 @@
   "gui.shenronvoid.iceburst_furnace.refill": "Filling canister %s/%s ticks",
   "subtitles.shenronvoid.iceburst_gas_refill": "Canister filled",
   "block.shenronvoid.block_of_iceburst": "Block of Iceburst",
-  "odm.shenronvoid.refuel_furnace": "Refuel canisters in the Hardened Furnace",
+  "odm.shenronvoid.refuel_furnace": "Refuel canisters at an ODM gas tank or Hardened Furnace",
   "odm.shenronvoid.no_blades": "Not enough spare blades",
   "key.shenronvoid.odm_skills": "ODM Skills",
   "odm.shenronvoid.skills": "ODM Skills",
@@ -609,5 +609,16 @@
   "hud.shenronvoid.ender_dragon.predators_feint": "Predator’s Feint",
   "hud.shenronvoid.ender_dragon.eternity_cross": "Eternity Cross",
   "hud.shenronvoid.ender_dragon.fall_of_eternity": "Fall of Eternity",
-  "hud.shenronvoid.ender_dragon.eternity_exhausted": "Exhausted"
+  "hud.shenronvoid.ender_dragon.eternity_exhausted": "Exhausted",
+  "block.shenronvoid.gas_tank": "ODM Gas Tank",
+  "odm.shenronvoid.tank_gas": "Stored gas: %s / %s",
+  "odm.shenronvoid.tank_full": "The gas tank is full.",
+  "odm.shenronvoid.tank_empty": "The gas tank is empty.",
+  "odm.shenronvoid.tank_busy": "Another pilot is using this tank.",
+  "odm.shenronvoid.tank_gear_full": "Your ODM gear is full.",
+  "death.attack.shenron_apg": "%1$s was shot",
+  "death.attack.shenron_apg.player": "%1$s was shot by %2$s",
+  "odm.shenronvoid.apg_loaded": "APG cartridge loaded",
+  "odm.shenronvoid.apg_empty": "APG is unloaded",
+  "odm.shenronvoid.apg_controls": "Hold %1$s to aim, press %2$s to fire, and use %3$s to load or unload."
 }

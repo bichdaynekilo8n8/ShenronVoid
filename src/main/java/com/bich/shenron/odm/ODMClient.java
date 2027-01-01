@@ -84,7 +84,7 @@ public final class ODMClient {
     private static boolean lastSneaking;
     private static long lastPerchTap = -1000;
     private static float sentStrafe, sentForward;
-    private static float sentYaw, sentPitch;
+    private static boolean apgAttackHeld;
     private static ODMHookUpdatePayload.Aim sentAim;
     private static ODMFlightPhysics.State predicted = ODMFlightPhysics.State.EMPTY;
     private static ODMNetworking.Motion latestMotion, pendingMotion;
@@ -98,9 +98,7 @@ public final class ODMClient {
     private static final int[] launchSound = new int[2], retractSound = new int[2], impactSound = new int[2];
     private static final Map<InputConstants.Key, Integer> hookKeys = new HashMap<>();
     private static int heldHooks;
-    private static int advancedEdges;
     private static int lockInputSequence;
-    private static long lastGasTap = -1000, burstReady;
     private static Vec3 reconcile = Vec3.ZERO, lastCorrection = Vec3.ZERO, pendingVelocityError = Vec3.ZERO;
     private record PredictionFrame(long tick, int sequence, Vec3 position, Vec3 incoming, Vec3 output, Vec3 left, Vec3 right, int leftId, int rightId, double drag,
                                    ODMFlightPhysics.Input input) {}
@@ -118,7 +116,6 @@ public final class ODMClient {
     }
 
     public static void register(IEventBus modEventBus) {
-        ODMNetworking.setLocalFlightHandlers(ODMClient::advancedTravel, ODMClient::suppressAdvancedJump);
         modEventBus.addListener(EventPriority.LOWEST, ODMClient::registerKeys);
         modEventBus.addListener(ODMClient::registerScreens);
         modEventBus.addListener(ODMClient::setup);
@@ -173,11 +170,10 @@ public final class ODMClient {
         pruneHooks(game);
         input(game);
         ODMCombatMode.tick(game);
-        if (ODMNetworking.advancedProfile()) ODMAdvancedPrediction.frameTick();
-        else advanceFlight(local);
+        advanceFlight(local);
         ODMPlayerAnimations.tick(game);
         playSounds();
-        ODMFlightFeel.tick(game);
+        ODMPresentation.tick(game);
         ODMUpOrbitTilt.tick(game);
         ODMTorpedoTilt.tick(game);
         ODMReleaseSpinHandler.tick(game);
@@ -198,30 +194,18 @@ public final class ODMClient {
         int pressed = 0;
         if (consume(COMBAT_MODE)) ODMCombatMode.toggle(game);
         if (consume(COMBAT_LOCK)) ODMCombatMode.shiftLock();
-        boolean advanced = ODMNetworking.advancedProfile();
-        if (consume(RELEASE_KEY) && (advanced || legacy.releaseGuardCharge())) pressed |= RELEASE;
-        if (consume(DIVE) && !advanced && legacy.torpedo()) pressed |= TORPEDO;
+        if (consume(RELEASE_KEY) && legacy.releaseGuardCharge()) pressed |= RELEASE;
+        if (consume(DIVE) && legacy.torpedo()) pressed |= TORPEDO;
         boolean sneaking = game.options.keyShift.isDown();
         if (sneaking && !lastSneaking) pressed |= PERCH_TAP;
         lastSneaking = sneaking;
         ItemStack gear = OdmHarness.getGear(local);
         boolean piloting = allowed && local.level().getGameTime() >= jamUntil && OdmHarness.isGear(gear)
-                && (!advanced || ODMFlight.validGrip(local, gear, 0) || ODMFlight.validGrip(local, gear, 1));
+                && (ODMFlight.validGrip(local, gear, 0) || ODMFlight.validGrip(local, gear, 1));
         if (piloting) {
             int held = (game.options.keyJump.isDown() ? BOOST : 0) | (game.options.keyLeft.isDown() ? ORBIT_LEFT : 0)
-                    | (game.options.keyRight.isDown() ? ORBIT_RIGHT : 0) | ((advanced || legacy.reel()) && REEL_KEY.isDown() ? REEL : 0)
-                    | (game.options.keyUp.isDown() ? CLIMB : 0) | (game.options.keyDown.isDown() ? BACK : 0)
-                    | (advanced && DIVE.isDown() ? com.bich.shenron.odm.network.ODMHookUpdatePayload.DIVE : 0) | heldHooks;
-            if (advanced && (held & BOOST) != 0 && (lastHeld & BOOST) == 0) {
-                long now = local.level().getGameTime();
-                pressed |= GAS_PRESS;
-                if (now > lastGasTap && now - lastGasTap <= 7 && now >= burstReady && ((held | locked) & HOOK_KEYS) == 0
-                        && (local.isCreative() || OdmItems.getGasFromGear(gear) > 0)) {
-                    pressed |= BURST;
-                    burstReady = now + ODMConfig.advancedTuning().burstCooldown();
-                }
-                lastGasTap = now;
-            }
+                    | (game.options.keyRight.isDown() ? ORBIT_RIGHT : 0) | (legacy.reel() && REEL_KEY.isDown() ? REEL : 0)
+                    | (game.options.keyUp.isDown() ? CLIMB : 0) | heldHooks;
             suppressed &= held;
             if ((pressed & RELEASE) != 0 || locked != 0 && (pressed & PERCH_TAP) != 0) {
                 suppressed |= held & HOOK_KEYS;
@@ -258,7 +242,6 @@ public final class ODMClient {
                     || (held & HOLD_RIGHT) != 0 && (hooks == null || hooks.right == null);
             var aim = aimingWire ? ODMCombatMode.aim(local) : null;
             if (pressed != 0 || held != lastHeld
-                    || advanced && (isFlying() || ((held | locked) & HOOK_KEYS) != 0)
                     || aimingWire && !java.util.Objects.equals(aim, sentAim)
                     || (hasHooks(local.getId()) || isFlying() || (held & HOOK_KEYS) != 0)
                     && (strafe != sentStrafe || forward != sentForward || local.tickCount % 4 == 0)) {
@@ -271,7 +254,17 @@ public final class ODMClient {
             lastHeld = heldHooks = locked = suppressed = 0;
         }
         boolean hasBlade = local.getMainHandItem().getItem() instanceof BladeItem || local.getOffhandItem().getItem() instanceof BladeItem;
-        if (consume(RELOAD) && hasBlade) PacketDistributor.sendToServer(new BladeReloadPayload());
+        boolean attackDown = game.options.keyAttack.isDown();
+        if (attackDown && !apgAttackHeld && local.isUsingItem() && local.getUseItem().is(OdmItems.APG_GUN.get())
+                && OdmItems.isAPG(gear.getItem()) && !local.getCooldowns().isOnCooldown(OdmItems.APG_GUN.get()))
+            PacketDistributor.sendToServer(new OdmApgGun.Action(false));
+        apgAttackHeld = attackDown;
+        if (consume(RELOAD)) {
+            if (OdmItems.isAPG(gear.getItem())
+                    && (local.getMainHandItem().is(OdmItems.APG_GUN.get()) || local.getOffhandItem().is(OdmItems.APG_GUN.get())))
+                PacketDistributor.sendToServer(new OdmApgGun.Action(true));
+            else if (hasBlade) PacketDistributor.sendToServer(new BladeReloadPayload());
+        }
         boolean guardPressed = legacy.releaseGuardCharge() && GUARD.isDown()
                 || (ODMCombatMode.enabled() ? COMBAT_BLOCK.isDown() : game.options.keyUse.isDown() && canGuardWithUse(game));
         if (!guardPressed) guardLocked = false;
@@ -435,7 +428,7 @@ public final class ODMClient {
         Vec3 origin = ODMFlight.origin(local, side);
         Vec3 head = point.head(origin, tick, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false));
         localRetractions[side] = new HookPoint(new ODMHookSyncPayload.Wire(Phase.RETRACTING,
-                point.castId(), 0, head, origin, ODMHookSyncPayload.RETRACT_TICKS, point.wraps(), 0, 0, Vec3.ZERO), null, tick);
+                point.castId(), 0, head, origin), null, tick);
         hookRetract(local, side, point.castId());
     }
 
@@ -453,16 +446,14 @@ public final class ODMClient {
         if (wasCharging) PacketDistributor.sendToServer(new BladeChargePayload(0));
         lastHeld = 0;
         lastSneaking = false;
+        apgAttackHeld = false;
         wasGuarding = wasCharging = guarding = guardLocked = false;
     }
 
     private static void sendFlightInput(int held, int pressed, float strafe, float forward, ODMHookUpdatePayload.Aim aim) {
-        advancedEdges |= pressed & (GAS_PRESS | BURST);
-        sentYaw = local.getYRot();
-        sentPitch = local.getXRot();
         if ((pressed & (LEFT | RIGHT | RELEASE | PERCH_TAP)) != 0) lockInputSequence = sequence + 1;
         PacketDistributor.sendToServer(new ODMHookUpdatePayload(held, pressed, ++sequence, strafe, forward, aim,
-                Math.max(0, local.tickCount), lastHeld & ~held, sentYaw, sentPitch));
+                Math.max(0, local.tickCount)));
         sentStrafe = strafe;
         sentForward = forward;
         sentAim = aim;
@@ -501,7 +492,7 @@ public final class ODMClient {
     static void hooks(ODMHookSyncPayload packet) {
         var game = Minecraft.getInstance();
         updateLocalPlayer(game.player);
-        if (ODMNetworking.advancedProfile() && local != null && packet.playerId() == local.getId()
+        if (local != null && packet.playerId() == local.getId()
                 && packet.acknowledgedInput() >= lockInputSequence) {
             locked = packet.perching() ? (packet.left().phase() == Phase.LATCHED ? HOLD_LEFT : 0)
                     | (packet.right().phase() == Phase.LATCHED ? HOLD_RIGHT : 0) : 0;
@@ -548,7 +539,7 @@ public final class ODMClient {
         if (phase == Phase.LATCHED) {
             if (player == local && (localRetractions[side] != null || impactSound[side] == wire.castId())) return;
             if (player == local) impactSound[side] = wire.castId();
-            ODMFlightFeel.hookImpact(Minecraft.getInstance(), wire.anchor(), wire.origin(), ODMTickHandler.getRemoteODMPitch(player));
+            ODMPresentation.hookImpact(Minecraft.getInstance(), wire.anchor(), wire.origin(), ODMTickHandler.getRemoteODMPitch(player));
         } else if (phase == Phase.RETRACTING && (previous != null || player == local)) {
             hookRetract(player, side, wire.castId());
         }
@@ -587,14 +578,13 @@ public final class ODMClient {
         float pressure = predictedPressure();
         if (pressure > 0.10F) ODMSoundManager.playGasBoostSound(local, pressure);
         else ODMSoundManager.stopGasBoostSound(local);
-        if ((hookLatched(0) || hookLatched(1) || ODMNetworking.advancedProfile() && isFlying()) && !local.onGround())
+        if ((hookLatched(0) || hookLatched(1)) && !local.onGround())
             ODMSoundManager.playFlightSound(local, ODMTickHandler.getRemoteODMPitch(local));
         else ODMSoundManager.stopFlightSound(local);
         ODMSoundManager.tickRemoteSounds();
     }
 
     static float predictedPressure() {
-        if (ODMNetworking.advancedProfile()) return (float) ODMAdvancedPrediction.state().pressure();
         return (lastHeld & BOOST) != 0 && (hookLatched(0) || hookLatched(1)) ? (float) predicted.boost() : 0;
     }
 
@@ -603,17 +593,6 @@ public final class ODMClient {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null || packet.entity() != player.getId()) return;
         updateLocalPlayer(player);
-        if (packet.advanced() != null) {
-            if (packet.closed()) {
-                suppressed |= lastHeld & HOOK_KEYS;
-                locked = 0;
-                clearPrediction();
-            }
-            var hooks = RemoteHookTracker.getHookData(player.getId());
-            ODMAdvancedPrediction.motion(packet, hooks == null ? null : hooks.left, hooks == null ? null : hooks.right);
-            torpedo(new ODMNetworking.Torpedo(packet.entity(), packet.torpedo()));
-            return;
-        }
         if (latestMotion != null && packet.tick() < latestMotion.tick()) return;
         if (packet.closed() && packet.sequence() < sequence) return;
         if (packet.closed()) {
@@ -629,39 +608,8 @@ public final class ODMClient {
         torpedo(new ODMNetworking.Torpedo(packet.entity(), packet.torpedo()));
     }
 
-    private static boolean suppressAdvancedJump(net.minecraft.world.entity.player.Player player) {
-        return player == local && (hookLatched(0) || hookLatched(1)
-                || ODMAdvancedPrediction.state().burst() > 0 || (advancedEdges & BURST) != 0);
-    }
 
-    private static boolean advancedTravel(net.minecraft.world.entity.player.Player player) {
-        if (player != local) return false;
-        ItemStack gear = OdmHarness.getGear(local);
-        if (!allowed || !OdmHarness.isGear(gear) || !local.isAlive() || local.isSpectator() || local.isPassenger()
-                || local.isInWaterOrBubble() || local.isInLava() || local.getAbilities().flying || local.isFallFlying()
-                || local.level().getGameTime() < jamUntil) {
-            clearPrediction();
-            TorpedoHitbox.set(local, false);
-            return false;
-        }
-        long tick = local.level().getGameTime();
-        var data = RemoteHookTracker.getHookData(local.getId());
-        int grips = (lastHeld | locked) & ~suppressed;
-        HookPoint left = flightHook(0, (grips & HOLD_LEFT) != 0, data == null ? null : data.left, tick);
-        HookPoint right = flightHook(1, (grips & HOLD_RIGHT) != 0, data == null ? null : data.right, tick);
-        int edges = advancedEdges;
-        advancedEdges = 0;
-        return ODMAdvancedPrediction.travel(local, gear, lastHeld, edges, sequence, sentYaw, sentPitch,
-                predictedGeometry(left, 0), predictedGeometry(right, 1), ODMConfig.TORPEDO_SKILL.get() && ODMSkillScreen.torpedoSkill());
-    }
 
-    private static ODMAdvancedPhysics.Anchor predictedGeometry(HookPoint hook, int side) {
-        if (hook == null) return null;
-        var anchor = hook.geometry(local.level().getGameTime());
-        var attachment = ODMAdvancedPhysics.attachment(local.position(), sentYaw, side);
-        var route = ODMAdvancedWorld.route(local, anchor.point(), attachment, anchor.wraps());
-        return route == null ? null : new ODMAdvancedPhysics.Anchor(anchor.castId(), anchor.point(), anchor.previous(), route);
-    }
 
     private static void advanceFlight(LocalPlayer player) {
         if (!isFlying() && ((lastHeld | locked) & HOOK_KEYS) == 0 && pendingMotion == null) {
@@ -795,10 +743,9 @@ public final class ODMClient {
             return authoritative != null && ODMFlight.withinRange(local, gear, authoritative.anchor()) ? authoritative : null;
         }
         int elapsed = (int) Math.max(0, tick - cast.tick());
-        int duration = ODMConfig.flightTicks(cast.origin.distanceTo(cast.anchor.point()));
+        int duration = ODMHookSyncPayload.EXTEND_TICKS;
         Phase phase = elapsed >= duration ? Phase.LATCHED : Phase.EXTENDING;
-        var wire = new ODMHookSyncPayload.Wire(phase, cast.id, elapsed, point, cast.origin, duration,
-                java.util.List.of(), 0, 0, cast.anchor.entity() == null ? Vec3.ZERO : cast.anchor.entity().getDeltaMovement());
+        var wire = new ODMHookSyncPayload.Wire(phase, cast.id, elapsed, point, cast.origin);
         return new HookPoint(wire, null, tick);
     }
 
@@ -814,8 +761,6 @@ public final class ODMClient {
     }
 
     private static void clearPrediction() {
-        ODMAdvancedPrediction.clear();
-        advancedEdges = 0;
         predicted = ODMFlightPhysics.State.EMPTY;
         latestMotion = pendingMotion = null;
         snapshotLeft = snapshotRight = null;
@@ -888,6 +833,13 @@ public final class ODMClient {
     @SubscribeEvent
     public static void bladeAirInput(net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {
         var game = Minecraft.getInstance();
+        if (event.isAttack() && game.player != null && game.player.isUsingItem()
+                && game.player.getUseItem().is(OdmItems.APG_GUN.get())
+                && OdmItems.isAPG(OdmHarness.getGear(game.player).getItem())) {
+            event.setSwingHand(false);
+            event.setCanceled(true);
+            return;
+        }
         if (!event.isAttack() || game.player == null || game.player.isSpectator() || game.player.isShiftKeyDown()
                 || game.getConnection() == null
                 || game.hitResult == null || !canAttackWithGrips(game.player)) return;
@@ -912,7 +864,7 @@ public final class ODMClient {
         var gear = OdmHarness.getGear(local);
         if (!allowed || !ODMConfig.SPEC.isLoaded() || !OdmHarness.isGear(gear)) return;
         int max = OdmItems.getMaxGasForGear(gear);
-        int flightGas = ODMNetworking.advancedProfile() ? ODMAdvancedPrediction.gas() : predictedGas;
+        int flightGas = predictedGas;
         int amount = local.isCreative() ? max : isFlying() && flightGas >= 0 ? flightGas : OdmItems.getGasFromGear(gear);
         var graphics = event.getGuiGraphics();
         int x = graphics.guiWidth() / 2 - 91;
@@ -959,7 +911,6 @@ public final class ODMClient {
         java.util.Arrays.fill(impactSound, -1);
         ODMSoundManager.clearAllRemoteSounds();
         ODMCombatMode.reset();
-        ODMFlightFeel.reset();
         CameraShakeHandler.reset();
         ODMUpOrbitTilt.clear();
         ODMTorpedoTilt.clear();
@@ -980,10 +931,8 @@ public final class ODMClient {
         gasWarning = null;
         gasWarningUntil = guardCooldownUntil = 0;
         lastPerchTap = -1000;
-        lastGasTap = -1000;
-        burstReady = 0;
         sentStrafe = sentForward = 0;
-        sentYaw = sentPitch = 0;
+        apgAttackHeld = false;
         sentAim = null;
         clearPrediction();
         wasCharging = wasGuarding = guarding = guardLocked = false;

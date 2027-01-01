@@ -34,21 +34,6 @@ final class CameraShakeHandler {
         } else {
             swingDip *= 0.8F;
         }
-        if (ODMNetworking.advancedProfile()) {
-            var state = ODMAdvancedPrediction.state();
-            var acceleration = ODMAdvancedPrediction.acceleration();
-            var lateral = net.minecraft.world.phys.Vec3.directionFromRotation(0, player.getYRot() + 90);
-            boolean flying = ODMClient.isFlying();
-            float targetRoll = flying ? (float) Math.clamp(acceleration.dot(lateral) * 75, -16, 16) : 0;
-            float targetFov = flying ? (float) (Math.clamp((player.getDeltaMovement().length() - .24) * 4.8, 0, 11)
-                    + Math.min(3, state.thrust().length() * 14)) : 0;
-            roll = Mth.lerp(.28F, roll, targetRoll);
-            fov = Mth.lerp(.21F, fov, targetFov);
-            torpedoFov = 0;
-            if (state.modeTicks() == 0 && state.mode() == ODMAdvancedPhysics.Mode.STAGGER) odmRumble(1.1F);
-            if (state.modeTicks() == 0 && state.mode() == ODMAdvancedPhysics.Mode.BURST) odmRumble(.38F);
-            return;
-        }
         boolean left = ODMClient.hookLatched(0), right = ODMClient.hookLatched(1);
         int held = ODMClient.heldFlightInput();
         if (left || right) landed = false;
