@@ -47,7 +47,7 @@ public final class SovereignAssetRenderer {
     record TextureRegion(float u, float v, float width, float height) {}
     private record Draw(Asset asset, Vec3 at, Vec3 axis, float x, float y, float z, int alpha, int frame,
                         Priority priority, boolean surface, double distance, Quaternionf rotation, TextureRegion region) {
-        boolean opaque() { return (asset.solid() || asset == Asset.GATEWAY_ABYSS_SURFACE) && alpha >= 249; }
+        boolean opaque() { return asset.solid() && alpha >= 249; }
     }
     private record Materials(RenderType solid, RenderType glow, RenderType lit) {}
     record Corner(float x, float y, float z, float u, float v, float nx, float ny, float nz) {}
@@ -60,7 +60,6 @@ public final class SovereignAssetRenderer {
     private static volatile Map<String, Mesh> meshes = Map.of();
     private static ByteBufferBuilder storage;
     private static ClientLevel world;
-    private static long gatewayDraws;
 
     private SovereignAssetRenderer() {}
 
@@ -129,12 +128,9 @@ public final class SovereignAssetRenderer {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void render(RenderLevelStageEvent event) {
-        boolean opaque = CinematicRenderPipeline.opaque(event);
-        if ((!opaque && !CinematicRenderPipeline.translucent(event)) || world != Minecraft.getInstance().level
+        if (!CinematicRenderPipeline.translucent(event) || world != Minecraft.getInstance().level
                 || FRAME.isEmpty()) return;
-        if (opaque) FRAME.values().stream().filter(SovereignAssetRenderer::gatewayDepth).forEach(ORDERED::add);
-        else ORDERED.addAll(FRAME.values());
-        if (ORDERED.isEmpty()) return;
+        ORDERED.addAll(FRAME.values());
         var camera = event.getCamera().getPosition();
         var pose = event.getPoseStack();
         boolean pack = ShaderPackState.active();
@@ -153,7 +149,6 @@ public final class SovereignAssetRenderer {
                         && !event.getFrustum().isVisible(new AABB(draw.at, draw.at).inflate(radius))) continue;
                 var material = MATERIALS.computeIfAbsent(draw.asset, SovereignAssetRenderer::material);
                 var type = draw.opaque() ? material.solid : pack || draw.asset.solid()
-                        || draw.asset == Asset.GATEWAY_WIND || draw.asset == Asset.GATEWAY_CLOUD
                         || draw.asset == Asset.PUNISHMENT_STORM || draw.asset == Asset.PUNISHMENT_SMOKE
                         ? material.lit : material.glow;
                 pose.pushPose();
@@ -165,7 +160,6 @@ public final class SovereignAssetRenderer {
                                 (float) draw.axis.x, (float) draw.axis.y, (float) draw.axis.z));
                     pose.scale(draw.x, draw.y, draw.z);
                     emit(batch.getBuffer(type), pose.last(), mesh, draw);
-                    if (draw.asset.gateway()) gatewayDraws++;
                 } finally {
                     pose.popPose();
                 }
@@ -176,14 +170,8 @@ public final class SovereignAssetRenderer {
             throw ex;
         } finally {
             ORDERED.clear();
-            if (opaque) FRAME.values().removeIf(SovereignAssetRenderer::gatewayDepth);
-            else FRAME.clear();
+            FRAME.clear();
         }
-    }
-
-    // Fabulous renders particles to another target. Keep the aperture's opaque depth on the world target.
-    private static boolean gatewayDepth(Draw draw) {
-        return draw.asset == Asset.GATEWAY_ABYSS_SURFACE && draw.opaque();
     }
 
     private static void emit(VertexConsumer out, PoseStack.Pose pose, Mesh mesh, Draw draw) {
@@ -195,9 +183,8 @@ public final class SovereignAssetRenderer {
                     : CinematicMaterials.Profile.SURFACE.light();
         } else {
             light = switch (draw.asset) {
-                case PUNISHMENT_STORM, PUNISHMENT_SMOKE, GATEWAY_WIND, GATEWAY_CLOUD -> CinematicMaterials.Profile.CLOUD.light();
-                case GATEWAY_ABYSS_SURFACE, GATEWAY_RIM, PUNISHMENT_LANCE, PUNISHMENT_BOLT, PUNISHMENT_SEAL, PUNISHMENT_CONDEMN -> net.minecraft.client.renderer.LightTexture.FULL_BRIGHT;
-                case GATEWAY_NEBULA_SURFACE, GATEWAY_ISLANDS, GATEWAY_GROUND -> CinematicMaterials.Profile.FLOW.light();
+                case PUNISHMENT_STORM, PUNISHMENT_SMOKE -> CinematicMaterials.Profile.CLOUD.light();
+                case PUNISHMENT_LANCE, PUNISHMENT_BOLT, PUNISHMENT_SEAL, PUNISHMENT_CONDEMN -> net.minecraft.client.renderer.LightTexture.FULL_BRIGHT;
                 default -> CinematicMaterials.emissiveLight();
             };
         }

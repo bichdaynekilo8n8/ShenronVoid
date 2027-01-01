@@ -129,6 +129,7 @@ public final class CinematicPost {
             GuardianAtmosphere.render();
             ScreenFx.render();
         });
+        UnknownGatewayRenderer.drawAfterAtmosphere(event);
     }
 
     static void compose(Runnable submit) {

@@ -194,25 +194,6 @@
       ],
       "noise": "shenronvoid:textures/vfx/shared/library_dissolve.png"
     },
-    "gateway_shroud": {
-      "map": "shenronvoid:textures/vfx/gateway/aperture_shroud.png",
-      "noise": "shenronvoid:textures/vfx/shared/library_dissolve.png",
-      "features": [
-        "flipbook",
-        "soft",
-        "flow"
-      ]
-    },
-    "gateway_nebula": {
-      "map": "shenronvoid:textures/vfx/gateway/aperture_nebula.png",
-      "noise": "shenronvoid:textures/vfx/shared/library_dissolve.png",
-      "features": [
-        "flipbook",
-        "emissive",
-        "flow",
-        "fresnel"
-      ]
-    },
     "relic_abyssal_stream": {
       "map": "shenronvoid:textures/vfx/relic/abyss_flow.png",
       "noise": "shenronvoid:textures/vfx/shared/library_dissolve.png",
@@ -283,16 +264,6 @@
         "flipbook",
         "emissive",
         "fresnel"
-      ]
-    },
-    "gateway_dissolve": {
-      "map": "shenronvoid:textures/vfx/gateway/aperture_shroud.png",
-      "noise": "shenronvoid:textures/vfx/shared/library_dissolve.png",
-      "features": [
-        "flipbook",
-        "soft",
-        "flow",
-        "dissolve"
       ]
     },
     "guardian_abyssal_core": {
@@ -699,14 +670,6 @@
     "ender_gravity": {
       "core": "b7a4ed",
       "edge": "534284"
-    },
-    "relic": {
-      "core": "fff2c2",
-      "edge": "8c62c2"
-    },
-    "gateway": {
-      "core": "b3ffec",
-      "edge": "6856cf"
     },
     "healing": {
       "core": "aeffcf",

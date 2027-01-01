@@ -33,10 +33,10 @@ public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureR
 
     private static final ResourceLocation RELIC =
             ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, "skyfracture_relic");
-    private static final ResourceLocation GLOW = RELIC.withPath("textures/item/skyfracture_relic_glowing.png");
-    private static final ResourceLocation SEAL = RELIC.withPath("textures/item/skyfracture_relic_seal.png");
+    private static final ResourceLocation GLOW = RELIC.withPath("textures/vfx/spirit/relic_glow.png");
+    private static final ResourceLocation SEAL = RELIC.withPath("textures/vfx/spirit/relic_seal.png");
     private static final ResourceLocation ANIMATIONS = RELIC.withPath("animations/item/skyfracture_relic.animation.json");
-    private static final ResourceLocation AURA = RELIC.withPath("textures/item/relic_orbit.png");
+    private static final ResourceLocation AURA = RELIC.withPath("textures/vfx/spirit/relic_wisps.png");
     private boolean auraPass;
     private double handTime;
     private int renderedMask;
@@ -73,7 +73,7 @@ public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureR
                     var glow = CinematicMaterials.glow(GLOW);
                     getRenderer().reRender(model, pose, buffers, item, glow, buffers.getBuffer(glow),
                             partial, CinematicMaterials.emissiveLight(), overlay, domainTint == 0
-                                    ? ShenronVfxGeometry.color(alpha, 0xb7a9ca)
+                                    ? ShenronVfxGeometry.color(alpha, 0xe6c5ef)
                                     : ShenronVfxGeometry.color(boundedGlow(alpha + (domainTint >>> 24) / 380.0),
                                             domainTint & 0xffffff));
                     if (renderedMask != 0) {
@@ -267,11 +267,7 @@ public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureR
                     : RelicEnergyRender.Profile.of(aura).pulse(handTime, aura.ordinal() * .21);
             double opacity = boundedGlow(pulse * (.57 - .075 * (Integer.bitCount(renderedMask) - 1))
                     * CinematicMaterials.emission());
-            int tint = switch (aura) {
-                case ABYSSAL -> 0x76eac1;
-                case DESTRUCTION -> 0xe53938;
-                case ETERNITY -> 0xc9b7ef;
-            };
+            int tint = RelicEnergyRender.Profile.of(aura).color;
             pose.pushPose();
             try {
                 pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees((float) ((aura.ordinal() * 119
@@ -312,7 +308,7 @@ public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureR
             color = domainTint != 0 && (domainTint & 0xffffff) == energy.color()
                     ? domainTint : energy.present(renderedMask) || response > 0
                     ? ShenronVfxGeometry.color(boundedGlow((energy.present(renderedMask) ? gain / 255.0 : .055) + .55 * response),
-                            energy.relicLight())
+                            RelicEnergyRender.Profile.of(energy).hot)
                     : (gain / 4) << 24 | 0xa89bb9;
         }
         boolean moving = inHand(renderPerspective) && energy != null && (response > .005 || energy.present(renderedMask))
@@ -338,13 +334,13 @@ public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureR
             }
             if (!reRender) RelicHand.capture(currentItemStack, renderPerspective, pose, bone);
             if(emissionPass && "inner_core".equals(bone.getName()))
-                color=ShenronVfxGeometry.color(boundedGlow(RelicEnergy.awakened(renderedMask) ? .79*mergeReveal : .075),0xead6ff);
+                color=ShenronVfxGeometry.color(boundedGlow(RelicEnergy.awakened(renderedMask) ? .79*mergeReveal : .075),0xffedd4);
             if(emissionPass && "seal_fragments".equals(bone.getName()))
-                color=ShenronVfxGeometry.color(boundedGlow(RelicEnergy.awakened(renderedMask) ? .64*mergeReveal : .026),0xe4a8ff);
+                color=ShenronVfxGeometry.color(boundedGlow(RelicEnergy.awakened(renderedMask) ? .64*mergeReveal : .026),0xc899fa);
             if(emblem!=null) {
                 double accent = emblem==incoming ? arrival : emblem==focus ? focusPower : convergence;
                 double lightStrength = emblem.present(renderedMask) ? .57+.21*accent : accent*.66;
-                color=ShenronVfxGeometry.color(boundedGlow(lightStrength),emblem.relicLight());
+                color=ShenronVfxGeometry.color(boundedGlow(lightStrength),RelicEnergyRender.Profile.of(emblem).hot);
             }
             // Transparent atlas texels suppress ordinary cubes in the seal pass. The two interior bones own the atlas islands.
             super.renderRecursively(pose,item,bone,type,buffers,out,reRender,partial,light,overlay,

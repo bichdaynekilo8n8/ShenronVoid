@@ -91,7 +91,7 @@ public final class SkyfractureSceneRenderer {
         if (sky) {
             double weight = EndFractureCinematic.sky(age) * (1 - smooth(distance, 110, 242));
             if (weight <= .005) return;
-            veil(event, weight * (reduced || CovenantClientConfig.REALITY_REDUCED_FLASH.get() ? .55 : .82), 0xdce2ff);
+            veil(event, weight * (reduced || CovenantClientConfig.REALITY_REDUCED_FLASH.get() ? .55 : .82), 0x8b52be);
             return;
         }
         Vec3 gate = EndFractureCinematic.gate(scene);
@@ -173,7 +173,7 @@ public final class SkyfractureSceneRenderer {
     public static void reloadSky(RegisterClientReloadListenersEvent event) {
         event.registerReloadListener((ResourceManagerReloadListener) resources -> {
             RelicHand.clear();
-            RelicCinematics.reload();
+            RelicCinematics.clear();
         });
         event.registerReloadListener((ResourceManagerReloadListener) resources -> {
             try (var reader = resources.getResourceOrThrow(CANOPY).openAsReader()) {

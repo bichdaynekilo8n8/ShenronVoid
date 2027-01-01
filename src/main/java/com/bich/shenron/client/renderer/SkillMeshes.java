@@ -49,28 +49,6 @@ public final class SkillMeshes {
         RAGE_MANTLE("veil"), RAGE_EMBERS("facets"), RAGE_CORE("orb"), AWAKENING_SHOCK("flat"),
         SUMMON_SEAL("flat"), SUMMON_MOTES("facets"),
         SUMMON_RUNES("plane", "cinematic/summon/runes", "models/vfx/cinematic/summon/plane.obj"),
-        RELIC_ABYSS_CORE("core", "relic/abyss_core", "models/vfx/relic/abyss_core.obj"),
-        RELIC_ABYSS_FLOW("flow", "relic/abyss_flow", "models/vfx/relic/abyss_flow.obj"),
-        RELIC_ABYSS_BURST("flat", "relic/abyss_burst", null),
-        RELIC_RUIN_CORE("core", "relic/ruin_core", "models/vfx/relic/ruin_core.obj"),
-        RELIC_RUIN_FLOW("flow", "relic/ruin_flow", "models/vfx/relic/ruin_flow.obj"),
-        RELIC_RUIN_BURST("flat", "relic/ruin_burst", null),
-        RELIC_ETERNITY_CORE("core", "relic/eternity_core", "models/vfx/relic/eternity_core.obj"),
-        RELIC_ETERNITY_FLOW("flow", "relic/eternity_flow", "models/vfx/relic/eternity_flow.obj"),
-        RELIC_ETERNITY_BURST("flat", "relic/eternity_burst", null),
-        RELIC_SILVER_CORE("core", "relic/silver_core", "models/vfx/relic/silver_core.obj"),
-        RELIC_SILVER_FLOW("flow", "relic/silver_flow", "models/vfx/relic/silver_flow.obj"),
-        RELIC_SILVER_BURST("flat", "relic/silver_burst", null),
-        RELIC_CONVERGENCE_CORE("core", "relic/convergence_core", "models/vfx/relic/convergence_core.obj"),
-        RELIC_CONVERGENCE_FLOW("flow", "relic/convergence_flow", "models/vfx/relic/convergence_flow.obj"),
-        RELIC_CONVERGENCE_BURST("flat", "relic/convergence_burst", null),
-        GATEWAY_CORE_ABYSS("core", "relic/abyss_core", "models/vfx/relic/abyss_core.obj"),
-        GATEWAY_CORE_RUIN("core", "relic/ruin_core", "models/vfx/relic/ruin_core.obj"),
-        GATEWAY_CORE_ETERNITY("core", "relic/eternity_core", "models/vfx/relic/eternity_core.obj"),
-        GATEWAY_CORE_CONVERGENCE("core", "relic/convergence_core", "models/vfx/relic/convergence_core.obj"),
-        GATEWAY_AURA_ABYSS("aura_abyss", "gateway/abyss_aura", "models/vfx/gateway/aura_abyss.obj"),
-        GATEWAY_AURA_RUIN("aura_ruin", "gateway/ruin_aura", "models/vfx/gateway/aura_ruin.obj"),
-        GATEWAY_AURA_ETERNITY("aura_eternity", "gateway/eternity_aura", "models/vfx/gateway/aura_eternity.obj"),
         TRANSITION_SILVER_SHARD("silver_shard", "transitions/silver_shard", "models/vfx/transitions/silver_shard.obj"),
         TRANSITION_CORRODED_PLATE("corroded_plate", "transitions/corroded_plate", "models/vfx/transitions/corroded_plate.obj"),
         TRANSITION_COVENANT_CRYSTAL("covenant_crystal", "transitions/covenant_crystal", "models/vfx/transitions/covenant_crystal.obj"),
@@ -113,25 +91,7 @@ public final class SkillMeshes {
         PUNISHMENT_CONDUIT("conduit", "punishment/conduit", "models/vfx/punishment/conduit.obj"),
         PUNISHMENT_BOLT("bolt", "punishment/bolt", "models/vfx/punishment/bolt.obj"),
         PUNISHMENT_WAKE("wake", "punishment/wake", "models/vfx/punishment/wake.obj"),
-        PUNISHMENT_DEBRIS("debris", "punishment/debris", "models/vfx/punishment/debris.obj"),
-        GATEWAY_RIM("rim", "gateway/eclipse_rim", "models/vfx/gateway/rim.obj"),
-        GATEWAY_ABYSS_SURFACE("veil", "gateway/eclipse_abyss", "models/vfx/gateway/veil.obj"),
-        GATEWAY_NEBULA_SURFACE("veil", "gateway/eclipse_nebula", "models/vfx/gateway/veil.obj"),
-        GATEWAY_ISLANDS("veil", "gateway/eclipse_islands", "models/vfx/gateway/veil.obj"),
-        GATEWAY_SHARD("shard", "gateway/eclipse_shard", "models/vfx/gateway/eclipse_shard.obj"),
-        GATEWAY_GROUND("flat", "gateway/eclipse_ground", null),
-        GATEWAY_ARROW("flat", "gateway/arrow", null),
-        GATEWAY_SIGIL("flat", "gateway/sigil", null),
-        GATEWAY_INVALID("flat", "gateway/invalid", null),
-        GATEWAY_FRACTURE("rift_fracture", "gateway/trinity_fracture", "models/vfx/gateway/trinity_fracture.obj"),
-        GATEWAY_SHOCK("flat", "gateway/shock", null),
-        GATEWAY_HORIZON("horizon", "gateway/horizon", "models/vfx/skills/orb.obj"),
-        GATEWAY_CLOUD("cloud", "gateway/mist", "models/vfx/skills/vortex.obj"),
-        GATEWAY_WIND("wind", "gateway/mist", "models/vfx/skills/veil.obj"),
-        GATEWAY_RUIN_ARC("ruin_arc", "gateway/ruin_arc", "models/vfx/gateway/bolt_1.obj"),
-        GATEWAY_BOLT_0("bolt_0", "gateway/bolt", "models/vfx/gateway/bolt_0.obj"),
-        GATEWAY_BOLT_1("bolt_1", "gateway/bolt", "models/vfx/gateway/bolt_1.obj"),
-        GATEWAY_BOLT_2("bolt_2", "gateway/bolt", "models/vfx/gateway/bolt_2.obj");
+        PUNISHMENT_DEBRIS("debris", "punishment/debris", "models/vfx/punishment/debris.obj");
 
         final String model;
         private final String customTexture, mesh;
@@ -145,19 +105,11 @@ public final class SkillMeshes {
         String texturePath() { return "textures/vfx/" + (customTexture == null ? "skills/" + resource() : customTexture) + ".png"; }
         String meshPath() { return mesh; }
 
-        boolean flipbook() { return model.equals("flat") && customTexture == null || relic()
-                || this == GATEWAY_ABYSS_SURFACE || this == GATEWAY_NEBULA_SURFACE
-                || this == GATEWAY_ISLANDS || this == GATEWAY_RIM || punishment() || name().startsWith("TRANSITION_"); }
+        boolean flipbook() { return model.equals("flat") && customTexture == null
+                || punishment() || name().startsWith("TRANSITION_"); }
 
         boolean punishment() { return name().startsWith("PUNISHMENT_"); }
 
-        boolean gateway() { return name().startsWith("GATEWAY_"); }
-
-        boolean relic() { return customTexture != null && customTexture.startsWith("relic/"); }
-
-        String relicTrail() {
-            return relic() && customTexture.endsWith("_core") ? "textures/vfx/" + customTexture.replace("_core","_trail") + ".png" : null;
-        }
 
         boolean solid() {
             return switch (this) {
@@ -241,8 +193,7 @@ public final class SkillMeshes {
         double reach = Math.min(4096, Math.max(width, Math.max(height, depth)));
         if (!ShenronVisualBudget.visible(priority, reduced, distance, reach)
                 && !((asset == Asset.CELESTIAL_PLANET || asset == Asset.CELESTIAL_ATMOSPHERE
-                    || asset == Asset.CELESTIAL_GATE || asset == Asset.CELESTIAL_SHOCK) && distance < 960 + reach)
-                && !(asset.relic() && priority != Priority.DECORATION && distance < 264)) return;
+                    || asset == Asset.CELESTIAL_GATE || asset == Asset.CELESTIAL_SHOCK) && distance < 960 + reach)) return;
         if (SovereignAssetRenderer.submit(asset, key, position, direction, width, height, depth, opacity, age,
                 priority, surface, distance)) accents(level, asset, key, position, opacity);
     }
@@ -252,32 +203,26 @@ public final class SkillMeshes {
     private static void accents(net.minecraft.client.multiplayer.ClientLevel level, Asset asset, Object owner,
                                 Vec3 at, double opacity) {
         int rgb = switch (asset) {
-            case WARDEN_SONIC, RELIC_ABYSS_CORE, INHERITED_CORE, GATEWAY_CORE_ABYSS -> 0x00E6C3;
-            case METEOR, DARK_METEOR_SHARD, RELIC_RUIN_CORE, GATEWAY_CORE_RUIN, GATEWAY_RUIN_ARC -> 0xFF341F;
-            case GATEWAY_CORE_ETERNITY, GATEWAY_CORE_CONVERGENCE, GATEWAY_BOLT_0, GATEWAY_BOLT_1, GATEWAY_BOLT_2 -> 0xA72FFF;
-            case BEAM_CORE, FIST_CHARGE, LASER_COLUMN, SWORD_WAKE, SILVER_WARD, RELIC_SILVER_CORE -> 0xB8D4FF;
+            case WARDEN_SONIC, INHERITED_CORE -> 0x00E6C3;
+            case METEOR, DARK_METEOR_SHARD -> 0xFF341F;
+            case BEAM_CORE, FIST_CHARGE, LASER_COLUMN, SWORD_WAKE, SILVER_WARD -> 0xB8D4FF;
             case LINDVER_BEAM, ORB_CORE, PULSE_BOLT, SHADOW_WEAPON, SCYTHE_WAKE, STORM_BOLT,
-                    RELIC_ETERNITY_CORE, RELIC_CONVERGENCE_CORE, VORTEX_PLASMA -> 0x9D48FF;
+                    VORTEX_PLASMA -> 0x9D48FF;
             default -> 0;
         };
-        if (asset.gateway() && !com.bich.shenron.world.altar.CovenantClientConfig.GATEWAY_LIGHTS.get()) return;
-        if (rgb != 0) CinematicLights.fx(owner, asset.name(), at, rgb, .52 * opacity, asset.relic() ? 7 : 11);
+        if (rgb != 0) CinematicLights.fx(owner, asset.name(), at, rgb, .52 * opacity, 11);
         if (CinematicMaterials.reduced()) return;
-        String texture = asset.relicTrail();
-        if (texture == null) {
-            String look = switch (asset) {
-                case ARROW -> "arrow";
-                case METEOR -> "meteor";
-                case DARK_METEOR_SHARD, ORB_CORE, PULSE_BOLT -> "orb";
-                case BARRAGE_BLADE, KNUCKLE_WAKE, SWORD_WAKE, SCYTHE_WAKE, SHADOW_WEAPON -> "barrage";
-                default -> null;
-            };
-            if (look == null) return;
-            texture = "textures/vfx/skills/trail_" + look + ".png";
-        }
+        String look = switch (asset) {
+            case ARROW -> "arrow";
+            case METEOR -> "meteor";
+            case DARK_METEOR_SHARD, ORB_CORE, PULSE_BOLT -> "orb";
+            case BARRAGE_BLADE, KNUCKLE_WAKE, SWORD_WAKE, SCYTHE_WAKE, SHADOW_WEAPON -> "barrage";
+            default -> null;
+        };
+        if (look == null) return;
+        String texture = "textures/vfx/skills/trail_" + look + ".png";
         var key = new TrailKey(asset, owner);
-        int lifetime = asset.relic() ? 9 : 4;
-        float width = asset == Asset.METEOR ? .60F : asset.relic() ? .21F : .24F;
-        PhotonSkillVfx.trail(level, key, at, lifetime, width, texture);
+        float width = asset == Asset.METEOR ? .60F : .24F;
+        PhotonSkillVfx.trail(level, key, at, 4, width, texture);
     }
 }

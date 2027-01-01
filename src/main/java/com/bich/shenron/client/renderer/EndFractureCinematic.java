@@ -8,7 +8,6 @@ import net.minecraft.world.phys.Vec3;
 import static com.bich.shenron.world.fracture.FractureTimeline.*;
 
 final class EndFractureCinematic {
-    private record Key(Vec3 site,int lane) {}
     private EndFractureCinematic() {}
 
     static Vec3 gate(FracturePacket.Scene scene) { return scene.portal().add(0,6.2,0); }
@@ -23,7 +22,7 @@ final class EndFractureCinematic {
     static void draw(ClientLevel level, FracturePacket.Scene scene,double age,boolean detail,
                      boolean assembling, RelicEnergyRender ribbons) {
         if(age<0 || age>=END) return;
-        var material=RelicCinematics.silver();
+        var material=RelicEnergyRender.Profile.SILVER;
         var target=scene.relic().add(heart(scene,age));
         long seed=Double.doubleToLongBits(scene.dragon().x)^Double.doubleToLongBits(scene.relic().z);
         double gravity=smooth(age,55,228);
@@ -37,8 +36,8 @@ final class EndFractureCinematic {
             Vec3 pos=shard(start,target,angle,drift,u);
             double disperse=smooth(age,onset,onset+21)*(1-smooth(u,.80,1));
             if(disperse>.01) {
-                material.model(new Key(scene.relic(),i),pos,target.subtract(pos),
-                        .19+FractureField.noise(seed,i+16)*.51,.56,.25,light*disperse,age+i*5);
+                ribbons.core(material,pos,target.subtract(pos),
+                        .19+FractureField.noise(seed,i+16)*.51,1.62,light*disperse,age+i*5);
                 if (i < 3 || detail && i < 6) {
                     double lag=Math.min(u,.15);
                     ribbons.stream(RelicEnergyRender.Profile.SILVER,t -> shard(start,target,angle,drift,u-(1-t)*lag),
@@ -47,14 +46,15 @@ final class EndFractureCinematic {
             }
         }
         double fill=assembling ? smooth(age,81,157)*(1-smooth(age,322,406)) : 0;
-        var rift=RelicCinematics.look(null);
-        rift.model(new Key(scene.relic(),31),target,new Vec3(.24,.54,1),1.8*(1-.54*gravity),1.35,1.28,fill*.62,age);
+        ribbons.core(material,target,new Vec3(.24,.54,1),1.8*(1-.54*gravity),1.52,fill*.83,age);
+        ribbons.sparks(material,target,3.4-gravity*2.1,fill,age,true);
         if(assembling && age>=362) {
             double down=smooth(age,362,416)*(1-smooth(age,428,CLAIM));
             double pulse=smooth(age,417,424)*(1-smooth(age,426,CLAIM));
             ribbons.veil(RelicEnergyRender.Profile.SILVER,target,.49+1.28*pulse,pulse*.73,age);
-            RelicCinematics.ground(level,material,new Key(scene.relic(),32),scene.relic(),1.3+down*4.9,down*.71,age);
+            RelicCinematics.ground(level,ribbons,material,scene.relic(),1.3+down*4.9,down*.71,age);
         }
+        ribbons.flush();
     }
 
     private static Vec3 shard(Vec3 start, Vec3 target, double angle, double drift, double t) {

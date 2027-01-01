@@ -143,7 +143,6 @@ public final class CinematicRenderPipeline extends RenderType {
             RelicHand.clear();
             CinematicMaterials.clearBudget();
             CinematicLights.clear();
-            if (level != skyLevel) GatewayVfx.clear();
             skyLevel = level;
             skyBackend = backend;
             pipeline = token;

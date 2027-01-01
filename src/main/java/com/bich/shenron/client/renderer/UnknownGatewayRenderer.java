@@ -2,7 +2,7 @@ package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.world.altar.CovenantClientConfig;
-import com.bich.shenron.world.fracture.GatewayGeometry;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket.Scene;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket.Stage;
@@ -20,7 +20,6 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 
 import static com.bich.shenron.client.renderer.GatewayVfx.*;
-import static com.bich.shenron.client.renderer.SkillMeshes.Asset.*;
 import static com.bich.shenron.world.fracture.GatewayRitualTimeline.*;
 
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
@@ -30,7 +29,28 @@ public final class UnknownGatewayRenderer {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (!CinematicRenderPipeline.opaque(event)) return;
+        if (ShaderPackState.active() && CinematicRenderPipeline.opaque(event)) drawMain(event);
+    }
+
+    static void drawAfterAtmosphere(RenderLevelStageEvent event) {
+        if (ShaderPackState.active() || UnknownGatewayPacket.client(Minecraft.getInstance().level) == null) return;
+        var target = CinematicRenderPipeline.context().target();
+        if (!target.main() || !target.depth()) return;
+
+        // LevelRenderer has restored its model-view before NeoForge dispatches AFTER_LEVEL.
+        var view = RenderSystem.getModelViewStack();
+        view.pushMatrix();
+        try {
+            view.mul(event.getModelViewMatrix());
+            RenderSystem.applyModelViewMatrix();
+            drawMain(event);
+        } finally {
+            view.popMatrix();
+            RenderSystem.applyModelViewMatrix();
+        }
+    }
+
+    private static void drawMain(RenderLevelStageEvent event) {
         var mc = Minecraft.getInstance();
         var level = mc.level;
         var current = UnknownGatewayPacket.client(level);
@@ -47,7 +67,6 @@ public final class UnknownGatewayRenderer {
     private static void draw(RenderLevelStageEvent event, Minecraft mc, Scene scene, Vec3 camera, float partial, double age) {
         if (!mc.level.hasChunkAt(scene.base())) return;
         var center = Vec3.atBottomCenterOf(scene.base());
-        Vec3 normal = Vec3.atLowerCornerOf(scene.facing().getNormal());
         double distance = camera.distanceTo(center);
         boolean opening = scene.stage() == Stage.OPENING;
         boolean failing = scene.stage() == Stage.FAILED || scene.stage() == Stage.CANCELLED;
@@ -58,79 +77,30 @@ public final class UnknownGatewayRenderer {
         double radius=2+scene.height()*.74;
         var bounds = new AABB(center, center).inflate(radius, 3, radius).expandTowards(0, scene.height()+3, 0);
         if (!bounds.contains(camera) && event.getFrustum() != null && !event.getFrustum().isVisible(bounds)) return;
-        double clock = opening || closing || failing ? age : mc.level.getGameTime() + partial;
-        if (opening) ThreeRealmsRitualRenderer.draw(event,mc,scene,camera,age,partial);
-        if (preview) ThreeRealmsRitualRenderer.preview(scene,center,clock);
-        if (failing || closing) ThreeRealmsRitualRenderer.collapse(event,scene,age);
-        if (failing) return;
-        double spread=aperture(scene,age);
-        if (spread<.008) return;
-        double breathing = .955 + .045 * Math.sin(clock * .047);
-        double alpha = preview ? .65 : breathing * ease(spread, 0, .11);
-        double x=spread*scene.heightScale();
-        double height=scene.height();
-        double stretch = opening ? .38 + .62 * ease(spread, .015, .72)
-                : closing ? 1 - .88 * ease(age, 7, 39) : 1;
-        double y = height * stretch / GatewayGeometry.HEIGHT;
-        Vec3 base = center.add(0, height * (1 - stretch) * .47, 0);
-        var tangent = Vec3.atLowerCornerOf(scene.facing().getCounterClockWise().getNormal());
-        var view = camera.subtract(center);
-        var towardCamera = normal.scale(Math.copySign(1, view.dot(normal)));
-        double parallax = Math.clamp(view.normalize().dot(tangent) * .16, -.16, .16) * spread;
-        if (!preview) {
-            double coreOpacity = opening || closing ? ease(spread, .06, .62) : 1;
-            model(GATEWAY_ABYSS_SURFACE, scene, 701, base.subtract(towardCamera.scale(.045)), normal,
-                    x, y, 1, coreOpacity, clock * .16);
-            model(GATEWAY_NEBULA_SURFACE, scene, 702,
-                    base.add(towardCamera.scale(.027)).add(tangent.scale(parallax * .47)),
-                    normal, .94 * x, .997 * y, 1, .82 * alpha, clock * .22 + 4);
-            if (distance < 96) {
-                model(GATEWAY_ISLANDS, scene, 703, base.add(towardCamera.scale(.072)).add(tangent.scale(parallax)),
-                        normal, .88 * x, .994 * y, 1, .91 * alpha, clock * .15);
+        double clock = opening || closing || failing ? age : scene.paused() ? age : mc.level.getGameTime() + partial;
+        int detail = reduced() || distance > 60 ? 0 : quality().arcs > 2 && mc.getFps() > 42 ? 2 : 1;
+        var spirits = new RelicEnergyRender(event, detail, scene.seed());
+        if (opening) ThreeRealmsRitualRenderer.draw(event, mc, scene, camera, age, partial, spirits);
+        if (closing || failing) ThreeRealmsRitualRenderer.collapse(scene, age, spirits);
+        if (preview) spirits.sigil(RelicEnergyRender.Profile.SILVER, center.add(0,.035,0),
+                1.55*scene.heightScale(), .44, clock);
+        double spread = aperture(scene, age);
+        if (!failing && spread >= .008) {
+            double stretch = opening ? .38 + .62 * ease(spread,.015,.72)
+                    : closing ? 1 - .88 * ease(age,7,39) : 1;
+            double gain = preview ? .46 : (.96 + .04 * Math.sin(clock*.047)) * ease(spread,0,.11);
+            GatewaySpiritSurface.draw(event, spirits, scene, spread, stretch, gain, clock, detail, preview);
+            if (!preview && !scene.paused()) {
+                GatewayLighting.ground(spirits, scene, gain*spread);
+                if (stretch > .93 && !reduced())
+                    GatewayLightningVfx.rim(mc, spirits, scene, center, spread, gain*.68, clock, distance, closing);
             }
         }
-        model(GATEWAY_RIM, scene, 700, base.add(towardCamera.scale(.10)), normal,
-                x * (.993 + .009 * Math.sin(clock * .056)), y, 1, alpha, clock * .20);
-        if (preview || scene.paused()) return;
-        if (!reduced() && distance < 24 && spread > .6)
-            FractureLens.skill(base.add(0,height*.51,0),height*.63,.12*alpha,clock,true);
-        GatewayLighting.ground(scene, alpha * spread, clock);
-        if (stretch > .93)
-            GatewayLightningVfx.rim(mc, scene, center, spread, alpha * .68, clock, distance, closing);
-        if (distance < 44) {
-            int shards = Math.min(2 + quality().arcs, distance < 22 ? 7 : 3);
-            for (int i = 0; i < shards; i++) {
-                double phase = (i + 1) * 2.39996;
-                double loop = clock * (.018 + .002 * i) + phase;
-                double approach = closing ? ease(age,4+i*2,39) : .56 + .44 * Math.sin(loop);
-                double orbit = x * (2.6 + .9 * Math.sin(phase)) * (1 - .88 * approach);
-                double side = Math.sin(phase) < 0 ? -1 : 1;
-                double elevation = height * (.22 + i * .095 + .09 * Math.sin(loop));
-                var crystal = center.add(tangent.scale(side * (.8 * x + orbit)))
-                        .add(normal.scale(Math.sin(loop * .81) * orbit * .74))
-                        .add(0, elevation * (1 - .48 * approach) + height * .35 * approach, 0);
-                double size = (.32 + .17 * Math.cos(phase)) * (closing ? 1 - .88 * approach : 1)*Math.max(.38,scene.heightScale());
-                var rotation = new org.joml.Quaternionf().rotationXYZ((float) (loop + phase),
-                        (float) (loop * 1.3), (float) (phase + Math.sin(loop)));
-                SovereignAssetRenderer.submitRotated(GATEWAY_SHARD, key(scene, 725 + i), crystal, rotation,
-                        size, size, size, alpha * (1 - .74 * approach),
-                        SkillMeshes.Priority.BODY, camera.distanceTo(crystal));
-            }
-        }
-        if (distance < 37) {
-            long tick = mc.level.getGameTime();
-            int cadence = quality().arcs < 2 ? 54 : 32;
-            long offset = tick + (scene.seed() & 31);
-            if (offset % cadence == 0 && spread > .18) {
-                double side = (offset / cadence & 1) == 0 ? 1 : -1;
-                var mist = center.add(tangent.scale(side * 2.1 * x)).add(0, .29, 0);
-                var flow = closing ? center.add(0, .8, 0).subtract(mist) : tangent.scale(side).add(0, .09, 0);
-                burst(mc.level, CombatBursts.Cue.GATEWAY_MIST, scene, 705, tick, mist, flow);
-            }
-        }
+        spirits.flush();
     }
 
     static double aperture(Scene scene, double age) {
+        if (scene.stage() == Stage.PREVIEW) return 1;
         if (scene.stage() == Stage.CANCELLED || scene.stage() == Stage.FAILED) return 0;
         if (scene.stage() == Stage.OPENING) return com.bich.shenron.world.fracture.GatewayRitualTimeline.aperture(scene.duration(), age);
         if (scene.stage() == Stage.CLOSING) return 1-ease(age,0,43);
@@ -142,14 +112,12 @@ public final class UnknownGatewayRenderer {
         if (mc.isPaused()) return;
         var scene = UnknownGatewayPacket.client(mc.level);
         CinematicLights.tick(mc);
-        GatewayVfx.reconcile(scene);
         GatewayLighting.tick(mc, scene);
     }
 
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         SpatialSoundController.stop(Minecraft.getInstance());
         CinematicLights.clear();
-        GatewayVfx.clear();
     }
 
     @SubscribeEvent public static void title(RenderGuiEvent.Post event) {
@@ -168,10 +136,10 @@ public final class UnknownGatewayRenderer {
         pose.translate(center, top, 0);
         pose.scale(1.25F,1.25F,1);
         gui.drawCenteredString(mc.font, Component.translatable("cinematic.shenronvoid.gateway.title"), 0, 0,
-                alpha << 24 | 0xf0dcff);
+                alpha << 24 | 0xffedcf);
         pose.popPose();
         gui.drawCenteredString(mc.font, Component.translatable("cinematic.shenronvoid.gateway.subtitle"), center,
-                top+16, alpha << 24 | 0xc989ff);
+                top+16, alpha << 24 | 0xbfacf3);
     }
 
     @SubscribeEvent

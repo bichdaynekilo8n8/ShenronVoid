@@ -57,7 +57,6 @@ final class PhotonCombatRuntime {
 
     private static FXData create(String name, Style style, int count, Preset preset) {
         var emitter = new ParticleEmitter();
-        if (name.startsWith("GATEWAY_")) emitter.setName("Shenron Gateway " + name);
         var config = emitter.config;
         config.setDuration(1);
         config.setLooping(false);

@@ -18,7 +18,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import static com.bich.shenron.client.renderer.GatewayVfx.*;
-import static com.bich.shenron.client.renderer.SkillMeshes.Asset.*;
+import static com.bich.shenron.client.renderer.RelicEnergyRender.Profile.*;
 import static com.bich.shenron.world.fracture.GatewayRitualTimeline.*;
 
 final class ThreeRealmsRitualRenderer {
@@ -28,107 +28,101 @@ final class ThreeRealmsRitualRenderer {
 
     private ThreeRealmsRitualRenderer() {}
 
-    static void preview(Scene scene, Vec3 center, double time) {
-        // Textured decal and translucent rim mark the server-validated aperture only.
-        model(GATEWAY_SIGIL,scene,32,center.add(0,.024,0),SkillMeshes.FORWARD,
-                1.55*scene.heightScale(),1,1.55*scene.heightScale(),.24,time);
-    }
-
-    static void draw(RenderLevelStageEvent event,Minecraft mc,Scene scene,Vec3 camera,double age,float partial) {
-        var focus=TrinityOrbitSolver.singularity(scene);
-        double canonical=canonicalAge(scene.duration(),age);
-        double scale=scene.heightScale();
-        double distance=camera.distanceTo(focus);
-        double opening=ease(canonical,0,25);
-        double returning=ease(canonical,666,757);
-        if (distance<70 && (canonical<106 || canonical>662 && canonical<757)) {
-            var entity=mc.level.getEntity(scene.carrierId());
-            var hand=entity instanceof Player holder?RelicHand.destination(holder,scene.offHand(),null,partial):focus;
-            // A distant carrier receives the matching hand pulse rather than a projection crossing the map.
-            if (hand.distanceToSqr(focus)>22*22) hand=focus.add(0,-.42*scene.height(),0);
-            double transfer=ease(canonical,4,47);
-            Vec3 at=hand.lerp(focus,transfer*(1-returning)).add(0,.27*scale*Math.sin(transfer*Math.PI),0);
-            project(event.getPoseStack(),mc,scene,at,camera,canonical,opening,returning);
+    static void draw(RenderLevelStageEvent event, Minecraft mc, Scene scene, Vec3 camera, double age,
+                     float partial, RelicEnergyRender spirits) {
+        var focus = TrinityOrbitSolver.singularity(scene);
+        var base = scene.center();
+        double clock = canonicalAge(scene.duration(), age);
+        double scale = scene.heightScale();
+        double distance = camera.distanceTo(focus);
+        double returning = ease(clock,666,757);
+        if (distance < 70 && (clock < 106 || clock > 662 && clock < 757)) {
+            var entity = mc.level.getEntity(scene.carrierId());
+            Vec3 hand = entity instanceof Player holder ? RelicHand.destination(holder,scene.offHand(),null,partial) : base;
+            if (hand.distanceToSqr(focus) > 22*22) hand = base.add(0,1.2,0);
+            double transfer = ease(clock,4,47);
+            Vec3 at = hand.lerp(focus,transfer*(1-returning)).add(0,.27*scale*Math.sin(transfer*Math.PI),0);
+            project(event.getPoseStack(),mc,scene,at,camera,clock,ease(clock,0,25),returning);
+            spirits.sparks(SILVER,at,scale*1.05,.87*(1-returning),clock,true);
         }
 
-        double orbit=TrinityOrbitSolver.energy(canonical);
-        double visibility=ease(canonical,48,98)*(1-ease(canonical,454,480));
-        double spacing=scale*(.49+.32*orbit);
-        var tapes=new RelicEnergyRender(event,quality().arcs>2?2:1,scene.seed());
-        if (visibility>.01) {
+        double seal = ease(clock,15,70)*(1-ease(clock,487,523));
+        Vec3 floor = base.add(0,.041,0);
+        spirits.shroud(floor,scale*5.8,seal*.78,clock);
+        spirits.sigil(SILVER,floor,scale*(1.55+2.5*ease(clock,74,230)),seal*.90,clock);
+        spirits.pool(ETERNITY,floor,scale*3.4,seal*.35);
+        double gathering = ease(clock,53,150)*(1-ease(clock,346,402));
+        spirits.sparks(ETERNITY,focus.add(0,-.65*scale,0),scale*4.3,gathering*.77,clock,true);
+
+        double visibility = ease(clock,48,98)*(1-ease(clock,454,480));
+        double spacing = scale*(.52+.39*TrinityOrbitSolver.energy(clock));
+        if (visibility > .01) for (int lane=0;lane<ENERGIES.length;lane++) {
+            final int index=lane;
+            var shade=of(ENERGIES[lane]);
+            var at=TrinityOrbitSolver.opening(scene,lane,age);
+            var previous=TrinityOrbitSolver.opening(scene,lane,age-2);
+            Vec3 heading=at.subtract(previous).normalize();
+            spirits.core(shade,at,heading,spacing,1.55,visibility,clock);
+            spirits.sparks(shade,at,spacing*2.4,visibility*.8,clock+lane*11,lane!=1);
+            double span=11+12*ease(clock,180,390);
+            spirits.ribbon(shade,t -> TrinityOrbitSolver.opening(scene,index,age-span*t),
+                    spacing*.67,visibility*.94,age);
+            double ion=ease(clock,251,369)*(1-ease(clock,397,466));
+            if (!reduced() && distance<44 && ion>.01 && ((long)clock/9+lane)%3==0)
+                GatewayLightningVfx.bolt(mc,spirits,scene,820+lane,at,
+                        TrinityOrbitSolver.opening(scene,(lane+1)%3,age),.18*scale,ion*.46,clock,
+                        scene.seed()+lane+(long)clock/9);
+        }
+
+        double compression=ease(clock,372,484)*(1-ease(clock,521,545));
+        double radius=scale*(1.52-1.10*ease(clock,423,510));
+        spirits.core(SILVER,focus,UP,radius,1.2,compression,clock);
+        spirits.sparks(SILVER,focus,scale*3.4,compression,clock,true);
+        double shock=ease(clock,519,525)*(1-ease(clock,529,568));
+        if (shock>.01) {
+            double size=scale*(1.2+7*ease(clock,521,555));
+            spirits.sigil(SILVER,ground(mc,base,1.1),size,shock*(reduced()?.46:.83),clock);
+            spirits.core(ETERNITY,focus,UP,scale*1.13,2.2,shock*.80,clock);
+            spirits.sparks(SILVER,focus,size,shock,clock,false);
+        }
+
+        double split=ease(clock,519,526)*(1-ease(clock,561,620));
+        if (split>.01 && distance<75) {
             for (int lane=0;lane<3;lane++) {
-                final int core=lane;
-                var at=TrinityOrbitSolver.opening(scene,lane,age);
-                var velocity=at.subtract(TrinityOrbitSolver.opening(scene,lane,age-2));
-                var heading=velocity.lengthSqr()<.0001?UP:velocity.normalize();
-                var material=RelicEnergyRender.Profile.of(ENERGIES[lane]);
-                model(CORE[lane],scene,41+lane,at,heading,spacing,spacing*1.36,spacing,visibility,canonical);
-                model(AURA[lane],scene,51+lane,at,heading,spacing*1.68,spacing*1.35,spacing*1.68,visibility*.46,canonical);
-                double span=11+12*ease(canonical,180,390);
-                tapes.ribbon(material,t -> TrinityOrbitSolver.opening(scene,core,age-span*t),spacing*.34,visibility*.77,age);
-                long tick=mc.level.getGameTime();
-                if (!scene.paused() && distance<43 && (tick+lane*5)% (reduced()?18:10)==0)
-                    burst(mc.level,IONS[lane],scene,61+lane,tick,at,heading);
-                double ion=ease(canonical,251,369)*(1-ease(canonical,397,466));
-                if (distance<44 && ion>.01 && (tick/9+lane)%3==0)
-                    GatewayLightningVfx.bolt(mc,scene,820+lane,at,
-                            TrinityOrbitSolver.opening(scene,(lane+1)%3,age),.12+.1*scale,ion*.51,age,scene.seed()+lane);
+                double reach=ease(clock,520+lane*8,566);
+                var end=GatewayLightningVfx.edge(scene,base,.19+lane*.31,lane==1?-1:1,.4+.65*reach);
+                GatewayLightningVfx.fracture(spirits,focus,focus.lerp(end,reach),.14*scale,split,clock,scene.seed()+lane*41);
             }
         }
-        tapes.flush();
 
-        double compression=ease(canonical,372,485)*(1-ease(canonical,520,538));
-        double silence=ease(canonical,474,493)*(1-ease(canonical,513,520));
-        double pulse=(.86+.14*Math.cos(canonical*.178))*compression;
-        if (pulse>.01) {
-            double radius=scale*(1.8-1.15*ease(canonical,423,510));
-            model(GATEWAY_HORIZON,scene,73,focus,UP,radius,radius,radius,pulse,canonical);
-            model(GATEWAY_CORE_CONVERGENCE,scene,74,focus,UP,radius*1.07,radius*1.12,radius*1.07,
-                    compression*(.31+.31*silence),canonical);
-            FractureLens.skill(focus,radius*4.8*scale,compression*.39,canonical,true);
-        }
-
-        double shock=ease(canonical,519,525)*(1-ease(canonical,528,562));
-        if (shock>.01) {
-            var floor=ground(mc,scene.center(),Math.min(2,scene.height()*.4));
-            double size=scale*(1.2+9*ease(canonical,521,555));
-            model(GATEWAY_SHOCK,scene,79,floor,SkillMeshes.FORWARD,size,1,size,shock*(reduced()?.38:.72),canonical);
-            FractureLens.skill(focus,1.5*size,shock*.49,canonical,false);
-        }
-
-        double fracture=ease(canonical,519,526)*(1-ease(canonical,558,614));
-        if (fracture>.01 && distance<75)
-            model(GATEWAY_FRACTURE,scene,82,focus,Vec3.atLowerCornerOf(scene.facing().getNormal()),
-                    scale*(.58+ease(canonical,521,578)),scale,1,fracture*(reduced()?.65:1),canonical);
-
-        double weave=ease(canonical,657,681)*(1-ease(canonical,735,760));
+        double weave=ease(clock,657,681)*(1-ease(clock,735,760));
         if (weave>.01 && distance<65) for (int lane=0;lane<3;lane++) {
-            double t=ease(canonical,655+lane*8,739);
-            var edge=GatewayLightningVfx.edge(scene,scene.center(),.24+lane*.23,lane==1?-1:1,Math.max(.2,t));
-            var at=focus.lerp(edge,t);
-            model(CORE[lane],scene,91+lane,at,edge.subtract(focus),spacing*.41,spacing,spacing*.41,weave*.68,canonical);
+            double t=ease(clock,655+lane*8,739);
+            var edge=GatewayLightningVfx.edge(scene,base,.24+lane*.23,lane==1?-1:1,Math.max(.2,t));
+            var tint=of(ENERGIES[lane]);
+            spirits.ribbon(tint,u -> focus.lerp(edge,Math.max(0,t-.25*u)),spacing*.33,weave,clock);
+            spirits.core(tint,focus.lerp(edge,t),edge.subtract(focus),spacing*.66,1.65,weave,clock);
         }
     }
 
-    static void collapse(RenderLevelStageEvent event,Scene scene,double age) {
+    static void collapse(Scene scene, double age, RelicEnergyRender spirits) {
         boolean closing=scene.stage()==Stage.CLOSING;
         double end=closing?CLOSE:FAILURE;
         var focus=TrinityOrbitSolver.singularity(scene);
         double scale=scene.heightScale();
         double heart=(closing?ease(age,5,20):.65)*(1-ease(age,end*.52,end));
-        if (heart>.01) model(GATEWAY_HORIZON,scene,113,focus,UP,scale,scale,scale,heart,age);
-        var tapes=new RelicEnergyRender(event,1,scene.seed());
+        spirits.core(SILVER,focus,UP,scale,1.48,heart,age);
+        spirits.sparks(SILVER,focus,scale*3.1,heart,age,closing);
+        spirits.shroud(scene.center(),scale*3.7,heart,age);
+        spirits.sigil(ETERNITY,scene.center().add(0,.041,0),scale*(3.1-age/end*1.5),heart,age);
         double glow=(closing?ease(age,16,29):.91)*(1-ease(age,end*.64,end));
         for (int lane=0;lane<3;lane++) {
-            final int core=lane;
+            final int index=lane;
             var at=TrinityOrbitSolver.retreat(scene,lane,age);
-            var material=RelicEnergyRender.Profile.of(ENERGIES[lane]);
-            model(CORE[lane],scene,105+lane,at,UP,scale*.64,scale*.75,scale*.64,glow,age);
-            tapes.ribbon(material,t -> TrinityOrbitSolver.retreat(scene,core,Math.max(0,age-t*9)),
-                    scale*.22,glow*.72,age);
+            var tint=of(ENERGIES[lane]);
+            spirits.core(tint,at,UP,scale*.64,1.5,glow,age);
+            spirits.ribbon(tint,t -> TrinityOrbitSolver.retreat(scene,index,Math.max(0,age-t*9)),scale*.34,glow,age);
         }
-        tapes.flush();
-        FractureLens.skill(focus,scene.height()*.36,heart*.22,age,true);
     }
 
     private static void project(PoseStack pose, Minecraft mc, Scene scene, Vec3 at, Vec3 camera,

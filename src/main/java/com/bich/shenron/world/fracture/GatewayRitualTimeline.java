@@ -1,6 +1,7 @@
 package com.bich.shenron.world.fracture;
 
 public final class GatewayRitualTimeline {
+    static final int MAX_SAVED_DURATION = 1500;
     public static final int CLOSE = 60, FAILURE = 36;
     public enum Phase {
         AWAKENING, SEPARATION, ORBIT, ACCELERATION, COLLAPSE, SILENCE, SHATTER, RIFT, STABILIZATION, ACTIVE

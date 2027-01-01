@@ -89,7 +89,7 @@ public record UnknownGatewayPacket(Scene scene, int resonance, Scene existing, l
         long seed=buf.readLong(), start=buf.readLong();
         int flags=buf.readUnsignedByte(), collapseAt=buf.readVarInt();
         if (!facing.getAxis().isHorizontal() || height<GatewayGeometry.MIN_HEIGHT || height>GatewayGeometry.HEIGHT
-                || duration<=0 || duration>UnknownGateway.DURATION || elapsed<0 || elapsed>duration
+                || duration<=0 || duration>GatewayRitualTimeline.MAX_SAVED_DURATION || elapsed<0 || elapsed>duration
                 || collapseAt<0 || collapseAt>UnknownGateway.DURATION || carrier<0)
             throw new IllegalArgumentException("Invalid gateway scene");
         return new Scene(stage,base,facing,height,elapsed,duration,carrier,seed,start,

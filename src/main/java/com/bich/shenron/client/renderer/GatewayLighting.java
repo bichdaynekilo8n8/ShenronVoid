@@ -1,7 +1,6 @@
 package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.world.altar.CovenantClientConfig;
-import com.bich.shenron.world.fracture.GatewayGeometry;
 import com.bich.shenron.world.fracture.TrinityOrbitSolver;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket.Received;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket.Scene;
@@ -19,7 +18,6 @@ import java.util.Map;
 import net.minecraft.world.phys.Vec3;
 
 import static com.bich.shenron.world.fracture.GatewayRitualTimeline.*;
-import static com.bich.shenron.client.renderer.SkillMeshes.Asset.GATEWAY_GROUND;
 
 final class GatewayLighting {
     private record Patch(Vec3 at, double radius, double alpha) {}
@@ -55,7 +53,7 @@ final class GatewayLighting {
         double age=scene.age(sincePacket,0);
         double spread=UnknownGatewayRenderer.aperture(scene,age);
         if (spread>.015) {
-            CinematicLights.cinematic(scene.base(),"rift",TrinityOrbitSolver.singularity(scene),0xbb83f6,
+            CinematicLights.cinematic(scene.base(),"rift",TrinityOrbitSolver.singularity(scene),0xc09bff,
                     .65*spread,3.5+scene.height()*.68);
             if (distance<34*34) {
                 var pool=POOLS.get(scene.base());
@@ -69,23 +67,20 @@ final class GatewayLighting {
         double gain=open?ease(canonical,65,180)*(1-ease(canonical,445,480)):1-ease(age,12,scene.duration());
         for (int i=0;i<3;i++) {
             var pos=open?TrinityOrbitSolver.opening(scene,i,age):TrinityOrbitSolver.retreat(scene,i,age);
-            CinematicLights.cinematic(scene.base(),"trinity_"+i,pos,GatewayVfx.COLORS[i],gain*.36,scene.height()*.46+2);
+            CinematicLights.cinematic(scene.base(),"trinity_"+i,pos,RelicEnergyRender.Profile.of(com.bich.shenron.world.fracture.RelicEnergy.values()[i]).color,gain*.36,scene.height()*.46+2);
         }
         if (open) {
             double pulse=ease(canonical,402,500)*(1-ease(canonical,522,550));
-            CinematicLights.cinematic(scene.base(),"singularity",TrinityOrbitSolver.singularity(scene),0xd8b6ff,
+            CinematicLights.cinematic(scene.base(),"singularity",TrinityOrbitSolver.singularity(scene),0xfff1dd,
                     pulse*.57,scene.height()*.57+2);
         }
     }
 
-    static void ground(Scene scene, double alpha, double clock) {
+    static void ground(RelicEnergyRender spirits, Scene scene, double alpha) {
         var pool = POOLS.get(scene.base());
         if (pool == null || !CovenantClientConfig.GATEWAY_LIGHTS.get()) return;
-        int slot = 760;
-        for (var patch : pool.patches) {
-            GatewayVfx.model(GATEWAY_GROUND, scene, slot++, patch.at, SkillMeshes.FORWARD,
-                    patch.radius, 1, patch.radius, patch.alpha * alpha, clock);
-        }
+        for (var patch : pool.patches)
+            spirits.pool(RelicEnergyRender.Profile.ETERNITY, patch.at, patch.radius, patch.alpha * alpha * .75);
     }
 
     private static Pool sampleGround(Minecraft mc, Scene scene, Vec3 center, long now) {

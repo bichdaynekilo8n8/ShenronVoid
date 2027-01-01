@@ -48,7 +48,7 @@ final class BurstEmitter {
         int reserved = impact ? 0 : 3;
         if (starts >= MAX_STARTS_PER_TICK - (impact ? 0 : 1) || ACTIVE.size() >= MAX_EFFECTS - reserved) return false;
         Preset preset = GUARDIANS.get(cue);
-        if (preset == null && (cue.name().startsWith("GATEWAY_") || cue.name().startsWith("PUNISHMENT_")
+        if (preset == null && (cue.name().startsWith("PUNISHMENT_")
                 || cue.name().startsWith("TRANSITION_"))) return false;
         Style style = preset == null ? style(cue) : preset.style;
         if (style == null) return false;
@@ -65,7 +65,7 @@ final class BurstEmitter {
         if (stopPhoton == null) return false;
         ACTIVE.add(new Active(receipt, position, now + style.ttl + 3, count, stopPhoton));
         if (impact || switch (cue) {
-            case SCULK_BLOOM, SCULK_RESONANCE, RELIC_CONVERGENCE, RELIC_SEALING, ENERGY_ABSORB -> true;
+            case SCULK_BLOOM, SCULK_RESONANCE, ENERGY_ABSORB -> true;
             default -> false;
         }) CinematicLights.fx(receipt, cue.name(), position, style.color & 0xffffff,
                 reduced ? .32 : .65, impact ? 14 : 9);
@@ -123,8 +123,6 @@ final class BurstEmitter {
         PhotonCombatVfx.reload();
         loadPresets(resources, "guardians/bursts.json");
         loadPresets(resources, "vfx/shenron/tornado_bursts.json");
-        loadPresets(resources, "textures/vfx/relic/bursts.json");
-        loadPresets(resources, "textures/vfx/gateway/bursts.json");
         loadPresets(resources, "textures/vfx/punishment/bursts.json");
         loadPresets(resources, "textures/vfx/transitions/bursts.json");
     }
@@ -162,8 +160,6 @@ final class BurstEmitter {
             case LINDVER_SLASH -> new Style(Shape.CONE, "abyss_spark_0", 0xE5FFF1FF, 0x00B454E4, 8, 11, .28F, .17F, .24F, .04F);
             case EXPLOSION -> new Style(Shape.SPHERE, "abyss_spark_0", 0xE8FFF1FF, 0x006D24CA, 16, 17, .62F, .27F, .31F, .11F);
             case CINEMATIC -> new Style(Shape.RING, "shenron_sword_spark_2", 0xDFF5EBFF, 0x008960FF, 16, 23, .7F, .2F, .25F, -.085F);
-            case GATEWAY_SOUL, GATEWAY_CINDER, GATEWAY_CRYSTAL, GATEWAY_MIST, GATEWAY_ABYSS_MIST, GATEWAY_SPARK, GATEWAY_DEBRIS ->
-                    throw new IllegalStateException("Missing Gateway native preset for " + cue);
             case PORTAL_MIST -> smoke("abyss_mist_1", 0x655a536a, 6, 36, 1.1F, 1.7F, .042F);
             case SCULK_MIST -> smoke("abyss_mist_0", 0x67546f75, 5, 30, .58F, .81F, .045F);
             case EMBER_SMOKE -> smoke("abyss_mist_2", 0x6d543132, 6, 43, .88F, 1.25F, .088F);

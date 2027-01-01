@@ -1,7 +1,5 @@
 package com.bich.shenron.client.renderer;
 
-import com.bich.shenron.world.fracture.GatewayGeometry;
-import com.bich.shenron.world.fracture.GatewayRitualTimeline.Phase;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket.Scene;
 import net.minecraft.client.Camera;
@@ -111,9 +109,9 @@ final class GatewayEnvironment {
                 field(packet.existing(), eye, offset, partial).atEye());
         float dim = density * .36f;
         if (dim <= .001f) return;
-        event.setRed(event.getRed() * (1 - dim) + .047f * dim);
-        event.setGreen(event.getGreen() * (1 - dim) + .028f * dim);
-        event.setBlue(event.getBlue() * (1 - dim) + .076f * dim);
+        event.setRed(event.getRed() * (1 - dim) + .081f * dim);
+        event.setGreen(event.getGreen() * (1 - dim) + .041f * dim);
+        event.setBlue(event.getBlue() * (1 - dim) + .122f * dim);
     }
 
     private GatewayEnvironment() {}

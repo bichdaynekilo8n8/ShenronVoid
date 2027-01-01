@@ -7,7 +7,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.ReceivingLevelScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.renderer.RenderType;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import net.minecraft.client.renderer.MultiBufferSource;
+import org.joml.Matrix4f;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -20,10 +24,6 @@ import static com.bich.shenron.world.fracture.GatewayRitualTimeline.ease;
 
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 public final class GatewayTransition {
-    private static final ResourceLocation VEIL = ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID,
-            "textures/vfx/gateway/eclipse_crossing.png");
-    private static final ResourceLocation TUNNEL=ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID,
-            "textures/vfx/gateway/trinity_tunnel.png");
     private static final long COVER = 250, REVEAL = 420, TIMEOUT = 3600;
     private static ClientLevel origin;
     private static long started = -1, reveal = -1;
@@ -80,30 +80,41 @@ public final class GatewayTransition {
                 : revealFrom * (1 - ease(now - reveal, 0, REVEAL)));
         if (opacity <= .001f) return;
         int width = graphics.guiWidth(), height = graphics.guiHeight();
+        graphics.fill(0,0,width,height,Math.round(opacity*234)<<24 | 0x0a0816);
+        boolean reduced=GatewayVfx.reduced();
+        double seconds=(now-started)/1000.0;
+        float cx=width*.5f, cy=height*.48f;
+        double span=Math.hypot(cx,cy);
+        var pose=graphics.pose().last().pose();
         graphics.flush();
-        graphics.fill(0, 0, width, height, Math.round(opacity * 235) << 24 | 0x100819);
-        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
-        graphics.setColor(1, 1, 1, opacity * (GatewayVfx.reduced() ? .38f : .7f));
-        try {
-            graphics.blit(VEIL,0,0,width,height,0,0,256,256,256,256);
-            if (!GatewayVfx.reduced()) {
-                var pose=graphics.pose();
-                pose.pushPose();
-                try {
-                    pose.translate(width*.5,height*.5,0);
-                    double age=(now-started)/1000.0;
-                    pose.mulPose(com.mojang.math.Axis.ZP.rotation((float)(.17*Math.sin(age*3.1))));
-                    int size=(int)(Math.hypot(width,height)*(1+.33*ease(age,.02,.62)));
-                    graphics.setColor(.84f,.66f,1,opacity*.66f);
-                    graphics.blit(TUNNEL,-size/2,-size/2,size,size,0,0,256,256,256,256);
-                } finally {
-                    pose.popPose();
-                }
+        try (var storage = new ByteBufferBuilder(6144)) {
+            var batch = MultiBufferSource.immediate(storage);
+            var out = batch.getBuffer(RenderType.gui());
+            for (int i=0;i<(reduced ? 26 : 88);i++) {
+                double lane=GatewayLightningVfx.unit(i*43L);
+                double angle=lane*Math.TAU;
+                double depth=(GatewayLightningVfx.unit(i*91L+6)+seconds*(reduced?.42:.83))%1;
+                double start=Math.pow(depth,2.5)*span*1.08;
+                double tail=Math.max(0,start-(3+32*depth*depth)*(reduced?.43:1));
+                double gain=opacity*Math.sin(depth*Math.PI)*(.4+.6*lane);
+                int rgb=i%7==0 ? 0xf1ab6b : i%5==0 ? 0x65d9c5 : 0xb996ef;
+                streak(out,pose,cx,cy,angle,start,tail,.42+depth*1.3,rgb,gain);
             }
-        } finally {
-            graphics.setColor(1, 1, 1, 1);
-            com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+            batch.endBatch();
         }
+    }
+
+    private static void streak(VertexConsumer out, Matrix4f pose, float cx, float cy, double angle,
+                               double head, double tail, double halfWidth, int color, double gain) {
+        float x=(float)Math.cos(angle), y=(float)Math.sin(angle);
+        float dx=(float)(y*halfWidth), dy=(float)(-x*halfWidth);
+        float ax=cx+(float)(head*x), ay=cy+(float)(head*y);
+        float bx=cx+(float)(tail*x), by=cy+(float)(tail*y);
+        int alpha=(int)(255*gain);
+        out.addVertex(pose,ax-dx,ay-dy,1).setColor(alpha<<24 | color);
+        out.addVertex(pose,ax+dx,ay+dy,1).setColor(alpha<<24 | color);
+        out.addVertex(pose,bx+dx,by+dy,1).setColor(color);
+        out.addVertex(pose,bx-dx,by-dy,1).setColor(color);
     }
 
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut ignored) {

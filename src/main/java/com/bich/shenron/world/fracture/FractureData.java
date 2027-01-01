@@ -223,7 +223,7 @@ final class FractureData extends SavedData {
         data.ritualStarted = tag.contains("GatewayRitualStart") ? tag.getLong("GatewayRitualStart") : -1;
         data.ritualPausedAt = tag.contains("GatewayRitualPause") ? tag.getLong("GatewayRitualPause") : -1;
         data.ritualDuration = tag.contains("GatewayRitualDuration")
-                ? Math.clamp(tag.getInt("GatewayRitualDuration"), 1, 1500) : 300;
+                ? Math.clamp(tag.getInt("GatewayRitualDuration"), 1, GatewayRitualTimeline.MAX_SAVED_DURATION) : 300;
         data.gatewayHeight = readGatewayHeight(tag,"GatewayHeight");
         data.ritualHeight = readGatewayHeight(tag,"GatewayRitualHeight");
         if (data.gatewayHeight==0 && data.portal!=null && (!tag.contains("GatewayLegacy") || tag.getBoolean("GatewayLegacy")))

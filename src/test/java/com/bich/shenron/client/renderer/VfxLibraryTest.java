@@ -19,8 +19,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class VfxLibraryTest {
-    private static final List<String> GROUPS = List.of("shenron", "lindver", "relic", "gateway",
-            "guardian", "catastrophe", "domain");
+    private static final List<String> GROUPS = List.of("shenron", "lindver", "guardian", "catastrophe", "domain");
 
     @Test void everyFamilyHasAPlayablePresetAndVariantsReuseLayerLayout() throws IOException {
         var catalog = catalog();

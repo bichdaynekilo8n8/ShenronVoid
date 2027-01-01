@@ -103,7 +103,7 @@ class FracturePresentationTest {
     void nativeGatewayPacketCarriesPausedRitualAndExistingAperture() {
         var base = new BlockPos(20, 80, -12);
         var opening = new UnknownGatewayPacket.Scene(UnknownGatewayPacket.Stage.OPENING,base,
-                Direction.EAST,7,413,800,14,63,400,true,true,0);
+                Direction.EAST,7,813,900,14,63,400,true,true,0);
         var existing = new UnknownGatewayPacket.Scene(UnknownGatewayPacket.Stage.CLOSING,base.east(20),
                 Direction.WEST,3,14,60,0,44,800,false,false,0);
         var packet = new UnknownGatewayPacket(opening,2,existing,800);
@@ -115,7 +115,8 @@ class FracturePresentationTest {
         } finally {
             bytes.release();
         }
-        assertEquals(413, opening.age(30, .5f));
+        assertEquals(813, opening.age(30, .5f));
+        assertEquals(GatewayRitualTimeline.Phase.STABILIZATION,GatewayRitualTimeline.phase(opening.duration(),opening.elapsed()));
         assertEquals(44.5, existing.age(30, .5f));
         assertEquals(60, existing.age(120, 0));
     }

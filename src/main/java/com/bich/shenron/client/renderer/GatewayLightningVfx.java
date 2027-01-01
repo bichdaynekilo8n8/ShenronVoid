@@ -8,14 +8,13 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import static com.bich.shenron.client.renderer.GatewayVfx.*;
-import static com.bich.shenron.client.renderer.SkillMeshes.Asset.*;
+import static com.bich.shenron.client.renderer.RelicEnergyRender.Profile.*;
 
 final class GatewayLightningVfx {
-    private static final SkillMeshes.Asset[] BOLTS = {GATEWAY_BOLT_0, GATEWAY_BOLT_1, GATEWAY_BOLT_2};
 
     private GatewayLightningVfx() {}
 
-    static void rim(Minecraft mc, Scene scene, Vec3 center, double spread, double alpha, double clock, double distance, boolean closing) {
+    static void rim(Minecraft mc, RelicEnergyRender spirits, Scene scene, Vec3 center, double spread, double alpha, double clock, double distance, boolean closing) {
         int detail = distance > 60 ? 1 : quality().arcs;
         double height = scene.height();
         for (int i = 0; i < detail; i++) {
@@ -43,14 +42,14 @@ final class GatewayLightningVfx {
                 var hit = mc.level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, mc.player));
                 if (hit.getType() != HitResult.Type.BLOCK) continue;
                 end = hit.getLocation();
-                if (tick < 1) burst(mc.level, CombatBursts.Cue.GATEWAY_SPARK, scene, 846, cycle, end, SkillMeshes.UP);
+                spirits.sparks(SILVER,end,scene.heightScale(),alpha*(1-tick/lifespan),clock,false);
             } else if (i == 2) {
                 // Spatial arc escapes the plane in the direction of the active face.
                 var normal = Vec3.atLowerCornerOf(scene.facing().getNormal());
                 end = edge(scene, center, t + .18, side, spread).add(normal.scale(side*(.7+random)*scene.heightScale()));
             } else end = edge(scene, center, t + .20, side, spread);
-            bolt(mc, scene, 810 + i, start, end, .15 + .09 * random, alpha * (1 - tick / lifespan), clock,
-                    BOLTS[Math.floorMod(cycle + i, BOLTS.length)], tick < 1 && i < 3);
+            bolt(mc, spirits, scene, 810 + i, start, end, .15 + .09 * random, alpha * (1 - tick / lifespan), clock,
+                    scene.seed()+cycle*31+i*137, tick < 1 && i < 3);
         }
     }
 
@@ -62,26 +61,47 @@ final class GatewayLightningVfx {
                 y*scene.heightScale(),x*tangent.getStepZ()*scene.heightScale());
     }
 
-    static void bolt(Minecraft mc, Scene scene, int slot, Vec3 start, Vec3 end,
+    static void bolt(Minecraft mc, RelicEnergyRender spirits, Scene scene, int slot, Vec3 start, Vec3 end,
                      double width, double alpha, double time, long seed) {
-        bolt(mc, scene, slot, start, end, width, alpha, time, BOLTS[Math.floorMod(seed, BOLTS.length)], true);
+        bolt(mc,spirits,scene,slot,start,end,width,alpha,time,seed,true);
     }
 
-    private static void bolt(Minecraft mc, Scene scene, int slot, Vec3 start, Vec3 end,
-                             double width, double alpha, double time, SkillMeshes.Asset asset, boolean audible) {
-        if (alpha < .02) return;
-        var hit = clip(mc, start, end);
-        var axis = (hit.getType() == HitResult.Type.BLOCK ? hit.getLocation() : end).subtract(start);
-        double length = axis.length();
-        if (length < .25) return;
-        boolean rendered = model(asset, scene, slot, start, axis, width, width, length,
-                alpha * (reduced() ? .57 : .9), time);
-        if (rendered && com.bich.shenron.world.altar.CovenantClientConfig.GATEWAY_LIGHTS.get())
-            CinematicLights.fx(scene.base(), "arc", start.add(axis), audible ? 0xaa43ff : DESTRUCTION,
-                    alpha * (reduced() ? .19 : .44), 7);
-        if (rendered && audible && !scene.paused() && !mc.isPaused()) {
-            GatewayAudioController.discharge(mc, scene, slot, start, start.add(axis), time);
+    private static void bolt(Minecraft mc, RelicEnergyRender spirits, Scene scene, int slot, Vec3 start, Vec3 end,
+                             double width, double alpha, double time, long seed, boolean audible) {
+        if (alpha < .02 || scene.paused()) return;
+        var hit=clip(mc,start,end);
+        var tip=hit.getType()==HitResult.Type.BLOCK ? hit.getLocation() : end;
+        if (tip.distanceToSqr(start)<.0625) return;
+        fracture(spirits,start,tip,width,alpha,time,seed);
+        if (com.bich.shenron.world.altar.CovenantClientConfig.GATEWAY_LIGHTS.get())
+            CinematicLights.fx(scene.base(),"arc",tip,ETERNITY.color,alpha*.32,7);
+        if (audible && !mc.isPaused()) GatewayAudioController.discharge(mc,scene,slot,start,tip,time);
+    }
+
+    static void fracture(RelicEnergyRender spirits,Vec3 start,Vec3 end,double width,double gain,double time,long seed) {
+        double length=start.distanceTo(end);
+        if (length<.05) return;
+        Vec3 axis=end.subtract(start).normalize();
+        Vec3 side=axis.cross(SkillMeshes.UP).normalize();
+        if (side.lengthSqr()<.01) side=new Vec3(1,0,0);
+        Vec3 up=side.cross(axis);
+        Vec3 arm=side;
+        java.util.function.DoubleFunction<Vec3> path=t -> {
+            double sample=t*9;
+            int n=(int)sample;
+            double offset=(unit(seed+n*29)*(1-(sample-n))+unit(seed+(n+1)*29)*(sample-n))-.5;
+            double fade=Math.sin(t*Math.PI)*Math.min(.94,length*.18);
+            return start.lerp(end,t).add(arm.scale(fade*(offset+Math.sin(t*11)*.57)))
+                    .add(up.scale(fade*offset*1.35));
+        };
+        spirits.filament(path,width,gain,time,ETERNITY.color,SILVER.hot);
+        if (!reduced()) {
+            Vec3 fork=path.apply(.48);
+            Vec3 tip=path.apply(.76).add(arm.scale(Math.min(.9,length*.23)));
+            spirits.filament(t -> fork.lerp(tip,t).add(up.scale(.19*Math.sin(t*Math.PI*1.5))),
+                    width*.58,gain*.68,time,ABYSSAL.color,ETERNITY.hot);
         }
+        spirits.star(SILVER,end,width*2.8,gain,time*.024);
     }
 
     private static net.minecraft.world.phys.BlockHitResult clip(Minecraft mc, Vec3 start, Vec3 end) {

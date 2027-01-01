@@ -85,8 +85,20 @@ class VfxContractTest {
         for (var asset : SkillMeshes.Asset.values()) {
             exists("/assets/shenronvoid/" + asset.meshPath());
             exists("/assets/shenronvoid/" + asset.texturePath());
-            String trail = asset.relicTrail();
-            if (trail != null) exists("/assets/shenronvoid/" + trail);
+        }
+    }
+
+    @Test void relicAndGatewayUseTheSpiritResources() throws IOException {
+        for (String map : List.of("aether_atlas", "well", "veil", "relic_glow", "relic_seal", "relic_wisps"))
+            exists("/assets/shenronvoid/textures/vfx/spirit/" + map + ".png");
+        var sounds = json("sounds.json");
+        for (String cue : sounds.keySet()) {
+            if (!cue.startsWith("relic.") && !cue.startsWith("gateway.")) continue;
+            for (var audio : sounds.getAsJsonObject(cue).getAsJsonArray("sounds")) {
+                String resource = audio.getAsJsonObject().get("name").getAsString();
+                assertTrue(resource.startsWith("shenronvoid:spirit/"), cue);
+                exists("/assets/" + resource.replace(":", "/sounds/") + ".ogg");
+            }
         }
     }
 

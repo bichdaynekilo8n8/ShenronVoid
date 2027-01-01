@@ -9,7 +9,6 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayDeque;
 
-import static com.bich.shenron.client.renderer.SkillMeshes.Asset.*;
 import static com.bich.shenron.world.fracture.FractureTimeline.smooth;
 
 final class RelicResonanceRenderer {
@@ -87,7 +86,7 @@ final class RelicResonanceRenderer {
         var profile=RelicEnergyRender.Profile.of(e.energy());
         double pulse=reduced ? .68 : profile.pulse(continuous,.48);
         double size=(profile==RelicEnergyRender.Profile.ETERNITY?.65:.29)*ribbons.nearScale(body);
-        RelicCinematics.look(e.energy()).model(state.lanes[0],body,SkillMeshes.UP,size,size*1.32,size,power*pulse,continuous);
+        ribbons.core(profile,body,SkillMeshes.UP,size,1.32,power*pulse,continuous);
         ribbons.veil(profile,body,size*1.38,power*.25,continuous);
         if (boss==null || reduced || profile==RelicEnergyRender.Profile.ABYSSAL || !VfxDirector.decorationRoom()) return;
         boolean wither=profile==RelicEnergyRender.Profile.DESTRUCTION;
@@ -109,31 +108,17 @@ final class RelicResonanceRenderer {
         double pulse=profile.pulse(age,.3);
         double scale=(.16+.16*charge+.06*launch)*ribbons.nearScale(head);
         double power=gain*(.26+.65*charge)*(.78+.22*pulse);
-        RelicCinematics.look(energy).model(state.lanes[0],head,heading,scale,scale*(1+.42*launch),scale,power,age);
+        ribbons.core(profile,head,heading,scale,1+.42*launch,power,age);
         ribbons.veil(profile,head,scale*1.54,power*.32,age);
-        if (charge>.25) CinematicLights.cinematic(state.lanes[0],"flight",head,energy.relicLight(),
+        if (charge>.25) CinematicLights.cinematic(state.id,"flight",head,energy.relicLight(),
                 power*.35,2.8+scale*4);
-        if (!CinematicMaterials.reduced() && profile!=RelicEnergyRender.Profile.ABYSSAL && age>RelicFlight.CHARGE)
-            FractureLens.skill(head,scale*3,power*.11,age,profile==RelicEnergyRender.Profile.ETERNITY);
-
         if (age<=RelicFlight.CHARGE) return;
-        var flow=switch (energy) {
-            case ABYSSAL -> RELIC_ABYSS_FLOW;
-            case DESTRUCTION -> RELIC_RUIN_FLOW;
-            case ETERNITY -> RELIC_ETERNITY_FLOW;
-        };
         double span=switch (energy) {
             case ABYSSAL -> 8.0;
             case DESTRUCTION -> 5.5;
             case ETERNITY -> 10.5;
         };
         ribbons.ribbon(profile,t -> position(state,hand,age-span*t),scale*.54,power*launch,age);
-        double stretch=switch (energy) {
-            case ABYSSAL -> 2.6;
-            case DESTRUCTION -> 1.55+.7*pulse;
-            case ETERNITY -> 3.3;
-        };
-        SkillMeshes.model(flow,state.lanes[1],position(state,hand,age-1.1),heading,scale*1.38,scale*stretch,
-                scale*.83,power*launch*.64,age*profile.art.persistence,SkillMeshes.Priority.BODY);
+        ribbons.sparks(profile,head,scale*2.8,power*launch,age,false);
     }
 }
