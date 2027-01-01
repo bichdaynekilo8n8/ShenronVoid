@@ -322,7 +322,8 @@ public final class GuardiansOfReality {
             if (!record.ready) record.viewers.clear();
             if (record.ready) record.empower(boss, energy, false);
         }
-        if (boss instanceof WitherBoss wither) witherBar(wither, record);
+        if (boss instanceof WitherBoss wither && (wither.isAlive() || record != null
+                || GuardianAppearance.started(wither) < 0)) witherBar(wither, record);
     }
 
     @SubscribeEvent
@@ -564,6 +565,7 @@ public final class GuardiansOfReality {
     @SubscribeEvent
     public static void removed(EntityLeaveLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level) || !(event.getEntity() instanceof LivingEntity boss)) return;
+        if (boss instanceof WitherBoss) GuardianAppearance.witherBar(boss, null);
         if (boss instanceof Mob servant && WitherLegion.tagged(servant)) {
             var guardian = trial(FractureData.get(level.getServer()), RelicEnergy.DESTRUCTION, WitherLegion.owner(servant));
             if (guardian != null && guardian.combat != null) guardian.combat.servantDeparted(servant);
@@ -731,18 +733,28 @@ public final class GuardiansOfReality {
         bar.setProgress(boss.getHealth() / boss.getMaxHealth());
     }
 
+    static boolean ownsWitherEncounter(WitherBoss wither, GuardianEncounter guardian) {
+        return guardian != null && guardian.started >= 0 && wither.getUUID().equals(guardian.id)
+                && RelicEnergy.DESTRUCTION.accepts(wither.level().dimension());
+    }
+
     static void witherBar(WitherBoss wither, GuardianEncounter guardian) {
-        var bar = ((FractureWitherAccess) wither).shenron$guardianBossBar();
-        GuardianAppearance.witherBar(wither, bar.getId());
-        var title = GuardianEncounter.title(RelicEnergy.DESTRUCTION);
-        if (guardian == null) {
-            if (bar.getName().equals(title)) {
-                bar.setName(wither.getDisplayName());
-                bar.setColor(BossEvent.BossBarColor.PURPLE);
-                bar.setVisible(wither.isAlive());
+        long started = GuardianAppearance.started(wither);
+        if (!ownsWitherEncounter(wither, guardian) || started != guardian.started) {
+            GuardianAppearance.witherBar(wither, null);
+            if (started >= 0 && wither.isAlive()) {
+                var vanilla = ((FractureWitherAccess) wither).shenron$guardianBossBar();
+                vanilla.setName(wither.getDisplayName());
+                vanilla.setColor(BossEvent.BossBarColor.PURPLE);
+                int spawn = wither.getInvulnerableTicks();
+                vanilla.setProgress(spawn > 0 ? 1f - spawn / 220f : wither.getHealth() / wither.getMaxHealth());
+                vanilla.setVisible(true);
             }
             return;
         }
+        var bar = ((FractureWitherAccess) wither).shenron$guardianBossBar();
+        GuardianAppearance.witherBar(wither, bar.getId());
+        var title = GuardianEncounter.title(RelicEnergy.DESTRUCTION);
         if (!bar.getName().equals(title)) bar.setName(title);
         if (guardian.ready) {
             // The vanilla event already transmits color to all tracking clients.

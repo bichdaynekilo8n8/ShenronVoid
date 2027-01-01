@@ -4,11 +4,13 @@ import com.bich.shenron.ShenronMod;
 import com.bich.shenron.client.renderer.DomainHud;
 import com.bich.shenron.client.model.GuardianRig;
 import com.bich.shenron.world.fracture.GuardianAppearance;
+import com.bich.shenron.world.fracture.RelicEnergy;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -49,19 +51,21 @@ public final class WitherBossHud {
     private static final class Row {
         final WitherBoss boss;
         final WitherHudState state;
+        final long awakenedAt;
         Component title;
         int lastSeen, phase;
         boolean drawn, outro;
 
         Row(WitherBoss boss) {
             this.boss = boss;
+            awakenedAt = GuardianAppearance.started(boss);
             state = new WitherHudState(boss.getUUID().hashCode());
         }
 
         int draw(GuiGraphics gui, int top, float partial, boolean forming) {
             float width = Math.min(gui.guiWidth()-16, Math.min(410,Math.max(274,gui.guiWidth()*.51f)));
             float height = Math.min(gui.guiHeight()*.165f,gui.guiHeight()*.5f-top-12);
-            if (tracked.size()>1) height = Math.min(height,Math.max(24,(gui.guiHeight()/3f-13)/tracked.size()-2));
+            if (rows.size()>1) height = Math.min(height,Math.max(24,(gui.guiHeight()/3f-13)/rows.size()-2));
             float scale = Math.min(width/718,height/120);
             if (scale <= 0) return 0;
             state.sample(boss,partial,phase,forming);
@@ -71,7 +75,8 @@ public final class WitherBossHud {
     }
 
     @SubscribeEvent public static void join(EntityJoinLevelEvent event) {
-        if (event.getLevel().isClientSide() && event.getEntity() instanceof WitherBoss boss) tracked.add(boss);
+        if (event.getLevel().isClientSide() && event.getEntity() instanceof WitherBoss boss && !tracked.contains(boss))
+            tracked.add(boss);
     }
 
     @SubscribeEvent public static void leave(EntityLeaveLevelEvent event) {
@@ -98,17 +103,36 @@ public final class WitherBossHud {
         for (Row row : rows.values()) row.drawn = false;
     }
 
+    static boolean ownsBar(long started, UUID bound, UUID requested) {
+        return started >= 0 && requested.equals(bound);
+    }
+
+    private static boolean ownsBar(WitherBoss boss, ClientLevel level, UUID id) {
+        return level != null && boss.level() == level && RelicEnergy.DESTRUCTION.accepts(level.dimension())
+                && !boss.isRemoved() && level.getEntity(boss.getId()) == boss
+                && ownsBar(GuardianAppearance.started(boss), GuardianAppearance.witherBar(boss), id);
+    }
+
+    private static boolean ownsBar(Row row, ClientLevel level, UUID id) {
+        return ownsBar(row.boss, level, id) && row.awakenedAt == GuardianAppearance.started(row.boss);
+    }
+
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void bar(BossEventProgress event) {
         var mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null || mc.options.hideGui || WitherHudModel.instance == null) return;
+        var level = mc.level;
+        if (level == null || mc.player == null || mc.player.level() != level || mc.options.hideGui
+                || WitherHudModel.instance == null) return;
         var bar = event.getBossEvent();
         UUID id = bar.getId();
         Row row = rows.get(id);
-        if (row == null || !id.equals(GuardianAppearance.witherBar(row.boss))) {
+        if (row != null && !ownsBar(row, level, id)) {
+            rows.remove(id);
             row = null;
+        }
+        if (row == null) {
             for (var boss : tracked) {
-                if (boss.level() == mc.level && boss.isAlive() && id.equals(GuardianAppearance.witherBar(boss))) {
+                if (ownsBar(boss, level, id) && boss.isAlive()) {
                     row = new Row(boss);
                     rows.put(id,row);
                     break;
@@ -116,26 +140,31 @@ public final class WitherBossHud {
             }
         }
         if (row == null) return; // Keep vanilla visible while the tracking snapshot is in transit.
-        event.setCanceled(true);
-        if (row.drawn || com.bich.shenron.client.renderer.DomainClient.introducing(row.boss)) { event.setIncrement(0); return; }
+        boolean alreadyDrawn = row.drawn;
         row.drawn = true;
         row.lastSeen = mc.gui.getGuiTicks();
+        if (alreadyDrawn || com.bich.shenron.client.renderer.DomainClient.introducing(row.boss)) {
+            event.setCanceled(true);
+            event.setIncrement(0);
+            return;
+        }
         // The entity name and ServerBossEvent can arrive in either order on rename.
-        boolean awakened = GuardianAppearance.started(row.boss) >= 0;
-        Component title = awakened ? bar.getName() : row.boss.getCustomName();
+        Component title = bar.getName();
         if (row.title != title || row.state.title == null) {
             row.title = title;
             row.state.title = title == null ? "W I T H E R" : title.getString();
         }
-        boolean forming = awakened && bar.getColor()==BossEvent.BossBarColor.WHITE;
+        boolean forming = bar.getColor() == BossEvent.BossBarColor.WHITE;
         int phase = GuardianAppearance.combat(row.boss).phase();
-        row.phase = !awakened || forming ? 0 : phase > 0 ? phase : switch (bar.getColor()) {
+        row.phase = forming ? 0 : phase > 0 ? phase : switch (bar.getColor()) {
             case PURPLE -> 3;
             case YELLOW -> 2;
             default -> 1;
         };
         int height = row.draw(event.getGuiGraphics(), Math.max(0,event.getY()-9),
                 event.getPartialTick().getGameTimeDeltaPartialTick(false),forming);
+        if (height <= 0) return;
+        event.setCanceled(true);
         event.setIncrement(Math.max(event.getIncrement(),height));
     }
 
@@ -143,13 +172,18 @@ public final class WitherBossHud {
         if (!event.getName().equals(VanillaGuiLayers.BOSS_OVERLAY) || rows.isEmpty()) return;
         var mc = Minecraft.getInstance();
         int tick = mc.gui.getGuiTicks();
-        for (var it = rows.values().iterator(); it.hasNext();) {
-            Row row = it.next();
+        for (var it = rows.entrySet().iterator(); it.hasNext();) {
+            var entry = it.next();
+            Row row = entry.getValue();
+            if (!ownsBar(row, mc.level, entry.getKey())) {
+                it.remove();
+                continue;
+            }
             if (row.drawn) continue;
             if (!row.outro && tick-row.lastSeen<=5 && row.boss.isDeadOrDying()) row.outro = true;
-            if (row.boss.isRemoved() || row.boss.level()!=mc.level || !row.outro && tick-row.lastSeen>5) {
+            if (!row.outro && tick-row.lastSeen>5) {
                 it.remove();
-            } else if (row.outro && !mc.options.hideGui) {
+            } else if (row.outro && !mc.options.hideGui && WitherHudModel.instance != null) {
                 int top = DomainHud.nextBossRow();
                 DomainHud.reserveBossRow(top, row.draw(event.getGuiGraphics(), top,
                         event.getPartialTick().getGameTimeDeltaPartialTick(false), false));

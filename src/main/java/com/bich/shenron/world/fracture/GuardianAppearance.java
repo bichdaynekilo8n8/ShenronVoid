@@ -63,7 +63,9 @@ public final class GuardianAppearance {
             () -> AttachmentType.builder(() -> Util.NIL_UUID).sync(UUIDUtil.STREAM_CODEC).build());
 
     static void witherBar(LivingEntity boss, UUID bar) {
-        if (!bar.equals(witherBar(boss))) boss.setData(WITHER_BAR, bar);
+        if (bar == null) {
+            if (boss.hasData(WITHER_BAR)) boss.removeData(WITHER_BAR);
+        } else if (!bar.equals(witherBar(boss))) boss.setData(WITHER_BAR, bar);
     }
 
     public static UUID witherBar(LivingEntity boss) { return boss.getExistingDataOrNull(WITHER_BAR); }
@@ -293,11 +295,18 @@ public final class GuardianAppearance {
     }
 
     static void restore(LivingEntity boss, GuardianEncounter encounter) {
-        if (boss instanceof net.minecraft.world.entity.boss.wither.WitherBoss)
+        boolean clearAwakening = boss.isAlive();
+        if (boss instanceof net.minecraft.world.entity.boss.wither.WitherBoss wither) {
+            if (!GuardiansOfReality.ownsWitherEncounter(wither, encounter)) encounter = null;
             armor(boss, encounter != null && encounter.witherArmor);
+            clearAwakening |= !RelicEnergy.DESTRUCTION.accepts(wither.level().dimension());
+            // Keep the binding on a tracked awakened corpse until its death outro ends.
+            if (encounter == null && (clearAwakening || started(wither) < 0))
+                GuardiansOfReality.witherBar(wither, null);
+        }
         if (encounter != null) {
             if (started(boss) != encounter.started) boss.setData(START, encounter.started);
-        } else if (boss.isAlive()) {
+        } else if (clearAwakening) {
             boss.removeData(START);
             abyssalVisualAim(boss, null);
             if (boss.hasData(ABYSSAL_HUD)) boss.removeData(ABYSSAL_HUD);
