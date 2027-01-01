@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.combat.LindverHomingBarragePacket.Stage;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverHomingOrbEntity;
@@ -266,8 +267,8 @@ public final class LindverHomingBarrageSystem {
                 Vec3 planned = target.position().subtract(new Vec3(rx * radius, 0.0D, rz * radius));
                 Vec3 floorFrom = planned.add(0.0D, 0.35D, 0.0D);
                 Vec3 floorTo = planned.add(0.0D, -9.0D, 0.0D);
-                if (!level.hasChunkAt(BlockPos.containing(floorFrom))
-                        || !level.hasChunkAt(BlockPos.containing(floorTo))) continue;
+                if (!ChunkAvailability.hasChunk(level, BlockPos.containing(floorFrom))
+                        || !ChunkAvailability.hasChunk(level, BlockPos.containing(floorTo))) continue;
                 HitResult ground = level.clip(new ClipContext(floorFrom, floorTo,
                         ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster));
                 if (ground.getType() == HitResult.Type.MISS) continue;
@@ -287,7 +288,7 @@ public final class LindverHomingBarrageSystem {
         int steps = Math.max(24, (int) Math.ceil(from.distanceTo(to) * 5.0D));
         for (int i = 1; i <= steps; i++) {
             Vec3 point = from.lerp(to, i / (double) steps);
-            if (!level.hasChunkAt(BlockPos.containing(point))
+            if (!ChunkAvailability.hasChunk(level, BlockPos.containing(point))
                     || !level.noCollision(caster,
                             caster.getBoundingBox().move(point.subtract(caster.position()))))
                 return false;

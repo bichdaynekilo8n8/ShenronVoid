@@ -1,5 +1,6 @@
 package com.bich.shenron.reborn.monster;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.reborn.BEDConfig;
 import com.bich.shenron.reborn.entity.PlasmaBolt;
 import com.bich.shenron.reborn.monster.ai.Action;
@@ -84,7 +85,7 @@ final class DragonTactics extends DragonSkills.Skill {
         Vec3 tangent=dx.yRot((float)Math.PI/2);
         if (tangent.dot(front(d))<0) tangent=tangent.scale(-1);
         Vec3 base=floor==null?locked:floor;
-        double h=Math.max(18,Math.min(29,d.getY()-base.y));
+        double h=Math.clamp(d.getY()-base.y,8,14);
         Vec3[] points=switch (kind) {
             case VOID_STRAFING_RUN -> new Vec3[]{base.add(dx.scale(45)).subtract(tangent.scale(18)).add(0,h,0),
                     base.add(dx.scale(12)).add(tangent.scale(4)).add(0,h+1,0),
@@ -101,10 +102,10 @@ final class DragonTactics extends DragonSkills.Skill {
                 yield arc;
             }
             case ECLIPSE_DIVE -> {
-                double height=phaseNumber==1?45:phaseNumber==2?52:60;
-                yield new Vec3[]{base.add(dx.scale(36)).add(0,height,0),base.add(dx.scale(18)).add(0,height*.60,0),
-                        base.add(dx.scale(5)).add(0,9,0),base.subtract(dx.scale(10)).add(0,7,0),
-                        base.subtract(dx.scale(39)).add(0,19,0)};
+                double height=phaseNumber==1?22:phaseNumber==2?19:16;
+                yield new Vec3[]{base.add(dx.scale(28)).add(0,height,0),base.add(dx.scale(14)).add(0,height*.60,0),
+                        base.add(dx.scale(5)).add(0,6,0),base.subtract(dx.scale(9)).add(0,4,0),
+                        base.subtract(dx.scale(23)).add(0,9,0)};
             }
             case PREDATORS_FEINT -> {
                 Vec3 away=tangent.scale(ai.spread(target)>.14?-1:1);
@@ -133,7 +134,7 @@ final class DragonTactics extends DragonSkills.Skill {
         };
         if (points!=null) for (int i=0;i<points.length;i++) {
             if (ai.constrain(d,points[i]).distanceToSqr(points[i])>.01
-                    || !level.hasChunkAt(BlockPos.containing(points[i]))) return null;
+                    || !ChunkAvailability.hasChunk(level, BlockPos.containing(points[i]))) return null;
         }
         return points;
     }
@@ -438,7 +439,7 @@ final class DragonTactics extends DragonSkills.Skill {
 
     private static Vec3 surface(ServerLevel level,Vec3 around,double maxY) {
         BlockPos column=BlockPos.containing(around);
-        if (!level.hasChunkAt(column)) return null;
+        if (!ChunkAvailability.hasChunk(level, column)) return null;
         int y=level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,column.getX(),column.getZ());
         return y<=level.getMinBuildHeight() || y>maxY?null:new Vec3(around.x,y+.08,around.z);
     }
@@ -467,7 +468,7 @@ final class DragonTactics extends DragonSkills.Skill {
 
     @Override void onEnd(ServerData data,long now) {
         if (kind==FALL_OF_ETERNITY) {
-            data.exhaustedUntil=now+160;
+            data.exhaustedUntil=now+DragonSkills.ETERNITY_EXHAUSTION;
             if (landed) data.groundUntil=data.exhaustedUntil;
             data.readyAt.merge("dragon_skill",data.exhaustedUntil,Math::max);
         }

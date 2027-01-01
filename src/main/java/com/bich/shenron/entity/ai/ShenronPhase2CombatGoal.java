@@ -1,5 +1,6 @@
 package com.bich.shenron.entity.ai;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.combat.InheritedSlashCut;
 import com.bich.shenron.combat.InheritedHealVisual;
 import com.bich.shenron.combat.Phase5MirrorVisualPacket;
@@ -2496,7 +2497,7 @@ public class ShenronPhase2CombatGoal extends Goal {
 
                 BlockPos feet = BlockPos.containing(x, y, z);
                 BlockPos floor = feet.below();
-                if (!level.hasChunkAt(feet)
+                if (!ChunkAvailability.hasChunk(level, feet)
                         || !level.getWorldBorder().isWithinBounds(feet)
                         // A flying boss can blink into clear air; Phase 1 still needs a floor.
                         || ((tacticalAI() ? !boss.isAirborne() : !boss.isPhase2())
@@ -2513,7 +2514,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                 );
                 if (com.bich.shenron.world.altar.AltarEncounter.fits(boss, level, destinationBox)
                         && (!tacticalAI() || (level.getWorldBorder().isWithinBounds(destinationBox)
-                        && level.hasChunksAt(BlockPos.containing(destinationBox.minX, destinationBox.minY, destinationBox.minZ),
+                        && ChunkAvailability.hasChunks(level, BlockPos.containing(destinationBox.minX, destinationBox.minY, destinationBox.minZ),
                             BlockPos.containing(destinationBox.maxX, destinationBox.maxY, destinationBox.maxZ))
                         && !level.containsAnyLiquid(destinationBox)))
                         && (!(phase1||phase2) || (!level.getBlockState(floor).is(net.minecraft.tags.BlockTags.FIRE)
@@ -2851,7 +2852,7 @@ public class ShenronPhase2CombatGoal extends Goal {
 
     private boolean canCarryGrabbedVictim(ServerLevel level, LivingEntity victim, Vec3 position) {
         BlockPos block = BlockPos.containing(position);
-        if (!level.hasChunkAt(block) || !level.getWorldBorder().isWithinBounds(block)
+        if (!ChunkAvailability.hasChunk(level, block) || !level.getWorldBorder().isWithinBounds(block)
                 || position.y < level.getMinBuildHeight() || position.y + victim.getBbHeight() >= level.getMaxBuildHeight())
             return false;
         Vec3 delta = position.subtract(victim.position());
@@ -2916,7 +2917,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                 double z = boss.getZ() + Math.sin(angle + attempt * 0.31D) * radius;
                 double y = boss.getY() + 1.0D + (i & 1) * 1.2D;
                 BlockPos spawnPos = BlockPos.containing(x, y, z);
-                if (!level.hasChunkAt(spawnPos)
+                if (!ChunkAvailability.hasChunk(level, spawnPos)
                         || !level.getWorldBorder().isWithinBounds(spawnPos)) continue;
                 shadow.moveTo(x, y, z, boss.getYRot(), 0.0F);
                 if (!level.noCollision(shadow)) continue;
@@ -2959,7 +2960,7 @@ public class ShenronPhase2CombatGoal extends Goal {
                 double z = boss.getZ() + Math.sin(angle) * radius;
                 double y = boss.getY() + 0.5D + boss.getRandom().nextDouble() * 2.0D;
                 BlockPos spawnPos = BlockPos.containing(x, y, z);
-                if (!level.hasChunkAt(spawnPos)
+                if (!ChunkAvailability.hasChunk(level, spawnPos)
                         || !level.getWorldBorder().isWithinBounds(spawnPos)) continue;
                 shadow.moveTo(x, y, z, boss.getYRot(), 0.0F);
                 if (!level.noCollision(shadow)) continue;

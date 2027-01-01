@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.altar.ArenaResonance;
 import com.bich.shenron.world.altar.ArenaResonanceProfile;
 
@@ -124,7 +125,7 @@ public final class ShenronPhase5MeteorShower {
             while (meteors.hasNext() && valid(boss) && boss.level() == level && showers.get(entry.getKey()) == shower) {
                 Meteor meteor = meteors.next();
                 BlockPos pos = BlockPos.containing(meteor.point);
-                if (!level.hasChunkAt(pos)) {
+                if (!ChunkAvailability.hasChunk(level, pos)) {
                     visual(level, shower, meteor, DarkMeteorOptions.CANCEL);
                     meteors.remove();
                 } else if (!meteor.clock.advance(boss, meteor.point)) {
@@ -154,7 +155,7 @@ public final class ShenronPhase5MeteorShower {
         double x = boss.getX() + (boss.getRandom().nextDouble() - 0.5D) * 100.0D;
         double z = boss.getZ() + (boss.getRandom().nextDouble() - 0.5D) * 100.0D;
         BlockPos column = BlockPos.containing(x, boss.getY(), z);
-        if (!level.hasChunkAt(column) || !level.getWorldBorder().isWithinBounds(column)) return;
+        if (!ChunkAvailability.hasChunk(level, column) || !level.getWorldBorder().isWithinBounds(column)) return;
         int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column.getX(), column.getZ());
         if (y <= level.getMinBuildHeight() || y >= level.getMaxBuildHeight() - 13) return;
         Vec3 point = new Vec3(x, y + 0.02D, z);

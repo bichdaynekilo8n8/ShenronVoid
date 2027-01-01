@@ -26,6 +26,10 @@ public final class AltarGuard {
    }
 
    public static void onDetonate(Detonate event) {
+      if (event.getLevel() instanceof ServerLevel end && end.dimension() == Level.END) {
+         var layout = EternityArena.layout(end);
+         if (layout != null) event.getAffectedBlocks().removeIf(layout::contains);
+      }
       if (event.getLevel() instanceof ServerLevel level
          && com.bich.shenron.reborn.BetterEnderDragon.active(level) && level.dimension() == Level.END
          && BEDConfig.on(BEDConfig.ISLAND_ALTAR)

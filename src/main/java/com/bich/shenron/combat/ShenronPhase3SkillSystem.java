@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.altar.ArenaResonance;
 import com.bich.shenron.world.altar.ArenaResonanceProfile;
 
@@ -165,7 +166,7 @@ public final class ShenronPhase3SkillSystem {
         for(double d=ShenronTacticalRules.Phase3.ROUTE_STEP;d<=ShenronTacticalRules.Phase3.ESCAPE_DISTANCE;d+=ShenronTacticalRules.Phase3.ROUTE_STEP){
             Vec3 at=start.add(direction.scale(d));BlockPos block=BlockPos.containing(at);
             AABB body=target.getBoundingBox().move(at.subtract(start));
-            if(!level.hasChunkAt(block)||!level.getWorldBorder().isWithinBounds(body)
+            if(!ChunkAvailability.hasChunk(level, block)||!level.getWorldBorder().isWithinBounds(body)
                     ||!level.noCollision(target,body)||level.containsAnyLiquid(body))return false;
             if(!flying){
                 BlockPos floor=BlockPos.containing(at.add(0,-.1,0));var state=level.getBlockState(floor);
@@ -395,7 +396,7 @@ public final class ShenronPhase3SkillSystem {
             if (centers.stream().anyMatch(center -> Math.max(Math.abs(center.x - x), Math.abs(center.z - z))
                     < 2 * TORNADO_HALF_WIDTH)) continue;
             BlockPos column = BlockPos.containing(x, top, z);
-            if (!level.hasChunkAt(column) || !level.getWorldBorder().isWithinBounds(column)
+            if (!ChunkAvailability.hasChunk(level, column) || !level.getWorldBorder().isWithinBounds(column)
                     || target != null && crossesTornadoEscape(x, z, target, escape)) continue;
             Vec3 base = tornadoGround(level, boss, x, z, top, level.getMinBuildHeight());
             if (base != null && AltarEncounter.affectsAt(boss, level, base.x, base.y, base.z)) centers.add(base);
@@ -457,7 +458,7 @@ public final class ShenronPhase3SkillSystem {
         ServerLevel level = (ServerLevel) boss.level();
         Vec3 center = blackHoleCenter(target);
         BlockPos block = BlockPos.containing(center);
-        if (!level.hasChunkAt(block) || !level.getWorldBorder().isWithinBounds(block)
+        if (!ChunkAvailability.hasChunk(level, block) || !level.getWorldBorder().isWithinBounds(block)
                 || !AltarEncounter.affectsAt(boss, level, center.x, center.y, center.z)) return;
         BlackHole hole = new BlackHole(center, boss.getCombatPhase(),
                 TemporalDominion.rateAt(level, center.x, center.y, center.z));
@@ -602,7 +603,7 @@ public final class ShenronPhase3SkillSystem {
 
     private static boolean voidOrbChunksLoaded(ServerLevel level, Vec3 from, Vec3 to) {
         AABB box = new AABB(from, to);
-        return level.hasChunksAt(BlockPos.containing(box.minX, box.minY, box.minZ),
+        return ChunkAvailability.hasChunks(level, BlockPos.containing(box.minX, box.minY, box.minZ),
                 BlockPos.containing(box.maxX, box.maxY, box.maxZ));
     }
 
@@ -940,7 +941,7 @@ public final class ShenronPhase3SkillSystem {
         Iterator<Tornado> iterator = list.iterator();
         while (iterator.hasNext()) {
             Tornado tornado = iterator.next();
-            if (boss.getCombatPhase() != tornado.phase || !level.hasChunkAt(BlockPos.containing(tornado.center))) {
+            if (boss.getCombatPhase() != tornado.phase || !ChunkAvailability.hasChunk(level, BlockPos.containing(tornado.center))) {
                 discardVisual(boss, tornado);
                 iterator.remove();
                 continue;
@@ -1017,7 +1018,7 @@ public final class ShenronPhase3SkillSystem {
         Iterator<BlackHole> iterator = list.iterator();
         while (iterator.hasNext()) {
             BlackHole hole = iterator.next();
-            if (hole.phase != boss.getCombatPhase() || !level.hasChunkAt(BlockPos.containing(hole.center))) {
+            if (hole.phase != boss.getCombatPhase() || !ChunkAvailability.hasChunk(level, BlockPos.containing(hole.center))) {
                 iterator.remove();
                 sendBlackHoleVisual(level, hole, BlackHoleVisualPacket.CANCELLED);
                 continue;
@@ -1288,7 +1289,7 @@ public final class ShenronPhase3SkillSystem {
         for (double moved = 0; moved < movement; moved += .5) {
             double step = Math.min(.5, movement - moved);
             Vec3 next = from.add(blade.direction.scale(step));
-            if (!level.hasChunkAt(BlockPos.containing(next))) {
+            if (!ChunkAvailability.hasChunk(level, BlockPos.containing(next))) {
                 finished = true;
                 break;
             }
@@ -1427,7 +1428,7 @@ public final class ShenronPhase3SkillSystem {
         for (int x = 0; x < 2; x++) for (int z = 0; z < 2; z++) {
             double px = x == 0 ? Math.min(from.x, to.x) - r : Math.max(from.x, to.x) + r;
             double pz = z == 0 ? Math.min(from.z, to.z) - r : Math.max(from.z, to.z) + r;
-            if (!level.hasChunkAt(BlockPos.containing(px, from.y, pz))) return false;
+            if (!ChunkAvailability.hasChunk(level, BlockPos.containing(px, from.y, pz))) return false;
         }
         return true;
     }
@@ -1455,7 +1456,7 @@ public final class ShenronPhase3SkillSystem {
         for (double moved = 0; moved < movement; moved += .5) {
             double distance = Math.min(.5, movement - moved);
             Vec3 next = tip.add(arrow.direction.scale(distance));
-            if (!level.hasChunkAt(BlockPos.containing(next))) {
+            if (!ChunkAvailability.hasChunk(level, BlockPos.containing(next))) {
                 cue = GiantArrowPacket.Cue.END;
                 break;
             }

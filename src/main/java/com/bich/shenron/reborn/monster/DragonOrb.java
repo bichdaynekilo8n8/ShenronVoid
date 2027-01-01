@@ -1,5 +1,6 @@
 package com.bich.shenron.reborn.monster;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.reborn.BEDConfig;
 import com.bich.shenron.reborn.entity.VoidOrb;
 import net.minecraft.core.BlockPos;
@@ -31,7 +32,8 @@ final class DragonOrb {
 
             data.orb = null;
             double respawn = BEDConfig.num(BEDConfig.DRAGON_ORB_RESPAWN);
-            data.orbLaunchAt = now + Math.round(respawn * 20.0);
+            data.orbLaunchAt = now + Math.max(20, Math.round(respawn * 20.0
+                  * com.bich.shenron.reborn.monster.ai.Config.cooldownScale(DragonPhase3.phase(dragon))));
             setOrbOut(dragon, false);
             if (orb.getRemovalReason() == RemovalReason.KILLED) {
                DragonSkills.debug(level, "orb_destroyed", null, Math.round(respawn));
@@ -52,7 +54,7 @@ final class DragonOrb {
       // Orbs are transient, one reference per owner. Never scan the outer island for duplicates.
       var center = net.minecraft.world.level.levelgen.feature.EndPodiumFeature.getLocation(dragon.getFightOrigin());
       data.orbLaunchAt = level.getGameTime() + 20;
-      if (!level.hasChunkAt(center)) return;
+      if (!ChunkAvailability.hasChunk(level, center)) return;
 
       Vec3 from=dragon.getSubEntities()[TAIL_TIP].getBoundingBox().getCenter();
       Vec3 post=fixture?Vec3.atBottomCenterOf(level.getHeightmapPos(Types.MOTION_BLOCKING_NO_LEAVES,center))

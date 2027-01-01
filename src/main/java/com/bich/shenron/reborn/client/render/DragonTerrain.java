@@ -1,5 +1,6 @@
 package com.bich.shenron.reborn.client.render;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.reborn.monster.DragonSockets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
@@ -56,7 +57,7 @@ final class DragonTerrain {
 
     private double cast(double x,double y,double z) {
         var level=source.level();
-        if(!level.hasChunkAt(cell.set(x,y,z))) return Double.NaN;
+        if(!ChunkAvailability.hasChunk(level, cell.set(x,y,z))) return Double.NaN;
         var hit=level.clip(new ClipContext(new Vec3(x,y+1.35,z),new Vec3(x,y-4,z),
                 ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,source));
         return hit.getType()==HitResult.Type.MISS?Double.NaN:hit.getLocation().y;

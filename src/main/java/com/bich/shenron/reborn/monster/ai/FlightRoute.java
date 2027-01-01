@@ -1,5 +1,6 @@
 package com.bich.shenron.reborn.monster.ai;
 
+import com.bich.shenron.world.ChunkAvailability;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -36,7 +37,7 @@ final class FlightRoute {
             refresh = now + 12;
         }
         BlockPos column = BlockPos.containing(at.x,0,at.z);
-        if (!l.hasChunkAt(column)) return l.getMinBuildHeight();
+        if (!ChunkAvailability.hasChunk(l, column)) return l.getMinBuildHeight();
         return heights.computeIfAbsent(column.asLong(), k ->
                 l.getHeight(Heightmap.Types.MOTION_BLOCKING, column.getX(), column.getZ()));
     }

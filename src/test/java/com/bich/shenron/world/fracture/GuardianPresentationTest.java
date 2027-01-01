@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import net.neoforged.neoforge.network.connection.ConnectionType;
 import com.bich.shenron.reborn.monster.DragonPhase2;
 import com.bich.shenron.reborn.monster.DragonPhase3;
 import com.bich.shenron.reborn.monster.Laser;
@@ -36,7 +37,7 @@ class GuardianPresentationTest {
         var source = new FracturePacket.Source(14,id);
         var effect = new FracturePacket.Effect(FracturePacket.Kind.AWAKENING,origin,14,trial.impact,RelicEnergy.ETERNITY,
                 1,trial.started,23,0,null,null,source);
-        var bytes = new net.minecraft.network.RegistryFriendlyByteBuf(Unpooled.buffer(),net.minecraft.core.RegistryAccess.EMPTY);
+        var bytes = new net.minecraft.network.RegistryFriendlyByteBuf(Unpooled.buffer(),net.minecraft.core.RegistryAccess.EMPTY, ConnectionType.OTHER);
         try {
             FracturePacket.CODEC.encode(bytes,new FracturePacket(true,true,true,0,false,false,null,effect));
             assertEquals(effect,FracturePacket.CODEC.decode(bytes).effect());

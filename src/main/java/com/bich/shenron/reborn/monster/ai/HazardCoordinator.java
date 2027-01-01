@@ -39,9 +39,13 @@ public final class HazardCoordinator {
     boolean open(UUID id, Action a, long impact) {
         Window w = of(id);
         return impact >= w.ccUntil && impact - w.last >= 9
-                && (a == Action.RAIN || Math.abs(w.rain - impact) >= 13)
-                && (a == Action.ORB || Math.abs(w.orb - impact) >= 13)
-                && (a.lane != Action.Lane.SUPPORT || Math.abs(w.main - impact) >= 13);
+                && separated(w, a, impact);
+    }
+
+    private static boolean separated(Window w, Action action, long impact) {
+        return (action == Action.RAIN || Math.abs(w.rain - impact) >= 13)
+                && (action == Action.ORB || Math.abs(w.orb - impact) >= 13)
+                && (action.lane != Action.Lane.SUPPORT || Math.abs(w.main - impact) >= 13);
     }
 
     void reserve(UUID id, Action a, long impact) {
@@ -64,7 +68,7 @@ public final class HazardCoordinator {
     boolean claim(UUID id, Action a, long now) {
         Window w = of(id);
         int gap = a == w.lastKind && (a==Action.PLASMA || a==Action.VOID_STRAFING_RUN)?5:9;
-        if (now - w.last < gap || now < w.ccUntil) return false;
+        if (now - w.last < gap || now < w.ccUntil || !separated(w, a, now)) return false;
         w.last = now;
         w.lastKind = a;
         if (a == Action.RAPT) w.ccUntil = now + 48;

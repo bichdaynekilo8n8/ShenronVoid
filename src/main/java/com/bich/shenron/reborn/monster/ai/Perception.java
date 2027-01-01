@@ -61,7 +61,7 @@ final class Perception {
     void update(EnderDragon d, ServerLevel level, long now, DomainAwareness arena,
                 ThreatTracker tracker, Vec3 orb, int phase) {
         if (now < scanAt) return;
-        scanAt = now + (phase == 1 ? 5 : 4);
+        scanAt = now + State.interval(phase);
         tracker.memory.prune(now);
         contacts.values().removeIf(c -> now-c.memory.seen > 60 || level.getEntity(c.id) == null);
         for (Contact c : contacts.values()) c.visible = false;
@@ -120,7 +120,7 @@ final class Perception {
             c.chance = Math.clamp(.9 + .11*c.angle - .24*speed - c.distance*.003, .12, .98);
             c.cluster = 0;
             c.flanked = false;
-            if (phase >= 2 && now + 8 >= defendUntil) {
+            if (now + 8 >= defendUntil) {
                 if (orb != null && orb.distanceToSqr(c.pos) < 81) defend(orb, now);
                 else for (var crystal : crystals) {
                     if (!crystal.isRemoved() && crystal.distanceToSqr(p) < 81
@@ -144,7 +144,7 @@ final class Perception {
             }
         }
         dodge = null;
-        if (phase < 2) return;
+        if (phase < 2 || now % 2 != 0) return;
         projectiles.clear();
         level.getEntities(EntityTypeTest.forClass(Projectile.class), d.getBoundingBox().inflate(19),
                 e -> e.getOwner() != d && e.getDeltaMovement().lengthSqr() > .12, projectiles, 24);

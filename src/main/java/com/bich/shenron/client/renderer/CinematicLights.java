@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.lowdragmc.photon.client.light.LightProvider;
 import com.lowdragmc.photon.client.light.PhotonLights;
@@ -10,6 +11,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 /** Bounded emissive halos and Photon world lights scoped to configured cinematics. */
+@net.neoforged.fml.common.EventBusSubscriber(modid = com.bich.shenron.ShenronMod.MODID,
+        value = net.neoforged.api.distmarker.Dist.CLIENT)
 final class CinematicLights {
     private static final Bank BANK = new Bank(48);
     private static ClientLevel world;
@@ -103,12 +106,15 @@ final class CinematicLights {
                 var lamp = slots[i];
                 if (lamp.owner != null && (i >= budget || lamp.until < now
                         || lamp.owner instanceof Entity entity && (!entity.isAlive() || entity.level() != level)
-                        || level != null && !level.hasChunkAt(BlockPos.containing(lamp.position)))) lamp.reset();
+                        || level != null && !ChunkAvailability.hasChunk(level, BlockPos.containing(lamp.position)))) lamp.reset();
             }
         }
     }
 
-    static void tick(Minecraft mc) {
+    @net.neoforged.bus.api.SubscribeEvent
+    static void tick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
+        var mc = Minecraft.getInstance();
+        if (mc.isPaused()) return;
         int budget = Math.min(CovenantClientConfig.DYNAMIC_LIGHT_BUDGET.get(), ShenronVisualBudget.haloLimit());
         if (!CinematicMaterials.enhancements()) budget = Math.min(budget, 8);
         if (mc.level == null || mc.player == null || budget == 0) {

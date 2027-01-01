@@ -8,8 +8,8 @@ import static com.bich.shenron.world.fracture.GatewayRitualTimeline.ease;
 
 /** Analytically integrated angular velocity. All consumers sample the same clock and seed. */
 public final class TrinityOrbitSolver {
-    private static final double SLOW=.020, FAST=.146;
-    private static final double ANGLE_AT_380=SLOW*260+(FAST-SLOW)*70;
+    private static final double SLOW = .023, FAST = .21;
+    private static final double ANGLE_AT_580 = SLOW * 220 + (FAST - SLOW) * 60;
     private TrinityOrbitSolver() {}
 
     public static Vec3 singularity(UnknownGatewayPacket.Scene scene) {
@@ -25,33 +25,40 @@ public final class TrinityOrbitSolver {
         double duration=closing?GatewayRitualTimeline.CLOSE:GatewayRitualTimeline.FAILURE;
         if (!closing) {
             Vec3 initial=position(scene,lane,scene.collapseAt());
-            Vec3 orbit=local(scene,lane,angle(380)+age*.106, .55*ease(age,1,11),age*.014);
+            Vec3 orbit=local(scene,lane,angle(580)+age*.106, .55*ease(age,1,11),age*.014);
             return initial.lerp(orbit,ease(age,0,duration*.48)).lerp(singularity(scene),ease(age,duration*.53,duration));
         }
         double spread=ease(age,15,34)*(1-ease(age,42,duration));
-        return local(scene,lane,angle(380)-.112*age,spread,age*.017);
+        return local(scene,lane,angle(580)-.112*age,spread,age*.017);
     }
 
     public static double energy(double clock) {
-        return ease(clock,63,120)*(1-ease(clock,380,480));
+        return ease(clock,360,410) * (1 - ease(clock,601,640));
     }
 
     private static Vec3 position(UnknownGatewayPacket.Scene scene,int lane,double clock) {
-        double orbit=energy(clock)*(1-.47*ease(clock,240,380));
-        return local(scene,lane,angle(clock),orbit,clock*.005);
+        double orbit = (1 - .49 * ease(clock,460,580)) * (1 - ease(clock,580,640));
+        Vec3 core = local(scene,lane,angle(clock),orbit,Math.max(0,clock-460)*.005);
+        if (clock >= 460) return core;
+        double t = ease(clock,360,460);
+        double azimuth = Math.TAU * ((((scene.seed() >>> 11) & 65535) / 65536.0) + lane / 3.0);
+        Vec3 origin = singularity(scene).add(Math.cos(azimuth) * (7 + scene.height() * 1.65),
+                4 + lane * 2.3, Math.sin(azimuth) * (7 + scene.height() * 1.65));
+        Vec3 bend = origin.lerp(core, .58).add(-Math.sin(azimuth) * 5, 5 - lane, Math.cos(azimuth) * 5);
+        return origin.lerp(bend,t).lerp(bend.lerp(core,t),t);
     }
 
     private static double angle(double clock) {
-        if (clock <= 240) return SLOW*Math.max(0,clock-120);
-        if (clock >= 380) return ANGLE_AT_380+FAST*(clock-380);
-        double t=(clock-240)/140;
-        return SLOW*(clock-120)+(FAST-SLOW)*140*(t*t*t-.5*t*t*t*t);
+        if (clock <= 460) return SLOW * Math.max(0, clock - 360);
+        if (clock >= 580) return ANGLE_AT_580 + FAST * (clock - 580);
+        double t = (clock - 460) / 120;
+        return SLOW * (clock - 360) + (FAST - SLOW) * 120 * (t*t*t - .5*t*t*t*t);
     }
 
     private static Vec3 local(UnknownGatewayPacket.Scene scene,int lane,double angle,double spread,double tiltClock) {
         double seed=((scene.seed()>>>11)&65535)/65536.0;
         double phase=angle+Math.TAU*(seed+lane/3.0);
-        double radius=(scene.height()*.19+.08)*spread;
+        double radius=(scene.height()*.32+.14)*spread;
         var axis=new Quaternionf().rotationXYZ((float)(.20+.13*Math.sin(tiltClock+seed)),0,
                 (float)(.27*Math.cos(tiltClock*.77+seed*Math.TAU)));
         var point=axis.transform(new Vector3f((float)(Math.cos(phase)*radius),(float)(Math.sin(phase)*radius),

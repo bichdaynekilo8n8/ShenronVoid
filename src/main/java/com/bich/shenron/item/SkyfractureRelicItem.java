@@ -53,7 +53,7 @@ public final class SkyfractureRelicItem extends Item implements GeoItem {
         if (veiled(stack)) return InteractionResultHolder.pass(stack);
         if (RelicEnergy.awakened(stack.getOrDefault(RelicComponents.ENERGY.get(),0))) {
             if (!player.isShiftKeyDown()) return InteractionResultHolder.pass(stack);
-            if (player instanceof ServerPlayer server) UnknownGateway.use(server,null,null,stack);
+            if (player instanceof ServerPlayer server) UnknownGateway.use(server,stack);
             return InteractionResultHolder.sidedSuccess(stack,level.isClientSide());
         }
         return RelicChannel.use(player, hand) ? InteractionResultHolder.consume(stack) : InteractionResultHolder.pass(stack);
@@ -62,10 +62,9 @@ public final class SkyfractureRelicItem extends Item implements GeoItem {
     @Override public InteractionResult useOn(UseOnContext context) {
         if (veiled(context.getItemInHand())) return InteractionResult.PASS;
         var level = context.getLevel();
-        var pos = context.getClickedPos();
         if (context.getPlayer() == null
                 || !context.getPlayer().isShiftKeyDown()) return InteractionResult.PASS;
-        if (context.getPlayer() instanceof ServerPlayer player) UnknownGateway.use(player,pos,context.getClickedFace(),context.getItemInHand());
+        if (context.getPlayer() instanceof ServerPlayer player) UnknownGateway.use(player,context.getItemInHand());
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 

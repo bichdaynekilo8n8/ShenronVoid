@@ -33,7 +33,7 @@ class DragonTacticsTest {
         assertEquals(1.40, Config.patrolSpeed(2));
         assertEquals(1.65, Config.patrolSpeed(3));
         assertEquals(2.65, Config.diveSpeed(3));
-        assertEquals(.68, Config.cooldownScale(3));
+        assertEquals(.25, Config.cooldownScale(3));
     }
 
     @Test
@@ -67,13 +67,13 @@ class DragonTacticsTest {
         assertEquals(alternate, selector.choose(62));
 
         var combo = new ComboPlanner();
-        combo.executed(VOID_STRAFING_RUN, current, 2, false, 100);
+        combo.executed(VOID_STRAFING_RUN, current, 2, 100);
         assertTrue(combo.wants(PLASMA));
-        combo.review(110, alternate, 2, false, false, false, 48);
+        combo.review(110, alternate, 2, false, false, 48);
         assertFalse(combo.wants(PLASMA));
-        assertEquals(2, ComboPlanner.max(1));
-        assertEquals(3, ComboPlanner.max(2));
-        assertEquals(4, ComboPlanner.max(3));
+        assertEquals(3, ComboPlanner.max(1));
+        assertEquals(4, ComboPlanner.max(2));
+        assertEquals(6, ComboPlanner.max(3));
     }
 
     @Test
@@ -93,5 +93,47 @@ class DragonTacticsTest {
         assertTrue(coordinator.claim(player, FIREBALL, 169));
         coordinator.clear();
         assertTrue(coordinator.areaFree(center, 6, 135));
+    }
+
+    @Test void predatorClockRebasesOnceAndSeparatesAnimationFromCooldown() {
+        var clocks = new java.util.HashMap<String, Long>();
+        assertEquals(6, State.interval(1));
+        assertEquals(3, State.interval(2));
+        assertEquals(2, State.interval(3));
+        UtilityAI.phaseChanged(clocks, 1, 100);
+        clocks.put(PLASMA.key, 300L);
+        UtilityAI.phaseChanged(clocks, 2, 100);
+        assertEquals(210L, clocks.get(PLASMA.key));
+        UtilityAI.phaseChanged(clocks, 2, 100);
+        assertEquals(210L, clocks.get(PLASMA.key));
+        assertEquals(102, UtilityAI.recovery(clocks, ECLIPSE_DIVE, 100, 1, false, 3));
+        assertFalse(clocks.containsKey(ECLIPSE_DIVE.lane.name()));
+        assertEquals(114, UtilityAI.recovery(clocks, ECLIPSE_DIVE, 110, 1, true, 3));
+        assertTrue(UtilityAI.ready(clocks, FIREBALL, 114, false));
+        assertFalse(UtilityAI.ready(clocks, ECLIPSE_DIVE, 114, false));
+        assertTrue(UtilityAI.ready(clocks, ECLIPSE_DIVE, 114, true));
+        clocks.put(ECLIPSE_DIVE.key, 128L);
+        assertFalse(UtilityAI.ready(clocks, ECLIPSE_DIVE, 114, true));
+    }
+
+    @Test void supportAndRushCombosAdaptToTargetLoss() {
+        var combo = new ComboPlanner();
+        var id = UUID.randomUUID();
+        combo.executed(RAIN, id, 3, 100);
+        assertTrue(combo.awaitingOrb(id, 101));
+        combo.executed(ORB, id, 3, 106);
+        assertTrue(combo.wants(LASER));
+        combo.executed(LASER, id, 3, 140);
+        assertTrue(combo.wants(ECLIPSE_DIVE));
+        combo.executed(ECLIPSE_DIVE, id, 3, 165);
+        assertTrue(combo.wants(GALE));
+        combo.review(166, UUID.randomUUID(), 3, false, false, 22);
+        assertFalse(combo.wants(GALE));
+        combo.executed(FIREBALL, id, 3, 180);
+        assertTrue(combo.wants(BITE));
+        combo.executed(BITE, id, 3, 220);
+        assertTrue(combo.wants(BUFFET));
+        combo.executed(BUFFET, id, 3, 244);
+        assertTrue(combo.wants(SWEEP));
     }
 }

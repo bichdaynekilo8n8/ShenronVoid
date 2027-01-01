@@ -11,11 +11,13 @@ import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
@@ -47,26 +49,30 @@ public final class ReincarnatedEffects {
     private static float night;
     private static final Map<WitherBoss, Voices> SOURCES = new IdentityHashMap<>();
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
     static void addLayers(EntityRenderersEvent.AddLayers event) {
         SKINS.forEach((type, file) -> {
-            if (event.getRenderer((EntityType)type) instanceof LivingEntityRenderer renderer) {
-                var texture = GuardianModels.texture("wither", file + "_possessed.png");
-                renderer.addLayer(new RenderLayer<LivingEntity, EntityModel<LivingEntity>>(renderer) {
-                    @Override public void render(PoseStack pose, MultiBufferSource buffers, int light, LivingEntity mob,
-                            float swing, float amount, float partial, float age, float yaw, float pitch) {
-                        if (!GuardianAppearance.servantSkin(mob) || mob.isInvisible() || ShaderPackState.shadowPass()) return;
-                        getParentModel().renderToBuffer(pose, buffers.getBuffer(RenderType.eyes(texture)),
-                                LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, -1);
-                        double since = mob.level().getGameTime() - GuardianAppearance.beat(mob) + (double)partial;
-                        if (since >= 0 && since < 10 && CovenantClientConfig.REALITY_EFFECTS.get()
-                                && !CovenantClientConfig.REALITY_REDUCED_FLASH.get()) {
-                            getParentModel().renderToBuffer(pose, buffers.getBuffer(RenderType.entityTranslucentEmissive(POSSESSION, false)),
-                                    LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
-                                    ShenronVfxGeometry.color(.85 * (1 - since / 10), 0xe5caff));
-                        }
-                    }
-                });
+            EntityRenderer<?> renderer = event.getRenderer(type);
+            if (renderer instanceof LivingEntityRenderer<?, ?> livingRenderer) {
+                addSkinLayer(livingRenderer, GuardianModels.texture("wither", file + "_possessed.png"));
+            }
+        });
+    }
+
+    private static <T extends LivingEntity, M extends EntityModel<T>> void addSkinLayer(
+            LivingEntityRenderer<T, M> renderer, ResourceLocation texture) {
+        renderer.addLayer(new RenderLayer<T, M>(renderer) {
+            @Override public void render(PoseStack pose, MultiBufferSource buffers, int light, T mob,
+                    float swing, float amount, float partial, float age, float yaw, float pitch) {
+                if (!GuardianAppearance.servantSkin(mob) || mob.isInvisible() || ShaderPackState.shadowPass()) return;
+                getParentModel().renderToBuffer(pose, buffers.getBuffer(RenderType.eyes(texture)),
+                        LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, -1);
+                double since = mob.level().getGameTime() - GuardianAppearance.beat(mob) + (double)partial;
+                if (since >= 0 && since < 10 && CovenantClientConfig.REALITY_EFFECTS.get()
+                        && !CovenantClientConfig.REALITY_REDUCED_FLASH.get()) {
+                    getParentModel().renderToBuffer(pose, buffers.getBuffer(RenderType.entityTranslucentEmissive(POSSESSION, false)),
+                            LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
+                            ShenronVfxGeometry.color(.85 * (1 - since / 10), 0xe5caff));
+                }
             }
         });
     }

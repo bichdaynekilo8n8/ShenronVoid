@@ -14,10 +14,12 @@ public class BladeItemModel extends GeoModel<BladeItem> {
    private static final ResourceLocation ANIMATION = ResourceLocation.fromNamespaceAndPath("shenronvoid", "animations/blade.animation.json");
    private BladeItem.BladeState currentState = BladeItem.BladeState.FRESH;
 
+   @Deprecated
    public ResourceLocation getModelResource(BladeItem animatable) {
       return this.currentState == BladeItem.BladeState.EMPTY ? MODEL_EMPTY : MODEL_LOADED;
    }
 
+   @Deprecated
    public ResourceLocation getTextureResource(BladeItem animatable) {
       return TEXTURE_FRESH;
    }

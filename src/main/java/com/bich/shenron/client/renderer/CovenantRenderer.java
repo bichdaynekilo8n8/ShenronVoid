@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.altar.VoidColosseum;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.combat.ShenronSwordRules;
@@ -81,7 +82,7 @@ public final class CovenantRenderer {
             for (int i = 0; i < pillars.size(); i++) {
                 var pillar = pillars.get(i);
                 double elapsed = age - CovenantPillars.ignitionTick(i, pillars.size());
-                if (elapsed < 0 || !level.hasChunkAt(pillar.crown()) || level.getBlockState(pillar.crown()).isAir()) continue;
+                if (elapsed < 0 || !ChunkAvailability.hasChunk(level, pillar.crown()) || level.getBlockState(pillar.crown()).isAir()) continue;
                 double glow = ShenronSwordRules.between(elapsed, 0, 21) * recovery;
                 SkillMeshes.beam(Asset.BEAM_PLASMA, new Key(scene.id(), scene.start(), 10 + i),
                         new Vec3(pillar.tip().x, pillar.shaftBase(), pillar.tip().z), pillar.tip(),

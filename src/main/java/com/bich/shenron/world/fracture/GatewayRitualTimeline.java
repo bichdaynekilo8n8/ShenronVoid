@@ -3,10 +3,11 @@ package com.bich.shenron.world.fracture;
 public final class GatewayRitualTimeline {
     public static final int CLOSE = 60, FAILURE = 36;
     public enum Phase {
-        AWAKENING, SEPARATION, ORBIT, ACCELERATION, COLLAPSE, SILENCE, SHATTER, RIFT, STABILIZATION, ACTIVE
+        DEPLOYMENT, WORLD_ECLIPSE, HEAVENLY_WRATH, ASCENSION, REALMS_ARRIVAL,
+        ACCELERATION, CONVERGENCE, DIMENSIONAL_ECLIPSE, MANIFESTATION, STABILIZATION
     }
-    private static final int[] FIRST = {0,60,120,240,380,480,520,560,660,760};
-    private static final int[] REOPEN = {0,24,46,81,133,173,193,210,245,281};
+    private static final int[] FIRST = {0,60,160,260,360,460,580,640,700,800};
+    private static final int[] REOPEN = {0,22,59,94,127,162,217,246,269,316};
     private static final Phase[] PHASES = Phase.values();
 
     private GatewayRitualTimeline() {}
@@ -19,7 +20,7 @@ public final class GatewayRitualTimeline {
     public static Phase phase(int duration,double age) {
         for (int i=PHASES.length-1;i>0;i--)
             if (age>=at(duration,PHASES[i])) return PHASES[i];
-        return Phase.AWAKENING;
+        return Phase.DEPLOYMENT;
     }
 
     public static double canonicalAge(int duration,double age) {
@@ -47,11 +48,11 @@ public final class GatewayRitualTimeline {
         return ease(age,at(duration,phase),next<PHASES.length ? at(duration,PHASES[next]) : duration);
     }
 
-    public static int strike(int duration) { return at(duration,Phase.SHATTER); }
+    public static int strike(int duration) { return at(duration,Phase.MANIFESTATION); }
 
     public static double aperture(int duration,double age) {
         double clock=canonicalAge(duration,age);
-        return .76*ease(clock,560,660)+.24*ease(clock,660,760);
+        return .83*ease(clock,700,800)+.17*ease(clock,800,873);
     }
 
     public static double ease(double x,double from,double to) {

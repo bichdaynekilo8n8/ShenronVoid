@@ -54,7 +54,9 @@ final class FractureData extends SavedData {
     int ritualDuration = UnknownGateway.DURATION;
     UUID ritualOpener;
     long ritualSeed;
-    boolean ritualOffHand;
+    boolean ritualOffHand, ritualNight;
+    net.minecraft.world.phys.Vec3 ritualHand;
+    int ritualWeatherBeat = -1;
     long gatewayClosingAt = -1;
     long gatewayActivatedAt = -1;
     Direction gatewayFacing = Direction.NORTH;
@@ -234,6 +236,13 @@ final class FractureData extends SavedData {
         if (data.ritualSeed == 0 && data.ritual != null)
             data.ritualSeed = data.ritual.pos().asLong() ^ data.ritualStarted;
         data.ritualOffHand = tag.getBoolean("GatewayRitualOffHand");
+        data.ritualNight = tag.getBoolean("GatewayRitualNight");
+        data.ritualWeatherBeat = tag.contains("GatewayWeatherBeat") ? tag.getInt("GatewayWeatherBeat") : -1;
+        if (tag.contains("GatewayHandX")) {
+            var hand = new net.minecraft.world.phys.Vec3(tag.getDouble("GatewayHandX"), tag.getDouble("GatewayHandY"), tag.getDouble("GatewayHandZ"));
+            if (data.ritual != null && Double.isFinite(hand.lengthSqr())
+                    && hand.distanceToSqr(net.minecraft.world.phys.Vec3.atBottomCenterOf(data.ritual.pos())) < 32 * 32) data.ritualHand = hand;
+        }
         data.gatewayActivatedAt = tag.contains("GatewayActivatedAt") ? tag.getLong("GatewayActivatedAt") : -1;
         data.gatewayClosingAt = tag.contains("GatewayClosingAt") ? tag.getLong("GatewayClosingAt") : -1;
         data.impactSite = position(tag, "ImpactSite");
@@ -305,6 +314,13 @@ final class FractureData extends SavedData {
         uuid(tag, "GatewayRitualOpener", ritualOpener);
         tag.putLong("GatewayRitualSeed", ritualSeed);
         tag.putBoolean("GatewayRitualOffHand", ritualOffHand);
+        tag.putBoolean("GatewayRitualNight", ritualNight);
+        tag.putInt("GatewayWeatherBeat", ritualWeatherBeat);
+        if (ritualHand != null) {
+            tag.putDouble("GatewayHandX", ritualHand.x);
+            tag.putDouble("GatewayHandY", ritualHand.y);
+            tag.putDouble("GatewayHandZ", ritualHand.z);
+        }
         tag.putLong("GatewayClosingAt", gatewayClosingAt);
         tag.putLong("GatewayActivatedAt", gatewayActivatedAt);
         position(tag, "ImpactSite", impactSite);

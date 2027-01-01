@@ -10,7 +10,7 @@ public record BladeAOEPayload(int attackType, int animAction, int chargeTimeTick
    public static final int SPIN_SLASH = 0;
    public static final int UP_SLASH = 1;
    public static final int DOWN_SLASH = 2;
-   public static final Type<BladeAOEPayload> TYPE = new Type(ResourceLocation.fromNamespaceAndPath("shenronvoid", "blade_aoe"));
+   public static final Type<BladeAOEPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("shenronvoid", "blade_aoe"));
    public static final StreamCodec<FriendlyByteBuf, BladeAOEPayload> STREAM_CODEC = new StreamCodec<FriendlyByteBuf, BladeAOEPayload>() {
       public BladeAOEPayload decode(FriendlyByteBuf buf) {
          return new BladeAOEPayload(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readFloat());

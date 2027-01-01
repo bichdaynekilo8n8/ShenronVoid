@@ -1,5 +1,6 @@
 package com.bich.shenron.reborn.monster.ai;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.fracture.SovereignDomain;
 import com.bich.shenron.reborn.world.EternityArena;
 import com.bich.shenron.reborn.world.EternityArenaLayout;
@@ -30,7 +31,8 @@ public final class DomainAwareness {
     }
 
     boolean inside(Vec3 point) {
-        return point.subtract(center).horizontalDistanceSqr() <= radius*radius;
+        return layout == null ? point.subtract(center).horizontalDistanceSqr() <= radius * radius
+                : layout.contains(point.x, point.z);
     }
 
     boolean permits(Vec3 from, Vec3 to) {
@@ -65,12 +67,12 @@ public final class DomainAwareness {
 
     /** The End has no skylight. Light-engine sky brightness cannot tell whether a roof exists. */
     public static boolean exposed(ServerLevel level, BlockPos pos) {
-        return level.hasChunkAt(pos) && level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,
+        return ChunkAvailability.hasChunk(level, pos) && level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,
                 pos.getX(),pos.getZ()) <= pos.getY()+1;
     }
 
     public static boolean loaded(ServerLevel level, Vec3 a, Vec3 b) {
-        return level.hasChunksAt(BlockPos.containing(Math.min(a.x,b.x), Math.min(a.y,b.y), Math.min(a.z,b.z)),
+        return ChunkAvailability.hasChunks(level, BlockPos.containing(Math.min(a.x,b.x), Math.min(a.y,b.y), Math.min(a.z,b.z)),
                 BlockPos.containing(Math.max(a.x,b.x), Math.max(a.y,b.y), Math.max(a.z,b.z)));
     }
 

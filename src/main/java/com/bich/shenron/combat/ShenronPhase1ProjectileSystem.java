@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.altar.ArenaResonance;
 import com.bich.shenron.world.altar.ArenaResonanceProfile;
 
@@ -370,7 +371,7 @@ public final class ShenronPhase1ProjectileSystem {
         for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(bounds.minX, bounds.minY, bounds.minZ),
                 BlockPos.containing(bounds.maxX, bounds.maxY, bounds.maxZ))) {
             if (level.isOutsideBuildHeight(pos)) continue;
-            boolean loaded = level.hasChunkAt(pos);
+            boolean loaded = ChunkAvailability.hasChunk(level, pos);
             var boxes = loaded ? level.getBlockState(pos).getCollisionShape(level, pos, context).toAabbs()
                     : List.of(new AABB(0, 0, 0, 1, 1, 1));
             for (AABB box : boxes) {

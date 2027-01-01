@@ -1,5 +1,6 @@
 package com.bich.shenron.reborn.monster.ai;
 
+import com.bich.shenron.world.ChunkAvailability;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
@@ -16,7 +17,7 @@ final class GroundController {
         var pos = new BlockPos.MutableBlockPos();
         for (int x=-2; x<=2; x++) for (int z=-2; z<=2; z++) {
             pos.set(at.x+x,at.y-.1,at.z+z);
-            if (!level.hasChunkAt(pos) || !level.getBlockState(pos).isFaceSturdy(level,pos,net.minecraft.core.Direction.UP))
+            if (!ChunkAvailability.hasChunk(level, pos) || !level.getBlockState(pos).isFaceSturdy(level,pos,net.minecraft.core.Direction.UP))
                 return false;
         }
         return true;
@@ -26,7 +27,7 @@ final class GroundController {
         for (int i=0; i<9; i++) {
             Vec3 at = i == 0 ? desired : desired.add(3*Math.sin(i*Math.PI/4),0,3*Math.cos(i*Math.PI/4));
             BlockPos pos = BlockPos.containing(at);
-            if (!level.hasChunkAt(pos)) continue;
+            if (!ChunkAvailability.hasChunk(level, pos)) continue;
             int y = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,pos).getY();
             if (Math.abs(y-floor)>3 || y<=level.getMinBuildHeight()) continue;
             Vec3 site = new Vec3(at.x,y,at.z);

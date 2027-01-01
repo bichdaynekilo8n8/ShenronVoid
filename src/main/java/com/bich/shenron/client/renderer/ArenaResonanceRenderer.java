@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.world.UnknownRealm;
 import com.bich.shenron.world.altar.AltarEncounter;
@@ -65,7 +66,7 @@ public final class ArenaResonanceRenderer {
         for (var cue : cues) {
             var arena = ArenaBoundary.forLayout(cue.layout());
             var focus = BlockPos.containing(cue.focus());
-            if (arena == null || !arena.contains(focus) || !level.hasChunkAt(focus)) continue;
+            if (arena == null || !arena.contains(focus) || !ChunkAvailability.hasChunk(level, focus)) continue;
             double radius = cue.profile().radius;
             AABB bounds = new AABB(cue.focus(), cue.focus()).inflate(radius + 4, 24, radius + 4);
             if (rendered > 0 && !event.getFrustum().isVisible(bounds)) continue;
@@ -116,7 +117,7 @@ public final class ArenaResonanceRenderer {
         SkillMeshes.beam(Asset.ABSORPTION_FLOW, new Key(cue, cue.started(), 1),
                 returnFlow ? center : CORE, returnFlow ? CORE : center, .13, energy * .68, age, Priority.BODY);
         int links = Math.clamp((cue.phase() + 1) / 2, 1, 3);
-        CovenantPillars.forLayout(cue.layout()).stream().filter(p -> level.hasChunkAt(p.crown()))
+        CovenantPillars.forLayout(cue.layout()).stream().filter(p -> ChunkAvailability.hasChunk(level, p.crown()))
                 .sorted(Comparator.comparingDouble(p -> p.tip().distanceToSqr(cue.focus())))
                 .limit(links).forEach(p -> SkillMeshes.beam(Asset.STORM_BOLT,
                         new Key(p.crown(), cue.started(), 2), p.tip(), CORE, .16, energy * .6, age, Priority.DECORATION));
@@ -124,7 +125,7 @@ public final class ArenaResonanceRenderer {
 
     private static Vec3 floor(ClientLevel level, ArenaBoundary arena, Vec3 point) {
         var column = BlockPos.containing(point.x, point.y + .9, point.z);
-        if (!arena.contains(column.getX(), column.getZ()) || !level.hasChunkAt(column)) return null;
+        if (!arena.contains(column.getX(), column.getZ()) || !ChunkAvailability.hasChunk(level, column)) return null;
         Double y = FLOOR.get(column.asLong());
         if (y == null) {
             if (FLOOR.size() >= MAX_FLOOR_COLUMNS) return null;

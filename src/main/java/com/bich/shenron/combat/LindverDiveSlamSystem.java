@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.entity.LindverEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -204,8 +205,8 @@ public final class LindverDiveSlamSystem {
         Vec3 planned = target.position().subtract(flat.normalize().scale(1.75D));
         Vec3 from = planned.add(0.0D, 0.25D, 0.0D);
         Vec3 to = planned.add(0.0D, -10.0D, 0.0D);
-        if (!level.hasChunkAt(BlockPos.containing(from))
-                || !level.hasChunkAt(BlockPos.containing(to))) return null;
+        if (!ChunkAvailability.hasChunk(level, BlockPos.containing(from))
+                || !ChunkAvailability.hasChunk(level, BlockPos.containing(to))) return null;
         HitResult floor = level.clip(new ClipContext(from, to,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster));
         if (floor.getType() == HitResult.Type.MISS) return null;

@@ -1,5 +1,6 @@
 package com.bich.shenron.odm;
 
+import net.neoforged.neoforge.network.connection.ConnectionType;
 import com.bich.shenron.odm.network.ODMHookSyncPayload;
 import com.bich.shenron.odm.network.ODMHookUpdatePayload;
 import io.netty.buffer.Unpooled;
@@ -269,7 +270,7 @@ class ODMAdvancedPhysicsTest {
         var aim = new ODMHookUpdatePayload.Aim(Vec3.ZERO, new Vec3(0, 0, 1));
         var input = new ODMHookUpdatePayload(BOOST | DIVE, GAS_PRESS, 19, 0, 1, aim, 55, REEL, 161, -29);
         var buffer = new FriendlyByteBuf(Unpooled.buffer());
-        var wireBuffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        var wireBuffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY, ConnectionType.OTHER);
         try {
             ODMHookUpdatePayload.STREAM_CODEC.encode(buffer, input);
             assertEquals(input, ODMHookUpdatePayload.STREAM_CODEC.decode(buffer));

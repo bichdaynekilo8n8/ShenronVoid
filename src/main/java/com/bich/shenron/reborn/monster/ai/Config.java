@@ -25,7 +25,7 @@ public final class Config {
     }
 
     double learning(int phase) {
-        return BEDConfig.num(adaptation)*BEDConfig.num(difficulty)*(phase == 1 ? .32 : phase == 2 ? .72 : 1);
+        return BEDConfig.num(adaptation)*BEDConfig.num(difficulty)*(phase == 1 ? .35 : phase == 2 ? .70 : 1);
     }
     double prediction(int phase) {
         return Math.min(phase==1?9:phase==2?13:18,
@@ -37,7 +37,7 @@ public final class Config {
 
     public static double patrolSpeed(int phase) { return phase==1?1.15:phase==2?1.40:1.65; }
     public static double diveSpeed(int phase) { return phase==1?1.85:phase==2?2.25:2.65; }
-    public static double cooldownScale(int phase) { return phase==1?1:phase==2?.82:.68; }
+    public static double cooldownScale(int phase) { return phase==1?1:phase==2?.55:.25; }
 
     public double flightSpeed(int phase) { return patrolSpeed(phase)*speed()/1.25; }
     public double attackSpeed(int phase) { return diveSpeed(phase)*speed()/1.25; }

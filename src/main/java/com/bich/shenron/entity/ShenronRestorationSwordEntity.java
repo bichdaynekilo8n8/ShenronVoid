@@ -99,7 +99,9 @@ public final class ShenronRestorationSwordEntity extends Mob {
         return caster.restoration().hit(this, slot, damage);
     }
 
-    @Override public boolean canBeAffected(MobEffectInstance effect) { return false; }
+    @Override
+    @SuppressWarnings("deprecation") // NeoForge retains this override-only effect hook.
+    public boolean canBeAffected(MobEffectInstance effect) { return false; }
     @Override public void setHealth(float hp) {
         if (caster == null) super.setHealth(hp); // constructor and client initialization only
     }

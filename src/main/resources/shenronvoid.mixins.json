@@ -61,6 +61,7 @@
     "AbstractContainerMenuInvoker",
     "ODMHurtVelocityMixin",
     "reborn.EnderDragonMixin",
+    "reborn.EternityChunkMixin",
     "reborn.DragonStrafePlayerPhaseMixin",
     "reborn.EnderDragonFightMixin",
     "reborn.EnderDragonFightAccessor"
@@ -72,6 +73,7 @@
     "client.RelicPickupSoundMixin",
     "client.CinematicChannelMixin",
     "client.FractureLightMixin",
+    "client.GatewaySkyMixin",
     "client.FractureCelestialMixin",
     "client.GuardianDispatcherMixin",
     "client.GuardianVanillaMorphMixin",

@@ -1,5 +1,6 @@
 package com.bich.shenron.odm;
 
+import com.bich.shenron.world.ChunkAvailability;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.MoverType;
@@ -127,7 +128,7 @@ final class ODMAdvancedWorld {
     }
 
     private static boolean areaLoaded(Player player, AABB box) {
-        return player.level().hasChunksAt(BlockPos.containing(box.minX, box.minY, box.minZ),
+        return ChunkAvailability.hasChunks(player.level(), BlockPos.containing(box.minX, box.minY, box.minZ),
                 BlockPos.containing(box.maxX, box.maxY, box.maxZ));
     }
 

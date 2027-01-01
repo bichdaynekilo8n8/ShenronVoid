@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.bich.shenron.world.fracture.FractureField;
 import com.bich.shenron.world.fracture.FracturePacket;
@@ -360,71 +361,7 @@ final class RelicCinematics {
         var material=RelicEnergyRender.Profile.of(e.energy());
         ribbons.veil(material,core,size*1.54,power*.48,age);
         if (age<12) {
-            CinematicLights.cinematic(state.lanes[0],"contact",contact,e.energy().relicLight(),impact*.62,3.5+size*4);
             FractureLens.skill(contact,size*4,impact*.22,age,e.energy()==RelicEnergy.ETERNITY);
-        }
-    }
-
-    static void photon(ClientLevel level) {
-        if (!CovenantClientConfig.REALITY_EFFECTS.get()) return;
-        long now = level.getGameTime();
-        var cinematic = RelicPreview.scene(level);
-        if (cinematic != null && !cinematic.packet().created() && !cinematic.packet().collected())
-            FracturePresentationVfx.formation(level, cinematic.packet().scene(), cinematic.age(now, 0));
-
-        for (var active : RelicPreview.effects(level)) {
-            var e = active.effect();
-            var energy = e.energy();
-            var style = FracturePresentationVfx.style(energy);
-            double age = sceneAge(level, active, 0);
-            if (age < 0 || age >= e.duration() || e.strength() <= 0) continue;
-            long cast = e.started() >= 0 ? e.started() : active.at();
-            switch (e.kind()) {
-                case ABSORPTION, CLAIM, FINAL_CONVERGENCE -> {
-                    var state = passage(active);
-                    if (state.cancel >= 0) continue;
-                    Vec3 end = target(level, state, 0);
-                    var owner = level.getEntity(e.actorId());
-                    var uuid = e.source() != null ? e.source().uuid() : owner == null
-                            ? new java.util.UUID(0x52454c4943465800L, cast) : owner.getUUID();
-                    if (e.kind() == Kind.ABSORPTION && energy != null) {
-                        anchor(level, state, 0);
-                        var at = RelicVisualPath.absorption(energy, state.source, end, age);
-                        double power = smooth(age, 5, 52) * (1 - smooth(age, 219, e.duration()));
-                        FracturePresentationVfx.point(level, style + "_wake", uuid, cast, 0, at, .34, power);
-                        if (age < 124) {
-                            FracturePresentationVfx.stream(level, style + "_beam", uuid, cast, 1, state.source,
-                                    at, .42, power * (1 - smooth(age, 94, 124)));
-                        }
-                        if (age >= 194) {
-                            FracturePresentationVfx.stream(level, style + "_beam", uuid, cast, 2, at,
-                                    end, .21, power * smooth(age, 194, 212));
-                        }
-                        if (age >= 218 && age <= 220)
-                            FracturePresentationVfx.once(level, style + "_burst", uuid, cast, 3, cast + 218, end, .53, .87);
-                    } else if (e.kind() == Kind.CLAIM) {
-                        var at = RelicVisualPath.claim(e.origin(), end, age);
-                        FracturePresentationVfx.point(level, style + "_wake", uuid, cast, 5, at, .24,
-                                smooth(age, 0, 8) * (1 - smooth(age, 29, 44)));
-                    } else if (e.kind() == Kind.FINAL_CONVERGENCE) {
-                        for (var current : ENERGY) {
-                            int lane = current.ordinal();
-                            var at = RelicVisualPath.convergence(current, end, age, 0);
-                            double gather = smooth(age, 18, 52) * (1 - smooth(age, 102, 111));
-                            FracturePresentationVfx.point(level, FracturePresentationVfx.style(current) + "_wake",
-                                    uuid, cast, lane, at, .28, gather);
-                        }
-                        if (age >= 110 && age <= 112)
-                            FracturePresentationVfx.once(level, style + "_burst", uuid, cast, 9, cast + 110, end, 1.4, 1.15);
-                    }
-                }
-                case GUARDIAN_DENIED -> {
-                    if (level.getEntity(e.actorId()) instanceof Player player && age <= 2)
-                        FracturePresentationVfx.once(level, "relic/destruction_burst", player.getUUID(),
-                                cast, 0, cast, e.origin(), .31, .73);
-                }
-                default -> { }
-            }
         }
     }
 
@@ -526,7 +463,6 @@ final class RelicCinematics {
                 SpatialSoundController.cancel(state.owner+2);
             }
         }
-        CinematicLights.stop(state.lanes[0]);
         for (var particle:RELIC_CUES) CombatBursts.stop(particle,state.id);
         if (visuals && explicit) particles(level,CombatBursts.Cue.RELIC_CANCEL,state.id,now,state.from,UP);
     }
@@ -540,7 +476,7 @@ final class RelicCinematics {
     }
 
     private static void particles(ClientLevel level,CombatBursts.Cue cue,Object key,long beat,Vec3 at,Vec3 direction) {
-        if(at!=null && level.hasChunkAt(BlockPos.containing(at))) CombatBursts.play(cue,key,beat,at,direction);
+        if(at!=null && ChunkAvailability.hasChunk(level, BlockPos.containing(at))) CombatBursts.play(cue,key,beat,at,direction);
     }
 
     static float ambientLight(ClientLevel level,Vec3 eye) {

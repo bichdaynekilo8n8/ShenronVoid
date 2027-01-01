@@ -36,7 +36,8 @@ public final class ODMFlightFeel {
                 ODMSoundManager.playLocalOneShot(SoundEvents.LEVER_CLICK, .14F, .75F);
             if (entered && (mode == ODMAdvancedPhysics.Mode.ROLL || mode == ODMAdvancedPhysics.Mode.STAGGER
                     || mode == ODMAdvancedPhysics.Mode.WALL_KICK)) {
-                var material = level.getBlockState(pilot.getOnPos()).getSoundType();
+                BlockPos surface = pilot.getOnPos();
+                var material = level.getBlockState(surface).getSoundType(level, surface, pilot);
                 level.playLocalSound(pilot.getX(), pilot.getY(), pilot.getZ(), material.getFallSound(), SoundSource.PLAYERS,
                         mode == ODMAdvancedPhysics.Mode.STAGGER ? .8F : .36F, .86F, false);
             }
@@ -87,8 +88,9 @@ public final class ODMFlightFeel {
     static void hookImpact(Minecraft game, Vec3 anchor, Vec3 origin, float pitch) {
         if (game.level == null || game.player == null || anchor.distanceToSqr(game.player.position()) > 64 * 64) return;
         Vec3 axis = origin.subtract(anchor).normalize();
-        var state = game.level.getBlockState(BlockPos.containing(anchor.subtract(axis.scale(.025))));
-        var sound = state.getSoundType();
+        BlockPos surface = BlockPos.containing(anchor.subtract(axis.scale(.025)));
+        var state = game.level.getBlockState(surface);
+        var sound = state.getSoundType(game.level, surface, null);
         if (ODMConfig.PARTICLES.get()) {
             boolean sparks = state.requiresCorrectToolForDrops() || state.isAir();
             PhotonOdmEffects.emit(game.level, sparks ? Effect.SPARK : Effect.DUST, anchor.add(axis.scale(.025)), axis, 5);

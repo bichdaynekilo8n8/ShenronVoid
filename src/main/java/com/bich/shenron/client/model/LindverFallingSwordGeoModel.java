@@ -8,10 +8,10 @@ import software.bernie.geckolib.model.GeoModel;
 /** Skill 6 shares Lindver's original polearm with Skill 5. */
 public final class LindverFallingSwordGeoModel extends GeoModel<LindverFallingSwordEntity> {
 
-    @Override public ResourceLocation getModelResource(LindverFallingSwordEntity entity) {
+    @Override @Deprecated public ResourceLocation getModelResource(LindverFallingSwordEntity entity) {
         return LindverWeaponDefinition.MODEL;
     }
-    @Override public ResourceLocation getTextureResource(LindverFallingSwordEntity entity) {
+    @Override @Deprecated public ResourceLocation getTextureResource(LindverFallingSwordEntity entity) {
         return LindverWeaponDefinition.TEXTURE;
     }
     @Override public ResourceLocation getAnimationResource(LindverFallingSwordEntity entity) {

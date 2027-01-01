@@ -8,10 +8,12 @@ public class BladeComponentItemModel extends GeoModel<BladeComponentItem> {
    private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath("shenronvoid", "textures/item/bladeitem.png");
    private static final ResourceLocation ANIMATION = ResourceLocation.fromNamespaceAndPath("shenronvoid", "animations/blade.animation.json");
 
+   @Deprecated
    public ResourceLocation getModelResource(BladeComponentItem animatable) {
       return MODEL;
    }
 
+   @Deprecated
    public ResourceLocation getTextureResource(BladeComponentItem animatable) {
       return TEXTURE;
    }

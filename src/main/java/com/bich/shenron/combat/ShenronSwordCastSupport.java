@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.world.altar.AltarEncounter;
 import net.minecraft.core.BlockPos;
@@ -19,7 +20,7 @@ public final class ShenronSwordCastSupport {
         int bottom=Math.max(level.getMinBuildHeight(),net.minecraft.util.Mth.floor(ceiling-depth));
         for(int y=top;y>=bottom;y--) {
             pos.set(bx,y,bz);
-            if(!level.hasChunkAt(pos))return Double.NaN;
+            if(!ChunkAvailability.hasChunk(level, pos))return Double.NaN;
             var shape=level.getBlockState(pos).getCollisionShape(level,pos);
             // Test the actual x/z sample, not the maximum height of an entire stair block.
             double best=Double.NEGATIVE_INFINITY;

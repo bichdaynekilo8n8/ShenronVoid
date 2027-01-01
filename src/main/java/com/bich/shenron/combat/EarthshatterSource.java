@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.entity.ShenronGiantShadowEntity;
 import com.bich.shenron.entity.ShenronGiantSwordEntity;
@@ -58,7 +59,7 @@ public interface EarthshatterSource {
 
     private boolean earthshatterActive(GroundImpact impact) {
         return impact != null && !isRemoved() && earthshatterAge(impact, 0) <= EarthshatterWave.DURATION
-                && level().hasChunkAt(BlockPos.containing(impact.point()));
+                && ChunkAvailability.hasChunk(level(), BlockPos.containing(impact.point()));
     }
 
     default boolean earthshatterVisible(GroundImpact impact) {

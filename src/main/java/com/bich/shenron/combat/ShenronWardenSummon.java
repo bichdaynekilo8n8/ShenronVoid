@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.altar.AltarEncounter;
 
 import com.bich.shenron.entity.ShenronBossEntity;
@@ -76,7 +77,7 @@ public final class ShenronWardenSummon {
                 for(int dy=4;dy>=-12;dy--){
                     BlockPos feet=BlockPos.containing(x,boss.getY()+dy,z),floor=feet.below();
                     if(feet.getY()<=level.getMinBuildHeight()||feet.getY()+3>=level.getMaxBuildHeight()
-                            ||!level.hasChunkAt(feet)||!level.getWorldBorder().isWithinBounds(feet))continue;
+                            ||!ChunkAvailability.hasChunk(level, feet)||!level.getWorldBorder().isWithinBounds(feet))continue;
                     var ground=level.getBlockState(floor);
                     if(!ground.isFaceSturdy(level,floor,Direction.UP)||!ground.getFluidState().isEmpty()
                             ||ground.is(Blocks.MAGMA_BLOCK)||ground.is(Blocks.CAMPFIRE)||ground.is(Blocks.SOUL_CAMPFIRE))continue;

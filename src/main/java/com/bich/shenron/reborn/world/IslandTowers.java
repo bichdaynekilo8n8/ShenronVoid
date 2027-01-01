@@ -21,11 +21,15 @@ public final class IslandTowers {
    }
 
    public static Map<BlockPos, BlockState> shape(EndSpike spike, int g, boolean shards) {
+      return shape(spike, g, shards, false);
+   }
+
+   static Map<BlockPos, BlockState> shape(EndSpike spike, int g, boolean shards, boolean compact) {
       IslandTowers.Shape s = new IslandTowers.Shape(spike);
       int r = spike.getRadius();
       int h = spike.getHeight();
       Random rnd = new Random(spike.getCenterX() * 341873128712L + spike.getCenterZ() * 132897987541L);
-      plinth(s, r + 1, g, 1);
+      plinth(s, compact ? r - 1 : r + 1, g, compact ? 0 : 1);
       int spirals = r >= 4 ? 4 : 3;
 
       for (int y = g - 3; y < h; y++) {
@@ -78,7 +82,11 @@ public final class IslandTowers {
 
       for (int i = 0; i < n; i++) {
          double a = (Math.PI * 2) * i / n + 0.3;
-         curve(s, a, r + 1.5, h - 3, r + 6.0 * size, h + 4.0 * size, 3.4, h + 9.0 * size, 1.4 * size, 0.45, OBS, PURPUR, CRY);
+         if (compact) {
+            curve(s, a, r + .5, h - 3, r + 2, h, r + 1.2, h + 2, .9, .35, OBS, PURPUR, CRY);
+         } else {
+            curve(s, a, r + 1.5, h - 3, r + 6.0 * size, h + 4.0 * size, 3.4, h + 9.0 * size, 1.4 * size, 0.45, OBS, PURPUR, CRY);
+         }
       }
 
       if (shards) {

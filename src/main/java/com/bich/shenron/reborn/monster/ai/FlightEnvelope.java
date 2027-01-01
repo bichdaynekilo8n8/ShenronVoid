@@ -1,5 +1,6 @@
 package com.bich.shenron.reborn.monster.ai;
 
+import com.bich.shenron.world.ChunkAvailability;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
@@ -79,6 +80,10 @@ final class FlightEnvelope {
 
     // Three overlapping sweeps per semi-span. Near a wall, retract only the affected side.
     boolean spanClear(Vec3 at,FlightPose p,Vec3 end,FlightPose q) {
+        return spanClear(at, p, end, q, false);
+    }
+
+    boolean spanClear(Vec3 at, FlightPose p, Vec3 end, FlightPose q, boolean escaping) {
         blockedWing=0;
         double bank = Math.abs(p.bank() - q.bank()), pitch = Math.abs(p.pitch() - q.pitch());
         double degrees = Math.abs(Mth.wrapDegrees(p.yaw() - q.yaw())) + Math.max(bank, pitch);
@@ -90,7 +95,7 @@ final class FlightEnvelope {
                 for (int k = 1; k <= pieces; k++) {
                     float progress = (float)k / pieces;
                     Vec3 finish = at.lerp(end, progress).add(p.blend(q, progress).wing(side, reach));
-                    if(!segment(new AABB(start,start).inflate(1.62,1.15,1.62),finish.subtract(start),false)) {
+                    if(!segment(new AABB(start,start).inflate(1.62,1.15,1.62),finish.subtract(start),escaping)) {
                         blockedWing=side;
                         return false;
                     }
@@ -142,7 +147,7 @@ final class FlightEnvelope {
         if (swept.minY < level.getMinBuildHeight() || swept.maxY > level.getMaxBuildHeight()
                 || swept.minX < border.getMinX() || swept.maxX > border.getMaxX()
                 || swept.minZ < border.getMinZ() || swept.maxZ > border.getMaxZ()
-                || !level.hasChunksAt(BlockPos.containing(swept.minX-1,swept.minY,swept.minZ-1),
+                || !ChunkAvailability.hasChunks(level, BlockPos.containing(swept.minX-1,swept.minY,swept.minZ-1),
                                       BlockPos.containing(swept.maxX+1,swept.maxY,swept.maxZ+1))) {
             reason = "bounds/unloaded";
             return false;

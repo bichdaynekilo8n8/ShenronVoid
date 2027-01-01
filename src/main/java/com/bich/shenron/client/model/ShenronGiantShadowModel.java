@@ -9,10 +9,10 @@ public final class ShenronGiantShadowModel extends GeoModel<ShenronGiantShadowEn
     private static ResourceLocation resource(String path) {
         return ResourceLocation.fromNamespaceAndPath("shenronvoid", path);
     }
-    @Override public ResourceLocation getModelResource(ShenronGiantShadowEntity entity) {
+    @Override @Deprecated public ResourceLocation getModelResource(ShenronGiantShadowEntity entity) {
         return resource("geo/entity/shenron_sovereign.geo.json");
     }
-    @Override public ResourceLocation getTextureResource(ShenronGiantShadowEntity entity) {
+    @Override @Deprecated public ResourceLocation getTextureResource(ShenronGiantShadowEntity entity) {
         return resource("textures/entity/shenron_sovereign_fractured.png");
     }
     @Override public ResourceLocation getAnimationResource(ShenronGiantShadowEntity entity) {

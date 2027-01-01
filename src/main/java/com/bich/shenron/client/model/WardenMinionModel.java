@@ -14,8 +14,8 @@ public final class WardenMinionModel extends GeoModel<WardenMinionEntity> {
     private static final ResourceLocation TEXTURE = asset("textures/entity/warden_minion.png");
     private static final ResourceLocation ANIMATIONS = asset("animations/entity/warden_minion.animation.json");
 
-    @Override public ResourceLocation getModelResource(WardenMinionEntity entity) { return MODEL; }
-    @Override public ResourceLocation getTextureResource(WardenMinionEntity entity) { return TEXTURE; }
+    @Override @Deprecated public ResourceLocation getModelResource(WardenMinionEntity entity) { return MODEL; }
+    @Override @Deprecated public ResourceLocation getTextureResource(WardenMinionEntity entity) { return TEXTURE; }
     @Override public ResourceLocation getAnimationResource(WardenMinionEntity entity) { return ANIMATIONS; }
 
     @Override

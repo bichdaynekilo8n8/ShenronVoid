@@ -1,5 +1,6 @@
 package com.bich.shenron.world.altar;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
@@ -88,7 +89,7 @@ public final class ArenaResonance {
                                Vec3 origin, int simultaneousLimit) {
         if (!(caster.level() instanceof ServerLevel level)) return;
         if (caster instanceof ShenronBossEntity boss && profile != null && point != null
-                && Double.isFinite(point.lengthSqr()) && level.hasChunkAt(BlockPos.containing(point)))
+                && Double.isFinite(point.lengthSqr()) && ChunkAvailability.hasChunk(level, BlockPos.containing(point)))
             boss.advanceCombatCue(profile.name(), com.bich.shenron.combat.ShenronCombatCue.Stage.IMPACT, point);
         var cast = find(level, caster, profile);
         if (cast == null || !validPoint(level, point) || !valid(level, cast)) return;
@@ -153,7 +154,7 @@ public final class ArenaResonance {
     private static boolean validPoint(ServerLevel level, Vec3 point) {
         if (point == null || !Double.isFinite(point.lengthSqr())) return false;
         BlockPos pos = BlockPos.containing(point);
-        return level.hasChunkAt(pos) && AltarEncounter.contains(level, pos);
+        return ChunkAvailability.hasChunk(level, pos) && AltarEncounter.contains(level, pos);
     }
 
     private static void replace(ServerLevel level, Cast cast, ArenaResonancePacket cue) {

@@ -31,7 +31,7 @@ public class ODMBootsItem extends Item implements GeoItem, ICurioItem {
    }
 
    @Override
-   public int getEnchantmentValue() { return 9; }
+   public int getEnchantmentValue(ItemStack stack) { return 9; }
 
    @Override
    public boolean isValidRepairItem(ItemStack stack, ItemStack repair) {

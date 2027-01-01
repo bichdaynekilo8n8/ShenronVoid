@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.bich.shenron.world.fracture.GatewayGeometry;
 import com.bich.shenron.world.fracture.TrinityOrbitSolver;
@@ -48,33 +49,17 @@ final class GatewayLighting {
     }
 
     private static void addScene(Minecraft mc, Scene scene,long sincePacket,long now) {
-        if (scene==null || scene.stage()==Stage.PREVIEW || scene.paused() || !mc.level.hasChunkAt(scene.base())) return;
+        if (scene==null || scene.paused() || !ChunkAvailability.hasChunk(mc.level, scene.base())) return;
         Vec3 center=scene.center();
         double distance=mc.player.distanceToSqr(center);
         if (distance>100*100) return;
         double age=scene.age(sincePacket,0);
         double spread=UnknownGatewayRenderer.aperture(scene,age);
         if (spread>.015) {
-            CinematicLights.cinematic(scene.base(),"rift",TrinityOrbitSolver.singularity(scene),0xbb83f6,
-                    .65*spread,3.5+scene.height()*.68);
             if (distance<34*34) {
                 var pool=POOLS.get(scene.base());
                 if (pool==null || now-pool.sampledAt>=14) POOLS.put(scene.base(),sampleGround(mc,scene,center,now));
             }
-        }
-        if (scene.stage()!=Stage.OPENING && scene.stage()!=Stage.CLOSING && scene.stage()!=Stage.CANCELLED
-                && scene.stage()!=Stage.FAILED) return;
-        boolean open=scene.stage()==Stage.OPENING;
-        double canonical=open?canonicalAge(scene.duration(),age):0;
-        double gain=open?ease(canonical,65,180)*(1-ease(canonical,445,480)):1-ease(age,12,scene.duration());
-        for (int i=0;i<3;i++) {
-            var pos=open?TrinityOrbitSolver.opening(scene,i,age):TrinityOrbitSolver.retreat(scene,i,age);
-            CinematicLights.cinematic(scene.base(),"trinity_"+i,pos,GatewayVfx.COLORS[i],gain*.36,scene.height()*.46+2);
-        }
-        if (open) {
-            double pulse=ease(canonical,402,500)*(1-ease(canonical,522,550));
-            CinematicLights.cinematic(scene.base(),"singularity",TrinityOrbitSolver.singularity(scene),0xd8b6ff,
-                    pulse*.57,scene.height()*.57+2);
         }
     }
 
@@ -96,7 +81,7 @@ final class GatewayLighting {
             double distance = Math.hypot(x, z);
             if (distance > 2.65) continue;
             var column = center.add(x * 1.75 * scale, 0, z * 1.75 * scale);
-            if (!mc.level.hasChunkAt(BlockPos.containing(column))) continue;
+            if (!ChunkAvailability.hasChunk(mc.level, BlockPos.containing(column))) continue;
             var floor = mc.level.clip(new ClipContext(column.add(0, 1.4, 0), column.add(0, -2.5, 0),
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, mc.player));
             if (floor.getType() != HitResult.Type.BLOCK || floor.getDirection() != net.minecraft.core.Direction.UP

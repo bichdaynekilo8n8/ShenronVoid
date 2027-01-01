@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.altar.ArenaResonance;
 import com.bich.shenron.world.altar.ArenaResonanceProfile;
 
@@ -256,7 +257,7 @@ public final class LindverUltimateLaserSystem {
         double length = 0;
         // Check the WHOLE path, not just the destination. Never load an intervening chunk.
         for (double d = 0; d <= LindverUltimateLaserRules.RANGE; d += 1.0D) {
-            if (!beam.level.hasChunkAt(BlockPos.containing(beam.origin.add(beam.direction.scale(d))))) break;
+            if (!ChunkAvailability.hasChunk(beam.level, BlockPos.containing(beam.origin.add(beam.direction.scale(d))))) break;
             length = d;
         }
         Vec3 destination = beam.origin.add(beam.direction.scale(length));

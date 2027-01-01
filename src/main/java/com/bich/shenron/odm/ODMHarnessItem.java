@@ -58,7 +58,7 @@ public class ODMHarnessItem extends Item implements GeoItem, ICurioItem {
    }
 
    public void registerControllers(ControllerRegistrar controllers) {
-      controllers.add(new AnimationController(this, "odm_harness_controller", 0, state -> PlayState.STOP));
+      controllers.add(new AnimationController<>(this, "odm_harness_controller", 0, state -> PlayState.STOP));
    }
 
    public AnimatableInstanceCache getAnimatableInstanceCache() {

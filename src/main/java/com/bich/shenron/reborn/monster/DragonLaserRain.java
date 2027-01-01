@@ -1,5 +1,6 @@
 package com.bich.shenron.reborn.monster;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.reborn.BEDConfig;
 import com.bich.shenron.reborn.monster.ai.Action;
 import com.bich.shenron.reborn.entity.SkyBeam;
@@ -63,16 +64,20 @@ public final class DragonLaserRain {
    }
 
    static @Nullable SkyBeam spawn(EnderDragon dragon, ServerLevel level, ServerData data) {
-      double area = BEDConfig.num(BEDConfig.DRAGON_RAIN_AREA);
-      BlockPos anchor = net.minecraft.world.level.levelgen.feature.EndPodiumFeature.getLocation(dragon.getFightOrigin());
-      if (!level.hasChunkAt(anchor)) return null;
-      BlockPos podium = level.getHeightmapPos(Types.MOTION_BLOCKING_NO_LEAVES,anchor);
+      var layout = com.bich.shenron.reborn.world.EternityArena.layout(level);
+      double area = (layout == null ? BEDConfig.num(BEDConfig.DRAGON_RAIN_AREA) : layout.radius())
+            - BEDConfig.num(BEDConfig.DRAGON_RAIN_RADIUS) - 1;
+      if (area <= 0) return null;
+      BlockPos anchor = layout == null ? net.minecraft.world.level.levelgen.feature.EndPodiumFeature.getLocation(dragon.getFightOrigin())
+            : layout.podium();
+      if (!ChunkAvailability.hasChunk(level, anchor)) return null;
+      BlockPos podium = layout == null ? level.getHeightmapPos(Types.MOTION_BLOCKING_NO_LEAVES,anchor) : anchor;
       int warning = (int)Math.round(BEDConfig.num(BEDConfig.DRAGON_RAIN_WARNING)*20);
       long now = level.getGameTime();
       ServerPlayer focus = data.ai.rainTarget(level,now,warning,area);
       double spacing = Math.max(SPACING, BEDConfig.num(BEDConfig.DRAGON_RAIN_RADIUS)*2+1);
       Vec3 center = Vec3.atBottomCenterOf(podium);
-      if (focus==null && !BEDConfig.on(BEDConfig.DRAGON_SHOWCASE)) return null;
+      if (focus == null && !data.ai.hasVisibleTargets() && !BEDConfig.on(BEDConfig.DRAGON_SHOWCASE)) return null;
       for (int i=0;i<TRIES;i++) {
          boolean targeted = i == 0 && focus != null && data.ai.canSee(dragon,focus);
          Vec3 aim;
@@ -91,7 +96,7 @@ public final class DragonLaserRain {
             aim = center.add(Math.cos(angle)*r,0,Math.sin(angle)*r);
          }
          if (aim.subtract(center).horizontalDistanceSqr() > area*area) continue;
-         Vec3 point = ground(level,aim.x,aim.z,podium.getY()+MAX_RISE);
+         Vec3 point = ground(level,aim.x,aim.z,podium.getY() + MAX_RISE);
          if (point==null || !data.ai.trackedBeamAllowed(point,spacing) || !data.ai.areaFree(point,spacing,now+warning)) continue;
          SkyBeam beam = new SkyBeam(level,dragon,point,warning,false);
          if (!level.addFreshEntity(beam)) return null;
@@ -103,7 +108,7 @@ public final class DragonLaserRain {
    }
 
    private static @Nullable Vec3 ground(ServerLevel level, double x, double z, int maxY) {
-      if (!level.hasChunkAt(BlockPos.containing(x,maxY,z))) return null;
+      if (!ChunkAvailability.hasChunk(level, BlockPos.containing(x,maxY,z))) return null;
       BlockPos top = level.getHeightmapPos(Types.MOTION_BLOCKING_NO_LEAVES, BlockPos.containing(x, 0.0, z));
       return top.getY() > level.getMinBuildHeight() && top.getY() <= maxY ? new Vec3(x, top.getY(), z) : null;
    }

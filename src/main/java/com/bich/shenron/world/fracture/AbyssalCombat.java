@@ -1674,7 +1674,8 @@ public final class AbyssalCombat {
                }
                if (!placed) continue;
                minion.setOwner(boss);
-               minion.finalizeSpawn(server, server.getCurrentDifficultyAt(minion.blockPosition()), MobSpawnType.MOB_SUMMONED, null);
+               net.neoforged.neoforge.event.EventHooks.finalizeMobSpawn(minion, server,
+                     server.getCurrentDifficultyAt(minion.blockPosition()), MobSpawnType.MOB_SUMMONED, null);
                spawn(minion);
             }
          }

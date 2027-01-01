@@ -221,9 +221,9 @@ public final class ShatteredVoidSigilRenderer extends GeoItemRenderer<ShatteredV
     }
 
     private static final class SigilModel extends GeoModel<ShatteredVoidSigilItem> {
-        @Override public ResourceLocation getModelResource(ShatteredVoidSigilItem item) { return GEOMETRY; }
+        @Override @Deprecated public ResourceLocation getModelResource(ShatteredVoidSigilItem item) { return GEOMETRY; }
         @Override public ResourceLocation getAnimationResource(ShatteredVoidSigilItem item) { return ANIMATIONS; }
-        @Override public ResourceLocation getTextureResource(ShatteredVoidSigilItem item) { return texture(Appearance.DORMANT, false); }
+        @Override @Deprecated public ResourceLocation getTextureResource(ShatteredVoidSigilItem item) { return texture(Appearance.DORMANT, false); }
 
         @Override
         public void handleAnimations(ShatteredVoidSigilItem item, long id, AnimationState<ShatteredVoidSigilItem> state,

@@ -1,5 +1,6 @@
 package com.bich.shenron.reborn.monster;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.reborn.BEDConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
@@ -86,7 +87,7 @@ public final class DragonPhase2 {
             finish(dragon, level);
             return false;
          } else {
-            transition(dragon, level, (int)(now - (state.transitionEnd() - 60L)), state.transitionEnd() - now);
+            transition(dragon, level, (int)(now - (state.transitionEnd() - 60L)));
             return true;
          }
       } else {
@@ -123,9 +124,8 @@ public final class DragonPhase2 {
       DragonSkills.debug(level, "phase2_start", null);
    }
 
-   private static void transition(EnderDragon dragon, ServerLevel level, int age, long ticksLeft) {
+   private static void transition(EnderDragon dragon, ServerLevel level, int age) {
       ServerData.intelligence(dragon).flight.transition(dragon);
-      dragon.setHealth(dragon.getHealth() + (dragon.getMaxHealth() - dragon.getHealth()) / (float)Math.max(1L, ticksLeft));
       Vec3 body = body(dragon);
 
       if (age == 30) {
@@ -139,10 +139,6 @@ public final class DragonPhase2 {
       dragon.setData(BEDAttachments.PHASE2, state(dragon).withTransitionEnd(0L));
 
       if (!dying(dragon)) {
-         if (switchedOn()) {
-            dragon.setHealth(dragon.getMaxHealth());
-         }
-
          if (dragon.getPhaseManager().getCurrentPhase().getPhase() == EnderDragonPhase.HOLDING_PATTERN) {
             dragon.getPhaseManager().getCurrentPhase().begin();
          }
@@ -214,7 +210,7 @@ public final class DragonPhase2 {
    }
 
    static Vec3 ground(ServerLevel level, Vec3 at) {
-      if (!level.hasChunkAt(BlockPos.containing(at))) return at;
+      if (!ChunkAvailability.hasChunk(level, BlockPos.containing(at))) return at;
       BlockPos top = level.getHeightmapPos(Types.MOTION_BLOCKING_NO_LEAVES, BlockPos.containing(at));
       return top.getY() > level.getMinBuildHeight() && !(top.getY() > at.y + 1.0) ? new Vec3(at.x, top.getY(), at.z) : at;
    }

@@ -1,5 +1,6 @@
 package com.bich.shenron.reborn.world;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.reborn.BEDConfig;
 import com.bich.shenron.reborn.entity.ZiplineHandle;
 import java.util.ArrayList;
@@ -34,7 +35,7 @@ public final class Zipline {
 
    public static Zipline.@Nullable Plan plan(Level level, EndCrystal crystal) {
       BlockPos anchor = IslandChains.anchor(crystal);
-      if (anchor == null || !level.hasChunkAt(anchor) || !level.getBlockState(anchor).is(net.minecraft.world.level.block.Blocks.CRYING_OBSIDIAN)) {
+      if (anchor == null || !ChunkAvailability.hasChunk(level, anchor) || !level.getBlockState(anchor).is(net.minecraft.world.level.block.Blocks.CRYING_OBSIDIAN)) {
          return null;
       } else {
          Vec3 top = IslandChains.landing(anchor);

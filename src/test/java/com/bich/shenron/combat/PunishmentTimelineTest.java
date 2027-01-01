@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import net.neoforged.neoforge.network.connection.ConnectionType;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -52,7 +53,7 @@ class PunishmentTimelineTest {
         var wave = new PunishmentPacket.Wave(17, 2068, List.of(beam));
         var packet = new PunishmentPacket(ResourceLocation.withDefaultNamespace("overworld"), 42, 1600, anchor,
                 400, 400, 64, false, List.of(wave));
-        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY, ConnectionType.OTHER);
         try {
             PunishmentPacket.CODEC.encode(buffer, packet);
             assertEquals(packet, PunishmentPacket.CODEC.decode(buffer));

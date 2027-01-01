@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.registry.ModItems;
 import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.bich.shenron.world.fracture.FracturePacket.Effect;
@@ -160,7 +161,7 @@ final class CatastropheVfx {
 
     private void lease(String name, int lane, Vec3 from, Vec3 to, double size, double power, boolean distortion, Integer tint) {
         if (power * gain <= .015 || !SharedVfx.finite(from) || to != null && !SharedVfx.finite(to)
-                || !level.hasChunkAt(BlockPos.containing(from))) return;
+                || !ChunkAvailability.hasChunk(level, BlockPos.containing(from))) return;
         FracturePresentationVfx.lease(level, "catastrophe/" + name, owner, event.started(), lane,
                 new VfxAttachment.World(from), to == null ? null : new VfxAttachment.World(to), size, power * gain,
                 distortion && CovenantClientConfig.REALITY_DISTORTION.get() && detail > 0, tint, Math.max(0, level.getGameTime() - age));
@@ -182,7 +183,7 @@ final class CatastropheVfx {
 
     private void spirit(FractureAssets.Rig rig, Vec3 pos, Vec3 heading, double scale, double alpha, int rgb,
                         String action, double progress) {
-        if (alpha * gain > .012 && level.hasChunkAt(BlockPos.containing(pos)))
+        if (alpha * gain > .012 && ChunkAvailability.hasChunk(level, BlockPos.containing(pos)))
             spirits.add(new Spirit(rig, pos, heading, scale, alpha * gain, rgb, action, progress));
     }
 

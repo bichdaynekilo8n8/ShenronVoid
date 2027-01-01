@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.world.altar.AltarEncounter;
@@ -33,7 +34,7 @@ public final class LindverMidSkillSupport {
         if(maxX-minX>8||maxZ-minZ>8)return false;
         for(int x=minX;x<=maxX;x++)for(int z=minZ;z<=maxZ;z++) {
             BlockPos pos=new BlockPos(x<<4,0,z<<4);
-            if(!level.hasChunkAt(pos))return false;
+            if(!ChunkAvailability.hasChunk(level, pos))return false;
         }
         return level.getWorldBorder().isWithinBounds(BlockPos.containing(box.minX,box.minY,box.minZ))
                 &&level.getWorldBorder().isWithinBounds(BlockPos.containing(box.maxX,box.maxY,box.maxZ));

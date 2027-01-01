@@ -8,7 +8,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type;
 
 public record ReverseGripsPayload(UUID player, boolean reversed) implements CustomPacketPayload {
-   public static final Type<ReverseGripsPayload> TYPE = new Type(ResourceLocation.fromNamespaceAndPath("shenronvoid", "reverse_grips"));
+   public static final Type<ReverseGripsPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("shenronvoid", "reverse_grips"));
    public static final StreamCodec<FriendlyByteBuf, ReverseGripsPayload> STREAM_CODEC = StreamCodec.of((buf, p) -> {
       buf.writeUUID(p.player);
       buf.writeBoolean(p.reversed);

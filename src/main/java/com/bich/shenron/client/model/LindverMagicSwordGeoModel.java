@@ -8,11 +8,11 @@ import software.bernie.geckolib.model.GeoModel;
 /** Skill 5 uses only Lindver's extracted polearm and original atlas. */
 public final class LindverMagicSwordGeoModel extends GeoModel<LindverMagicSwordEntity> {
 
-    @Override public ResourceLocation getModelResource(LindverMagicSwordEntity entity) {
+    @Override @Deprecated public ResourceLocation getModelResource(LindverMagicSwordEntity entity) {
         return LindverWeaponDefinition.MODEL;
     }
 
-    @Override public ResourceLocation getTextureResource(LindverMagicSwordEntity entity) {
+    @Override @Deprecated public ResourceLocation getTextureResource(LindverMagicSwordEntity entity) {
         return LindverWeaponDefinition.TEXTURE;
     }
 

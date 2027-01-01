@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.altar.ArenaResonance;
 import com.bich.shenron.world.altar.ArenaResonanceProfile;
 
@@ -73,7 +74,7 @@ public final class ShenronPhase5RandomTeleport {
             double x = boss.getX() + Math.cos(angle) * radius;
             double z = boss.getZ() + Math.sin(angle) * radius;
             BlockPos column = BlockPos.containing(x, baseY, z);
-            if (!level.hasChunkAt(column)) continue;
+            if (!ChunkAvailability.hasChunk(level, column)) continue;
             // Search nearby floors first, including caves; never require a sky-visible surface.
             for (int i = 0; i <= 24; i++) {
                 int offset = (i & 1) == 0 ? i / 2 : -(i + 1) / 2;
@@ -107,7 +108,7 @@ public final class ShenronPhase5RandomTeleport {
         int floorY = Mth.floor(point.y - 0.01D), topY = Mth.floor(box.maxY - 0.001D);
         // Check every occupied column BEFORE collision queries or block reads across chunk edges.
         for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++) {
-            if (!level.hasChunkAt(new BlockPos(x, floorY, z))) return false;
+            if (!ChunkAvailability.hasChunk(level, new BlockPos(x, floorY, z))) return false;
         }
         for (int x = minX; x <= maxX; x++) for (int z = minZ; z <= maxZ; z++) {
             BlockPos floor = new BlockPos(x, floorY, z);

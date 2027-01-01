@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.reborn.monster.DragonPhase3;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -72,7 +73,7 @@ final class DomainRules {
 
     private static boolean safeHost(DomainInstance d, Mob host, ServerLevel level) {
         var at = host.blockPosition();
-        if (!level.hasChunksAt(at.offset(-2, 0, -2), at.offset(2, 0, 2))
+        if (!ChunkAvailability.hasChunks(level, at.offset(-2, 0, -2), at.offset(2, 0, 2))
                 || !DomainBoundary.safe(d, host, level, host.position())
                 || !level.getBlockState(at.below()).isFaceSturdy(level, at.below(), net.minecraft.core.Direction.UP)
                 || level.getBlockState(at).is(net.minecraft.tags.BlockTags.FIRE)
@@ -91,7 +92,7 @@ final class DomainRules {
     // Only the active guardian may place short-lived fire inside its own vault.
     // Do not grant ordinary block writes, propagation or edits to the permanent shell.
     static void ignite(WitherBoss boss, BlockPos pos) {
-        if (!(boss.level() instanceof ServerLevel level) || !level.hasChunkAt(pos)
+        if (!(boss.level() instanceof ServerLevel level) || !ChunkAvailability.hasChunk(level, pos)
                 || !level.isEmptyBlock(pos) || !net.neoforged.neoforge.event.EventHooks.canEntityGrief(level, boss)
                 || !net.minecraft.world.level.block.BaseFireBlock.canBePlacedAt(level, pos, boss.getDirection())) return;
         var d = DomainBoundary.forEntity(boss);

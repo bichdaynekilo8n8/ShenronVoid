@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.world.ChunkAvailability;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ClipContext;
@@ -175,7 +176,7 @@ final class SharedVfxState {
     }
 
     static boolean loaded(ClientLevel level, Vec3 point) {
-        return level.hasChunkAt(BlockPos.containing(point));
+        return ChunkAvailability.hasChunk(level, BlockPos.containing(point));
     }
 
     static BlockHitResult clip(ClientLevel level, Vec3 from, Vec3 to) {

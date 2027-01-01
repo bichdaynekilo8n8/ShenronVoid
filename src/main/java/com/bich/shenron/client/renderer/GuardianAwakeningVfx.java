@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.reborn.monster.DragonPhase2;
 import com.bich.shenron.reborn.monster.DragonPhase3;
 import com.bich.shenron.world.altar.CovenantClientConfig;
@@ -289,7 +290,7 @@ public final class GuardianAwakeningVfx {
             if (age < 0 || boss.isInvisible() || tick == s.last || tick - s.bones[0].tick > 3 && age >= GuardianAwakening.DURATION)
                 continue;
             double distance = mc.gameRenderer.getMainCamera().getPosition().distanceToSqr(boss.position());
-            if (distance > 79 * 79 || !level.hasChunkAt(boss.blockPosition())) continue;
+            if (distance > 79 * 79 || !ChunkAvailability.hasChunk(level, boss.blockPosition())) continue;
             if (age < GuardianAwakening.DURATION) {
                 if (CovenantClientConfig.REALITY_EFFECTS.get() && CinematicMaterials.atmosphere() > 0)
                     opening(boss, s, age, tick);
@@ -354,7 +355,7 @@ public final class GuardianAwakeningVfx {
     private static void pillars(LivingEntity dragon, Surface s) {
         s.sources.clear();
         for (var crystal : level.getEntitiesOfClass(EndCrystal.class, dragon.getBoundingBox().inflate(92))) {
-            if (crystal.isAlive() && level.hasChunkAt(crystal.blockPosition()))
+            if (crystal.isAlive() && ChunkAvailability.hasChunk(level, crystal.blockPosition()))
                 s.sources.add(crystal.position().add(0, 1, 0));
             if (s.sources.size() >= 12) return;
         }
@@ -363,7 +364,7 @@ public final class GuardianAwakeningVfx {
         for (int i = 0; i < 10 && s.sources.size() < 12; i++) {
             double angle = 2 * (-Math.PI + Math.PI / 10 * i);
             int x = (int)Math.floor(42 * Math.cos(angle)), z = (int)Math.floor(42 * Math.sin(angle));
-            if (!level.hasChunkAt(cursor.set(x, 80, z))) continue;
+            if (!ChunkAvailability.hasChunk(level, cursor.set(x, 80, z))) continue;
             for (int y = 111; y >= 75; y--) {
                 if (!level.getBlockState(cursor.set(x, y, z)).is(Blocks.BEDROCK)) continue;
                 Vec3 pos = new Vec3(x + .5, y + 1.5, z + .5);

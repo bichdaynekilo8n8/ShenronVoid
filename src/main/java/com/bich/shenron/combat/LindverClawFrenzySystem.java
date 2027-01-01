@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.registry.ModDamageTypes;
 import net.minecraft.core.BlockPos;
@@ -288,8 +289,8 @@ public final class LindverClawFrenzySystem {
                 ? target.position().subtract(horizontal.normalize().scale(2.05D)) : from;
         Vec3 scanStart = plan.add(0.0D, 0.30D, 0.0D);
         Vec3 scanEnd = plan.add(0.0D, -7.0D, 0.0D);
-        if (!level.hasChunkAt(BlockPos.containing(scanStart))
-                || !level.hasChunkAt(BlockPos.containing(scanEnd))) return null;
+        if (!ChunkAvailability.hasChunk(level, BlockPos.containing(scanStart))
+                || !ChunkAvailability.hasChunk(level, BlockPos.containing(scanEnd))) return null;
         HitResult floor = level.clip(new ClipContext(scanStart, scanEnd,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, caster));
         if (floor.getType() == HitResult.Type.MISS) return null;

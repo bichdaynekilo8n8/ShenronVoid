@@ -35,7 +35,7 @@ public final class Controller {
     private final Map<String,Long> clocks;
     private DomainAwareness arena;
     private Perception.Contact focus;
-    private long decisionAt, domainAt, recovery, begin, lastDecision, relocateUntil;
+    private long decisionAt, domainAt, recovery, begin, lastDecision;
     private int phase = 1;
     private State state = State.OBSERVE;
     private boolean control, orbOut;
@@ -73,7 +73,7 @@ public final class Controller {
         flight.reset();
         walker = new GroundController();
         unsafeGround = false;
-        recovery = relocateUntil = 0;
+        recovery = 0;
         focus = null;
         decisionAt = domainAt = 0;
         combo.cancel(now);
@@ -88,7 +88,13 @@ public final class Controller {
         begin = INTELLIGENCE.debug() ? System.nanoTime() : 0;
         control = true;
         orbOut = orb != null;
-        phase = DragonPhase3.phase(d);
+        int currentPhase = DragonPhase3.phase(d);
+        if (phase != currentPhase || clocks.getOrDefault("scheduler_phase", 0L) != currentPhase) {
+            UtilityAI.phaseChanged(clocks, currentPhase, now);
+            recovery = clocks.getOrDefault("dragon_skill", now);
+            decisionAt = now;
+            phase = currentPhase;
+        }
         if (arena == null || now >= domainAt) {
             arena = new DomainAwareness(d);
             domainAt = now + 16;
@@ -122,7 +128,7 @@ public final class Controller {
     public boolean due(long now) { return now >= decisionAt; }
 
     public ServerPlayer select(EnderDragon d, ServerLevel level, long now, boolean ground) {
-        decisionAt = now + State.interval(phase, now + d.getId() + now/7);
+        decisionAt = now + State.interval(phase);
         selector.resetScores();
         Perception.Contact missing = null;
         for (var c : sensors.contacts.values()) {
@@ -133,7 +139,11 @@ public final class Controller {
             }
             boolean immediate = c.distance < 12 && Math.abs(c.pos.y-d.getY()) <= 6;
             c.threat = ThreatTracker.score(c.memory, c.distance, c.distance > DomainAwareness.REACH ? .1 : c.sky ? 1 : .6,
-                    c.chance, immediate) + (immediate && ground ? 32 : 0);
+                    c.chance, immediate) + (immediate && ground ? 32 : 0)
+                    + INTELLIGENCE.learning(phase) * (14 * c.memory.heal + 12 * c.memory.blind
+                    + (c.flanked ? 6 : 0)
+                    + (now < sensors.defendUntil && sensors.defend != null
+                    && sensors.defend.distanceToSqr(c.pos) < 32 * 32 ? 20 : 0));
             selector.offer(c.id, c.threat);
         }
         UUID id = selector.choose(now);
@@ -147,21 +157,19 @@ public final class Controller {
         lastDecision = now;
         boolean threatened = now < sensors.defendUntil && (focus.memory.crystal + focus.memory.orb > .15
                 || sensors.defend != null && sensors.defend.distanceToSqr(focus.pos) < 38*38);
-        combo.review(now, id, phase, ground, focus.wings, threatened, focus.distance);
-        if (combo.step == ComboPlanner.Step.WAIT_ORB && (!orbOut || focus.distance > 52
+        combo.review(now, id, phase, ground, threatened, focus.distance);
+        if (combo.step == ComboPlanner.Step.WAIT_ORB && (focus.distance > 65
                 || threatened || !BEDConfig.on(BEDConfig.DRAGON_ORB))) combo.cancel(now);
         return p;
     }
 
     public Action choose(EnderDragon d, ServerPlayer p, long now, boolean ground, boolean wing, boolean tail,
                          boolean grab, Predicate<Action> enabled) {
-        if (flight.escaping() || focus == null || !focus.visible || now < recovery || now < relocateUntil
-                || !within(d,p) || d.distanceToSqr(p)>DomainAwareness.REACH*DomainAwareness.REACH || Holds.isHeld(p) || combo.step == ComboPlanner.Step.TAKEOFF
+        if (flight.escaping() || focus == null || !focus.visible || now < recovery
+                || !within(d,p) || d.distanceToSqr(p)>DomainAwareness.REACH*DomainAwareness.REACH || Holds.isHeld(p)
                 || !ground && !flight.attackWindow() && !flight.preparationWindow()) return null;
         var c = focus;
         boolean danger = AntiCheese.retreat(c.memory,c.distance,sensors.nearBlast(d,now));
-        if (combo.step == ComboPlanner.Step.DEFEND && c.distance > 32
-                || combo.step == ComboPlanner.Step.INTERCEPT && (c.distance > 37 || c.angle < .68)) return null;
         boolean bitePath = !ground && c.distance >= 11 && c.distance <= 37 && c.angle > .68 && enabled.test(BITE)
                 && UtilityAI.ready(clocks,BITE,now,combo.wants(BITE))
                 && flight.corridor(d, intercept(d,p));
@@ -170,11 +178,9 @@ public final class Controller {
                 bitePath, ground, wing, tail, c.cluster, c.pressure, danger, c.edge,
                 INTELLIGENCE.learning(phase), INTELLIGENCE.pace());
         Action choice = utility.choose(context, c.memory, combo, now, a -> enabled.test(a)
-                && (ground || flight.attackWindow() || a==VOID_STRAFING_RUN || a==CRYSTAL_RESONANCE
-                      || a==ETERNITY_CROSS || a==FALL_OF_ETERNITY)
+                && (ground || flight.attackWindow() || !a.movingCast() || a==FALL_OF_ETERNITY)
                 && (a.lane != Lane.HEAVY && a != GALE || BEDConfig.num(BEDConfig.DRAGON_AIR_SKILL_CHANCE) > 0)
                 && UtilityAI.ready(clocks, a, now, combo.wants(a))
-                && (combo.step != ComboPlanner.Step.WAIT_ORB || a.melee() || a == GALE || c.distance > 52)
                 && hazards.open(c.id, a, now+a.impact), INTELLIGENCE.debug());
         if (choice != null) {
             if (INTELLIGENCE.debug()) debug.reason("utility " + choice);
@@ -186,13 +192,11 @@ public final class Controller {
         if (focus != null && (now-focus.memory.seen > 60 || !sensors.contacts.containsKey(focus.id))) focus = null;
         state = now < recovery ? State.RECOVERY : focus == null ? State.OBSERVE : State.MANEUVER;
         if (ground) unsafeGround = !walker.walk(d, level, flight, focus);
-        else flight.tick(d, level, arena, sensors, focus, now < relocateUntil ? ComboPlanner.Step.EXIT : combo.step,
-                phase, now, INTELLIGENCE, now < recovery);
+        else flight.tick(d, level, arena, sensors, focus, phase, now, INTELLIGENCE);
     }
 
     public void castFlight(EnderDragon d,ServerLevel level,long now,boolean exiting) {
-        flight.tick(d,level,arena,sensors,focus,exiting?ComboPlanner.Step.EXIT:ComboPlanner.Step.NONE,
-                phase,now,INTELLIGENCE,exiting);
+        flight.tick(d,level,arena,sensors,focus,phase,now,INTELLIGENCE);
         state=exiting?State.EXIT:State.EXECUTE;
     }
 
@@ -208,8 +212,8 @@ public final class Controller {
         return hazards.areaFree(point,radius,tick);
     }
 
-    public boolean takeoff() { return unsafeGround || combo.step == ComboPlanner.Step.TAKEOFF; }
-    public void leaveGround(long now) { unsafeGround = false; walker = new GroundController(); combo.cancel(now); relocateUntil = now + 22; }
+    public boolean takeoff() { return unsafeGround || focus != null && focus.distance > 29; }
+    public void leaveGround(long now) { unsafeGround = false; walker = new GroundController(); combo.cancel(now); }
 
     public boolean within(EnderDragon d, ServerPlayer p) {
         return arena!=null && arena.inside(p.position()) && d.distanceToSqr(p)<=DomainAwareness.APPROACH*DomainAwareness.APPROACH;
@@ -246,30 +250,29 @@ public final class Controller {
         else flight.mode = State.Flight.STRAFING;
     }
 
-    public void finished(Action a, ServerPlayer p, long now, State.Result result, String reason, boolean hit) {
+    public void finished(Action a, ServerPlayer p, long now, State.Result result, String reason,
+                         boolean hit, boolean deployed) {
         boolean done = result == State.Result.COMPLETED;
-        if (!done) {
-            hazards.cancel(p.getUUID());
+        hazards.cancel(p.getUUID());
+        if (!deployed) {
             for (Entity shot : castShots) if (!shot.isRemoved()) shot.discard();
             if (!castShots.isEmpty()) attempts.removeIf(test -> test.action == a && test.target.equals(p.getUUID()));
         }
         castShots.clear();
-        int initiative = Math.max(1, BEDConfig.num(BEDConfig.DRAGON_AIR_SKILL_CHANCE));
-        int heavy = (int)Math.round(BEDConfig.num(BEDConfig.DRAGON_SKILL_COOLDOWN)*20*Math.sqrt(20.0/initiative));
-        recovery = UtilityAI.recovery(clocks,a,now,INTELLIGENCE.recovery(),heavy,done,phase);
+        recovery = UtilityAI.recovery(clocks,a,now,INTELLIGENCE.recovery(),deployed,phase);
         if (BEDConfig.on(BEDConfig.DRAGON_SHOWCASE)) {
             recovery = now + Math.max(10, Math.round(BEDConfig.num(BEDConfig.DRAGON_SKILL_COOLDOWN)*20));
             clocks.put("dragon_skill", recovery);
         }
         if (result == State.Result.FAILED) threats.memory.get(p.getUUID(),now).outcome(a,now,false);
         if (done) {
-            combo.executed(a, p.getUUID(), phase, focus != null && focus.wings, now);
+            combo.executed(a, p.getUUID(), phase, now);
             if (!a.projectile()) threats.memory.get(p.getUUID(), now).outcome(a, now, hit);
         } else {
             combo.cancel(now);
-            if (result == State.Result.FAILED) relocateUntil = now + 34;
-            clocks.merge(a.key, now+34, Math::max);
+            if (!deployed) clocks.merge(a.key, now + 2L * State.interval(phase), Math::max);
         }
+        decisionAt = recovery;
         state = State.RECOVERY;
         if (INTELLIGENCE.debug()) debug.reason(a+" "+result+" "+reason);
     }
@@ -284,7 +287,7 @@ public final class Controller {
     public Vec3 intercept(EnderDragon d, ServerPlayer p) {
         Vec3 aim = predict(d,p,19);
         Vec3 heading = aim.subtract(d.position()).multiply(1,0,1).normalize();
-        return aim.subtract(heading.scale(6.2)).add(0, 1.25, 0);
+        return aim.subtract(heading.scale(6.2)).add(0, p.isFallFlying() ? 1.25 : 3.5, 0);
     }
 
     public Vec3 landing(EnderDragon d, ServerPlayer p) {
@@ -375,6 +378,10 @@ public final class Controller {
         return best;
     }
 
+    public boolean hasVisibleTargets() {
+        return sensors.contacts.values().stream().anyMatch(contact -> contact.visible);
+    }
+
     public ServerPlayer rainTarget(ServerLevel level, long now, int warning, double area) {
         if (!control || arena == null) return null;
         ServerPlayer best = null;
@@ -394,21 +401,16 @@ public final class Controller {
     public void orbFired(ServerPlayer p, long now) {
         if (focus != null && focus.visible && focus.id.equals(p.getUUID())
                 && state != State.COMMIT && state != State.EXECUTE && BEDConfig.on(BEDConfig.DRAGON_LASER))
-            combo.executed(ORB,focus.id,phase,false,now);
+            combo.executed(ORB,focus.id,phase,now);
     }
 
     public void support(ServerPlayer p, Action action, long now, int warning) {
         hazards.reserve(p.getUUID(), action, now+warning);
         launched(p,action,now,warning+6);
-        if (action == RAIN && phase == 3 && focus != null && focus.id.equals(p.getUUID())
-                && state != State.EXECUTE && state != State.COMMIT && BEDConfig.on(BEDConfig.DRAGON_PLASMA)
-                && (!orbOut || focus.cluster > 0 || focus.memory.dodge > .3))
-            combo.wrath(p.getUUID(),now);
-        else if (action == RAIN && orbOut && focus != null && focus.id.equals(p.getUUID())
+        if (action == RAIN && orbOut && focus != null && focus.id.equals(p.getUUID())
                 && state != State.EXECUTE && state != State.COMMIT
                 && BEDConfig.on(BEDConfig.DRAGON_ORB) && BEDConfig.on(BEDConfig.DRAGON_LASER)
-                && BEDConfig.on(BEDConfig.DRAGON_PLASMA) && BEDConfig.num(BEDConfig.DRAGON_AIR_SKILL_CHANCE) > 0
                 && clocks.getOrDefault(LASER.key,0L) <= now+75)
-            combo.executed(action,p.getUUID(),phase,false,now);
+            combo.executed(action,p.getUUID(),phase,now);
     }
 }

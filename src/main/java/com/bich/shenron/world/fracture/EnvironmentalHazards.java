@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import com.bich.shenron.world.ChunkAvailability;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -139,7 +140,7 @@ final class EnvironmentalHazards {
                 contactChanged |= runtime.saveContact(e, lane, path, age);
                 if (age == path.launch && e.kind() == Kind.NETHER_CEILING_FRACTURE && CataclysmConfig.TERRAIN.get()) {
                     var cell = BlockPos.containing(path.start).above();
-                    if (!path.cancelled && level.hasChunkAt(cell) && level.getBlockState(cell).is(Blocks.GRAVEL)
+                    if (!path.cancelled && ChunkAvailability.hasChunk(level, cell) && level.getBlockState(cell).is(Blocks.GRAVEL)
                             && !UnknownGateway.suppresses(level, path.start)) level.destroyBlock(cell, false);
                 }
             }

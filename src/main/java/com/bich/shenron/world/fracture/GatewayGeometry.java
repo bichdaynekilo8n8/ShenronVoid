@@ -84,7 +84,7 @@ public final class GatewayGeometry {
                 || !loadedForRitual(level,site)) return false;
         var center = site.center();
         var side = Vec3.atLowerCornerOf(site.facing.getCounterClockWise().getNormal());
-        // The same normalized profile is used by the OBJ rim and the crossing test.
+        // The live rim ripples inside this clearance margin.
         for (int i=0;i<site.height*2;i++) {
             double y = i*.5;
             double left = Double.POSITIVE_INFINITY, right = Double.NEGATIVE_INFINITY;

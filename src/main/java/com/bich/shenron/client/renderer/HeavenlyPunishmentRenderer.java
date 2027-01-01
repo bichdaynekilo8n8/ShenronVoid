@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.combat.DivineSuppression;
 import com.bich.shenron.combat.PunishmentPacket;
@@ -309,7 +310,7 @@ public final class HeavenlyPunishmentRenderer {
                 double x0 = Math.max(minX, x), z0 = Math.max(minZ, z);
                 double x1 = Math.min(maxX, x + 1), z1 = Math.min(maxZ, z + 1);
                 var sample = new Vec3((x0 + x1) * .5, center.y, (z0 + z1) * .5);
-                if (!mc.level.hasChunkAt(net.minecraft.core.BlockPos.containing(sample))) continue;
+                if (!ChunkAvailability.hasChunk(mc.level, net.minecraft.core.BlockPos.containing(sample))) continue;
                 var hit = mc.level.clip(new ClipContext(sample.add(0, 5, 0), sample.add(0, -5, 0),
                         ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player));
                 double y = hit.getType() == HitResult.Type.BLOCK ? hit.getLocation().y : center.y;
@@ -444,7 +445,7 @@ public final class HeavenlyPunishmentRenderer {
     }
 
     private static Vec3 floor(Minecraft mc, Vec3 anchor) {
-        if (!mc.level.hasChunkAt(net.minecraft.core.BlockPos.containing(anchor))) return anchor;
+        if (!ChunkAvailability.hasChunk(mc.level, net.minecraft.core.BlockPos.containing(anchor))) return anchor;
         var hit = mc.level.clip(new ClipContext(anchor.add(0, 3, 0), anchor.add(0, -12, 0),
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player));
         return hit.getType() == HitResult.Type.BLOCK ? hit.getLocation().add(0, .035, 0) : anchor;

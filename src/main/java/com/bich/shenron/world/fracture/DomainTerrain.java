@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import com.bich.shenron.world.ChunkAvailability;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
@@ -87,7 +88,7 @@ final class DomainTerrain implements DomainLayout.Brush {
     static boolean writing(BlockPos pos) { return pos.equals(WRITING.get()); }
 
     static boolean write(ServerLevel level, BlockPos at, BlockState state) {
-        if (!level.getServer().isSameThread() || !level.hasChunkAt(at)) return false;
+        if (!level.getServer().isSameThread() || !ChunkAvailability.hasChunk(level, at)) return false;
         if (!RelicEnergy.isolated(level.dimension())) {
             var d=DomainBoundary.at(level,at);
             if (d==null || !d.sealed() || !d.fits(new net.minecraft.world.phys.AABB(at))) return false;

@@ -11,6 +11,57 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("shenronvoid")
 @PrefixGameTestTemplate(false)
 public final class TrinityGatewayGameTests {
+    @GameTest(template="empty", batch="trinity", timeoutTicks=35)
+    public static void unavailableRealmRejectsSneakUseWithoutConsumingRelic(GameTestHelper test) {
+        var level=test.getLevel();
+        var server=level.getServer();
+        var storage=level.getDataStorage();
+        String key="shenronvoid_fracture_of_reality";
+        var previous=FractureData.get(server);
+        var fixture=new FractureData();
+        var origin=test.absolutePos(new BlockPos(2,22,2));
+        var original=new java.util.HashMap<BlockPos,net.minecraft.world.level.block.state.BlockState>();
+        var feedback=new java.util.ArrayList<net.minecraft.network.chat.Component>();
+        var profile=new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(),"GatewayTest");
+        var player=new net.minecraft.server.level.ServerPlayer(server,level,profile,
+                net.minecraft.server.level.ClientInformation.createDefault()) {
+            @Override public void displayClientMessage(net.minecraft.network.chat.Component message, boolean overlay) { feedback.add(message); }
+        };
+        try {
+            storage.set(key,fixture);
+            for (int x=-5;x<=5;x++) for (int z=-2;z<=12;z++) {
+                var floor=origin.offset(x,-1,z);
+                level.getChunk(floor);
+                set(test,original,floor,Blocks.STONE);
+            }
+            fixture.returned=fixture.collected=true;
+            fixture.energyMask=RelicEnergy.ALL;
+            fixture.custody(FractureData.Custody.HELD,player.getUUID(),null,
+                    net.minecraft.core.GlobalPos.of(level.dimension(),origin));
+            fixture.relicId=java.util.UUID.randomUUID();
+            fixture.seal=java.util.UUID.randomUUID();
+            var relic=new net.minecraft.world.item.ItemStack(com.bich.shenron.registry.ModItems.SKYFRACTURE_RELIC.get());
+            relic.set(RelicComponents.ENERGY.get(),RelicEnergy.ALL);
+            relic.set(RelicComponents.ID.get(),fixture.relicId);
+            relic.set(RelicComponents.SEAL.get(),fixture.seal);
+            player.moveTo(origin.getX()+.5,origin.getY(),origin.getZ()+.5,0,0);
+            player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,relic);
+            player.setShiftKeyDown(true);
+            var site=GatewayGeometry.inFront(level,player.blockPosition(),player.getDirection(),player);
+            test.assertTrue(site!=null && site.base().getZ()>origin.getZ(),"The fixture has a valid site in front");
+            relic.getItem().use(level,player,net.minecraft.world.InteractionHand.MAIN_HAND);
+            var expected=net.minecraft.network.chat.Component.translatable("message.shenronvoid.gateway.destination");
+            test.assertTrue(feedback.contains(expected) && fixture.ritual==null && fixture.portal==null
+                    && player.getMainHandItem()==relic && relic.getCount()==1,
+                    "An unavailable destination reports the reason and keeps the canonical Relic");
+        } finally {
+            storage.set(key,previous);
+            previous.checkpoint(server);
+            original.forEach((pos,state)->level.setBlock(pos,state,2));
+        }
+        test.succeed();
+    }
+
     @GameTest(template="empty", batch="trinity", timeoutTicks=30)
     public static void caveRiftAdaptsAndWaterSupportsSafeReturn(GameTestHelper test) {
         var level=test.getLevel();

@@ -97,7 +97,7 @@ public final class ShatteredCityGeneration {
             int matches = 0;
             for (var probe : probes) {
                 var pos = StructureTemplate.transform(probe.pos(), Mirror.NONE, rotation, BlockPos.ZERO).offset(origin);
-                if (chunk.getBlockState(pos) == probe.state().rotate(rotation)) matches++;
+                if (chunk.getBlockState(pos) == probe.state().rotate(level, pos, rotation)) matches++;
             }
             if (matches > 0 && matches * 2 >= probes.size()) return TileStatus.NBT_BLOCKS_FOUND;
         }
@@ -143,24 +143,26 @@ public final class ShatteredCityGeneration {
     }
 
     public static void decorate(WorldGenRegion level, ChunkPos chunk) {
+        // Use the region's owning level for the per-dimension layout and template caches.
+        @SuppressWarnings("deprecation")
         ServerLevel world = level.getLevel();
         if (!world.dimension().equals(UnknownRealm.KEY)) return;
         if (!chunk.equals(level.getCenter())) throw new IllegalStateException("Mosslorn decoration must target the current chunk");
         int cx = chunk.x, cz = chunk.z;
         if (ShatteredCityLayout.centralChunk(cx, cz)) {
             var plan = plan(world);
-            placeSlices(level, cx, cz, plan.inChunk(cx, cz), plan.rotation());
+            placeSlices(level, world, cx, cz, plan.inChunk(cx, cz), plan.rotation());
             return;
         }
         var region = region(world, ShatteredCityLayout.regionAt(chunk.getMinBlockX()),
                 ShatteredCityLayout.regionAt(chunk.getMinBlockZ()));
         for (var island : region.at(cx, cz)) {
-            placeSlices(level, cx, cz, island.inChunk(cx, cz), island.rotation());
+            placeSlices(level, world, cx, cz, island.inChunk(cx, cz), island.rotation());
         }
     }
 
-    private static void placeSlices(WorldGenRegion level, int cx, int cz, List<ShatteredCityLayout.Placement> placements,
-                                    int rotation) {
+    private static void placeSlices(WorldGenRegion level, ServerLevel world, int cx, int cz,
+                                    List<ShatteredCityLayout.Placement> placements, int rotation) {
         if (placements.isEmpty()) return;
         var clip = new BoundingBox(cx * 16, ShatteredCityLayout.MIN_Y, cz * 16,
                 cx * 16 + 15, ShatteredCityLayout.MAX_Y, cz * 16 + 15);
@@ -172,7 +174,7 @@ public final class ShatteredCityGeneration {
                 throw new IllegalStateException("Mosslorn template outside build range: " + placement.module().asset());
             var origin = new BlockPos(placement.originX(), placement.y(), placement.originZ());
             long seed = level.getSeed() ^ origin.asLong() ^ placement.module().district();
-            var template = cache(level.getLevel()).templates.get(level.getLevel(), placement.module()).template();
+            var template = cache(world).templates.get(world, placement.module()).template();
             if (!template.placeInWorld(level, origin, origin, settings, RandomSource.create(ShatteredCityLayout.mix(seed)), 18)) {
                 throw new IllegalStateException("Mosslorn template " + placement.module().asset() + " did not place at " + origin);
             }

@@ -80,7 +80,7 @@ final class IceburstFurnace extends BaseEntityBlock {
 
     @Override
     protected BlockState mirror(BlockState state, Mirror mirror) {
-        return state.rotate(mirror.getRotation(state.getValue(BlockStateProperties.HORIZONTAL_FACING)));
+        return rotate(state, mirror.getRotation(state.getValue(BlockStateProperties.HORIZONTAL_FACING)));
     }
 
     @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new IceburstFurnaceEntity(pos, state); }

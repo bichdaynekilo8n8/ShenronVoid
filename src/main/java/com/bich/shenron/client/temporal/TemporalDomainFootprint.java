@@ -1,5 +1,6 @@
 package com.bich.shenron.client.temporal;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.temporal.TemporalDomain;
 import com.bich.shenron.temporal.TemporalDomainClock;
 import com.bich.shenron.world.altar.ArenaBoundary;
@@ -129,7 +130,7 @@ final class TemporalDomainFootprint {
             Surface sample = samples.get(nextSample);
             nextSample = (nextSample + 1) % samples.size();
             BlockPos pos = BlockPos.containing(origin.add(sample.point));
-            if (!level.hasChunkAt(pos)) continue;
+            if (!ChunkAvailability.hasChunk(level, pos)) continue;
             int ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ());
             sample.height = Math.clamp(ground - origin.y, low, high - .15);
         }

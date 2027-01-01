@@ -28,11 +28,11 @@ public class FxRenderer<T extends FxEntity> extends GeoEntityRenderer<T> {
    }
 
    public FxRenderer(Context context, String name, boolean energy) {
-      super(context, new DefaultedEntityGeoModel(ResourceLocation.fromNamespaceAndPath("shenronvoid", name)));
+      super(context, new DefaultedEntityGeoModel<>(ResourceLocation.fromNamespaceAndPath("shenronvoid", name)));
       this.energy = energy;
       this.shadowRadius = 0.0F;
       if (!energy) {
-         this.addRenderLayer(new AutoGlowingGeoLayer(this));
+         this.addRenderLayer(new AutoGlowingGeoLayer<>(this));
       }
    }
 

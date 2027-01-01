@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.registry.ModDamageTypes;
 import com.bich.shenron.registry.ModSounds;
@@ -272,13 +273,16 @@ public final class HeavenlyPunishment {
         if (Math.max(Math.abs(target.getX()-center.x),Math.abs(target.getZ()-center.z)) <= RADIUS.get()) return;
         BlockPos origin = BlockPos.containing(center);
         for (BlockPos spot : BlockPos.spiralAround(origin,5,net.minecraft.core.Direction.EAST,net.minecraft.core.Direction.SOUTH)) {
-            if (!level.hasChunkAt(spot)) continue;
+            if (!ChunkAvailability.hasChunk(level, spot)) continue;
             BlockPos floor = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,spot);
             Vec3 safe = Vec3.atBottomCenterOf(floor);
             AABB body = target.getBoundingBox().move(safe.subtract(target.position()));
             var support=level.getBlockState(floor.below());
+            // Keep the existing terrain eligibility rule for safe return.
+            @SuppressWarnings("deprecation")
+            boolean solidSupport = support.isSolid();
             if (!level.getWorldBorder().isWithinBounds(floor) || !level.noCollision(target,body)
-                    || level.containsAnyLiquid(body) || !support.isSolid()
+                    || level.containsAnyLiquid(body) || !solidSupport
                     || target.getType().isBlockDangerous(support) || target.getType().isBlockDangerous(level.getBlockState(floor))) continue;
             target.stopRiding();
             RETURNING.set(target);

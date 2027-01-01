@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.LindverEntity;
 import net.minecraft.server.level.ServerLevel;
@@ -32,7 +33,7 @@ public final class LindverEarlySkillLifecycle {
         if (maxX - minX > 8 || maxZ - minZ > 8) return false;
         for (int x = minX; x <= maxX; x++)
             for (int z = minZ; z <= maxZ; z++)
-                if (!level.hasChunkAt(new net.minecraft.core.BlockPos(x << 4, 0, z << 4))) return false;
+                if (!ChunkAvailability.hasChunk(level, new net.minecraft.core.BlockPos(x << 4, 0, z << 4))) return false;
         return true;
     }
 

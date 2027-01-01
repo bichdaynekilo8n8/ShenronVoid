@@ -7,7 +7,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type;
 
 public record RealisticODMPayload(boolean enabled) implements CustomPacketPayload {
-   public static final Type<RealisticODMPayload> TYPE = new Type(ResourceLocation.fromNamespaceAndPath("shenronvoid", "realistic_odm"));
+   public static final Type<RealisticODMPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("shenronvoid", "realistic_odm"));
    public static final StreamCodec<FriendlyByteBuf, RealisticODMPayload> STREAM_CODEC = StreamCodec.of(RealisticODMPayload::write, RealisticODMPayload::read);
 
    private static RealisticODMPayload read(FriendlyByteBuf buf) {

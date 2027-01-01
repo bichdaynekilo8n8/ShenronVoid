@@ -211,7 +211,7 @@ public final class SkillMeshes {
     public static void stop(Asset asset, Object key) {
         if (!CinematicRenderPipeline.mainView()) return;
         var trail = new TrailKey(asset, key);
-        PhotonSkillVfx.stop(trail);
+        if (!asset.relic() && !asset.gateway()) PhotonSkillVfx.stop(trail);
         SovereignAssetRenderer.stop(asset, key);
     }
 
@@ -251,6 +251,7 @@ public final class SkillMeshes {
 
     private static void accents(net.minecraft.client.multiplayer.ClientLevel level, Asset asset, Object owner,
                                 Vec3 at, double opacity) {
+        if (asset.relic() || asset.gateway()) return;
         int rgb = switch (asset) {
             case WARDEN_SONIC, RELIC_ABYSS_CORE, INHERITED_CORE, GATEWAY_CORE_ABYSS -> 0x00E6C3;
             case METEOR, DARK_METEOR_SHARD, RELIC_RUIN_CORE, GATEWAY_CORE_RUIN, GATEWAY_RUIN_ARC -> 0xFF341F;
@@ -260,7 +261,6 @@ public final class SkillMeshes {
                     RELIC_ETERNITY_CORE, RELIC_CONVERGENCE_CORE, VORTEX_PLASMA -> 0x9D48FF;
             default -> 0;
         };
-        if (asset.gateway() && !com.bich.shenron.world.altar.CovenantClientConfig.GATEWAY_LIGHTS.get()) return;
         if (rgb != 0) CinematicLights.fx(owner, asset.name(), at, rgb, .52 * opacity, asset.relic() ? 7 : 11);
         if (CinematicMaterials.reduced()) return;
         String texture = asset.relicTrail();

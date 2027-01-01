@@ -1,5 +1,6 @@
 package com.bich.shenron.entity;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.altar.AltarEncounter;
 
 import com.bich.shenron.combat.LindverCombatController;
@@ -104,7 +105,7 @@ public final class LindverEnderDragonShadowEntity extends Entity implements GeoE
         Vec3 forward = direction.normalize();
         Vec3 origin = new Vec3(owner.getX(), owner.getY() + owner.getBbHeight() * 0.72D,
                 owner.getZ()).add(forward.scale(2.0D));
-        if (!level.hasChunkAt(BlockPos.containing(origin))) return null;
+        if (!ChunkAvailability.hasChunk(level, BlockPos.containing(origin))) return null;
         LindverEnderDragonShadowEntity shadow = ModEntities.LINDVER_ENDER_DRAGON_SHADOW.get().create(level);
         if (shadow == null) return null;
         shadow.caster = owner;
@@ -279,7 +280,7 @@ public final class LindverEnderDragonShadowEntity extends Entity implements GeoE
                     cursor.set(x, y, z);
                     if (!intersects(segment, new AABB(cursor), BREAK_HORIZONTAL, BREAK_VERTICAL)) continue;
                     if (!LindverEnderDragonShadowSystem.ownsActiveShadow(level, caster, this)) return;
-                    if (!level.hasChunkAt(cursor) || !level.getWorldBorder().isWithinBounds(cursor)) continue;
+                    if (!ChunkAvailability.hasChunk(level, cursor) || !level.getWorldBorder().isWithinBounds(cursor)) continue;
                     BlockState state = level.getBlockState(cursor);
                     if (state.isAir() || state.is(BlockTags.DRAGON_IMMUNE)
                             || state.is(BlockTags.DRAGON_TRANSPARENT) || state.hasBlockEntity()
@@ -288,7 +289,7 @@ public final class LindverEnderDragonShadowEntity extends Entity implements GeoE
                     BlockPos pos = cursor.immutable();
                     if (!EventHooks.onEntityDestroyBlock(caster, pos, state)) continue;
                     if (!LindverEnderDragonShadowSystem.ownsActiveShadow(level, caster, this)) return;
-                    if (!level.hasChunkAt(pos) || level.getBlockState(pos) != state) continue;
+                    if (!ChunkAvailability.hasChunk(level, pos) || level.getBlockState(pos) != state) continue;
                     if (level.destroyBlock(pos, false, caster) && ++destroyed >= MAX_BLOCKS_PER_TICK) return;
                 }
             }

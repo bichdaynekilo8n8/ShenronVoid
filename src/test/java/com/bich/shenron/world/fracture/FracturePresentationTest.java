@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import net.neoforged.neoforge.network.connection.ConnectionType;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -30,10 +31,10 @@ class FracturePresentationTest {
         assertEquals(60, GatewayRitualTimeline.CLOSE);
         assertEquals(36, GatewayRitualTimeline.FAILURE);
         var phases = GatewayRitualTimeline.Phase.values();
-        int[] first = {0,60,120,240,380,480,520,560,660,760};
-        int[] reopen = {0,24,46,81,133,173,193,210,245,281};
-        assertEquals(800, UnknownGateway.DURATION);
-        assertEquals(300, UnknownGateway.REOPEN_DURATION);
+        int[] first = {0,60,160,260,360,460,580,640,700,800};
+        int[] reopen = {0,22,59,94,127,162,217,246,269,316};
+        assertEquals(900, UnknownGateway.DURATION);
+        assertEquals(360, UnknownGateway.REOPEN_DURATION);
         for (int i = 0; i < phases.length; i++) {
             assertEquals(first[i], GatewayRitualTimeline.at(UnknownGateway.DURATION, phases[i]));
             assertEquals(reopen[i], GatewayRitualTimeline.at(UnknownGateway.REOPEN_DURATION, phases[i]));
@@ -63,7 +64,7 @@ class FracturePresentationTest {
             for (var kind : DomainSignal.Kind.values()) {
                 var signal = new DomainSignal(kind, field.center(), 600, 3, true, kind == DomainSignal.Kind.RESURRECTION);
                 var packet = new DomainPacket(field, 8, signal, 14, 602, 0);
-                var bytes = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+                var bytes = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY, ConnectionType.OTHER);
                 try {
                     DomainPacket.STREAM.encode(bytes, packet);
                     var received = DomainPacket.STREAM.decode(bytes);
@@ -89,7 +90,7 @@ class FracturePresentationTest {
         var towers = java.util.stream.IntStream.range(0, 20)
                 .mapToObj(i -> new Vec3(21.5 + i * 8, 81 + i, -8.5)).toList();
         var expected = new DomainPacket(field, 3, null, 12, 441, 68, 319, towers);
-        var buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        var buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY, ConnectionType.OTHER);
         try {
             DomainPacket.STREAM.encode(buf, expected);
             assertEquals(expected, DomainPacket.STREAM.decode(buf));
@@ -106,8 +107,11 @@ class FracturePresentationTest {
                 Direction.EAST,7,413,800,14,63,400,true,true,0);
         var existing = new UnknownGatewayPacket.Scene(UnknownGatewayPacket.Stage.CLOSING,base.east(20),
                 Direction.WEST,3,14,60,0,44,800,false,false,0);
+        opening = new UnknownGatewayPacket.Scene(opening.stage(),base,opening.facing(),opening.height(),opening.elapsed(),
+                opening.duration(),opening.carrierId(),opening.seed(),opening.serverStart(),true,true,0,true,
+                net.minecraft.world.phys.Vec3.atCenterOf(base).add(3,1,2));
         var packet = new UnknownGatewayPacket(opening,2,existing,800);
-        var bytes = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        var bytes = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY, ConnectionType.OTHER);
         try {
             UnknownGatewayPacket.CODEC.encode(bytes, packet);
             assertEquals(packet, UnknownGatewayPacket.CODEC.decode(bytes));
@@ -141,13 +145,13 @@ class FracturePresentationTest {
 
     @Test
     void trinityCoresStaySeparatedThenResolveToTheSamePointInBothTimelines() {
-        for (int duration:new int[]{800,300}) {
+        for (int duration:new int[]{900,360}) {
             var scene=new UnknownGatewayPacket.Scene(UnknownGatewayPacket.Stage.OPENING,BlockPos.ZERO,
                     Direction.SOUTH,7,0,duration,0,158421L,40,false,false,0);
             var focus=TrinityOrbitSolver.singularity(scene);
             int fast=GatewayRitualTimeline.at(duration,GatewayRitualTimeline.Phase.ACCELERATION);
-            int collapse=GatewayRitualTimeline.at(duration,GatewayRitualTimeline.Phase.COLLAPSE);
-            int silence=GatewayRitualTimeline.at(duration,GatewayRitualTimeline.Phase.SILENCE);
+            int collapse=GatewayRitualTimeline.at(duration,GatewayRitualTimeline.Phase.CONVERGENCE);
+            int silence=GatewayRitualTimeline.at(duration,GatewayRitualTimeline.Phase.DIMENSIONAL_ECLIPSE);
             for (int tick=fast;tick<collapse;tick++) {
                 var a=TrinityOrbitSolver.opening(scene,0,tick+.35);
                 var b=TrinityOrbitSolver.opening(scene,1,tick+.35);

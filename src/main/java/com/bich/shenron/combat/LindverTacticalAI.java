@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
 import net.minecraft.core.BlockPos;
@@ -502,7 +503,7 @@ public final class LindverTacticalAI {
         for(double radius:new double[]{6,8,10})for(int side=0;side<8;side++){
             double a=angle+side*Math.PI/4,x=target.getX()+Math.cos(a)*radius,z=target.getZ()+Math.sin(a)*radius;
             BlockPos column=BlockPos.containing(x,target.getY(),z);
-            if(!level.hasChunkAt(column)||!level.isPositionEntityTicking(column))continue;
+            if(!ChunkAvailability.hasChunk(level, column)||!level.isPositionEntityTicking(column))continue;
             double y=findStandingY(level,body,x,z,target.getY(),24);
             if(!Double.isFinite(y)){
                 int ground=level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,Mth.floor(x),Mth.floor(z));
@@ -519,7 +520,7 @@ public final class LindverTacticalAI {
                     ||!level.noCollision(body,box)||level.containsAnyLiquid(box))continue;
             boolean safe=true;
             for(BlockPos cell:BlockPos.betweenClosed(BlockPos.containing(box.minX,box.minY,box.minZ),BlockPos.containing(box.maxX,box.maxY,box.maxZ))){
-                if(!level.hasChunkAt(cell)||!level.getWorldBorder().isWithinBounds(cell)||isHazard(level,cell)){safe=false;break;}
+                if(!ChunkAvailability.hasChunk(level, cell)||!level.getWorldBorder().isWithinBounds(cell)||isHazard(level,cell)){safe=false;break;}
             }
             if(!safe)continue;
             body.getNavigation().stop();body.setTarget(target);body.teleportTo(x,arrivalY,z);
@@ -559,7 +560,7 @@ public final class LindverTacticalAI {
                 double y = findStandingY(level, boss, x, z, target.getY());
                 if (!Double.isFinite(y) && !attackBlink)
                     y = findStandingY(level, boss, x, z, target.getY(), 24);
-                if(!Double.isFinite(y)&&!attackBlink&&level.hasChunkAt(BlockPos.containing(x,target.getY(),z))){
+                if(!Double.isFinite(y)&&!attackBlink&&ChunkAvailability.hasChunk(level, BlockPos.containing(x,target.getY(),z))){
                     int ground=level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,Mth.floor(x),Mth.floor(z));
                     y=findStandingY(level,boss,x,z,ground,3);
                 }
@@ -633,7 +634,7 @@ public final class LindverTacticalAI {
         for (int x = min.getX(); x <= max.getX(); x++) {
             for (int z = min.getZ(); z <= max.getZ(); z++) {
                 BlockPos floor = new BlockPos(x, min.getY(), z);
-                if (!level.hasChunkAt(floor) || !level.getWorldBorder().isWithinBounds(floor)) return false;
+                if (!ChunkAvailability.hasChunk(level, floor) || !level.getWorldBorder().isWithinBounds(floor)) return false;
                 var support = level.getBlockState(floor);
                 if (!support.isFaceSturdy(level, floor, Direction.UP) || isHazard(level, floor)) return false;
                 for (int y = min.getY() + 1; y <= max.getY(); y++) {
