@@ -28,6 +28,14 @@ public final class BEDAttachments {
       "eternity_flight", () -> AttachmentType.builder(() -> false).sync(net.minecraft.network.codec.ByteBufCodecs.BOOL.cast()).build()
    );
 
+   public static final DeferredHolder<AttachmentType<?>, AttachmentType<Boolean>> FIREBALL = TYPES.register(
+      "reborn_fireball", () -> AttachmentType.builder(() -> false).sync(net.minecraft.network.codec.ByteBufCodecs.BOOL.cast()).build()
+   );
+   public static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> CHAIN_ANCHOR = TYPES.register(
+      "eternity_chain_anchor", () -> AttachmentType.builder(() -> Long.MIN_VALUE)
+         .serialize(com.mojang.serialization.Codec.LONG).sync(net.minecraft.network.codec.ByteBufCodecs.VAR_LONG.cast()).build()
+   );
+
    private BEDAttachments() {
    }
 

@@ -33,6 +33,7 @@ public class SkyBeam extends Entity {
    private static final EntityDataAccessor<Integer> DATA_WARNING = SynchedEntityData.defineId(SkyBeam.class, EntityDataSerializers.INT);
    private static final EntityDataAccessor<Boolean> DATA_COSMETIC = SynchedEntityData.defineId(SkyBeam.class, EntityDataSerializers.BOOLEAN);
    private static final EntityDataAccessor<Float> DATA_RADIUS = SynchedEntityData.defineId(SkyBeam.class, EntityDataSerializers.FLOAT);
+   private static final EntityDataAccessor<Long> DATA_IMPACT = SynchedEntityData.defineId(SkyBeam.class, EntityDataSerializers.LONG);
    public static final int FADE = 10;
    public static final double HEIGHT = 60.0;
    private static final float COSMETIC_RADIUS = 1.5F;
@@ -67,6 +68,8 @@ public class SkyBeam extends Entity {
       return (Integer)this.entityData.get(DATA_WARNING);
    }
 
+   public long visualImpact() { return entityData.get(DATA_IMPACT); }
+
    public boolean cosmetic() {
       return (Boolean)this.entityData.get(DATA_COSMETIC);
    }
@@ -77,6 +80,7 @@ public class SkyBeam extends Entity {
 
    protected void defineSynchedData(Builder entityData) {
       entityData.define(DATA_WARNING, 30);
+      entityData.define(DATA_IMPACT, -1L);
       entityData.define(DATA_COSMETIC, false);
       entityData.define(DATA_RADIUS, 3.0F);
    }
@@ -97,6 +101,7 @@ public class SkyBeam extends Entity {
          } else {
             Vec3 p = this.position();
             if (this.tickCount == 1) {
+               entityData.set(DATA_IMPACT, level.getGameTime() + warning - 1);
                level.playSound(null, p.x, p.y, p.z, SoundEvents.BEACON_POWER_SELECT, SoundSource.HOSTILE, 1.0F, 1.8F);
             }
 
@@ -107,10 +112,6 @@ public class SkyBeam extends Entity {
             if (this.tickCount >= warning + 10) {
                this.discard();
             }
-         }
-      } else {
-         if (this.tickCount < warning) {
-            this.clientParticles();
          }
       }
    }
@@ -143,12 +144,6 @@ public class SkyBeam extends Entity {
       }
 
       Vec3 c = p.add(0.0, 0.5, 0.0);
-      send(level, ParticleTypes.FLASH, c, 1, 0.0, 0.0);
-      send(level, ParticleTypes.EXPLOSION_EMITTER, c, 1, 0.0, 0.0);
-      send(level, ParticleTypes.END_ROD, c, 30, radius * 0.3, 0.35);
-      send(level, ParticleTypes.DRAGON_BREATH, c, 20, radius * 0.4, 0.05);
-      send(level, ColorParticleOption.create(ParticleTypes.ENTITY_EFFECT, -45144), c, 30, radius * 0.5, 0.0);
-      send(level, ParticleTypes.ELECTRIC_SPARK, c, 16, radius * 0.4, 0.5);
       DragonEffects.shockwave(level, p, radius + 1.5, 0.8F);
       DragonEffects.shake(level, p, 12.0, 0.35F, 8);
       DragonEffects.screenFx(level, c, (byte)1);
@@ -158,25 +153,6 @@ public class SkyBeam extends Entity {
       if (this.onImpact != null) {
          this.onImpact.run();
       }
-   }
-
-   private void clientParticles() {
-      float radius = this.radius();
-      Vec3 p = this.position();
-
-      for (int i = 0; i < 2; i++) {
-         double a = this.random.nextDouble() * Math.PI * 2.0;
-         double x = p.x + Math.cos(a) * radius;
-         double z = p.z + Math.sin(a) * radius;
-         this.level().addParticle(ColorParticleOption.create(ParticleTypes.ENTITY_EFFECT, -45144), x, p.y + 0.1, z, 0.0, 0.0, 0.0);
-         if (this.random.nextInt(3) == 0) {
-            this.level().addParticle(ParticleTypes.END_ROD, x, p.y + 0.1, z, 0.0, 0.05 + this.random.nextDouble() * 0.1, 0.0);
-         }
-      }
-   }
-
-   private static void send(ServerLevel level, ParticleOptions particle, Vec3 at, int count, double spread, double speed) {
-      level.sendParticles(particle, at.x, at.y, at.z, count, spread, spread * 0.4, spread, speed);
    }
 
    public boolean isPickable() {

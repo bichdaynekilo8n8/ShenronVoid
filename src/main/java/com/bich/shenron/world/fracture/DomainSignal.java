@@ -3,9 +3,13 @@ package com.bich.shenron.world.fracture;
 import net.minecraft.world.phys.Vec3;
 
 /** Shared geometry for a telegraph and its server impact. */
-public record DomainSignal(Kind kind, Vec3 origin, long start, int phase, boolean crystal) {
+public record DomainSignal(Kind kind, Vec3 origin, long start, int phase, boolean crystal, boolean resolved) {
     public enum Kind { HEARTBEAT, ROOTS, HUNT, RESURRECTION, CORRUPTION, DESTRUCTION, STORM, PILLARS, THRONE,
         GRAVITY, RIFT, PULL, COLLAPSE }
+
+    public DomainSignal(Kind kind, Vec3 origin, long start, int phase, boolean crystal) {
+        this(kind, origin, start, phase, crystal, false);
+    }
 
     public DomainSignal {
         if (!Double.isFinite(origin.lengthSqr()) || phase < 1 || phase > 3)
@@ -26,9 +30,12 @@ public record DomainSignal(Kind kind, Vec3 origin, long start, int phase, boolea
     public int count() { return switch (kind) {
         case STORM -> 9;
         case PILLARS -> 5;
+        case ROOTS -> 9;
         default -> 1;
     }; }
     public boolean wave() { return kind == Kind.HEARTBEAT || kind == Kind.THRONE; }
+    DomainSignal resolve() { return new DomainSignal(kind, origin, start, phase, crystal, true); }
+
     public double radius(double elapsed) {
         return switch (kind) {
             case HEARTBEAT, THRONE -> elapsed < 0 ? 2 : 2 + elapsed * (phase == 3 ? 1.36 : 1.04);
@@ -43,6 +50,7 @@ public record DomainSignal(Kind kind, Vec3 origin, long start, int phase, boolea
         };
     }
     public Vec3 point(int i) {
+        if (kind == Kind.ROOTS) return origin.add(i - 4, 0, Math.sin(i) * 2);
         if (i == 0 && kind != Kind.PILLARS) return origin;
         double a = (start % 211) * .13 + i * Math.TAU / (kind == Kind.PILLARS ? 5 : 8);
         double distance = kind == Kind.PILLARS ? 5 : (i & 1) == 0 ? 9 : 14;

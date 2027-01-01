@@ -22,7 +22,7 @@ class VfxLibraryTest {
     private static final List<String> GROUPS = List.of("shenron", "lindver", "relic", "gateway",
             "guardian", "catastrophe", "domain");
 
-    @Test void everyFamilyHasAPlayablePresetAndVariantsShareLayers() throws IOException {
+    @Test void everyFamilyHasAPlayablePresetAndVariantsReuseLayerLayout() throws IOException {
         var catalog = catalog();
         var bases = bases(catalog);
         var families = EnumSet.noneOf(SharedVfx.Family.class);
@@ -39,7 +39,19 @@ class VfxLibraryTest {
                 if (!recipe.has("base")) continue;
                 var base = bases.get(ResourceLocation.parse(recipe.get("base").getAsString()));
                 var resolved = VfxLibrary.variant(recipe, catalog, bases);
-                assertSame(base.shared().library().layers(), resolved.shared().library().layers(), item.getKey());
+                var sourceLayers = base.shared().library().layers();
+                var resolvedLayers = resolved.shared().library().layers();
+                if (recipe.has("material")) {
+                    var material = catalog.materials().get(recipe.get("material").getAsString());
+                    assertEquals(sourceLayers.size(), resolvedLayers.size(), item.getKey());
+                    for (int index = 0; index < sourceLayers.size(); index++) {
+                        var source = sourceLayers.get(index);
+                        var layer = resolvedLayers.get(index);
+                        assertEquals(source.shape(), layer.shape(), item.getKey());
+                        assertEquals(source.model(), layer.model(), item.getKey());
+                        assertSame(source.accent() ? source.material() : material, layer.material(), item.getKey());
+                    }
+                } else assertSame(sourceLayers, resolvedLayers, item.getKey());
                 assertEquals(catalog.palettes().get(recipe.get("palette").getAsString()),
                         resolved.shared().library().palette(), item.getKey());
             }
@@ -122,7 +134,8 @@ class VfxLibraryTest {
             });
         }
         var recipes = ShenronCombatVfx.parse(json("shenron_combat.json"), presets::containsKey);
-        assertEquals(46, recipes.size());
+        assertEquals(45, recipes.size());
+        assertFalse(recipes.containsKey(37));
         var nativeSkills = com.bich.shenron.world.altar.ArenaResonanceProfile.values();
         for (int id = 1; id < 37; id++) {
             assertTrue(recipes.containsKey(id));
@@ -150,6 +163,22 @@ class VfxLibraryTest {
         assertEquals(440, com.bich.shenron.combat.CelestialRules.IMPACT);
         assertEquals(600, com.bich.shenron.combat.CelestialRules.END);
         assertEquals(96, com.bich.shenron.combat.CelestialRules.PLANET_RADIUS);
+    }
+
+    @Test void allCatastrophesUseTheirOwnValidPresets() throws IOException {
+        var catalog = catalog();
+        var presets = json("presets/catastrophe.json");
+        int environmental = 0;
+        for (var kind : com.bich.shenron.world.fracture.FracturePacket.Kind.values()) {
+            if (!kind.environmental()) continue;
+            environmental++;
+            String preset = kind == com.bich.shenron.world.fracture.FracturePacket.Kind.RETURN
+                    ? "false_victory" : kind.name().toLowerCase(java.util.Locale.ROOT);
+            assertTrue(presets.has(preset), preset);
+            assertFalse(VfxLibrary.base(presets.getAsJsonObject(preset), catalog)
+                    .shared().library().layers().isEmpty(), preset);
+        }
+        assertEquals(24, environmental);
     }
 
     private static VfxLibrary.Catalog catalog() throws IOException {

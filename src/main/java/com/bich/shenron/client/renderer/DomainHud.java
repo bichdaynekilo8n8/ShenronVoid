@@ -22,10 +22,6 @@ public final class DomainHud {
             DomainClient.id("textures/mob_effect/abyssal_pressure.png"),
             DomainClient.id("textures/mob_effect/curse_of_ruin.png"),
             DomainClient.id("textures/mob_effect/void_distortion.png")};
-    private static final ResourceLocation[] EDGES = {
-            DomainClient.id("textures/domain/abyssal_edge.png"),
-            DomainClient.id("textures/domain/destruction_edge.png"),
-            DomainClient.id("textures/domain/eternity_edge.png")};
     private static final ResourceLocation PULSE=DomainClient.id("textures/particle/void_pulse_core.png");
     private static int bottom;
 
@@ -41,23 +37,6 @@ public final class DomainHud {
 
     @SubscribeEvent public static void before(RenderGuiEvent.Pre event) {
         bottom = 0;
-        if (!DomainClient.visuals()) return;
-        var v = DomainClient.view(event.getPartialTick().getGameTimeDeltaPartialTick(false));
-        if (v == null) return;
-        var g = event.getGuiGraphics();
-        float opacity = (float)(v.intensity() * v.power() * (.42 + .1 * v.pulse()) *
-                Minecraft.getInstance().options.screenEffectScale().get());
-        if(v.kind().closed() && v.field().state()==com.bich.shenron.world.fracture.DomainTimeline.State.FORMING)
-            opacity=(float)(.85*smooth(v.age()/v.field().expansionTicks(),.10,.85)*v.intensity());
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        try {
-            g.setColor(1, 1, 1, opacity);
-            g.blit(EDGES[v.kind().ordinal()], 0, 0, 0, 0f, 0f, g.guiWidth(), g.guiHeight(), g.guiWidth(), g.guiHeight());
-        } finally {
-            g.setColor(1, 1, 1, 1);
-            RenderSystem.disableBlend();
-        }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
@@ -69,14 +48,15 @@ public final class DomainHud {
         var mc = Minecraft.getInstance();
         if (mc.options.hideGui || mc.options.keyPlayerList.isDown()) return;
         var v = DomainClient.view(event.getPartialTick().getGameTimeDeltaPartialTick(false));
-        if (v == null || !v.field().live()) return;
+        if (v == null) return;
         var g = event.getGuiGraphics();
         int width = g.guiWidth(), height = g.guiHeight();
-        if(v.kind().closed() && v.field().state()!=com.bich.shenron.world.fracture.DomainTimeline.State.ACTIVE) {
+        if(v.kind().closed() && !v.ending() && v.field().state()!=com.bich.shenron.world.fracture.DomainTimeline.State.ACTIVE) {
             g.pose().pushPose();
             try { g.pose().translate(0,0,500); intro(g,v); }
             finally { g.pose().popPose(); }
-            return;
+            if (v.field().state() == com.bich.shenron.world.fracture.DomainTimeline.State.FORMING
+                    && v.age() > v.field().expansionTicks() * .85) return;
         }
         var title = Component.translatable("domain.shenronvoid." + v.field().key());
         var signal = v.field().signal(mc.player);
@@ -84,9 +64,25 @@ public final class DomainHud {
                 : Component.translatable("domain.shenronvoid.skill." + signal.kind().name().toLowerCase(java.util.Locale.ROOT));
         int phase = v.field().energy() == RelicEnergy.ABYSSAL
                 ? AbyssalBossBar.phase(v.field().owner(), v.field().phase()) : v.field().phase();
-        var status = v.field().state() == com.bich.shenron.world.fracture.DomainTimeline.State.FORMING
-                ? Component.translatable("domain.shenronvoid.forming", Math.clamp((int)(v.age() * 100 / v.field().expansionTicks()), 0, 100))
-                : Component.translatable("domain.shenronvoid.phase", phase, rule);
+        var debuff = switch (v.kind()) {
+            case ABYSSAL -> com.bich.shenron.registry.ModMobEffects.ABYSSAL_PRESSURE;
+            case DESTRUCTION -> com.bich.shenron.registry.ModMobEffects.CURSE_OF_RUIN;
+            case ETERNITY -> com.bich.shenron.registry.ModMobEffects.VOID_DISTORTION;
+        };
+        var state = v.field().state();
+        Component status;
+        if (v.ending()) status = Component.translatable("domain.shenronvoid.collapsing");
+        else if (state == com.bich.shenron.world.fracture.DomainTimeline.State.FORMING) {
+            int progress = Math.clamp((int)(v.age() * 100 / v.field().expansionTicks()), 0, 100);
+            status = v.age() < v.field().releaseTick() ? Component.translatable("domain.shenronvoid.awakening")
+                    : Component.translatable("domain.shenronvoid.forming", progress);
+        } else if (state == com.bich.shenron.world.fracture.DomainTimeline.State.REVEALING) {
+            status = Component.translatable("domain.shenronvoid.stabilizing");
+        } else {
+            status = Component.translatable("domain.shenronvoid.phase", phase, rule);
+        }
+        if (mc.player.hasEffect(debuff))
+            status = Component.empty().append(status).append("  |  ").append(Component.translatable(debuff.value().getDescriptionId()));
         int rgb = v.kind().color();
         if (!v.kind().closed() && v.entry() < 50) {
             int alpha = (int)(255 * smooth(v.entry(), 0, 6) * (1 - smooth(v.entry(), 40, 50)));
@@ -138,8 +134,8 @@ public final class DomainHud {
         int w=g.guiWidth(),h=g.guiHeight(),rgb=v.kind().color();
         double show=smooth(u,0,.035)*(1-smooth(u,.1,.16));
         if(show>.02) {
-            String label="BÀNH TRƯỚNG LÃNH ĐỊA";
-            String name=v.kind()==RelicEnergy.ABYSSAL?"THÁNH ĐỊA VỰC THẲM":"NGAI TÀN DIỆT";
+            var label = Component.translatable("domain.shenronvoid.awakening");
+            var name = Component.translatable("domain.shenronvoid." + v.field().key());
             float scale=(float)Math.min(Math.min(1.52+.12*smooth(u,0,.12),h/46.0),
                     (w-14.0)/Math.max(font.width(label),font.width(name)));
             g.pose().pushPose();
@@ -152,7 +148,7 @@ public final class DomainHud {
         }
         double dark=smooth(u,.85,1)*(1-smooth(v.age()-v.field().expansionTicks(),0,30));
         if(dark<.01 || !DomainClient.visuals()) return;
-        g.fill(0,0,w,h,(int)(dark*249)<<24);
+        g.fill(0,0,w,h,(int)(dark*155)<<24);
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         try {

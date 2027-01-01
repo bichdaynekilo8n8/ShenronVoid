@@ -33,6 +33,8 @@ final class WitherVolley {
     private final WitherFlight flight;
     private final WitherTactics tactics;
     private final Map<WitherSkull, WitherSalvo.Shot> missiles = new IdentityHashMap<>();
+    private final java.util.Set<net.minecraft.world.entity.projectile.Projectile> servantShots =
+            Collections.newSetFromMap(new IdentityHashMap<>());
     private final Head[] heads = {new Head(), new Head(), new Head()};
     private final Deque<HealCheck> checks = new ArrayDeque<>();
     private static final String PHASE_KEY = "ShenronSkullPhase";
@@ -101,10 +103,40 @@ final class WitherVolley {
         for (Head head : heads) head.locked = null;
     }
 
-    int count() { return missiles.size(); }
+    int count() { return missiles.size() + servantShots.size(); }
 
     boolean capacity() {
         return count() < LOCAL_CAP.get() && total[0] < WORLD_CAP.get();
+    }
+
+    boolean launchServant(net.minecraft.world.entity.projectile.AbstractArrow shot) {
+        if (!capacity()) return false;
+        shot.getPersistentData().putUUID(GuardianCombat.OWNER, boss.getUUID());
+        shot.getPersistentData().putBoolean(WitherLegion.ARROW, true);
+        if (!level.addFreshEntity(shot)) return false;
+        servantShots.add(shot);
+        total[0]++;
+        return true;
+    }
+
+    void servantImpact(ProjectileImpactEvent event) {
+        var projectile = event.getProjectile();
+        event.setCanceled(true);
+        if (servantShots.remove(projectile)) {
+            total[0]--;
+            if (projectile instanceof net.minecraft.world.entity.projectile.AbstractArrow arrow
+                    && arrow.getOwner() instanceof net.minecraft.world.entity.Mob mob && mob.isAlive()
+                    && event.getRayTraceResult() instanceof EntityHitResult hit && hit.getEntity() instanceof LivingEntity target
+                    && WitherLegion.validTarget(mob, target)) {
+                target.hurt(level.damageSources().arrow(arrow, mob), (float)arrow.getBaseDamage() * 1.55F);
+            }
+        }
+        projectile.discard();
+    }
+
+    boolean constellation(int slot, Contact target, Vec3 aim, int phase, long now) {
+        point(slot, aim.subtract(muzzle(slot)), (float) WitherPhaseProfile.of(phase).headTurn());
+        return fire(slot, target, aim, false, active, now);
     }
 
     // AbstractHurtingProjectile starts at 0.1, then (speed + accelerationPower) * inertia.
@@ -289,7 +321,11 @@ final class WitherVolley {
         var data = skull.getPersistentData();
         data.putUUID(GuardianCombat.OWNER, boss.getUUID());
         data.putInt(PHASE_KEY, batch.phase);
-        if (batch.skill == BARRAGE) data.putBoolean(BOMB, true);
+        if (batch.skill == SKULL_CONSTELLATION) data.putBoolean("WitherConstellation", true);
+        if (batch.skill == BARRAGE) {
+            data.putBoolean(BOMB, true);
+            GuardianAppearance.barrageSkull(skull, true);
+        }
         GuardianAppearance.mark(skull, true);
         if (blue) GuardianAppearance.reflectable(skull, true);
         var box = skull.getBoundingBox();
@@ -332,6 +368,12 @@ final class WitherVolley {
             total[0]--;
             if (!s.isRemoved()) s.discard();
         }
+        servantShots.removeIf(shot -> {
+            if (!shot.isRemoved() && shot.tickCount <= 65 && level.hasChunkAt(shot.blockPosition()) && shot.getOwner() != null) return false;
+            if (!shot.isRemoved()) shot.discard();
+            total[0]--;
+            return true;
+        });
     }
 
     void before(WitherSkull skull, LivingEntity victim) {
@@ -360,8 +402,13 @@ final class WitherVolley {
             return;
         }
         var other = event.getRayTraceResult() instanceof EntityHitResult result ? result.getEntity() : null;
-        if (other instanceof WitherSkull || skull.getOwner() == boss && (other == boss
-                || other instanceof net.minecraft.world.entity.Mob mob && GuardianAppearance.marked(mob))) return;
+        if (other instanceof WitherSkull || skull.getOwner() == boss && other == boss) return;
+        if (other != null && WitherLegion.tagged(other)) {
+            if (missiles.remove(skull) != null) total[0]--;
+            report(shot.settle(), level.getGameTime());
+            skull.discard();
+            return;
+        }
         long now = level.getGameTime();
         reflection(skull, shot, now);
         // Damage hooks are synchronous, including all splash victims. Keep the shot registered through explode().
@@ -369,18 +416,25 @@ final class WitherVolley {
             Vec3 p = event.getRayTraceResult().getLocation();
             boolean blue = skull.isDangerous();
             var data = skull.getPersistentData();
-            if (other instanceof LivingEntity e && (tactics.valid(e) || e == boss && skull.getOwner() instanceof Player)) {
+            if (other instanceof LivingEntity e && (skull.getOwner() == boss ? tactics.valid(e)
+                    : e == boss && skull.getOwner() instanceof Player)) {
                 float amount = e == boss ? REFLECT_DAMAGE.get().floatValue()
-                        : data.getBoolean(BOMB) ? damage(BARRAGE) : blue ? BLUE_DAMAGE.get().floatValue() : damage(SKULLS);
+                        : data.getBoolean(BOMB) ? damage(BARRAGE) : data.getBoolean("WitherConstellation") ? damage(SKULL_CONSTELLATION)
+                        : blue ? BLUE_DAMAGE.get().floatValue() : damage(SKULLS);
                 data.putUUID("GuardianDirectHit", e.getUUID());
                 if (amount > 0 && e.hurt(level.damageSources().witherSkull(skull, skull.getOwner()), amount))
                     e.addEffect(new MobEffectInstance(MobEffects.WITHER, 200, 1), skull.getOwner());
             }
             GuardianAppearance.pulse(boss, p, true);
+            GuardianImpact.send(level, boss, shot.castId(),
+                    data.getBoolean(BOMB) ? GuardianImpact.Cue.WITHER_BARRAGE : GuardianImpact.Cue.WITHER_SKULL,
+                    p, skull.getDeltaMovement().normalize());
             skull.playSound(ReincarnatedSounds.boss("projectile_explosion"), 15,
                     .9f + .1f * (float) java.util.concurrent.ThreadLocalRandom.current().nextGaussian());
+            boolean domain = DomainBoundary.forEntity(boss) != null;
             boolean ignite = (blue || boss.getRandom().nextBoolean()) && EventHooks.canEntityGrief(level, boss);
-            level.explode(skull, p.x, p.y, p.z, blue ? 5 : 2, ignite, Level.ExplosionInteraction.MOB);
+            level.explode(skull, p.x, p.y, p.z, blue ? 5 : 2, ignite && !domain,
+                    domain ? Level.ExplosionInteraction.NONE : Level.ExplosionInteraction.MOB);
             if (ignite && event.getRayTraceResult() instanceof net.minecraft.world.phys.BlockHitResult block)
                 DomainRules.ignite(boss, block.getBlockPos().relative(block.getDirection()));
         } finally {
@@ -396,9 +450,11 @@ final class WitherVolley {
     }
 
     void clear() {
-        total[0] -= missiles.size();
+        total[0] -= count();
         missiles.keySet().forEach(WitherSkull::discard);
         missiles.clear();
+        servantShots.forEach(net.minecraft.world.entity.projectile.Projectile::discard);
+        servantShots.clear();
         checks.clear();
         pendingHeal = null;
         cast = null;

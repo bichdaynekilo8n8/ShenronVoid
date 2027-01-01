@@ -23,6 +23,7 @@ public final class ShenronVisualBudget {
             case DECORATION -> limits.decoration;
             case BODY -> limits.body;
             case CUE -> limits.cues;
+            case TELEGRAPH -> Math.max(360, limits.cues);
         };
     }
 

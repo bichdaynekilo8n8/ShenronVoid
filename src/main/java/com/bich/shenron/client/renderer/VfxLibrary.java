@@ -19,7 +19,7 @@ import java.util.Set;
 /** Data loaded by VfxRegistry. Group variants share the immutable layers of their base preset. */
 final class VfxLibrary {
     enum Feature { EMISSIVE, GLOWMASK, FRESNEL, DISSOLVE, SCROLL, FLOW, FLIPBOOK, SOFT, DISTORTION }
-    enum Shape { SPRITE, GROUND, BEAM, TRAIL, MODEL }
+    enum Shape { SPRITE, GROUND, BEAM, TRAIL, MODEL, LINK }
 
     record Material(ResourceLocation map, ResourceLocation mask, ResourceLocation noise, Set<Feature> features) {
         boolean has(Feature feature) { return features.contains(feature); }
@@ -42,10 +42,14 @@ final class VfxLibrary {
     }
 
     record Palette(int core, int edge) {}
-    record Layer(Shape shape, Material material, ResourceLocation model, boolean accent, boolean detail,
+    record Layer(Shape shape, Material material, ResourceLocation model, boolean accent, boolean detail, boolean critical,
                  double from, double until, double startSize, double endSize, double opacity,
                  Vec3 offset, Vec3 travel, double spin) {}
-    record Effect(SharedVfx.Family family, Palette palette, List<Layer> layers) {}
+    record Effect(SharedVfx.Family family, Palette palette, List<Layer> layers, boolean critical) {
+        Effect(SharedVfx.Family family, Palette palette, List<Layer> layers) {
+            this(family, palette, layers, layers.stream().anyMatch(Layer::critical));
+        }
+    }
     record Catalog(Map<String, Material> materials, Map<String, Palette> palettes) {}
 
     private VfxLibrary() {}
@@ -91,8 +95,13 @@ final class VfxLibrary {
             bases.forEach(definitions::putIfAbsent);
             variants.forEach((id, json) -> {
                 try {
-                    definitions.putIfAbsent(id, variant(json, catalog, bases));
-                } catch (RuntimeException failure) {
+                    var definition = variant(json, catalog, bases);
+                    var art = new java.util.HashSet<ResourceLocation>();
+                    definition.shared().library().layers().forEach(layer -> layer.material().collect(art));
+                    for (var texture : art) resources.getResourceOrThrow(texture);
+                    textures.addAll(art);
+                    definitions.putIfAbsent(id, definition);
+                } catch (IOException | RuntimeException failure) {
                     ShenronMod.LOGGER.warn("Skipping invalid library variant {}", id, failure);
                 }
             });
@@ -136,12 +145,16 @@ final class VfxLibrary {
             String materialId = layer.get("material").getAsString();
             var material = require(catalog.materials.get(materialId), "material " + materialId);
             var model = resource(layer, "model");
-            if ((shape == Shape.MODEL) != (model != null) || model != null && !model.getPath().endsWith(".obj"))
-                throw new IllegalArgumentException("MODEL requires an OBJ resource");
+            if ((shape == Shape.MODEL || shape == Shape.LINK) != (model != null)
+                    || model != null && !model.getPath().endsWith(".obj"))
+                throw new IllegalArgumentException("MODEL and LINK require an OBJ resource");
             double from = number(layer, "from", 0, 0, 1);
             double until = number(layer, "until", 1, 0, 1);
             if (until <= from) throw new IllegalArgumentException("Empty layer window");
-            layers.add(new Layer(shape, material, model, flag(layer, "accent"), flag(layer, "detail"), from, until,
+            boolean detail = flag(layer, "detail"), critical = flag(layer, "critical");
+            if (detail && critical || critical && shape == Shape.TRAIL)
+                throw new IllegalArgumentException("Critical layers must stay visible at low quality");
+            layers.add(new Layer(shape, material, model, flag(layer, "accent"), detail, critical, from, until,
                     number(layer, "start_size", 1, .01, 16), number(layer, "end_size", 1, .01, 16),
                     number(layer, "opacity", 1, 0, 1), VfxRegistry.vec(layer, "offset"),
                     VfxRegistry.vec(layer, "travel"), number(layer, "spin", 0, -16, 16)));
@@ -159,9 +172,16 @@ final class VfxLibrary {
         var effect = preset.library();
         var palette = json.has("palette") ? require(catalog.palettes.get(json.get("palette").getAsString()), "palette")
                 : effect.palette();
+        var layers = effect.layers();
+        if (json.has("material")) {
+            var material = require(catalog.materials.get(json.get("material").getAsString()), "variant material");
+            layers = layers.stream().map(layer -> layer.accent ? layer
+                    : new Layer(layer.shape, material, layer.model, false, layer.detail, layer.critical, layer.from, layer.until,
+                            layer.startSize, layer.endSize, layer.opacity, layer.offset, layer.travel, layer.spin)).toList();
+        }
         var variant = new SharedVfx.Preset(preset.kind(), preset.profile(),
                 number(json, "radius", preset.size(), .01, 32), preset.span(), false,
-                new Effect(effect.family(), palette, effect.layers()));
+                new Effect(effect.family(), palette, layers));
         return new VfxDefinition(base.duration(), base.fadeIn(), base.fadeOut(), false, null, List.of(), variant, null);
     }
 

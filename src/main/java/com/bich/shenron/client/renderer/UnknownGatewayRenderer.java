@@ -13,9 +13,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
-import net.neoforged.neoforge.common.NeoForge;
-import com.bich.shenron.world.fracture.UnknownGateway;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -24,7 +21,6 @@ import net.neoforged.neoforge.client.event.ViewportEvent;
 
 import static com.bich.shenron.client.renderer.GatewayVfx.*;
 import static com.bich.shenron.client.renderer.SkillMeshes.Asset.*;
-import static com.bich.shenron.client.renderer.SkillMeshes.FORWARD;
 import static com.bich.shenron.world.fracture.GatewayRitualTimeline.*;
 
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
@@ -49,6 +45,7 @@ public final class UnknownGatewayRenderer {
     }
 
     private static void draw(RenderLevelStageEvent event, Minecraft mc, Scene scene, Vec3 camera, float partial, double age) {
+        if (!mc.level.hasChunkAt(scene.base())) return;
         var center = Vec3.atBottomCenterOf(scene.base());
         Vec3 normal = Vec3.atLowerCornerOf(scene.facing().getNormal());
         double distance = camera.distanceTo(center);
@@ -70,26 +67,66 @@ public final class UnknownGatewayRenderer {
         }
         double spread = aperture(scene, age);
         if (spread < .008) return;
-        double breathing = .88 + .12*Math.sin(clock*.10);
-        double alpha = preview ? .70 : (.68 + .26*(1-ease(distance, 11, 55)))*breathing;
-        double x = spread * (scene.legacy() ? .295 : 1), y = scene.legacy() ? 2.65/11 : 1;
-        if (!scene.immersive() && !preview) model(GATEWAY_VEIL, scene, 701, center, normal, x,y,1, alpha, clock);
-        model(GATEWAY_RIM, scene, 700, center, normal, x,y,1, alpha, clock);
+        if (scene.stage() == Stage.CLOSE_PREVIEW) return;
+        double breathing = .955 + .045 * Math.sin(clock * .047);
+        double alpha = preview ? .65 : breathing * ease(spread, 0, .11);
+        double x = spread * (scene.legacy() ? .295 : 1);
+        double height = scene.legacy() ? 2.65 : GatewayGeometry.HEIGHT;
+        double stretch = opening ? .38 + .62 * ease(spread, .015, .72)
+                : closing ? 1 - .88 * ease(age, 37, CLOSE) : 1;
+        double y = height * stretch / GatewayGeometry.HEIGHT;
+        Vec3 base = center.add(0, height * (1 - stretch) * .47, 0);
+        var tangent = Vec3.atLowerCornerOf(scene.facing().getCounterClockWise().getNormal());
+        var view = camera.subtract(center);
+        var towardCamera = normal.scale(Math.copySign(1, view.dot(normal)));
+        double parallax = Math.clamp(view.normalize().dot(tangent) * .16, -.16, .16) * spread;
+        if (!preview) {
+            double coreOpacity = opening || closing ? ease(spread, .06, .62) : 1;
+            model(GATEWAY_ABYSS_SURFACE, scene, 701, base.subtract(towardCamera.scale(.045)), normal,
+                    x, y, 1, coreOpacity, clock * .16);
+            model(GATEWAY_NEBULA_SURFACE, scene, 702,
+                    base.add(towardCamera.scale(.027)).add(tangent.scale(parallax * .47)),
+                    normal, .94 * x, .997 * y, 1, .82 * alpha, clock * .22 + 4);
+            if (distance < 96) {
+                model(GATEWAY_ISLANDS, scene, 703, base.add(towardCamera.scale(.072)).add(tangent.scale(parallax)),
+                        normal, .88 * x, .994 * y, 1, .91 * alpha, clock * .15);
+            }
+        }
+        model(GATEWAY_RIM, scene, 700, base.add(towardCamera.scale(.10)), normal,
+                x * (.993 + .009 * Math.sin(clock * .056)), y, 1, alpha, clock * .20);
         if (preview || scene.paused()) return;
-        model(GATEWAY_IMPACT_ETERNITY, scene, 705, center.add(0,.044,0), FORWARD, 5.0*spread,1,5.0*spread,alpha*.70,clock);
-        GatewayLightningVfx.rim(mc, scene, center, spread, alpha, clock, distance, closing);
-        if (distance < 49 && quality().arcs > 1) {
-            for (int i = 0; i < 2; i++) {
-                int side = i == 0 ? -1 : 1;
-                var tangent = Vec3.atLowerCornerOf(scene.facing().getCounterClockWise().getNormal());
-                var fog = center.add(tangent.scale((2.6 + .5*Math.sin(clock*.09+i))*side*spread)).add(0,.23,0);
-                model(GATEWAY_WIND, scene, 706+i, fog, normal, 3.1*spread,.64,1.4,alpha*.58,clock);
-                if (distance < 31) {
-                    var crystal = GatewayLightningVfx.edge(scene, center, .38+.24*i+.06*Math.sin(clock*.07+i),side,spread)
-                            .add(tangent.scale(.55*side)).add(normal.scale(.37*Math.cos(clock*.05+i)));
-                    model(GATEWAY_CORE_ETERNITY, scene, 714+i, crystal, new Vec3(Math.cos(clock*.048),.37,Math.sin(clock*.048)),
-                            .29,.46,.29,alpha*.80,clock);
-                }
+        GatewayLighting.ground(scene, alpha * spread, clock);
+        if (stretch > .93)
+            GatewayLightningVfx.rim(mc, scene, center, spread, alpha * .68, clock, distance, closing);
+        if (distance < 44) {
+            int shards = Math.min(2 + quality().arcs, distance < 22 ? 7 : 3);
+            for (int i = 0; i < shards; i++) {
+                double phase = (i + 1) * 2.39996;
+                double loop = clock * (.018 + .002 * i) + phase;
+                double approach = closing ? ease(age, 4 + i * 2, 83) : .56 + .44 * Math.sin(loop);
+                double orbit = spread * (2.6 + .9 * Math.sin(phase)) * (1 - .88 * approach);
+                double side = Math.sin(phase) < 0 ? -1 : 1;
+                double elevation = height * (.22 + i * .095 + .09 * Math.sin(loop));
+                var crystal = center.add(tangent.scale(side * (.8 * spread + orbit)))
+                        .add(normal.scale(Math.sin(loop * .81) * orbit * .74))
+                        .add(0, elevation * (1 - .48 * approach) + height * .35 * approach, 0);
+                double size = (.32 + .17 * Math.cos(phase)) * (closing ? 1 - .88 * approach : 1);
+                var rotation = new org.joml.Quaternionf().rotationXYZ((float) (loop + phase),
+                        (float) (loop * 1.3), (float) (phase + Math.sin(loop)));
+                SovereignAssetRenderer.submitRotated(GATEWAY_SHARD, key(scene, 725 + i), crystal, rotation,
+                        size, size, size, alpha * (1 - .74 * approach),
+                        SkillMeshes.Priority.BODY, camera.distanceTo(crystal));
+            }
+        }
+        if (distance < 37) {
+            long tick = mc.level.getGameTime();
+            int cadence = quality().arcs < 2 ? 54 : 32;
+            long offset = tick + (scene.seed() & 31);
+            if (offset % cadence == 0 && spread > .18) {
+                double side = (offset / cadence & 1) == 0 ? 1 : -1;
+                var mist = center.add(tangent.scale(side * 2.1 * spread)).add(0, .29, 0);
+                var flow = closing ? center.add(0, .8, 0).subtract(mist) : tangent.scale(side).add(0, .09, 0);
+                burst(mc.level, CombatBursts.Cue.GATEWAY_MIST, scene, 705, tick, mist, flow);
             }
         }
         if (closing && scene.carrierId() != 0
@@ -100,18 +137,6 @@ public final class UnknownGatewayRenderer {
             if (transfer.distanceToSqr(center) <= 25*25)
                 model(GATEWAY_CORE_CONVERGENCE, scene, 719, transfer, normal, .58,.58,.58,
                         ease(age,12,37)*(1-ease(age,83,CLOSE)), age);
-        }
-        if (distance < 52 && (long)clock % (distance < 6 ? 6 : 15) == 0) {
-            var edge = GatewayLightningVfx.edge(scene, center, .13 + .21*GatewayLightningVfx.unit((long)clock), 1, spread);
-            burst(mc.level, CombatBursts.Cue.GATEWAY_MIST, scene, 708, (long)clock, edge,
-                    center.add(0,1.3,0).subtract(edge));
-        }
-        if ((scene.stage() == Stage.OPEN || scene.stage() == Stage.RETURN) && age < 247 && distance < 56
-                && (long)age % 11 == 0) {
-            var edge = GatewayLightningVfx.edge(scene, center, .17+.70*GatewayLightningVfx.unit((long)age),
-                    (long)age % 2 == 0 ? -1 : 1, spread);
-            burst(mc.level, CombatBursts.Cue.GATEWAY_SPARK, scene, 712, (long)age, edge,
-                    center.add(0,5,0).subtract(edge));
         }
         if (scene.stage() == Stage.OPEN && scene.carrierId() != 0) {
             int elapsed = (int)mc.level.getGameTime() - scene.carrierId();
@@ -129,38 +154,12 @@ public final class UnknownGatewayRenderer {
         return 1;
     }
 
-    public static boolean portalPass() {
-        return UnknownGateway.immersiveAvailable() && PortalPass.active();
-    }
-
-    static int portalDepth() {
-        return UnknownGateway.immersiveAvailable() ? PortalPass.depth() : 0;
-    }
-
-    @SubscribeEvent public static void setup(FMLClientSetupEvent event) {
-        if (UnknownGateway.immersiveAvailable()) PortalPass.register();
-    }
-
-    private static final class PortalPass {
-        static void register() {
-            NeoForge.EVENT_BUS.addListener(PortalPass::limitRecursion);
-        }
-
-        private static void limitRecursion(qouteall.imm_ptl.core.render.renderer.PortalRenderer.PortalRenderingPredicateEvent event) {
-            if (active() && (UnknownGateway.immersiveTag(event.portal.portalTag)
-                    || UnknownGateway.immersiveTag(qouteall.imm_ptl.core.render.context_management.PortalRendering
-                    .getRenderingPortal().portalTag))) event.setCanRender(false);
-        }
-
-        static boolean active() { return qouteall.imm_ptl.core.render.context_management.PortalRendering.isRendering(); }
-        static int depth() { return qouteall.imm_ptl.core.render.context_management.PortalRendering.getPortalLayer(); }
-    }
-
     @SubscribeEvent public static void tick(ClientTickEvent.Post event) {
         var mc = Minecraft.getInstance();
-        if (portalPass() || mc.isPaused()) return;
+        if (mc.isPaused()) return;
         var scene = UnknownGatewayPacket.client(mc.level);
         CinematicLights.tick(mc);
+        GatewayVfx.reconcile(scene);
         GatewayLighting.tick(mc, scene);
     }
 
@@ -173,7 +172,7 @@ public final class UnknownGatewayRenderer {
     @SubscribeEvent public static void title(RenderGuiEvent.Post event) {
         var mc = Minecraft.getInstance();
         var received = UnknownGatewayPacket.client(mc.level);
-        if (mc.level == null || mc.options.hideGui || received == null || portalPass()) return;
+        if (mc.level == null || mc.options.hideGui || received == null) return;
         var scene = received.packet().scene();
         if (scene == null || scene.stage() != Stage.OPEN) return;
         double age = received.age(mc.level.getGameTime(), 0);
@@ -192,35 +191,9 @@ public final class UnknownGatewayRenderer {
                 top+16, alpha << 24 | 0xc989ff);
     }
 
-    static float daylight(float daylight, Minecraft mc) {
-        if (portalPass() || mc.level == null || !mc.gameRenderer.getMainCamera().isInitialized()) return daylight;
-        var received = UnknownGatewayPacket.client(mc.level);
-        if (received == null || received.packet().scene() == null || received.packet().scene().stage() != Stage.OPENING)
-            return daylight;
-        var scene = received.packet().scene();
-        double range = mc.gameRenderer.getMainCamera().getPosition().distanceTo(Vec3.atBottomCenterOf(scene.base()));
-        double darkness = ThreeRealmsRitualRenderer.darkness(scene, received.age(mc.level.getGameTime(), 0));
-        return daylight * (float)(1 - darkness*(reduced() ? .39 : .66)*(1-ease(range, 24, 130)));
-    }
-
     @SubscribeEvent
     public static void fog(ViewportEvent.ComputeFogColor event) {
-        if (portalPass()) return;
-        var level = Minecraft.getInstance().level;
-        var received = UnknownGatewayPacket.client(level);
-        if (level == null || received == null || received.packet().scene() == null) return;
-        var scene = received.packet().scene();
-        var center = Vec3.atBottomCenterOf(scene.base());
-        double distance = event.getCamera().getPosition().distanceTo(center);
-        double darkness = scene.stage() == Stage.OPENING
-                ? ThreeRealmsRitualRenderer.darkness(scene, received.age(level.getGameTime(), (float)event.getPartialTick()))
-                    * (1-ease(distance, 25, 140))
-                : (scene.stage() == Stage.OPEN || scene.stage() == Stage.RETURN ? .39*(1-ease(distance, 2, 22)) : 0);
-        if (darkness <= .001) return;
-        float dim = (float)(darkness * (reduced() ? .48 : .77));
-        event.setRed(event.getRed()*(1-dim) + .07F*dim);
-        event.setGreen(event.getGreen()*(1-dim) + .015F*dim);
-        event.setBlue(event.getBlue()*(1-dim) + .19F*dim);
+        GatewayEnvironment.fog(event);
     }
 
     @SubscribeEvent
@@ -229,7 +202,7 @@ public final class UnknownGatewayRenderer {
         var mc = Minecraft.getInstance();
         var level = mc.level;
         var current = UnknownGatewayPacket.client(level);
-        if (level == null || current == null || current.packet().scene() == null || portalPass() || reduced()
+        if (level == null || current == null || current.packet().scene() == null || reduced()
                 || !CovenantClientConfig.REALITY_SHAKE.get()) return;
         var scene = current.packet().scene();
         if (scene.stage() != Stage.OPENING || scene.paused()) return;

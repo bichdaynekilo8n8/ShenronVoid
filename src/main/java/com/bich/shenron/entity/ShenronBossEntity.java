@@ -427,6 +427,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         return com.bich.shenron.combat.RealityRules.rageProgress(elapsed);
     }
     public int getFinalRageTicks() { return this.entityData.get(DATA_FINAL_RAGE_TICKS); }
+    public long getFinalRageStart() { return this.entityData.get(DATA_FINAL_RAGE_START); }
 
     /** No attack helper may outlive its cast or the current combat phase. */
     public boolean isCombatSuppressed() {
@@ -463,8 +464,6 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.phase2GlobalSkillCooldownTicks = 0;
         this.phase5Brain.opportunity.reset();
         com.bich.shenron.combat.ShenronFinalRage.track(this);
-        if (this.level() instanceof ServerLevel level) level.playSound(null, this.blockPosition(),
-                SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 2.5F, .55F);
         return true;
     }
     /** Only special leases are revoked. Ordinary casts, combos and targets survive. */
@@ -3657,18 +3656,15 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
     private static final EntityDataAccessor<Integer> PUNISHMENT_TICK =
             SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<CompoundTag> PUNISHMENT_BEAMS =
-            SynchedEntityData.defineId(ShenronBossEntity.class, EntityDataSerializers.COMPOUND_TAG);
-    public void publishBeamFloors(int wave,int[] floors) {
-        var tag=new CompoundTag();
-        tag.putInt("Wave",wave);
-        tag.putIntArray("Floors",floors);
-        entityData.set(PUNISHMENT_BEAMS,tag);
-    }
-    public CompoundTag beamFloors() { return entityData.get(PUNISHMENT_BEAMS); }
-
     public int punishmentTick() { return entityData.get(PUNISHMENT_TICK); }
     public boolean punishmentActive() { return isPhase5() && punishmentTick() >= 0; }
+
+    public boolean punishmentPose() { return punishmentActive() && !isPhaseFiveAwakening(); }
+
+    public double punishmentPoseAge(float partial) {
+        return com.bich.shenron.combat.PunishmentTimeline.time(punishmentTick() + partial,
+                com.bich.shenron.combat.HeavenlyPunishment.CHARGE.get(), com.bich.shenron.combat.HeavenlyPunishment.RAIN.get());
+    }
 
     private void tickPhaseFiveAwakening() {
         int remaining = this.entityData.get(DATA_PHASE5_AWAKENING_TICKS);
@@ -3995,11 +3991,6 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                 copy.discard();
             }
             this.ownedPhase2Clones.clear();
-            level.sendParticles(ParticleTypes.FLASH,
-                    this.getX(), this.getY() + 1.2D, this.getZ(),
-                    1, 0.0D, 0.0D, 0.0D, 0.0D);
-            level.playSound(null, this.getX(), this.getY(), this.getZ(),
-                    SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 1.7F, 0.58F);
         }
         this.stopTriggeredAnim("attack_controller", null);
         beginAwakeningGaze(source.getEntity());
@@ -4069,7 +4060,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                     e -> e.isShadowClone() && this.getUUID().equals(e.getShadowOwnerUUID()))) {
                 clone.dissipateShadowClone();
             }
-            invocationCue(level,0,SoundEvents.ENCHANTMENT_TABLE_USE,position(),.7F,.8F);
+            commitInvocationCue(0);
             ShenronPhase4Controller.stripBeneficialEffects(level, this);
         }
         // Reuse Shenron's ritual pose: the first seven seconds cover the
@@ -4249,7 +4240,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             publishInvocationBody(lindver);
             entityData.set(DATA_INVOCATION_GROUND,java.util.Optional.of(lindver.blockPosition()));
             if(materializeTicks==0)LindverCombatController.inheritFocus(level, lindver, focus);
-            else invocationCue(level,2,SoundEvents.WITHER_SPAWN,lindver.position(),1.2F,.7F);
+            else commitInvocationCue(2);
             return true;
         }
         this.phase4LindverUUID = null;
@@ -4284,9 +4275,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         if(ground==null&&focus!=null)ground=ShenronPhase4Controller.findGround(level,body,Vec3.atBottomCenterOf(focus.blockPosition()));
         return ground;
     }
-    private void invocationCue(ServerLevel level,int bit,net.minecraft.sounds.SoundEvent sound,Vec3 at,float volume,float pitch){
-        if((phase4CueMask&(1<<bit))!=0)return;phase4CueMask|=1<<bit;
-        level.playSound(null,at.x,at.y,at.z,sound,SoundSource.HOSTILE,volume,pitch);
+    private void commitInvocationCue(int bit) {
+        phase4CueMask |= 1 << bit;
     }
     /** Also reconciles an older body chunk loaded after the owner's committed handoff. No heal or cue replay. */
     public void commitInvocationBody(LindverEntity body){
@@ -4333,13 +4323,13 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             entityData.set(DATA_INVOCATION_PAUSED,false);
             int next=t+1;entityData.set(DATA_PHASE4_SUMMON_TICKS,next);
             setHealthFromBossLogic(Math.max(1.0F, getMaxHealth() * next / PHASE4_SUMMON_TOTAL_TICKS));
-            if(next>=20)invocationCue(level,1,SoundEvents.AMETHYST_BLOCK_CHIME,position().add(0,1,0),.5F,1);
+            if(next>=20)commitInvocationCue(1);
             if(next==100)spawnPhaseFourLindver(level);
             if(body!=null){body.syncMaterialization(this);
-                if(next>=110)invocationCue(level,3,SoundEvents.ENDERMAN_TELEPORT,body.position().add(0,1.5,0),.6F,1);
-                if(next>=120)invocationCue(level,4,SoundEvents.ENDER_DRAGON_FLAP,body.position(),.9F,.85F);
+                if(next>=110)commitInvocationCue(3);
+                if(next>=120)commitInvocationCue(4);
                 if(next==140){setInvisible(true);commitInvocationBody(body);
-                    invocationCue(level,5,SoundEvents.BEACON_ACTIVATE,body.position(),.8F,.9F);
+                    commitInvocationCue(5);
                     entityData.set(DATA_INVOCATION_GROUND,java.util.Optional.empty());}
             }
         }else{
@@ -4473,28 +4463,8 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                 this.entityData.get(DATA_PHASE3_AWAKENING_TICKS) >= 120 && this.entityData.get(DATA_PHASE3_AWAKENING_TICKS) <= 260
                         && this.getY() < this.phase3AwakeningStartY + 4.0D ? 0.032D : 0.0D,
                 0.0D);
-        spawnPhase3AwakeningEffects();
         if (this.entityData.get(DATA_PHASE3_AWAKENING_TICKS) >= PHASE3_AWAKENING_DURATION) {
             finishPhase3Awakening();
-        }
-    }
-
-    private void spawnPhase3AwakeningEffects() {
-        if (!(this.level() instanceof ServerLevel level)) return;
-        double progress = this.entityData.get(DATA_PHASE3_AWAKENING_TICKS) / (double) PHASE3_AWAKENING_DURATION;
-        if (this.entityData.get(DATA_PHASE3_AWAKENING_TICKS) == 80
-                || this.entityData.get(DATA_PHASE3_AWAKENING_TICKS) == 180
-                || this.entityData.get(DATA_PHASE3_AWAKENING_TICKS) == 300) {
-            level.playSound(
-                    null,
-                    this.getX(),
-                    this.getY(),
-                    this.getZ(),
-                    SoundEvents.WARDEN_SONIC_BOOM,
-                    SoundSource.HOSTILE,
-                    1.5F,
-                    (float) (0.72D + progress * 0.35D)
-            );
         }
     }
 
@@ -4508,16 +4478,6 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.setNoGravity(true);
         this.ensurePhase2FlightNavigation();
         this.nextFlightDecisionTick = this.tickCount + 20;
-        if (this.level() instanceof ServerLevel level) {
-            level.sendParticles(ParticleTypes.EXPLOSION_EMITTER,
-                    this.getX(), this.getY() + 1.5D, this.getZ(),
-                    1, 2.5D, 2.0D, 2.5D, 0.2D);
-            level.sendParticles(ParticleTypes.END_ROD,
-                    this.getX(), this.getY() + 1.5D, this.getZ(),
-                    24, 5.5D, 4.0D, 5.5D, 0.35D);
-            level.playSound(null, this.getX(), this.getY(), this.getZ(),
-                    SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 2.2F, 0.82F);
-        }
     }
 
     /** Phase 3: 10% chance to cancel an attack and blink eight blocks away. */
@@ -4622,7 +4582,6 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         this.cancelComboAttack();
         updateAwakeningFlight();
 
-        spawnAwakeningEffects();
 
         if (this.entityData.get(DATA_AWAKENING_TICKS) >= AWAKENING_DURATION) {
             finishAwakening();
@@ -4925,29 +4884,6 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             this.phase5ShieldMendTicks = 0;
         }
     }
-    private void spawnAwakeningEffects() {
-
-        if (!(this.level() instanceof ServerLevel serverLevel)) {
-            return;
-        }
-
-        // Staged white/silver pulses match the authored pose changes.
-        if (this.entityData.get(DATA_AWAKENING_TICKS) == 1 || this.entityData.get(DATA_AWAKENING_TICKS) == 72
-                || this.entityData.get(DATA_AWAKENING_TICKS) == 120 || this.entityData.get(DATA_AWAKENING_TICKS) == 188) {
-            serverLevel.playSound(null, this.getX(), this.getY(), this.getZ(),
-                    this.entityData.get(DATA_AWAKENING_TICKS) < 120 ? SoundEvents.BEACON_POWER_SELECT
-                            : SoundEvents.BEACON_ACTIVATE,
-                    SoundSource.HOSTILE, 1.25F,
-                    this.entityData.get(DATA_AWAKENING_TICKS) < 120 ? 0.72F : 1.12F);
-        }
-
-        // The shared cinematic director handles the roar's light, particles and impact.
-        if (this.entityData.get(DATA_AWAKENING_TICKS) == AWAKENING_ROAR_TICK) {
-            serverLevel.playSound(null, this.getX(), this.getY(), this.getZ(),
-                    SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 1.45F, 0.88F);
-        }
-    }
-
     // Ket thuc animation va chuyen sang Phase 2
     private void finishAwakening() {
 
@@ -5113,7 +5049,6 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         builder.define(RESTORATION_STUN_END, 0L);
         builder.define(RESTORATION_COUNT, 0);
         builder.define(PUNISHMENT_TICK, -1);
-        builder.define(PUNISHMENT_BEAMS,new CompoundTag());
         builder.define(DATA_ALTAR_ENCOUNTER, 0);
         builder.define(DATA_COVENANT_START, -1L);
         builder.define(DATA_FINAL_RAGE, false);
@@ -5178,7 +5113,6 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         super.addAdditionalSaveData(tag);
         restoration.save(tag);
         tag.putInt("HeavenlyPunishment", punishmentTick());
-        if (punishmentActive()) tag.put("HeavenlyBeams",beamFloors().copy());
         if (isCovenantSummoning()) tag.putLong("CovenantStart", entityData.get(DATA_COVENANT_START));
         if (hasAwakeningGaze()) {
             getAwakeningGazeTargetUUID().ifPresent(id -> tag.putUUID("ShenronAwakeningGaze", id));
@@ -5474,7 +5408,6 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                 ? BlockPos.of(tag.getLong("ShenronPhase4BodyPos")) : this.blockPosition();
         super.readAdditionalSaveData(tag);
         entityData.set(PUNISHMENT_TICK, tag.contains("HeavenlyPunishment") ? tag.getInt("HeavenlyPunishment") : -1);
-        entityData.set(PUNISHMENT_BEAMS,tag.getCompound("HeavenlyBeams"));
         if (tag.contains("CovenantStart", net.minecraft.nbt.Tag.TAG_LONG)) lockForCovenant(tag.getLong("CovenantStart"));
         phaseCoverage.clear();
         var coverageTag=tag.getCompound(com.bich.shenron.combat.SkillCoverageData.TAG);
@@ -5912,9 +5845,9 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             setPos(getRebirthAnchor());
             setDeltaMovement(Vec3.ZERO);
             com.bich.shenron.combat.HeavenlyPunishment.tick(arena, this, elapsed);
-            boolean finished = elapsed + 1 >= com.bich.shenron.combat.HeavenlyPunishment.duration();
+            boolean finished = elapsed + 1 >= com.bich.shenron.combat.HeavenlyPunishment.duration(this);
             entityData.set(PUNISHMENT_TICK, finished ? -2 : elapsed + 1);
-            if (finished) entityData.set(PUNISHMENT_BEAMS,new CompoundTag());
+            if (finished) com.bich.shenron.combat.HeavenlyPunishment.finish(this);
             setInvulnerable(!finished);
             setNoAi(!finished);
             if (finished) ensurePhase2FlightNavigation();
@@ -6254,7 +6187,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
                     // Idle/Walk khong duoc tranh bone voi animation bien hinh
                     if (this.isDeathCharging() || this.isDeathCinematic()
-                            || this.hasCinematicPose() || this.isUltimateCasting()
+                            || this.hasCinematicPose() || this.punishmentActive() || this.isUltimateCasting()
                             || this.isSpecialSkillCasting() || this.isComboAttackActive()
                             || this.isAnnihilationCharging()
                             || com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(this)!=null) {
@@ -6286,7 +6219,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
 
         controllers.add(new AnimationController<ShenronBossEntity>(this, "awakening_controller", 0, state -> {
             cinematicRenderPartial=state.getPartialTick();
-            if(!hasCinematicPose())return PlayState.STOP;
+            if(!hasCinematicPose() || punishmentPose())return PlayState.STOP;
             return state.setAndContinue(isPhaseFiveAwakening()
                     ? RawAnimation.begin().thenPlayAndHold("animation.shenron.phase5_awaken")
                     : isPhase3Awakening()?PHASE3_AWAKENING_ANIMATION:isPhaseFourSummoning()?
@@ -6298,6 +6231,17 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                         ? isSilverAwakening()?com.bich.shenron.combat.SilverAwakeningRules.sourceTick(
                             getCinematicTicks((float)cinematicRenderPartial))
                             :getCinematicTicks((float)cinematicRenderPartial) : local;
+            }
+        });
+
+        controllers.add(new AnimationController<ShenronBossEntity>(this, "heavenly_punishment", 6, state -> {
+            cinematicRenderPartial = state.getPartialTick();
+            return punishmentPose() ? state.setAndContinue(RawAnimation.begin().thenPlayAndHold(
+                    "animation.shenron.heavenly_punishment")) : PlayState.STOP;
+        }) {
+            @Override protected double adjustTick(double tick) {
+                double local = super.adjustTick(tick);
+                return getAnimationState() == State.RUNNING ? punishmentPoseAge((float)cinematicRenderPartial) : local;
             }
         });
 

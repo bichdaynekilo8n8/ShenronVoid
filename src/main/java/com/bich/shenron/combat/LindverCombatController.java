@@ -1774,15 +1774,18 @@ public final class LindverCombatController {
     private static void applySlash(ServerLevel level, LindverEntity lindver, CompoundTag data,
                                    LivingEntity target, double base, double hpRatio,
                                    int stage, boolean combo) {
+        float yaw = data.getFloat(ATTACK_FACING_TAG);
+        var weapon = CastingSockets.lindver(lindver, "spear_attack", NORMAL_HIT_TICK,
+                CastingSockets.Socket.WEAPON_TIP, yaw, 0, 0, 0);
+        if (!lindver.usesShenronCombatVisuals())
+            LindverVfxCuePacket.emit(level, lindver, LindverVfxCuePacket.Cue.MELEE_RELEASE,
+                    data.getInt(ATTACK_SEQUENCE_TAG), stage, weapon.point(), Vec3.directionFromRotation(0, yaw));
         if (!LindverTacticalAI.isEnemy(level, lindver, target)
                 || !lindver.hasLineOfSight(target)
                 || !LindverTacticalAI.inSpearArc(lindver, target,
                         data.getFloat(ATTACK_FACING_TAG)))
             return;
 
-        float yaw = data.getFloat(ATTACK_FACING_TAG);
-        var weapon = CastingSockets.lindver(lindver, "spear_attack", NORMAL_HIT_TICK,
-                CastingSockets.Socket.WEAPON_TIP, yaw, 0, 0, 0);
         Vec3 grip = weapon.point().subtract(weapon.axis().scale(
                 com.bich.shenron.entity.LindverWeaponDefinition.NATIVE_TIP * lindver.getScale()));
         Vec3 contact = target.getBoundingBox().clip(grip, weapon.point()).orElseGet(() -> {
@@ -1821,16 +1824,9 @@ public final class LindverCombatController {
             data.putBoolean(ATTACK_HIT_RAGE_TAG, true);
         }
 
-        double midY = contact.y;
-        level.sendParticles(ParticleTypes.SWEEP_ATTACK,
-                contact.x, midY, contact.z, combo ? 6 : 4,
-                0.4D, 0.42D, 0.4D, 0.02D);
-        level.sendParticles(ParticleTypes.CRIT,
-                target.getX(), midY, target.getZ(), combo ? 13 : 8,
-                0.3D, 0.35D, 0.3D, 0.11D);
-        level.playSound(null, target.getX(), target.getY(), target.getZ(),
-                SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE,
-                combo ? 1.1F : 0.9F, 1.16F - stage * 0.07F);
+        if (!lindver.usesShenronCombatVisuals())
+            LindverVfxCuePacket.emit(level, lindver, LindverVfxCuePacket.Cue.MELEE_CONTACT,
+                    data.getInt(ATTACK_SEQUENCE_TAG), stage, contact, weapon.axis());
 
         if (combo && stage == 3) {
             // Fourth strike: a light upward launch, not a hard knockback.

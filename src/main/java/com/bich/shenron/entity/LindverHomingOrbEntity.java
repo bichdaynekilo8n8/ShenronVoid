@@ -41,7 +41,6 @@ public final class LindverHomingOrbEntity extends Entity {
     private static final double HIT_RADIUS = 0.46D;
     private static final double MAX_DISTANCE = 65.0D;
     private static final int MAX_LIFETIME = 76;
-    private static final int MAX_TRAIL_POINTS = 7;
 
     private static final EntityDataAccessor<Boolean> SHENRON_VISUALS = SynchedEntityData.defineId(
             LindverHomingOrbEntity.class, EntityDataSerializers.BOOLEAN);
@@ -54,8 +53,6 @@ public final class LindverHomingOrbEntity extends Entity {
     private double traveled;
     private Vec3 pendingPosition;
     private float pendingYaw, pendingPitch;
-    private Vec3[] trail;
-    private int trailHead, trailSize;
 
     public LindverHomingOrbEntity(EntityType<? extends LindverHomingOrbEntity> type,
                                   Level level) {
@@ -114,14 +111,9 @@ public final class LindverHomingOrbEntity extends Entity {
         Vec3 previous = position();
         double jump = previous.distanceToSqr(pendingPosition);
         if (jump > 64) {
-            trailSize = 0;
             setPos(pendingPosition);
             setOldPosAndRot();
         } else if (jump > 1e-6) {
-            if (trail == null) trail = new Vec3[MAX_TRAIL_POINTS];
-            trailHead = (trailHead + MAX_TRAIL_POINTS - 1) % MAX_TRAIL_POINTS;
-            trail[trailHead] = previous;
-            trailSize = Math.min(trailSize + 1, MAX_TRAIL_POINTS);
             setPos(pendingPosition);
         }
         setYRot(pendingYaw);
@@ -132,10 +124,6 @@ public final class LindverHomingOrbEntity extends Entity {
     public Vec3 visualDirection(float partial) {
         return Vec3.directionFromRotation(Mth.lerp(partial, xRotO, getXRot()), Mth.rotLerp(partial, yRotO, getYRot()));
     }
-
-    public int trailSize() { return trailSize; }
-
-    public Vec3 trailPoint(int index) { return trail[(trailHead + index) % MAX_TRAIL_POINTS]; }
 
     @Override
     public void tick() {

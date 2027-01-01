@@ -20,6 +20,10 @@ public final class DomainBlocks {
             DeferredRegister.create(Registries.CHUNK_GENERATOR, ShenronMod.MODID);
     static final DeferredBlock<Block> SHELL = block("reinforced_sculk", SoundType.SCULK, -1, 2);
     static final DeferredBlock<Block> WALL = block("ruin_barrier", SoundType.STONE, -1, 0);
+    public static boolean isRoot(net.minecraft.world.level.block.state.BlockState state) {
+        return state.is(GLOW.get());
+    }
+
     static final DeferredBlock<Block> GLOW = block("resonant_sculk", SoundType.SCULK, 2, 12);
     // A plain luminous block deliberately has no catalyst listener, XP consumption or spread cursor.
     static final DeferredBlock<Block> HEART = block("sanctuary_catalyst", SoundType.SCULK, 1, 15);

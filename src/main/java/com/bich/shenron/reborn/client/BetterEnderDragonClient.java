@@ -27,9 +27,9 @@ public final class BetterEnderDragonClient {
         NeoForge.EVENT_BUS.addListener(BetterEnderDragonClient::logout);
     }
     private static void renderers(EntityRenderersEvent.RegisterRenderers e) {
-        e.registerEntityRenderer(BEDEntities.PLASMA_BOLT.get(), PlasmaBoltRenderer::new);
-        e.registerEntityRenderer(BEDEntities.VOID_ORB.get(), VoidOrbRenderer::new);
-        e.registerEntityRenderer(BEDEntities.SKY_BEAM.get(), SkyBeamRenderer::new);
+        e.registerEntityRenderer(BEDEntities.PLASMA_BOLT.get(), NoopRenderer::new);
+        e.registerEntityRenderer(BEDEntities.VOID_ORB.get(), NoopRenderer::new);
+        e.registerEntityRenderer(BEDEntities.SKY_BEAM.get(), NoopRenderer::new);
         e.registerEntityRenderer(BEDEntities.ZIPLINE_HANDLE.get(), NoopRenderer::new);
     }
     private static void reload(RegisterClientReloadListenersEvent event) {
@@ -39,7 +39,6 @@ public final class BetterEnderDragonClient {
     private static void clear() {
         DragonRenderer.resetFlight();
         ScreenFx.reset();
-        CrystalChains.reset();
         CameraShake.reset();
         BossMusic.reset();
     }

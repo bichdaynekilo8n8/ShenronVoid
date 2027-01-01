@@ -81,12 +81,12 @@ final class FlightRoute {
                 break;
             }
             if (closed.contains(v.cell)) continue;
-            if (v.parent != null && !world.sweep(v.parent.point, v.parent.parent == null ? current : v.parent.facing,
-                    v.point, v.facing, false)) continue;
+            if (v.parent != null && !edge(world, v.parent.point, v.parent.parent == null ? current : v.parent.facing,
+                    v.point, v.facing)) continue;
             closed.add(v.cell);
             double remaining = v.point.distanceTo(end);
             if (best == null || remaining < best.point.distanceTo(end)) best = v;
-            if (remaining <= 12 && world.sweep(v.point,v.facing,end,heading(v.facing,end.subtract(v.point)),false)) {
+            if (remaining <= 12 && edge(world,v.point,v.facing,end,heading(v.facing,end.subtract(v.point)))) {
                 route.add(end);
                 finish(v, now);
                 break;
@@ -106,7 +106,7 @@ final class FlightRoute {
         if (route.size() > 1 && now % 4 == 0) {
             Vec3 first = route.removeFirst();
             Vec3 following=route.peek();
-            if (!world.sweep(here,current,following,heading(current,following.subtract(here)),false)) {
+            if (!edge(world,here,current,following,heading(current,following.subtract(here)))) {
                 route.addFirst(first);
             }
         }
@@ -114,9 +114,13 @@ final class FlightRoute {
             var points=route.iterator();
             Vec3 first=points.next();
             Vec3 bend=first.lerp(points.next(),.36*(1-here.distanceTo(first)/6));
-            if(world.sweep(here,current,bend,heading(current,bend.subtract(here)),false)) return bend;
+            if(edge(world,here,current,bend,heading(current,bend.subtract(here)))) return bend;
         }
         return route.peek();
+    }
+
+    private static boolean edge(FlightEnvelope world, Vec3 from, FlightPose a, Vec3 to, FlightPose b) {
+        return world.sweep(from, a, to, b, false) && world.spanClear(from, a, to, b);
     }
 
     private static FlightPose heading(FlightPose p,Vec3 delta) {

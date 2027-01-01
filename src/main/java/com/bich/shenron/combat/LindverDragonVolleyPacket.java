@@ -5,6 +5,7 @@ import com.bich.shenron.entity.LindverEntity;
 import io.netty.handler.codec.DecoderException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.core.Direction;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -18,7 +19,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 /** A single visual snapshot for all live shots of a cast, based on checked server segments. */
-public record LindverDragonVolleyPacket(ResourceLocation dimension, int owner, int cast, Cue cue,
+public record LindverDragonVolleyPacket(ResourceLocation dimension, int owner, UUID ownerUuid, int cast, long tick, Cue cue,
                                        int charge, Vec3 center, Vec3 aim, List<Shot> shots,
                                        List<Zone> zones) implements CustomPacketPayload {
     public enum Cue { CHARGE, RELEASE, FRAME, CLEAR, ZONES }
@@ -40,7 +41,9 @@ public record LindverDragonVolleyPacket(ResourceLocation dimension, int owner, i
     private static void write(RegistryFriendlyByteBuf buf, LindverDragonVolleyPacket packet) {
         buf.writeResourceLocation(packet.dimension);
         buf.writeVarInt(packet.owner);
+        buf.writeUUID(packet.ownerUuid);
         buf.writeVarInt(packet.cast);
+        buf.writeVarLong(packet.tick);
         buf.writeEnum(packet.cue);
         switch (packet.cue) {
             case CHARGE -> buf.writeByte(packet.charge);
@@ -71,7 +74,10 @@ public record LindverDragonVolleyPacket(ResourceLocation dimension, int owner, i
 
     private static LindverDragonVolleyPacket read(RegistryFriendlyByteBuf buf) {
         ResourceLocation dimension = buf.readResourceLocation();
-        int owner = buf.readVarInt(), cast = buf.readVarInt();
+        int owner = buf.readVarInt();
+        UUID ownerUuid = buf.readUUID();
+        int cast = buf.readVarInt();
+        long tick = buf.readVarLong();
         Cue cue = buf.readEnum(Cue.class);
         int charge = 0;
         Vec3 center = Vec3.ZERO, aim = Vec3.ZERO;
@@ -113,7 +119,7 @@ public record LindverDragonVolleyPacket(ResourceLocation dimension, int owner, i
             }
             case CLEAR -> { }
         }
-        return new LindverDragonVolleyPacket(dimension, owner, cast, cue, charge, center, aim, shots, zones);
+        return new LindverDragonVolleyPacket(dimension, owner, ownerUuid, cast, tick, cue, charge, center, aim, shots, zones);
     }
 
     private static void writeAim(RegistryFriendlyByteBuf buf, Vec3 aim) {
@@ -128,7 +134,7 @@ public record LindverDragonVolleyPacket(ResourceLocation dimension, int owner, i
 
     static void send(ServerLevel level, LindverEntity boss, int cast, Cue cue, int charge,
                      Vec3 center, Vec3 aim, List<Shot> shots) {
-        var packet = new LindverDragonVolleyPacket(level.dimension().location(), boss.getId(), cast, cue, charge,
+        var packet = new LindverDragonVolleyPacket(level.dimension().location(), boss.getId(), boss.getUUID(), cast, level.getGameTime(), cue, charge,
                 center, aim, shots, List.of());
         double radius = switch (cue) {
             case FRAME -> VIEW_DISTANCE + 40;
@@ -146,14 +152,14 @@ public record LindverDragonVolleyPacket(ResourceLocation dimension, int owner, i
             double range = VIEW_DISTANCE * VIEW_DISTANCE;
             var nearby = zones.stream().filter(zone -> zone.center.distanceToSqr(player.position()) <= range).toList();
             PacketDistributor.sendToPlayer(player, new LindverDragonVolleyPacket(level.dimension().location(),
-                    boss.getId(), 0, Cue.ZONES, 0, Vec3.ZERO, Vec3.ZERO, List.of(), nearby));
+                    boss.getId(), boss.getUUID(), 0, level.getGameTime(), Cue.ZONES, 0, Vec3.ZERO, Vec3.ZERO, List.of(), nearby));
         }
     }
 
     @Override public Type<LindverDragonVolleyPacket> type() { return TYPE; }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("lindver_dragon_volley_2").playToClient(TYPE, CODEC, (packet, context) -> {
+        event.registrar("lindver_dragon_volley_3").playToClient(TYPE, CODEC, (packet, context) -> {
             if (context.player().level().dimension().location().equals(packet.dimension))
                 NeoForge.EVENT_BUS.post(new Received(packet));
         });

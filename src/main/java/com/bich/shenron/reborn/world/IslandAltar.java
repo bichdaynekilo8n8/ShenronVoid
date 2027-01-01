@@ -1,16 +1,13 @@
 package com.bich.shenron.reborn.world;
 
-import com.bich.shenron.reborn.BEDConfig;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.feature.SpikeFeature;
 import net.minecraft.world.level.levelgen.feature.SpikeFeature.EndSpike;
 
 public final class IslandAltar {
@@ -22,30 +19,6 @@ public final class IslandAltar {
    private static final BlockState AIR = Blocks.AIR.defaultBlockState();
 
    private IslandAltar() {
-   }
-
-   public static void place(ServerLevel level, BlockPos portal) {
-      if (BEDConfig.on(BEDConfig.ISLAND_ALTAR)) {
-         for (Entry<BlockPos, BlockState> e : shape(portal, SpikeFeature.getSpikesForLevel(level)).entrySet()) {
-            BlockState now = level.getBlockState(e.getKey());
-            boolean ok = e.getValue().isAir() ? now.is(Blocks.END_STONE) : replaceable(now);
-            if (ok && now != e.getValue()) {
-               level.setBlock(e.getKey(), e.getValue(), 3);
-            }
-         }
-      }
-   }
-
-   private static boolean replaceable(BlockState state) {
-      return state.isAir()
-         || state.is(Blocks.END_STONE)
-         || state.is(Blocks.END_STONE_BRICKS)
-         || state.is(Blocks.PURPUR_BLOCK)
-         || state.is(Blocks.OBSIDIAN)
-         || state.is(Blocks.CRYING_OBSIDIAN)
-         || state.is(Blocks.SOUL_SOIL)
-         || state.is(Blocks.SOUL_FIRE)
-         || state.is(Blocks.FIRE);
    }
 
    public static Map<BlockPos, BlockState> shape(BlockPos portal, List<EndSpike> spikes) {

@@ -218,23 +218,10 @@ public final class VictoryClient {
         }
         if(prior<0) prior=time<=4?-1:time-1;
         if(time<=prior) { time=prior; return; }
-        Vec3 at=mc.player.getEyePosition();
         if(end) {
             if(cue(0)) play("laurel",null,.81,1);
             return;
         }
         mix(mc,(float)Math.max(.0001,FractureTimeline.mix(time,true)),(float)Math.max(.0001,FractureTimeline.mix(time,false)));
-        if(cue(706))play("heart",null,.33,.8);
-        if(cue(805))play("heart",null,.58,.91);
-        if(cue(899))play("heart",null,.84,1);
-        if(cue(BREACH - 6))play("split",at.add(-9,6,4),.46,.66);
-        if(cue(ECLIPSE))play("weight",null,.54,1);
-        if(cue(BREACH)) {
-            play("split",at.add(0,4,-2),1,1);
-            if (!CovenantClientConfig.REALITY_REDUCED_FLASH.get() && world.canSeeSky(mc.player.blockPosition()))
-                CombatBursts.play(CombatBursts.Cue.RIFT_LEAK,world,BREACH,at.add(0,6,0),new Vec3(0,-1,0));
-        }
-        if(cue(ROAR))play("other_side",at.add(0,6,0),1.13,.96);
-        if(cue(ROAR + 2))play("rupture",at.add(4,4,0),.76,.74);
     }
 }

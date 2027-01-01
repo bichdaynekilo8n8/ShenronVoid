@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.UUID;
 
 /** Visual snapshots of the server's collision-tested projectiles, plus their one-shot cues. */
-public record LindverAerialAssaultPacket(ResourceLocation dimension, UUID cast, int actor, long tick, List<Frame> frames)
+public record LindverAerialAssaultPacket(ResourceLocation dimension, UUID cast, int actor, UUID owner, long tick, List<Frame> frames)
         implements CustomPacketPayload {
     public enum Stage { LAUNCH, FLIGHT, IMPACT, CANCEL, DASH_HIT, LAND }
 
@@ -37,6 +37,7 @@ public record LindverAerialAssaultPacket(ResourceLocation dimension, UUID cast, 
         buffer.writeResourceLocation(packet.dimension);
         buffer.writeUUID(packet.cast);
         buffer.writeVarInt(packet.actor);
+        buffer.writeUUID(packet.owner);
         buffer.writeVarLong(packet.tick);
         buffer.writeByte(packet.frames.size());
         for (Frame frame : packet.frames) {
@@ -56,6 +57,7 @@ public record LindverAerialAssaultPacket(ResourceLocation dimension, UUID cast, 
         var dimension = buffer.readResourceLocation();
         var cast = buffer.readUUID();
         int actor = buffer.readVarInt();
+        UUID owner = buffer.readUUID();
         long tick = buffer.readVarLong();
         int count = buffer.readUnsignedByte();
         if (count > MAX_FRAMES) throw new DecoderException("Oversized Aerial Assault frame batch");
@@ -70,7 +72,7 @@ public record LindverAerialAssaultPacket(ResourceLocation dimension, UUID cast, 
             if (face > 6) throw new DecoderException("Invalid Aerial Assault block face");
             frames.add(new Frame(id, stage, from, to, heading, travel, face == 0 ? null : Direction.from3DDataValue(face - 1)));
         }
-        return new LindverAerialAssaultPacket(dimension, cast, actor, tick, List.copyOf(frames));
+        return new LindverAerialAssaultPacket(dimension, cast, actor, owner, tick, List.copyOf(frames));
     }
 
     static void publish(ServerLevel level, LindverEntity caster, UUID cast, ArrayList<Frame> frames) {
@@ -80,7 +82,7 @@ public record LindverAerialAssaultPacket(ResourceLocation dimension, UUID cast, 
             Vec3 center = batch.getFirst().to;
             double radius = VIEW;
             for (Frame frame : batch) radius = Math.max(radius, VIEW + center.distanceTo(frame.to));
-            var packet = new LindverAerialAssaultPacket(level.dimension().location(), cast, caster.getId(),
+            var packet = new LindverAerialAssaultPacket(level.dimension().location(), cast, caster.getId(), caster.getUUID(),
                     level.getGameTime(), batch);
             PacketDistributor.sendToPlayersNear(level, null, center.x, center.y, center.z, radius, packet);
         }
@@ -90,7 +92,7 @@ public record LindverAerialAssaultPacket(ResourceLocation dimension, UUID cast, 
     @Override public Type<LindverAerialAssaultPacket> type() { return TYPE; }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("lindver_aerial_assault_visual_1").playToClient(TYPE, CODEC, (packet, context) -> {
+        event.registrar("lindver_aerial_assault_visual_2").playToClient(TYPE, CODEC, (packet, context) -> {
             if (context.player().level().dimension().location().equals(packet.dimension))
                 NeoForge.EVENT_BUS.post(new Received(packet));
         });

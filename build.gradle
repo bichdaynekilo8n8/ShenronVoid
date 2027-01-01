@@ -43,7 +43,7 @@ abstract class ClientLaunchSnapshot implements BuildService<BuildServiceParamete
 def clientLaunchSnapshot = gradle.sharedServices.registerIfAbsent('shenronClientLaunch', ClientLaunchSnapshot) {}
 def clientModOutputs = files(sourceSets.main.output)
 tasks.withType(JavaExec).configureEach {
-    if (!(name in ['runClient', 'runClientShaders', 'runClientPortals', 'runGatewayClientSmoke'])) return
+    if (!(name in ['runClient', 'runClientShaders', 'runGatewayClientSmoke'])) return
     usesService(clientLaunchSnapshot)
     dependsOn(tasks.named('classes'))
     def originalClasspath = files(classpathProvider.from.toList())
@@ -217,8 +217,6 @@ neoForge {
 // "optional", meaning it will not be pulled by dependents of this mod.
 configurations {
     runtimeClasspath.extendsFrom localRuntime
-    portalsRuntime { canBeConsumed = false; canBeResolved = false }
-    clothRuntime { canBeConsumed = false; canBeResolved = false }
 }
 
 dependencies {
@@ -227,12 +225,6 @@ dependencies {
     def curios = "top.theillusivec4.curios:curios-neoforge:${curios_version}+${minecraft_version}"
     compileOnly "${curios}:api"
     runtimeOnly curios
-    def immersivePortals = providers.gradleProperty('immersivePortalsJar').isPresent()
-            ? files(providers.gradleProperty('immersivePortalsJar').get()) : 'maven.modrinth:zf4Szzx2:HbBv6YVB'
-    compileOnly immersivePortals
-    portalsRuntime immersivePortals
-    clothRuntime(providers.gradleProperty('immersiveClothJar').isPresent()
-            ? files(providers.gradleProperty('immersiveClothJar').get()) : 'maven.modrinth:9s6osm5g:izKINKFg')
     implementation "com.lowdragmc.ldlib2:ldlib2-neoforge-${minecraft_version}:${ldlib2_version}:all"
     implementation("com.lowdragmc.photon:photon-neoforge-${minecraft_version}:${photon_version}:all") {
         // Photon :all already provides KilaGraph 21.1.0.15 through NeoForge JarJar.

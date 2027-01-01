@@ -1,0 +1,36 @@
+{
+  "WIND_DEBRIS": {
+    "texture": "terrain/wind_debris",
+    "argb": "a6c4a586",
+    "fade": "00c4a586",
+    "count": 7,
+    "ttl": 15,
+    "radius": 0.17,
+    "size": 0.279,
+    "speed": 0.233,
+    "gravity": 0.31,
+    "spread": 69,
+    "drift": 0.022,
+    "alpha": true,
+    "shape": "CONE",
+    "collision": true,
+    "drag": 0.079
+  },
+  "ENERGY_ABSORB": {
+    "texture": "terrain/energy_absorb",
+    "argb": "a6d0c4ff",
+    "fade": "00d0c4ff",
+    "count": 4,
+    "ttl": 27,
+    "radius": 0.12,
+    "size": 0.092,
+    "speed": 0.233,
+    "gravity": -0.04,
+    "spread": 31,
+    "drift": 0.054,
+    "alpha": true,
+    "shape": "CONE",
+    "collision": false,
+    "drag": 0.054
+  }
+}

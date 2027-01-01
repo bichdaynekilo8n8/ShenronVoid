@@ -109,49 +109,49 @@ public final class ShenronStunHandler {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onOutgoingDamage(LivingIncomingDamageEvent event) {
         if (event.getSource().getEntity() instanceof LivingEntity attacker
-                && isStunned(attacker)) {
+                && (isStunned(attacker) || DivineSuppression.hard(attacker) && event.getSource().getDirectEntity() == attacker)) {
             event.setCanceled(true);
         }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onAttackEntity(AttackEntityEvent event) {
-        if (isStunned(event.getEntity())) event.setCanceled(true);
+        if (isStunned(event.getEntity()) || DivineSuppression.hard(event.getEntity())) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onUseItem(LivingEntityUseItemEvent.Start event) {
-        if (isStunned(event.getEntity())) event.setCanceled(true);
+        if (isStunned(event.getEntity()) || DivineSuppression.hard(event.getEntity())) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
-        if (isStunned(event.getEntity())) event.setCanceled(true);
+        if (isStunned(event.getEntity()) || DivineSuppression.hard(event.getEntity())) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-        if (isStunned(event.getEntity())) event.setCanceled(true);
+        if (isStunned(event.getEntity()) || DivineSuppression.hard(event.getEntity())) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
-        if (isStunned(event.getEntity())) event.setCanceled(true);
+        if (isStunned(event.getEntity()) || DivineSuppression.hard(event.getEntity())) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onInteractEntity(PlayerInteractEvent.EntityInteract event) {
-        if (isStunned(event.getEntity())) event.setCanceled(true);
+        if (isStunned(event.getEntity()) || DivineSuppression.hard(event.getEntity())) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onInteractEntitySpecific(PlayerInteractEvent.EntityInteractSpecific event) {
-        if (isStunned(event.getEntity())) event.setCanceled(true);
+        if (isStunned(event.getEntity()) || DivineSuppression.hard(event.getEntity())) event.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onBreakBlock(BlockEvent.BreakEvent event) {
-        if (isStunned(event.getPlayer())) event.setCanceled(true);
+        if (isStunned(event.getPlayer()) || DivineSuppression.hard(event.getPlayer())) event.setCanceled(true);
     }
 
     private static void lockVictim(LivingEntity victim) {

@@ -1,15 +1,12 @@
 package com.bich.shenron.combat;
 
 import com.bich.shenron.ShenronMod;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import com.bich.shenron.entity.LindverEntity;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
-import org.joml.Vector3f;
 
 /**
  * Lindver's private Rage resource. There is deliberately no boss bar, action
@@ -25,8 +22,6 @@ public final class LindverRageSystem {
     private static final String CAST_SEQUENCE_TAG = "ShenronVoidLindverRageCastSequence";
     private static final String REWARDED_SEQUENCE_TAG = "ShenronVoidLindverRageRewardedSequence";
     private static final int RAGE_LIMIT = 100;
-    private static final DustParticleOptions RED_ELECTRICITY =
-            new DustParticleOptions(new Vector3f(1.0F, 0.045F, 0.085F), 1.25F);
 
     private LindverRageSystem() {}
 
@@ -85,22 +80,9 @@ public final class LindverRageSystem {
         data.putInt(RAGE_TAG, Math.min(RAGE_LIMIT, getRage(lindver) + added));
     }
 
-    /** Full Rage looks like a red crackling shell, without real lightning damage. */
     @SubscribeEvent
     public static void onLindverTick(EntityTickEvent.Post event) {
-        if (!(event.getEntity() instanceof LindverEntity lindver)
-                || !(lindver.level() instanceof ServerLevel level)
-                || !lindver.isAlive() || lindver.isPhaseFiveShadow() || getRage(lindver) < RAGE_LIMIT
-                || lindver.tickCount % 3 != 0) return;
-
-        double y = lindver.getY() + lindver.getBbHeight() * 0.54D;
-        double spread = Math.max(0.42D, lindver.getBbWidth() * 0.72D);
-        level.sendParticles(RED_ELECTRICITY,
-                lindver.getX(), y, lindver.getZ(), 7,
-                spread, lindver.getBbHeight() * 0.48D, spread, 0.015D);
-        level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
-                lindver.getX(), y, lindver.getZ(), 3,
-                spread * 0.8D, lindver.getBbHeight() * 0.43D,
-                spread * 0.8D, 0.01D);
+        if (event.getEntity() instanceof LindverEntity lindver && lindver.level() instanceof ServerLevel)
+            lindver.setRageVisual(lindver.isAlive() && !lindver.isPhaseFiveShadow() && getRage(lindver) >= RAGE_LIMIT);
     }
 }

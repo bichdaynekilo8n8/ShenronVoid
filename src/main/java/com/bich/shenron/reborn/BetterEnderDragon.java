@@ -12,7 +12,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.levelgen.feature.SpikeFeature;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.levelgen.feature.EndPodiumFeature;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.config.ModConfig;
@@ -33,6 +35,9 @@ public final class BetterEnderDragon {
         DragonEvents.register();
         NeoForge.EVENT_BUS.addListener(AltarGuard::onDetonate);
         NeoForge.EVENT_BUS.addListener(Zipline::onDamage);
+        NeoForge.EVENT_BUS.addListener(BetterEnderDragon::crystalJoined);
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, BetterEnderDragon::playerBreak);
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, BetterEnderDragon::playerPlace);
         bus.addListener(BetterEnderDragon::network);
     }
     private static void network(RegisterPayloadHandlersEvent event) {
@@ -74,10 +79,36 @@ public final class BetterEnderDragon {
         dragon.removeData(BEDAttachments.STATE);
         dragon.removeData(BEDAttachments.LASER);
     }
-    public static void awaken(ServerLevel level, EnderDragon dragon) {
-        if (!active(dragon) || level.getDragonFight() == null) return;
-        var portal = ((EnderDragonFightAccessor)level.getDragonFight()).betterenderdragon$exitPortalLocation();
-        if (portal != null) IslandAltar.place(level, portal);
-        for (var spike : SpikeFeature.getSpikesForLevel(level)) IslandTowers.decorate(level, spike);
+    public static BlockPos podium(ServerLevel level, BlockPos fightOrigin) {
+        if (level.getDragonFight() instanceof EnderDragonFightAccessor fight) {
+            var portal = fight.betterenderdragon$exitPortalLocation();
+            if (portal != null) return portal;
+        }
+        var ground = EndPodiumFeature.getLocation(fightOrigin);
+        if (!level.hasChunkAt(ground)) return null;
+        return level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, ground).below();
+    }
+
+    private static void crystalJoined(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent event) {
+        if (event.getLevel() instanceof ServerLevel level && level.dimension() == Level.END
+                && event.getEntity() instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal crystal) {
+            var arena = EternityArena.get(level);
+            arena.joined(level, crystal);
+            if (crystal.isRemoved()) event.setCanceled(true);
+        }
+    }
+
+    private static void playerBreak(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent event) {
+        if (event.getLevel() instanceof ServerLevel level && level.dimension() == Level.END)
+            EternityArena.get(level).playerEdited(event.getPos());
+    }
+
+    private static void playerPlace(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer) || !(event.getLevel() instanceof ServerLevel level)
+                || level.dimension() != Level.END) return;
+        var arena = EternityArena.get(level);
+        if (event instanceof net.neoforged.neoforge.event.level.BlockEvent.EntityMultiPlaceEvent multi)
+            multi.getReplacedBlockSnapshots().forEach(snapshot -> arena.playerEdited(snapshot.getPos()));
+        else arena.playerEdited(event.getPos());
     }
 }

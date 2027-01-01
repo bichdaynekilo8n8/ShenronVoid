@@ -11,6 +11,7 @@ final class DomainConfig {
     final ModConfigSpec.IntValue radius, height, duration, collapse, interval;
     final ModConfigSpec.DoubleValue damage, defense, speed, energy;
     final ModConfigSpec.DoubleValue slow, healing, outgoing, fire, jump, ranged;
+    final ModConfigSpec.DoubleValue towerRadius;
 
     static void define(ModConfigSpec.Builder b) {
         b.push("sovereignDomain");
@@ -29,6 +30,7 @@ final class DomainConfig {
         b.push(type.key());
         boolean ruin = type == RelicEnergy.DESTRUCTION, end = type == RelicEnergy.ETERNITY;
         radius = b.defineInRange("arenaRadius", end ? 256 : ruin ? 80 : 64, end ? 64 : 40, end ? 512 : 112);
+        towerRadius = end ? b.defineInRange("towerRadius", 112.0, 32.0, 224.0) : null;
         height = end ? null : b.defineInRange("arenaHeight", ruin ? 96 : 48, 36, 144);
         duration = b.defineInRange("formationTicks", end ? 360 : ruin ? 280 : 240, 100, 1200);
         collapse = b.defineInRange("collapseTicks", end ? 120 : 240, end ? 60 : 220, 600);

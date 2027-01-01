@@ -67,7 +67,8 @@ final class SharedVfxState {
 
     double size(SharedVfx.Preset preset) {
         double radius = options.radius() > 0 ? options.radius() : preset.size();
-        return Math.min(32, radius * options.scale());
+        double limit = preset.library() != null && preset.library().family() == SharedVfx.Family.SHOCKWAVE ? 160 : 32;
+        return Math.min(limit, radius * options.scale());
     }
 
     double waveRadius(SharedVfx.Preset preset, double progress) {

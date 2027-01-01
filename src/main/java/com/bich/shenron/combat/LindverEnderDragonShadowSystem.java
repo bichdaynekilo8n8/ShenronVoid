@@ -3,8 +3,6 @@ package com.bich.shenron.combat;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.LindverEnderDragonShadowEntity;
 import com.bich.shenron.entity.LindverEntity;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -18,7 +16,6 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
-import org.joml.Vector3f;
 
 /** Skill 13's charge/release/cleanup protocol. The released entity never stores a target. */
 @EventBusSubscriber(modid = ShenronMod.MODID)
@@ -33,10 +30,6 @@ public final class LindverEnderDragonShadowSystem {
     private static final String AIM_X = "ShenronVoidLindverShadowAimX";
     private static final String AIM_Y = "ShenronVoidLindverShadowAimY";
     private static final String AIM_Z = "ShenronVoidLindverShadowAimZ";
-    private static final DustParticleOptions SHADOW_VIOLET =
-            new DustParticleOptions(new Vector3f(0.32F, 0.04F, 0.52F), 1.7F);
-    private static final DustParticleOptions CORE_VIOLET =
-            new DustParticleOptions(new Vector3f(0.82F, 0.28F, 1.0F), 1.2F);
 
     private LindverEnderDragonShadowSystem() { }
 
@@ -136,7 +129,9 @@ public final class LindverEnderDragonShadowSystem {
             caster.setYRot(yaw);
             caster.setYBodyRot(yaw);
             caster.setYHeadRot(yaw);
-            if ((caster.tickCount & 1) == 0) emitCharge(level, caster, Math.min(elapsed, RELEASE_TICK));
+            if ((caster.tickCount & 1) == 0 && elapsed < RELEASE_TICK)
+                LindverVfxCuePacket.emit(level, caster, LindverVfxCuePacket.Cue.SHADOW_CHARGE,
+                        data.getLong(DEADLINE), (int) elapsed, caster.getEyePosition(), aim);
             if (elapsed >= RELEASE_TICK) {
                 // Set before spawning: a failed spawn cannot be retried or charge Rage again.
                 data.putBoolean(SPAWNED, true);
@@ -149,12 +144,8 @@ public final class LindverEnderDragonShadowSystem {
                 LindverCombatController.recordNativeRelease(caster,13);
                 data.putLong(DEADLINE, com.bich.shenron.temporal.TemporalEntityTime.time(caster) + LindverEnderDragonShadowEntity.MAX_LIFETIME);
                 Vec3 release = shadow.position();
-                level.sendParticles(ParticleTypes.DRAGON_BREATH,
-                        release.x, release.y, release.z, 64, 2.8D, 2.2D, 2.8D, 0.12D);
-                level.sendParticles(ParticleTypes.REVERSE_PORTAL,
-                        release.x, release.y, release.z, 40, 2.5D, 1.9D, 2.5D, 0.16D);
-                level.playSound(null, shadow.blockPosition(), SoundEvents.ENDER_DRAGON_GROWL,
-                        SoundSource.HOSTILE, 1.8F, 0.72F);
+                LindverVfxCuePacket.emit(level, shadow, LindverVfxCuePacket.Cue.SHADOW_RELEASE,
+                        level.getGameTime(), 0, release, aim);
             }
         }
         if (data.getBoolean(SPAWNED)) {
@@ -162,21 +153,6 @@ public final class LindverEnderDragonShadowSystem {
             if (!(found instanceof LindverEnderDragonShadowEntity shadow)
                     || !ownsActiveShadow(level, caster, shadow)) finish(level, caster);
         }
-    }
-
-    private static void emitCharge(ServerLevel level, LindverEntity caster, double elapsed) {
-        double progress = Math.min(1.0D, elapsed / RELEASE_TICK);
-        double centerY = caster.getY() + caster.getBbHeight() * 0.68D;
-        double radius = 3.0D - progress * 2.35D;
-        for (int i = 0; i < 6; i++) {
-            double angle = elapsed * 0.34D + i * Math.PI / 3.0D;
-            level.sendParticles((i & 1) == 0 ? SHADOW_VIOLET : CORE_VIOLET,
-                    caster.getX() + Math.cos(angle) * radius,
-                    centerY + Math.sin(angle * 2.0D) * (1.05D - progress * 0.45D),
-                    caster.getZ() + Math.sin(angle) * radius, 1, 0.05D, 0.05D, 0.05D, 0.0D);
-        }
-        level.sendParticles(ParticleTypes.REVERSE_PORTAL, caster.getX(), centerY, caster.getZ(),
-                6, radius * 0.5D, 0.7D, radius * 0.5D, 0.025D);
     }
 
     public static void onShadowFinished(LindverEntity caster, LindverEnderDragonShadowEntity shadow) {

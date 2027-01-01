@@ -5,7 +5,6 @@ import com.bich.shenron.client.renderer.CinematicRenderPipeline;
 import com.bich.shenron.client.renderer.CinematicMaterials;
 import com.bich.shenron.client.renderer.GuardianModels;
 import com.bich.shenron.client.renderer.GuardianAwakeningVfx;
-import com.bich.shenron.client.renderer.GuardianAssets;
 import com.bich.shenron.world.fracture.GuardianAppearance;
 import com.bich.shenron.world.fracture.GuardianAwakening;
 import static com.bich.shenron.world.fracture.FractureTimeline.smooth;
@@ -18,14 +17,10 @@ import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import com.bich.shenron.reborn.entity.PlasmaBolt;
 import com.bich.shenron.reborn.monster.ai.FlightPose;
-import com.bich.shenron.client.renderer.BossCombatVfx;
-import com.bich.shenron.client.renderer.SharedVfx;
 import software.bernie.geckolib.cache.GeckoLibCache;
 import com.bich.shenron.reborn.client.render.DragonMotion.Clip;
 import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.culling.Frustum;
-import net.minecraft.client.renderer.entity.EndCrystalRenderer;
-import net.minecraft.client.renderer.entity.EnderDragonRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -57,12 +52,12 @@ public final class DragonRenderer extends GeoReplacedEntityRenderer<EnderDragon,
     private double elapsed;
     private final Matrix4f rootInverse = new Matrix4f();
     private final Matrix4f local = new Matrix4f();
-    private static final int MOUTH = 0, THROAT = 1, CRYSTAL = 2, CHEST = 3, TAIL = 4, LEFT_WING = 5, RIGHT_WING = 6;
+    public enum Socket { MOUTH, JAW, CRYSTAL, CHEST, TAIL, LEFT_WING, RIGHT_WING, TAIL_MID }
     private final Vector3f point = new Vector3f();
-    private final Vec3[] effectPoints = new Vec3[7];
+    private final Vec3[] effectPoints = new Vec3[Socket.values().length];
     private boolean captureEffects;
     private static final WeakHashMap<EnderDragon, Track> TRACKS = new WeakHashMap<>();
-    private Laser laser = Laser.NONE;
+
 
     public DragonRenderer(EntityRendererProvider.Context context) {
         super(context, new Model(), new Visual());
@@ -101,6 +96,31 @@ public final class DragonRenderer extends GeoReplacedEntityRenderer<EnderDragon,
         return clip != null && state.playing(clip.key, now, (long)clip.ticks) ? state : null;
     }
 
+    public static boolean guardianVisual(EnderDragon dragon) { return GuardianModels.showDragon(dragon); }
+
+    public static BEDState visualAction(EnderDragon dragon) {
+        var value = TRACKS.get(dragon);
+        if (value == null || value.motion.action == null || dragon.level().getGameTime() - value.motion.tick > 2)
+            return activeAction(dragon, dragon.level().getGameTime());
+        return new BEDState(value.motion.action.key, value.motion.start);
+    }
+
+    public static Vec3 visualSocket(EnderDragon dragon, Socket socket) {
+        var value = TRACKS.get(dragon);
+        if (value == null || value.socketTick < 0 || dragon.level().getGameTime() - value.socketTick > 2) return null;
+        var sample = value.currentSockets[socket.ordinal()];
+        return sample == null ? null : sample.add(dragon.position().subtract(value.origin));
+    }
+
+    public static double visualSpeed(EnderDragon dragon) {
+        return dragon.position().distanceToSqr(new Vec3(dragon.xOld, dragon.yOld, dragon.zOld));
+    }
+
+    public static double projectileFlash(EnderDragon dragon, long now) {
+        var value = TRACKS.get(dragon);
+        return value == null ? 0 : Math.clamp((value.flashUntil - now + 1) / 3.0, 0, 1);
+    }
+
     private static boolean sitting(EnderDragonPhase<?> p) {
         return p == EnderDragonPhase.SITTING_SCANNING || p == EnderDragonPhase.SITTING_ATTACKING || p == EnderDragonPhase.SITTING_FLAMING;
     }
@@ -123,7 +143,6 @@ public final class DragonRenderer extends GeoReplacedEntityRenderer<EnderDragon,
                 || !(bolt.getOwner() instanceof EnderDragon dragon) || !BetterEnderDragon.visible(dragon)
                 || bolt.distanceToSqr(dragon)>14*14) return;
         Track t=track(dragon);
-        t.flash=bolt.isBig()?30:15;
         t.flashUntil=dragon.level().getGameTime()+2;
     }
 
@@ -135,12 +154,11 @@ public final class DragonRenderer extends GeoReplacedEntityRenderer<EnderDragon,
         private final DragonMotion motion = new DragonMotion();
         private EnderDragonPhase<?> previous;
         private long socketTick = Long.MIN_VALUE;
-        private Vec3[] olderSockets = new Vec3[7];
-        private Vec3[] currentSockets = new Vec3[7];
+        private final Vec3[] currentSockets = new Vec3[Socket.values().length];
+        private Vec3 origin;
         private long lastFracas = Long.MIN_VALUE;
         private double x, y, z;
         private long flashUntil;
-        private int flash;
 
         void update(EnderDragon d) {
             long now=d.level().getGameTime();
@@ -319,15 +337,16 @@ public final class DragonRenderer extends GeoReplacedEntityRenderer<EnderDragon,
             };
             if (ignition > 0) color = ((int)((color >>> 24) * smooth(elapsed, ignition, ignition + 11)) << 24) | 0xffffff;
         }
-        if (!again && captureEffects && bone.getName().startsWith("fx_")) {
+        if (!again && captureEffects) {
             int index = switch (bone.getName()) {
-                case "fx_mouth" -> MOUTH;
-                case "fx_throat" -> THROAT;
-                case "fx_crystal" -> CRYSTAL;
-                case "fx_chest" -> CHEST;
-                case "fx_tail" -> TAIL;
-                case "fx_wing_left" -> LEFT_WING;
-                case "fx_wing_right" -> RIGHT_WING;
+                case "fx_mouth" -> Socket.MOUTH.ordinal();
+                case "jaw" -> Socket.JAW.ordinal();
+                case "fx_crystal" -> Socket.CRYSTAL.ordinal();
+                case "fx_chest" -> Socket.CHEST.ordinal();
+                case "fx_tail" -> Socket.TAIL.ordinal();
+                case "tail6" -> Socket.TAIL_MID.ordinal();
+                case "fx_wing_left" -> Socket.LEFT_WING.ordinal();
+                case "fx_wing_right" -> Socket.RIGHT_WING.ordinal();
                 default -> -1;
             };
             if (index >= 0) {
@@ -352,8 +371,6 @@ public final class DragonRenderer extends GeoReplacedEntityRenderer<EnderDragon,
         elapsed = MonsterKind.ENDER_DRAGON.spawnAnimation() ? GuardianModels.age(dragon, partial) : GuardianAwakening.DURATION;
         if (sockets) GuardianAwakeningVfx.action(dragon, animatable.track.motion.action != null
                 && animatable.track.motion.action != Clip.SPAWN);
-        laser = dragon.getExistingDataOrNull(BEDAttachments.LASER);
-        if (laser == null) laser = Laser.NONE;
         captureEffects = CinematicRenderPipeline.mainView() && !dragon.isInvisible();
         if (captureEffects) {
             java.util.Arrays.fill(effectPoints, null);
@@ -363,23 +380,12 @@ public final class DragonRenderer extends GeoReplacedEntityRenderer<EnderDragon,
             super.render(dragon, yaw, partial, pose, buffers, light);
             if (ShaderPackState.shadowPass() || dragon.isInvisible()) return;
             if (sockets) GuardianAwakeningVfx.aura(dragon, pose, buffers, partial);
-            if (captureEffects) combatArt(dragon, pose, buffers, partial);
-            if (dragon.dragonDeathTime > 0) {
-                pose.pushPose();
-                rotate(dragon, pose, partial);
-                pose.translate(0, 2.75, 0);
-                GuardianAssets.death(pose, buffers, dragon.dragonDeathTime + partial);
-                pose.popPose();
-            }
-            var nearest = dragon.nearestCrystal;
-            if (nearest != null && elapsed >= GuardianAwakening.DURATION) {
-                Vec3 d = nearest.getPosition(partial).add(0, EndCrystalRenderer.getY(nearest, partial), 0).subtract(dragon.getPosition(partial));
-                var socket = effectPoints[CRYSTAL];
-                if (captureEffects && socket != null)
-                    BossCombatVfx.stream(pose, buffers, BossCombatVfx.eye(dragon, partial), d, socket,
-                            SharedVfx.Profile.ETERNITY, dragon.tickCount + partial, 1.2, .78, nearest.getId());
-                else EnderDragonRenderer.renderCrystalBeams((float)d.x, (float)d.y, (float)d.z, partial,
-                        dragon.tickCount, pose, buffers, light);
+            if (captureEffects) {
+                var track = animatable.track;
+                track.socketTick = dragon.level().getGameTime();
+                track.origin = dragon.getPosition(partial);
+                for (int i = 0; i < effectPoints.length; i++)
+                    track.currentSockets[i] = effectPoints[i] == null ? null : track.origin.add(effectPoints[i]);
             }
         } finally {
             animatable.entity = null;
@@ -388,72 +394,4 @@ public final class DragonRenderer extends GeoReplacedEntityRenderer<EnderDragon,
         }
     }
 
-    /** Uses the final socket matrices and the same cast clock as the model. */
-    private void combatArt(EnderDragon dragon, PoseStack pose, MultiBufferSource buffers, float partial) {
-        var track = animatable.track;
-        var motion = track.motion;
-        var clip = motion.action;
-        var profile = SharedVfx.Profile.ETERNITY;
-        var root = dragon.getPosition(partial);
-        var eye = BossCombatVfx.eye(dragon, partial);
-        double age = motion.tick + partial - motion.start;
-        long seed = motion.start ^ dragon.getUUID().getLeastSignificantBits();
-        var mouth = effectPoints[MOUTH];
-        var throat = effectPoints[THROAT];
-        var crystal = effectPoints[CRYSTAL];
-        if (laser.stage() > 0 && crystal != null) {
-            if (laser.stage() == 1) {
-                BossCombatVfx.orb(pose, buffers, eye, crystal, profile, age, .52 + .7 * smooth(age, 0, 20), .92, seed);
-            } else {
-                var end = new Vec3(laser.x(), laser.y(), laser.z()).subtract(root);
-                BossCombatVfx.beam(pose, buffers, eye, crystal, end, profile, age, .78, .93, seed);
-                BossCombatVfx.flash(pose, buffers, eye, end, profile, 1.1, .36);
-            }
-        }
-        if (mouth != null && clip != null) {
-            if (clip == Clip.PLASMA && age < 20 || clip == Clip.FIREBALL && age >= 5 && age < 11) {
-                double charge = smooth(age, clip == Clip.PLASMA ? 0 : 5, clip == Clip.PLASMA ? 20 : 11);
-                BossCombatVfx.orb(pose, buffers, eye, mouth, profile, age, .36 + charge * .76, .67 + charge * .23, seed);
-            }
-            if (track.flash > 0 && motion.tick <= track.flashUntil) {
-                BossCombatVfx.flash(pose, buffers, eye, mouth, profile, track.flash == 30 ? 1.7 : 1.15,
-                        .65 * Math.clamp((track.flashUntil - motion.tick + 1 - partial) / 3, 0, 1));
-            }
-            if (clip == Clip.BREATH && throat != null && age >= 12 && age < 54) {
-                var forward = mouth.subtract(throat).normalize();
-                var end = mouth.add(forward.scale(4.3));
-                BossCombatVfx.stream(pose, buffers, eye, mouth, end, profile, age * 1.1, .93,
-                        .46 * smooth(age, 12, 17) * (1 - smooth(age, 46, 54)), seed);
-            }
-        }
-        if (DragonPhase2.inTransition(dragon) || DragonPhase3.inTransition(dragon)
-                || clip == Clip.ROAR && age >= 8 && age < 22) {
-            var chest = effectPoints[CHEST];
-            if (chest != null) BossCombatVfx.aura(pose, buffers, eye, chest.subtract(0, 1.35, 0), profile,
-                    dragon.tickCount + partial, 2.5, .42, seed);
-        }
-        boolean trail = dragon.isAlive() && elapsed >= GuardianAwakening.DURATION
-                && (clip == Clip.FRACAS || clip == Clip.RAPT || clip == Clip.SWEEP || clip == Clip.BUFFET || clip == Clip.GALE
-                || dragon.getDeltaMovement().lengthSqr() > .54);
-        boolean adjacent = track.socketTick == motion.tick || track.socketTick + 1 == motion.tick;
-        for (int index = TAIL; index <= RIGHT_WING; index++) {
-            var current = effectPoints[index];
-            var previous = track.socketTick == motion.tick ? track.olderSockets[index] : track.currentSockets[index];
-            if (!trail || !adjacent || current == null || previous == null) continue;
-            var from = previous.subtract(root);
-            double speed = from.distanceTo(current);
-            if (speed > .22 && speed < 4.5)
-                BossCombatVfx.trail(pose, buffers, eye, from, current, profile, index == TAIL ? .35 : .26,
-                        Math.min(.78, speed * .37));
-        }
-        if (track.socketTick != motion.tick) {
-            var swap = track.olderSockets;
-            track.olderSockets = track.currentSockets;
-            track.currentSockets = swap;
-            if (!adjacent) java.util.Arrays.fill(track.olderSockets, null);
-            track.socketTick = motion.tick;
-        }
-        for (int index = TAIL; index <= RIGHT_WING; index++)
-            track.currentSockets[index] = effectPoints[index] == null ? null : root.add(effectPoints[index]);
-    }
 }

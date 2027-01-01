@@ -1,53 +1,57 @@
 package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.ShenronMod;
+import com.bich.shenron.reborn.client.render.DragonRenderer;
+import com.bich.shenron.reborn.entity.PlasmaBolt;
+import com.bich.shenron.reborn.entity.SkyBeam;
+import com.bich.shenron.reborn.entity.VoidOrb;
 import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.bich.shenron.world.fracture.GuardianAppearance;
 import com.bich.shenron.world.fracture.GuardianAttack;
-import com.mojang.blaze3d.vertex.PoseStack;
+import com.bich.shenron.world.fracture.GuardianAwakening;
+import com.bich.shenron.world.fracture.GuardianImpact;
+import com.bich.shenron.world.fracture.abyssal.FxEntity;
+import com.bich.shenron.world.fracture.abyssal.SculkSpike;
+import com.bich.shenron.world.fracture.abyssal.ShriekerTotem;
 import net.minecraft.client.Minecraft;
-import net.minecraft.util.Mth;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
-import net.minecraft.world.phys.AABB;
+import net.minecraft.world.entity.monster.warden.Warden;
+import net.minecraft.world.entity.projectile.DragonFireball;
+import net.minecraft.world.entity.projectile.WitherSkull;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import java.util.WeakHashMap;
 
 import static com.bich.shenron.world.fracture.GuardianAttack.*;
+import static com.bich.shenron.world.fracture.FractureTimeline.smooth;
 
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
-final class GuardianCombatVfx {
-    private static final WeakHashMap<LivingEntity, Beam> BEAMS = new WeakHashMap<>();
+public final class GuardianCombatVfx {
+    static final String ABYSSAL = "guardian/abyssal_";
+    static final String DESTRUCTION = "guardian/destruction_";
+    static final String ETERNITY = "guardian/eternity_";
     private static final WeakHashMap<WitherBoss, Heads> WITHER_HEADS = new WeakHashMap<>();
 
-    private record Heads(long cast, double time, Vec3 left, Vec3 center, Vec3 right) { }
+    private record Heads(long cast, double time, Vec3 left, Vec3 center, Vec3 right) {
+        Vec3 mouth(int slot) { return slot == 1 ? left : slot == 2 ? right : center; }
+    }
 
-    private GuardianCombatVfx() { }
+    private GuardianCombatVfx() {}
+
+    static void clear() {
+        WITHER_HEADS.clear();
+        AbyssalVisuals.clear();
+    }
 
     static void witherHeads(WitherBoss boss, long cast, double now, Vec3 left, Vec3 center, Vec3 right) {
         WITHER_HEADS.put(boss, new Heads(cast, now, left, center, right));
-    }
-
-    private static final class Beam {
-        private GuardianAppearance.Combat state;
-        private Vec3 from, to;
-        private double received;
-
-        void accept(GuardianAppearance.Combat next, double now) {
-            if (next == state) return;
-            boolean sameCast = state != null && state.attack() == next.attack() && state.tick() == next.tick();
-            from = sameCast ? from.lerp(state.from(), blend(now)) : next.from();
-            to = sameCast ? to.lerp(state.to(), blend(now)) : next.to();
-            state = next;
-            received = now;
-        }
-
-        double blend(double now) { return Mth.clamp((now - received) / 3.0, 0, 1); }
     }
 
     static double emission(LivingEntity boss, float partial) {
@@ -59,191 +63,262 @@ final class GuardianCombatVfx {
                 || CovenantClientConfig.GUARDIAN_QUALITY.get() == CovenantClientConfig.GuardianQuality.LOW;
     }
 
-    @SubscribeEvent
-    public static void render(RenderLevelStageEvent event) {
-        if (!CinematicRenderPipeline.translucent(event)) return;
-        var level = Minecraft.getInstance().level;
-        if (level == null) return;
-        var camera = event.getCamera().getPosition();
-        for (var boss : ReincarnatedEffects.tracked()) {
-            if (boss.level() != level || boss.isRemoved() || boss.isInvisible()
-                    || GuardianAppearance.started(boss) < 0 || boss.distanceToSqr(camera) > 132 * 132) continue;
-            renderBoss(event, boss, camera);
-        }
+    static boolean rich(Entity entity) {
+        var camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        return CovenantClientConfig.REALITY_EFFECTS.get() && !low() && VfxDirector.decorationRoom() && entity.distanceToSqr(camera.getPosition()) < 56 * 56;
     }
 
-    private static void renderBoss(RenderLevelStageEvent event, WitherBoss boss, Vec3 camera) {
-        var level = boss.level();
-        if (!boss.isAlive()) {
-            if (boss.deathTime >= 90 && boss.deathTime < 200 && !ShaderPackState.shadowPass()
-                    && CovenantClientConfig.REALITY_EFFECTS.get()) {
-                var pose = event.getPoseStack();
-                pose.pushPose();
-                try {
-                    var at = boss.getBoundingBox().getCenter().subtract(camera);
-                    pose.translate(at.x, at.y, at.z);
-                    BossCombatVfx.beam(pose, CinematicMaterials.SHEETS, at.reverse(), Vec3.ZERO, new Vec3(0, 192, 0),
-                            SharedVfx.Profile.DESTRUCTION, boss.deathTime, 1.2,
-                            ShenronVisualBudget.envelope(boss.deathTime - 90, 110, 13, 29), boss.getId());
-                    CinematicMaterials.SHEETS.endBatch();
-                } finally { pose.popPose(); }
-            }
-            return;
-        }
-        var cast = GuardianAppearance.combat(boss);
-        if (cast.attack() == IDLE) return;
-        var bounds = new AABB(cast.from(), cast.to()).inflate(Math.max(7, cast.range()));
-        if (!bounds.contains(camera) && !event.getFrustum().isVisible(bounds)) return;
-        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
-        double now = level.getGameTime() + (double)partial;
-        var pose = event.getPoseStack();
-        pose.pushPose();
-        try {
-            pose.translate(-camera.x, -camera.y, -camera.z);
-            double age = now - cast.tick();
-            if (age >= 0 && age < cast.witherCast().duration()) effect(pose, boss, cast, camera, partial, now, age);
-            CinematicMaterials.SHEETS.endBatch();
-        } finally {
-            pose.popPose();
-        }
-    }
-
-    private static void effect(PoseStack pose, LivingEntity boss, GuardianAppearance.Combat cast,
-                               Vec3 eye, float partial, double now, double age) {
-        var attack = cast.attack();
-        var timing = cast.witherCast();
-        int windup = timing.windup();
-        double progress = Mth.clamp(age / Math.max(1, windup), 0, 1);
-        if (boss instanceof WitherBoss && ShaderPackState.shadowPass()) return;
-        if (attack.beam()) {
-            if (age < timing.activeEnd())
-                beam(pose, boss, cast, now, age, progress);
-            return;
-        }
-        Vec3 feet = boss.getPosition(partial);
-        boolean active = timing.firing(age);
-        boolean close = eye.distanceToSqr(feet) < 35 * 35;
-        if (boss instanceof WitherBoss wither && (attack == BARRAGE || attack == SKULLS)
-                && close && age < timing.activeEnd()) {
-            var heads = witherHeads(wither, cast, now);
-            if (heads != null) {
-                double pulse = active ? .72 : .28 * progress;
-                long aim = GuardianAppearance.heads(boss);
-                headGlow(pose, heads.left, eye, age, GuardianAppearance.Heads.firing(aim,1) ? .94 : pulse, 1);
-                headGlow(pose, heads.center, eye, age, GuardianAppearance.Heads.firing(aim,0) ? .94 : pulse, 0);
-                headGlow(pose, heads.right, eye, age, GuardianAppearance.Heads.firing(aim,2) ? .94 : pulse, 2);
-            }
-        }
-        if (attack == POSSESSION && CovenantClientConfig.REALITY_EFFECTS.get()) {
-            Vec3 point = cast.to();
-            double until = cast.impact() - now;
-            double strength = 1 - Mth.clamp(-until / POSSESSION.recovery, 0, 1);
-            pose.pushPose();
-            try {
-                pose.translate(point.x, point.y + .04, point.z);
-                GuardianAssets.draw(GuardianAssets.Part.VORTEX, pose, CinematicMaterials.SHEETS, age,
-                        .65 + progress * .55, strength * .85, 0xc192ff);
-                GuardianAssets.jet(pose, CinematicMaterials.SHEETS, new Vec3(0, 2.6, 0), age,
-                        .1 + .4 * Mth.clamp(1 - Math.abs(until) / 8, 0, 1), .68 * strength, false);
-            } finally { pose.popPose(); }
-        }
-        if (attack == LIGHTNING && age < windup) {
-            pose.pushPose();
-            var point = cast.to();
-            pose.translate(point.x, point.y, point.z);
-            GuardianAssets.jet(pose, CinematicMaterials.SHEETS, new Vec3(0, 6, 0), age, .08 + .13 * progress, .68, false);
-            pose.popPose();
-        }
-        if (attack == CHARGE && !active && age < windup) {
-            Vec3 from = feet.add(0, .13, 0);
-            Vec3 delta = cast.to().subtract(feet);
-            pose.pushPose();
-            pose.translate(from.x, from.y, from.z);
-            GuardianAssets.jet(pose, CinematicMaterials.SHEETS, delta, age, .11, .52, false);
-            pose.popPose();
-        }
-        if (attack == CHARGE && active) {
-            Vec3 chest = feet.add(0, 1.3, 0);
-            BossCombatVfx.trail(pose, CinematicMaterials.SHEETS, eye, chest.subtract(boss.getDeltaMovement().scale(2)),
-                    chest, SharedVfx.Profile.DESTRUCTION, .92, .64);
-        }
-        if (attack == PHASE || attack == STAGGER || attack == BARRAGE && active) {
-            double pulse = .42 + .22 * Math.sin(age * (.19 + cast.phase() * .055));
-            BossCombatVfx.aura(pose, CinematicMaterials.SHEETS, eye, feet.add(0, .55, 0),
-                    SharedVfx.Profile.DESTRUCTION, age * (1 + .12 * cast.phase()), 1.45, pulse, cast.tick());
-        }
-        if (attack == POSSESSION && cast.impact() > now && CovenantClientConfig.REALITY_EFFECTS.get())
-            BossCombatVfx.stream(pose, CinematicMaterials.SHEETS, eye, mouth(boss, cast, now),
-                    cast.to().add(0, 1, 0), SharedVfx.Profile.DESTRUCTION, age, .55, .35 + progress * .45, cast.tick());
-
-    }
-
-    private static void beam(PoseStack pose, LivingEntity boss, GuardianAppearance.Combat cast,
-                             double now, double age, double progress) {
-        var previous = BEAMS.computeIfAbsent(boss, key -> new Beam());
-        previous.accept(cast, now);
-        // Use the server endpoint immediately when the beam hits a closer block.
-        boolean shortened = cast.from().distanceToSqr(cast.to()) < previous.from.distanceToSqr(previous.to) - .25;
-        Vec3 from = previous.from.lerp(cast.from(), previous.blend(now));
-        Vec3 to = shortened ? cast.to() : previous.to.lerp(cast.to(), previous.blend(now));
-        var delta = to.subtract(from);
-        double length = delta.length();
-        if (length < .06) return;
-        boolean fire = cast.witherCast().firing(age);
-        double size = fire ? cast.attack().beamRadius() : .07 + .095 * progress;
-        int tint = boss instanceof WitherBoss ? 0xff3822 : 0x18e0cb;
-        if (fire) CinematicLights.fx(boss, "beam-hit", to, tint, .52, 10);
-        if (!(boss instanceof WitherBoss))
-            CinematicLights.fx(boss, "muzzle", from, tint, fire ? .64 : .38 * progress, 9);
-        if (boss instanceof WitherBoss) {
-            Vec3 source = mouth(boss, cast, now);
-            CinematicLights.fx(boss, "muzzle", source, tint, fire ? .68 : .41 * progress, 11);
-            if (source.distanceToSqr(from) < 16 && source.distanceToSqr(to) > 1) from = source;
-            delta = to.subtract(from);
-            length = delta.length();
-            if (length < .06) return;
-            var eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-            if (!fire) {
-                pose.pushPose();
-                try {
-                    pose.translate(from.x, from.y, from.z);
-                    GuardianAssets.jet(pose, CinematicMaterials.SHEETS, delta, age, size * .5, .44, false);
-                } finally { pose.popPose(); }
-                var heads = witherHeads((WitherBoss) boss, cast, now);
-                if (heads != null) {
-                    headGlow(pose, heads.left, eye, age, progress * .72, 1);
-                    headGlow(pose, heads.center, eye, age, progress, 0);
-                    headGlow(pose, heads.right, eye, age, progress * .72, 2);
+    static void tick(ClientLevel level) {
+        var eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        long now = level.getGameTime();
+        for (var entity : level.entitiesForRendering()) {
+            if (entity.isRemoved() || !level.hasChunkAt(entity.blockPosition())) continue;
+            double distance = entity.distanceToSqr(eye);
+            if (distance > 144 * 144) continue;
+            switch (entity) {
+                case Warden boss when GuardianAppearance.started(boss) >= 0 -> {
+                    if (!boss.isInvisible() || GuardianAppearance.combat(boss).attack() == BURROW)
+                        AbyssalVisuals.tick(level, boss, now);
                 }
-            } else {
-                double motion = age * (1 + .14 * Math.max(0, cast.phase() - 1));
-                BossCombatVfx.beam(pose, CinematicMaterials.SHEETS, eye, from, to, SharedVfx.Profile.DESTRUCTION,
-                        motion, size, .94, cast.tick());
-                BossCombatVfx.flash(pose, CinematicMaterials.SHEETS, eye, to, SharedVfx.Profile.DESTRUCTION,
-                        size * 1.4, .2 + .22 * Math.pow(Math.max(0, Math.cos(motion * .32)), 2));
+                case WitherBoss boss when GuardianAppearance.started(boss) >= 0 && !boss.isInvisible() -> wither(level, boss, now);
+                case EnderDragon dragon when DragonRenderer.guardianVisual(dragon) && !dragon.isInvisible() ->
+                        EternityCombatVfx.dragon(level, dragon, now);
+                case SkyBeam beam -> EternityCombatVfx.rain(level, beam, now);
+                case VoidOrb orb -> EternityCombatVfx.orb(level, orb);
+                case PlasmaBolt bolt -> projectile(level, bolt, ETERNITY, bolt.scale() * .47);
+                case DragonFireball ball when com.bich.shenron.reborn.monster.DragonSkills.rebornFireball(ball) ->
+                        projectile(level, ball, ETERNITY, .54);
+                case WitherSkull skull when GuardianAppearance.marked(skull) -> {
+                    if (GuardianAppearance.barrageSkull(skull)) projectile(level, skull, DESTRUCTION, .53);
+                    else if (rich(skull))
+                        point(level, DESTRUCTION + "trail", skull, 0, 1, skull.getBoundingBox().getCenter(),
+                                skull.isDangerous() ? .43 : .29, .9);
+                }
+                case FxEntity fx -> AbyssalVisuals.child(level, fx, now);
+                case SculkSpike spike -> AbyssalVisuals.spike(level, spike, now);
+                case ShriekerTotem totem when totem.isAlive() -> AbyssalVisuals.totem(level, totem, now);
+                case LivingEntity mob when GuardianAppearance.marked(mob) && mob.isAlive() && !mob.isInvisible() -> {
+                    if (rich(mob))
+                        point(level, DESTRUCTION + "breath", mob, 0, 0, mob.getBoundingBox().getCenter(), .62, .39);
+                }
+                default -> { }
+            }
+        }
+    }
+
+    private static void wither(ClientLevel level, WitherBoss boss, long now) {
+        long awakening = GuardianAppearance.started(boss);
+        var cast = GuardianAppearance.combat(boss);
+        Vec3 center = boss.getBoundingBox().getCenter();
+        if (boss.isDeadOrDying()) {
+            if (boss.deathTime >= 90 && boss.deathTime < 200) {
+                double power = smooth(boss.deathTime, 90, 116) * (1 - smooth(boss.deathTime, 168, 200));
+                beam(level, DESTRUCTION + "beam", boss, awakening, 40, center, center.add(0, 112, 0), .98, power);
+                point(level, DESTRUCTION + "dissolve", boss, awakening, 41, center, 2.8, power * .6);
             }
             return;
         }
-    }
-
-    private static Vec3 mouth(LivingEntity boss, GuardianAppearance.Combat cast, double now) {
-        if (boss instanceof WitherBoss wither) {
-            var heads = witherHeads(wither, cast, now);
-            if (heads != null) return heads.center;
+        if (now - awakening < GuardianAwakening.DURATION) return;
+        double aura = CovenantClientConfig.REALITY_EFFECTS.get() ? CovenantClientConfig.GUARDIAN_AURA.get() : 0;
+        boolean powered = boss.isPowered() || GuardianAppearance.armor(boss);
+        double strength = aura * ((powered ? .46 : .20) + .11 * Math.sin(now * .23));
+        point(level, DESTRUCTION + "breath", boss, awakening, 42, center, (powered ? 1.45 : 1.08) + .2 * cast.phase(), strength);
+        if (level.getEntity(GuardianAppearance.legionOrder(boss)) instanceof net.minecraft.world.entity.player.Player target
+                && target.isAlive() && !target.isSpectator())
+            point(level, DESTRUCTION + "warning", boss, awakening, 47, target.position().add(0, .07, 0), 1.08, .68);
+        var drain = GuardianAppearance.witherPulse(boss, false);
+        if (drain != null && now >= drain.tick() && now - drain.tick() < 18) {
+            double transfer = 1 - smooth(now - drain.tick(), 5, 18);
+            beam(level, DESTRUCTION + "thread", boss, drain.tick(), 44, drain.at(), center, .24, transfer);
         }
-        return cast.from();
+        GuardianAttack attack = cast.attack();
+        if (attack == IDLE) return;
+        var timing = cast.witherCast();
+        long age = now - cast.tick();
+        if (age < 0 || age >= timing.duration() && attack != POSSESSION) return;
+        double load = smooth(age, 0, Math.max(1, timing.windup()));
+        boolean firing = timing.firing(age);
+        if (age >= timing.windup() && age <= timing.windup() + 1
+                && (attack == LASER || attack == CHARGE || attack == BARRAGE))
+            release(DESTRUCTION, boss, cast.tick(), boss.getBoundingBox().getCenter(), .56, 1);
+        var heads = WITHER_HEADS.get(boss);
+        if (heads != null && (heads.cast != cast.tick() || Math.abs(now - heads.time) > 3)) heads = null;
+        if (heads != null) {
+            long aim = GuardianAppearance.heads(boss);
+            int headCount = rich(boss) ? 3 : 1;
+            for (int slot = 0; slot < headCount; slot++) {
+                boolean firingHead = GuardianAppearance.Heads.firing(aim, slot);
+                if (!firingHead && attack != LASER && attack != BARRAGE && attack != SKULLS
+                        && attack != SKULL_CONSTELLATION && attack != TRIPLE_DEATH_RAY) continue;
+                double charge = (firingHead ? 1 : .18 + .74 * load)
+                        * (.8 + .2 * Math.sin(age * .4 - slot * 1.7));
+                point(level, DESTRUCTION + "core", boss, cast.tick(), 8 + slot, heads.mouth(slot),
+                        .19 + .51 * charge, charge);
+            }
+        }
+        switch (attack) {
+            case LASER -> {
+                beam(level, DESTRUCTION + (firing ? "beam" : "thread"), boss, cast.tick(), 0,
+                        cast.from(), cast.to(), firing ? attack.beamRadius() : .095, firing ? .95 : .42 * load);
+                if (firing) point(level, DESTRUCTION + "core", boss, cast.tick(), 1, cast.to(), .61, .67);
+                if (heads != null && firing)
+                    beam(level, DESTRUCTION + "thread", boss, cast.tick(), 2, heads.center, cast.from(), .24, .7);
+            }
+            case CHARGE -> {
+                if (firing) {
+                    point(level, DESTRUCTION + "trail", boss, cast.tick(), 2, center, .85, .91);
+                    point(level, DESTRUCTION + "breath", boss, cast.tick(), 3, center, 1.5, .74);
+                } else if (age < timing.windup()) {
+                    beam(level, DESTRUCTION + "thread", boss, cast.tick(), 2, cast.from(), cast.to(), .125, .62 * load);
+                }
+            }
+            case BARRAGE, SKULLS -> {
+                if (age < timing.activeEnd() && heads == null)
+                    point(level, DESTRUCTION + "core", boss, cast.tick(), 8, cast.from(), .48, .78 * load);
+            }
+            case POSSESSION -> {
+                if (cast.impact() >= now) {
+                    var target = cast.to().add(0, .94, 0);
+                    beam(level, DESTRUCTION + "thread", boss, cast.tick(), 3,
+                            heads == null ? cast.from() : heads.center, target, .31, .37 + .49 * load);
+                }
+            }
+            case TRIPLE_DEATH_RAY -> {
+                double since = now - cast.impact();
+                boolean ray = since >= 0 && since <= 4;
+                if (since <= 4) beam(level, DESTRUCTION + (ray ? "beam" : "thread"), boss, cast.tick(), 0,
+                        cast.from(), cast.to(), ray ? .55 : .19, ray ? .92 : .62);
+            }
+            case SOUL_IMPLOSION, DEATH_ZONE, APOCALYPSE -> {
+                double since = now - cast.impact();
+                if (attack == DEATH_ZONE || since < 9)
+                    point(level, DESTRUCTION + "warning", boss, cast.tick(), 0, cast.to(), cast.range(),
+                            since < 0 ? .75 : .58);
+                if (attack == APOCALYPSE && since < 5)
+                    beam(level, DESTRUCTION + (since < 0 ? "thread" : "beam"), boss, cast.tick(), 1,
+                            cast.to(), cast.from(), since < 0 ? .24 : 1.1, since < 0 ? .58 : .91);
+                if (attack == DEATH_ZONE && firing && rich(boss))
+                    point(level, DESTRUCTION + "breath", boss, cast.tick(), 2, cast.to(), 2.2, .46);
+            }
+            case PHANTOM_RUSH -> {
+                if (age < timing.windup()) beam(level, DESTRUCTION + "thread", boss, cast.tick(), 0,
+                        cast.from(), cast.to(), .17, .77);
+                else point(level, DESTRUCTION + "trail", boss, cast.tick(), 0, center, 1.45, .74);
+            }
+            case SKULL_CONSTELLATION, SOUL_REAPER, NECROTIC_COMMAND -> {
+                point(level, DESTRUCTION + "core", boss, cast.tick(), 0, cast.from(), .65, .28 + .50 * load);
+                if (attack == NECROTIC_COMMAND && !firing)
+                    beam(level, DESTRUCTION + "thread", boss, cast.tick(), 1, cast.from(), cast.to(), .22, .58);
+            }
+            case LIGHTNING -> {
+                if (!firing && age < timing.windup()) {
+                    point(level, DESTRUCTION + "warning", boss, cast.tick(), 5, cast.to().add(0, .04, 0), 3, .79);
+                    beam(level, DESTRUCTION + "thread", boss, cast.tick(), 6, cast.to().add(0, 7, 0), cast.to(), .105, .61 * load);
+                }
+            }
+            case PHASE, STAGGER -> {
+                double power = .65 * (1 - smooth(age, timing.duration() * .35, timing.duration()));
+                point(level, DESTRUCTION + (attack == PHASE ? "breath" : "dissolve"), boss, cast.tick(), 6,
+                        center, attack == PHASE ? 2.4 : 1.25, power);
+                if (age <= 2)
+                    burst(level, DESTRUCTION + "rupture", boss, cast.tick(), 7, cast.tick(), center, 1.4, .82);
+            }
+            default -> { }
+        }
     }
 
-    private static Heads witherHeads(WitherBoss wither, GuardianAppearance.Combat cast, double now) {
-        var heads = WITHER_HEADS.get(wither);
-        return heads != null && heads.cast == cast.tick() && Math.abs(now - heads.time) < 2
-                && heads.center.distanceToSqr(wither.position()) < 25 ? heads : null;
+    static void projectile(ClientLevel level, Entity entity, String style, double radius) {
+        var at = entity.getBoundingBox().getCenter();
+        point(level, style + "core", entity, 0, 0, at, radius, .91);
+        if (rich(entity))
+            point(level, style + "trail", entity, 0, 1, at, radius * .78, .83);
     }
 
-    private static void headGlow(PoseStack pose, Vec3 head, Vec3 eye, double age, double strength, int lane) {
-        double pulse = CovenantClientConfig.REALITY_REDUCED_FLASH.get() ? .62
-                : .40 + .40 * Math.pow(Math.max(0, Math.cos(age * .52 - lane * 2.1)), 2);
-        BossCombatVfx.orb(pose, CinematicMaterials.SHEETS, eye, head, SharedVfx.Profile.DESTRUCTION,
-                age + lane * 7, .16 + .48 * strength, strength * pulse, lane);
+    static void point(ClientLevel level, String preset, Entity owner, long cast, int lane,
+                      Vec3 at, double radius, double gain) {
+        if (at != null) FracturePresentationVfx.point(level, preset, owner.getUUID(), cast, lane, at, radius, gain);
     }
+
+    static void beam(ClientLevel level, String preset, Entity owner, long cast, int lane,
+                     Vec3 from, Vec3 to, double radius, double gain) {
+        if (from != null && to != null)
+            FracturePresentationVfx.stream(level, preset, owner.getUUID(), cast, lane, from, to, radius, gain);
+    }
+
+    static void burst(ClientLevel level, String preset, Entity owner, long cast, int lane, long when,
+                      Vec3 at, double radius, double gain) {
+        if (at != null) FracturePresentationVfx.once(level, preset, owner.getUUID(), cast, lane, when, at, radius, gain);
+    }
+
+    static void release(String style, Entity actor, long cast, Vec3 at, double volume, double pitch) {
+        if (at == null || actor.isSilent()) return;
+        long identity = actor.getUUID().getLeastSignificantBits() ^ Long.rotateLeft(cast, 21);
+        audio(style, "release", identity, at, volume, pitch);
+    }
+
+    private static void audio(String style, String cue, long identity, Vec3 at, double volume, double pitch) {
+        String family = style.substring("guardian/".length(), style.length() - 1);
+        SpatialSoundController.one(identity, "guardian." + family + "." + cue, at, volume, pitch,
+                68, SpatialSoundController.Bus.COMBAT, SpatialSoundController.Priority.IMPACT, 8);
+    }
+
+    @SubscribeEvent public static void impact(GuardianImpact.Received event) {
+        var level = Minecraft.getInstance().level;
+        var hit = event.hit;
+        if (level == null || !CovenantClientConfig.REALITY_EFFECTS.get() || !SharedVfx.finite(hit.at())
+                || !SharedVfx.finite(hit.direction()) || !level.dimension().location().equals(hit.dimension())
+                || !level.hasChunkAt(net.minecraft.core.BlockPos.containing(hit.at()))) return;
+        long now = level.getGameTime();
+        if (hit.tick() > now + 6 || now - hit.tick() > 10) return;
+        var look = switch (hit.cue()) {
+            case SCULK_CONTACT -> new Impact(ABYSSAL, "rupture", .78);
+            case SCULK_FISSURE -> new Impact(ABYSSAL, "rupture", 1.18);
+            case SCULK_LANDING -> new Impact(ABYSSAL, "pressure", 4.65);
+            case SCULK_ECHO -> new Impact(ABYSSAL, "dissolve", 2.14);
+            case SCULK_SONIC -> new Impact(ABYSSAL, "rupture", 1.08);
+            case WITHER_COLLISION -> new Impact(DESTRUCTION, "rupture", 1.72);
+            case WITHER_LIGHTNING -> new Impact(DESTRUCTION, "pressure", 3);
+            case WITHER_SKULL -> new Impact(DESTRUCTION, "rupture", 1.13);
+            case WITHER_BARRAGE -> new Impact(DESTRUCTION, "rupture", 2.08);
+            case WITHER_TECHNIQUE -> new Impact(DESTRUCTION, "pressure", 2.6);
+            case DRAGON_FANG, DRAGON_TAIL -> new Impact(ETERNITY, "rupture", 1.3);
+            case DRAGON_WING -> new Impact(ETERNITY, "pressure", 1.62);
+            case DRAGON_LANDING, DRAGON_PLASMA -> new Impact(ETERNITY, "rupture", 2.3);
+            case DRAGON_ORB -> new Impact(ETERNITY, "dissolve", 2.65);
+        };
+        var at = hit.at().add(0, .045, 0);
+        long key = hit.cast() ^ Long.rotateLeft(hit.tick(), 19) ^ hit.at().hashCode();
+        long started = Math.min(now, hit.tick());
+        FracturePresentationVfx.once(level, look.style + look.preset, hit.owner(), key, hit.cue().ordinal(), started,
+                at, look.radius, .95);
+        if (now - hit.tick() <= 4) {
+            double pitch = .82 + .23 * ((key & 15) / 15.0);
+            audio(look.style, "contact", hit.owner().getLeastSignificantBits() ^ hit.tick() / 4,
+                    at, hit.cue() == GuardianImpact.Cue.SCULK_ECHO ? .66 : .47, pitch);
+        }
+        if (hit.cue() == GuardianImpact.Cue.WITHER_LIGHTNING) {
+            var options = SharedVfx.Options.DEFAULT.withRadius(.46)
+                    .withTarget(new VfxAttachment.World(at));
+            var effect = CombatVfxReceipts.key(DESTRUCTION + "bolt", hit.owner(), key, 1);
+            SharedVfx.update(level, effect, started, started, SharedVfx.seed(effect),
+                    new VfxAttachment.World(at.add(0, 24, 0)), options);
+        }
+    }
+
+    public static void dragonBurst(ClientLevel level, Vec3 at, double radius, float strength, boolean plasma) {
+        if (!CovenantClientConfig.REALITY_EFFECTS.get() || !SharedVfx.finite(at)
+                || !(radius > 0 && radius <= 256) || !(strength > 0 && strength <= 8)) return;
+        var owner = new java.util.UUID(0x455445524e495459L, 0x445241474f4e0000L);
+        long now = level.getGameTime();
+        long cast = Long.rotateLeft(now, 27) ^ at.hashCode();
+        double opacity = Math.clamp(strength, .12, 1.2);
+        FracturePresentationVfx.once(level, ETERNITY + "rupture", owner, cast, 0, now,
+                at.add(0, .06, 0), Math.clamp(radius * (plasma ? .56 : .34), .59, 4.6), opacity);
+        var foot = net.minecraft.core.BlockPos.containing(at.add(0, -.16, 0));
+        if (!level.getBlockState(foot).isAir())
+            FracturePresentationVfx.once(level, ETERNITY + "pressure", owner, cast, 1, now,
+                    at.add(0, .05, 0), radius, opacity * .83);
+    }
+
+    private record Impact(String style, String preset, double radius) {}
 }

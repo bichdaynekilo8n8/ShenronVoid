@@ -115,7 +115,7 @@ public final class DragonPhase3 {
 
       data.crystalQueue.clear();
       if (BEDConfig.on(BEDConfig.DRAGON_PHASE3_CRYSTALS) && level.getDragonFight() != null) {
-         data.crystalQueue.addAll(DragonCrystals.missing(level));
+         data.crystalQueue.addAll(com.bich.shenron.reborn.world.EternityArena.get(level).startRestoration(level));
       }
 
       data.crystalNextAt = now + 10L;
@@ -183,7 +183,7 @@ public final class DragonPhase3 {
       dragon.setData(BEDAttachments.PHASE2, DragonPhase2.state(dragon).withPhase3(true, 0L));
 
       if (normal) {
-         data.restoreUntil = level.getGameTime() + 200;
+         data.restoreUntil = com.bich.shenron.reborn.world.EternityArena.get(level).restoreUntil();
          data.crystalNextAt = level.getGameTime() + CRYSTAL_RETRY;
          data.crystalQueue.removeIf(spike -> {
             if (!DragonCrystals.loaded(level, spike)) return false;

@@ -83,8 +83,55 @@ public final class SkillMeshes {
         GATEWAY_AURA_ETERNITY("aura_eternity", "gateway/eternity_aura", "models/vfx/gateway/aura_eternity.obj"),
         GATEWAY_SIGIL_ETERNITY("flat", "gateway/eternity_sigil", null),
         GATEWAY_IMPACT_ETERNITY("flat", "gateway/eternity_impact", null),
-        GATEWAY_RIM("rim", "gateway/rim", "models/vfx/gateway/rim.obj"),
-        GATEWAY_VEIL("veil", "gateway/veil", "models/vfx/gateway/veil.obj"),
+        TRANSITION_SILVER_SHARD("silver_shard", "transitions/silver_shard", "models/vfx/transitions/silver_shard.obj"),
+        TRANSITION_CORRODED_PLATE("corroded_plate", "transitions/corroded_plate", "models/vfx/transitions/corroded_plate.obj"),
+        TRANSITION_COVENANT_CRYSTAL("covenant_crystal", "transitions/covenant_crystal", "models/vfx/transitions/covenant_crystal.obj"),
+        TRANSITION_CROWN("sovereign_crown", "transitions/sovereign_crown", "models/vfx/transitions/sovereign_crown.obj"),
+        TRANSITION_SOUL("rebirth_soul", "transitions/rebirth_soul", "models/vfx/transitions/rebirth_soul.obj"),
+        TRANSITION_MANTLE("mantle", "transitions/sovereign_mantle", "models/vfx/transitions/mantle.obj"),
+        TRANSITION_SILVER_FLOW("ribbon", "transitions/silver_flow", "models/vfx/transitions/ribbon.obj"),
+        TRANSITION_ABYSS_FLOW("ribbon", "transitions/abyss_flow", "models/vfx/transitions/ribbon.obj"),
+        TRANSITION_RAGE_FLAME("soul_flame", "transitions/rage_flame", "models/vfx/transitions/soul_flame.obj"),
+        TRANSITION_RAGE_BOLT("filament", "transitions/rage_bolt", "models/vfx/transitions/filament.obj"),
+        TRANSITION_SILVER_BOLT("filament", "transitions/silver_flow", "models/vfx/transitions/filament.obj"),
+        TRANSITION_ABYSS_BOLT("filament", "transitions/abyss_flow", "models/vfx/transitions/filament.obj"),
+        TRANSITION_ABYSS_RIFT("abyss_rift", "transitions/abyss_rift", "models/vfx/transitions/abyss_rift.obj"),
+        TRANSITION_ABYSS_RIM("abyss_rim", "transitions/abyss_rim", "models/vfx/transitions/abyss_rim.obj"),
+        TRANSITION_INVOCATION_RIFT("invocation_rift", "transitions/invocation_rift", "models/vfx/transitions/invocation_rift.obj"),
+        TRANSITION_INVOCATION_RIM("invocation_rim", "transitions/invocation_rim", "models/vfx/transitions/invocation_rim.obj"),
+        TRANSITION_INVOCATION_EYES("decal", "transitions/invocation_eyes", "models/vfx/transitions/decal.obj"),
+        TRANSITION_CHAIN("chain", "transitions/chain", "models/vfx/transitions/chain.obj"),
+        TRANSITION_SILVER_GROUND("decal", "transitions/silver_ground", "models/vfx/transitions/decal.obj"),
+        TRANSITION_ABYSS_GROUND("decal", "transitions/abyss_ground", "models/vfx/transitions/decal.obj"),
+        TRANSITION_INVOCATION_GROUND("decal", "transitions/invocation_ground", "models/vfx/transitions/decal.obj"),
+        TRANSITION_SOVEREIGN_GROUND("decal", "transitions/sovereign_ground", "models/vfx/transitions/decal.obj"),
+        TRANSITION_SILVER_WAVE("pressure", "transitions/silver_wake", "models/vfx/transitions/pressure.obj"),
+        TRANSITION_ABYSS_WAVE("pressure", "transitions/abyss_wake", "models/vfx/transitions/pressure.obj"),
+        TRANSITION_SOVEREIGN_WAVE("pressure", "transitions/sovereign_wake", "models/vfx/transitions/pressure.obj"),
+        PUNISHMENT_GATE("gate", "punishment/gate", "models/vfx/punishment/gate.obj"),
+        PUNISHMENT_VAULT("vault", "punishment/vault", "models/vfx/punishment/vault.obj"),
+        PUNISHMENT_STORM("storm", "punishment/storm", "models/vfx/punishment/storm.obj"),
+        PUNISHMENT_SCLERA("sclera", "punishment/sclera", "models/vfx/punishment/sclera.obj"),
+        PUNISHMENT_IRIS("iris", "punishment/iris", "models/vfx/punishment/iris.obj"),
+        PUNISHMENT_IRIS_VERDICT("iris", "punishment/iris_verdict", "models/vfx/punishment/iris.obj"),
+        PUNISHMENT_SMOKE("plasma", "punishment/smoke", "models/vfx/punishment/plasma.obj"),
+        PUNISHMENT_LID_UPPER("lid_upper", "punishment/lid", "models/vfx/punishment/lid_upper.obj"),
+        PUNISHMENT_LID_LOWER("lid_lower", "punishment/lid", "models/vfx/punishment/lid_lower.obj"),
+        PUNISHMENT_SEAL("seal", "punishment/seal", "models/vfx/punishment/seal.obj"),
+        PUNISHMENT_CONDEMN("seal", "punishment/condemn", "models/vfx/punishment/seal.obj"),
+        PUNISHMENT_FAULT("seal", "punishment/fault", "models/vfx/punishment/seal.obj"),
+        PUNISHMENT_LANCE("lance", "punishment/lance", "models/vfx/punishment/lance.obj"),
+        PUNISHMENT_PLASMA("plasma", "punishment/plasma", "models/vfx/punishment/plasma.obj"),
+        PUNISHMENT_CONDUIT("conduit", "punishment/conduit", "models/vfx/punishment/conduit.obj"),
+        PUNISHMENT_BOLT("bolt", "punishment/bolt", "models/vfx/punishment/bolt.obj"),
+        PUNISHMENT_WAKE("wake", "punishment/wake", "models/vfx/punishment/wake.obj"),
+        PUNISHMENT_DEBRIS("debris", "punishment/debris", "models/vfx/punishment/debris.obj"),
+        GATEWAY_RIM("rim", "gateway/eclipse_rim", "models/vfx/gateway/rim.obj"),
+        GATEWAY_ABYSS_SURFACE("veil", "gateway/eclipse_abyss", "models/vfx/gateway/veil.obj"),
+        GATEWAY_NEBULA_SURFACE("veil", "gateway/eclipse_nebula", "models/vfx/gateway/veil.obj"),
+        GATEWAY_ISLANDS("veil", "gateway/eclipse_islands", "models/vfx/gateway/veil.obj"),
+        GATEWAY_SHARD("shard", "gateway/eclipse_shard", "models/vfx/gateway/eclipse_shard.obj"),
+        GATEWAY_GROUND("flat", "gateway/eclipse_ground", null),
         GATEWAY_ARROW("flat", "gateway/arrow", null),
         GATEWAY_SIGIL("flat", "gateway/sigil", null),
         GATEWAY_INVALID("flat", "gateway/invalid", null),
@@ -109,7 +156,11 @@ public final class SkillMeshes {
         String texturePath() { return "textures/vfx/" + (customTexture == null ? "skills/" + resource() : customTexture) + ".png"; }
         String meshPath() { return mesh; }
 
-        boolean flipbook() { return model.equals("flat") && customTexture == null || relic(); }
+        boolean flipbook() { return model.equals("flat") && customTexture == null || relic()
+                || this == GATEWAY_ABYSS_SURFACE || this == GATEWAY_NEBULA_SURFACE
+                || this == GATEWAY_ISLANDS || this == GATEWAY_RIM || punishment() || name().startsWith("TRANSITION_"); }
+
+        boolean punishment() { return name().startsWith("PUNISHMENT_"); }
 
         boolean gateway() { return name().startsWith("GATEWAY_"); }
 
@@ -127,7 +178,7 @@ public final class SkillMeshes {
         }
     }
 
-    public enum Priority { DECORATION, BODY, CUE }
+    public enum Priority { DECORATION, BODY, CUE, TELEGRAPH }
 
     public record Key(Object owner, long cast, int slot) {}
 

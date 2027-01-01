@@ -65,7 +65,6 @@ public final class CinematicRenderPipeline extends RenderType {
 
     private static ByteBufferBuilder skyStorage;
     private static final RenderContext MAIN = new RenderContext();
-    private static final Map<Integer, RenderContext> PORTALS = new HashMap<>();
     private static RenderContext.Capabilities capabilities;
     private static ClientLevel skyLevel;
     private static Object pipeline;
@@ -80,18 +79,15 @@ public final class CinematicRenderPipeline extends RenderType {
     private static Object quality, enhancements;
 
     public static RenderContext.Pass pass() {
-        return RenderContext.classify(ShaderPackState.shadowPass(), UnknownGatewayRenderer.portalPass(), handDepth > 0, gui);
+        return RenderContext.classify(ShaderPackState.shadowPass(), handDepth > 0, gui);
     }
 
     public static boolean primaryCamera() {
-        return !ShaderPackState.shadowPass() && !UnknownGatewayRenderer.portalPass();
+        return !ShaderPackState.shadowPass();
     }
 
     public static boolean mainView() { return pass() == RenderContext.Pass.MAIN; }
-    public static RenderContext context() {
-        int depth = UnknownGatewayRenderer.portalDepth();
-        return depth == 0 ? MAIN : PORTALS.computeIfAbsent(depth, ignored -> new RenderContext());
-    }
+    public static RenderContext context() { return MAIN; }
     public static int generation() { return generation; }
     public static long frameId() { return frame; }
     public static long viewId() { return context().viewId(); }
@@ -106,19 +102,13 @@ public final class CinematicRenderPipeline extends RenderType {
                 && stage != RenderLevelStageEvent.Stage.AFTER_ENTITIES
                 && stage != RenderLevelStageEvent.Stage.AFTER_PARTICLES
                 && stage != RenderLevelStageEvent.Stage.AFTER_LEVEL)) return;
-        var context = context();
-        if (context != MAIN && (stage == RenderLevelStageEvent.Stage.AFTER_SKY || context.frameId() != frame
-                || context.level() != Minecraft.getInstance().level)) {
-            context.begin(Minecraft.getInstance().level, frame, ++nextView,
-                    event.getPartialTick().getGameTimeDeltaPartialTick(false), generation, capabilities);
-        }
-        context.capture(event);
-        if (context == MAIN && stage == RenderLevelStageEvent.Stage.AFTER_LEVEL && ShaderPackState.active()) {
+        MAIN.capture(event);
+        if (stage == RenderLevelStageEvent.Stage.AFTER_LEVEL && ShaderPackState.active()) {
             var target = MAIN.target();
             previousResolved = resolved = target.main() && target.depth();
             resolvedFrame = frame;
         }
-        if (context == MAIN && stage == RenderLevelStageEvent.Stage.AFTER_SKY) RelicHand.prepare(event);
+        if (stage == RenderLevelStageEvent.Stage.AFTER_SKY) RelicHand.prepare(event);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST, receiveCanceled = true)
@@ -127,7 +117,6 @@ public final class CinematicRenderPipeline extends RenderType {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void finish(RenderFrameEvent.Post event) {
         gui = activeFrame = false;
-        PORTALS.clear();
     }
     private static ShaderPackState.Backend skyBackend;
 
@@ -201,11 +190,7 @@ public final class CinematicRenderPipeline extends RenderType {
     }
 
     static boolean lateCosmicSky() {
-        // IP can restore the main FBO with depth belonging to a nested camera.
-        // Draw before terrain in linked views even if the binding itself looks valid.
-        var level = MAIN.level();
-        return deferSky && mainView() && !(capabilities.portals() && level != null
-                && com.bich.shenron.world.fracture.UnknownGatewayPacket.client(level) != null);
+        return deferSky && mainView();
     }
 
     public static boolean lateRealmSky() {
@@ -249,7 +234,6 @@ public final class CinematicRenderPipeline extends RenderType {
         pipeline = null;
         reload = true;
         MAIN.begin(null, frame, 0, 0, generation, capabilities);
-        PORTALS.clear();
         CinematicLights.clear();
         releaseSky();
         VfxRenderBackend.release();
@@ -294,7 +278,8 @@ public final class CinematicRenderPipeline extends RenderType {
     private static RenderType skyMaterial(SkyMaterial key) {
         boolean textured = key.texture != null;
         boolean cosmic = textured && key.texture.getNamespace().equals(ShenronMod.MODID)
-                && key.texture.getPath().startsWith("textures/fracture/cosmic/");
+                && (key.texture.getPath().startsWith("textures/fracture/cosmic/")
+                || key.texture.getPath().startsWith("textures/fracture/catastrophe/"));
         var format = key.entityFormat ? DefaultVertexFormat.NEW_ENTITY
                 : textured || key.terrainDepth ? DefaultVertexFormat.POSITION_TEX_COLOR : DefaultVertexFormat.POSITION_COLOR;
         return create("shenron_sky", format, key.mode, 65536, false, false,

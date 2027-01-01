@@ -42,8 +42,7 @@ public final class ShaderPackState {
 
     static RenderContext.Capabilities capabilities(boolean pack) {
         return new RenderContext.Capabilities(ACTIVE != null, pack, SHADOW != null,
-                exposes("net.caffeinemc.mods.sodium.client.SodiumClientMod", "getVersion"),
-                com.bich.shenron.world.fracture.UnknownGateway.immersiveAvailable());
+                exposes("net.caffeinemc.mods.sodium.client.SodiumClientMod", "getVersion"));
     }
 
     // Pipeline identity changes on an in-place pack reload even when the Iris API flag stays true.

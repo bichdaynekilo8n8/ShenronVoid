@@ -22,5 +22,606 @@
   "ender_guard": {
     "base": "shenronvoid:shared/energy_shield",
     "palette": "ender_gravity"
+  },
+  "abyssal_core": {
+    "family": "energy_core",
+    "palette": "relic_abyssal",
+    "duration": 32,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "guardian_abyssal_core",
+        "model": "shenronvoid:models/vfx/guardian/sculk_shard.obj",
+        "spin": 0.65
+      },
+      {
+        "shape": "sprite",
+        "material": "guardian_abyssal_core",
+        "detail": true,
+        "accent": true,
+        "opacity": 0.53,
+        "start_size": 0.7,
+        "end_size": 1.1
+      }
+    ]
+  },
+  "abyssal_beam": {
+    "family": "beam",
+    "palette": "relic_abyssal",
+    "duration": 24,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "beam",
+        "material": "guardian_abyssal_stream",
+        "opacity": 0.88
+      },
+      {
+        "shape": "beam",
+        "material": "guardian_abyssal_stream",
+        "accent": true,
+        "opacity": 0.97,
+        "start_size": 0.31,
+        "end_size": 0.25
+      }
+    ]
+  },
+  "abyssal_thread": {
+    "family": "beam",
+    "palette": "relic_abyssal",
+    "duration": 22,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "beam",
+        "material": "guardian_abyssal_stream",
+        "opacity": 0.66
+      }
+    ]
+  },
+  "abyssal_trail": {
+    "family": "trail",
+    "palette": "relic_abyssal",
+    "duration": 24,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "trail",
+        "material": "guardian_abyssal_stream",
+        "opacity": 0.83,
+        "start_size": 1.0,
+        "end_size": 0.24
+      }
+    ]
+  },
+  "abyssal_breath": {
+    "family": "soul",
+    "palette": "relic_abyssal",
+    "duration": 34,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "guardian_abyssal_core",
+        "opacity": 0.65,
+        "start_size": 0.82,
+        "end_size": 1.43
+      }
+    ]
+  },
+  "abyssal_warning": {
+    "family": "decal",
+    "palette": "relic_abyssal",
+    "duration": 20,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "ground",
+        "material": "guardian_abyssal_ground",
+        "opacity": 0.86,
+        "critical": true
+      }
+    ]
+  },
+  "abyssal_rupture": {
+    "family": "impact",
+    "palette": "relic_abyssal",
+    "duration": 18,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "guardian_abyssal_core",
+        "opacity": 0.91,
+        "start_size": 0.43,
+        "end_size": 1.62
+      },
+      {
+        "shape": "ground",
+        "material": "guardian_abyssal_ground",
+        "opacity": 0.74,
+        "start_size": 0.26,
+        "end_size": 1.5,
+        "accent": true
+      }
+    ]
+  },
+  "abyssal_pressure": {
+    "family": "shockwave",
+    "palette": "relic_abyssal",
+    "duration": 18,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "ground",
+        "material": "guardian_abyssal_ground",
+        "opacity": 0.89,
+        "start_size": 0.12,
+        "end_size": 1.0
+      },
+      {
+        "shape": "sprite",
+        "material": "guardian_abyssal_stream",
+        "detail": true,
+        "opacity": 0.42,
+        "start_size": 0.36,
+        "end_size": 1.0
+      }
+    ]
+  },
+  "abyssal_dissolve": {
+    "family": "dissolve",
+    "palette": "relic_abyssal",
+    "duration": 25,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "guardian_abyssal_dissolve",
+        "opacity": 0.78,
+        "start_size": 0.47,
+        "end_size": 1.28
+      }
+    ]
+  },
+  "destruction_core": {
+    "family": "energy_core",
+    "palette": "relic_destruction",
+    "duration": 32,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "guardian_destruction_core",
+        "model": "shenronvoid:models/vfx/guardian/molten_core.obj",
+        "spin": 0.65
+      },
+      {
+        "shape": "sprite",
+        "material": "guardian_destruction_core",
+        "detail": true,
+        "accent": true,
+        "opacity": 0.53,
+        "start_size": 0.7,
+        "end_size": 1.1
+      }
+    ]
+  },
+  "destruction_beam": {
+    "family": "beam",
+    "palette": "relic_destruction",
+    "duration": 24,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "beam",
+        "material": "guardian_destruction_stream",
+        "opacity": 0.88
+      },
+      {
+        "shape": "beam",
+        "material": "guardian_destruction_stream",
+        "accent": true,
+        "opacity": 0.97,
+        "start_size": 0.31,
+        "end_size": 0.25
+      }
+    ]
+  },
+  "destruction_thread": {
+    "family": "beam",
+    "palette": "relic_destruction",
+    "duration": 22,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "beam",
+        "material": "guardian_destruction_stream",
+        "opacity": 0.66
+      }
+    ]
+  },
+  "destruction_trail": {
+    "family": "trail",
+    "palette": "relic_destruction",
+    "duration": 24,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "trail",
+        "material": "guardian_destruction_stream",
+        "opacity": 0.83,
+        "start_size": 1.0,
+        "end_size": 0.24
+      }
+    ]
+  },
+  "destruction_breath": {
+    "family": "soul",
+    "palette": "relic_destruction",
+    "duration": 34,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "guardian_destruction_core",
+        "opacity": 0.65,
+        "start_size": 0.82,
+        "end_size": 1.43
+      }
+    ]
+  },
+  "destruction_warning": {
+    "family": "decal",
+    "palette": "relic_destruction",
+    "duration": 20,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "ground",
+        "material": "guardian_destruction_ground",
+        "opacity": 0.86,
+        "critical": true
+      }
+    ]
+  },
+  "destruction_rupture": {
+    "family": "impact",
+    "palette": "relic_destruction",
+    "duration": 18,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "guardian_destruction_core",
+        "opacity": 0.91,
+        "start_size": 0.43,
+        "end_size": 1.62
+      },
+      {
+        "shape": "ground",
+        "material": "guardian_destruction_ground",
+        "opacity": 0.74,
+        "start_size": 0.26,
+        "end_size": 1.5,
+        "accent": true
+      }
+    ]
+  },
+  "destruction_pressure": {
+    "family": "shockwave",
+    "palette": "relic_destruction",
+    "duration": 18,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "ground",
+        "material": "guardian_destruction_ground",
+        "opacity": 0.89,
+        "start_size": 0.12,
+        "end_size": 1.0
+      },
+      {
+        "shape": "sprite",
+        "material": "guardian_destruction_stream",
+        "detail": true,
+        "opacity": 0.42,
+        "start_size": 0.36,
+        "end_size": 1.0
+      }
+    ]
+  },
+  "destruction_dissolve": {
+    "family": "dissolve",
+    "palette": "relic_destruction",
+    "duration": 25,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "guardian_destruction_dissolve",
+        "opacity": 0.78,
+        "start_size": 0.47,
+        "end_size": 1.28
+      }
+    ]
+  },
+  "eternity_core": {
+    "family": "energy_core",
+    "palette": "relic_eternity",
+    "duration": 32,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "guardian_eternity_core",
+        "model": "shenronvoid:models/vfx/guardian/void_orb.obj",
+        "spin": 0.65
+      },
+      {
+        "shape": "sprite",
+        "material": "guardian_eternity_core",
+        "detail": true,
+        "accent": true,
+        "opacity": 0.53,
+        "start_size": 0.7,
+        "end_size": 1.1
+      }
+    ]
+  },
+  "eternity_beam": {
+    "family": "beam",
+    "palette": "relic_eternity",
+    "duration": 24,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "beam",
+        "material": "guardian_eternity_stream",
+        "opacity": 0.88
+      },
+      {
+        "shape": "beam",
+        "material": "guardian_eternity_stream",
+        "accent": true,
+        "opacity": 0.97,
+        "start_size": 0.31,
+        "end_size": 0.25
+      }
+    ]
+  },
+  "eternity_thread": {
+    "family": "beam",
+    "palette": "relic_eternity",
+    "duration": 22,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "beam",
+        "material": "guardian_eternity_stream",
+        "opacity": 0.66
+      }
+    ]
+  },
+  "eternity_trail": {
+    "family": "trail",
+    "palette": "relic_eternity",
+    "duration": 24,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "trail",
+        "material": "guardian_eternity_stream",
+        "opacity": 0.83,
+        "start_size": 1.0,
+        "end_size": 0.24
+      }
+    ]
+  },
+  "eternity_breath": {
+    "family": "soul",
+    "palette": "relic_eternity",
+    "duration": 34,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "guardian_eternity_core",
+        "opacity": 0.65,
+        "start_size": 0.82,
+        "end_size": 1.43
+      }
+    ]
+  },
+  "eternity_warning": {
+    "family": "decal",
+    "palette": "relic_eternity",
+    "duration": 20,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "ground",
+        "material": "guardian_eternity_ground",
+        "opacity": 0.86,
+        "critical": true
+      }
+    ]
+  },
+  "eternity_rupture": {
+    "family": "impact",
+    "palette": "relic_eternity",
+    "duration": 18,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "guardian_eternity_core",
+        "opacity": 0.91,
+        "start_size": 0.43,
+        "end_size": 1.62
+      },
+      {
+        "shape": "ground",
+        "material": "guardian_eternity_ground",
+        "opacity": 0.74,
+        "start_size": 0.26,
+        "end_size": 1.5,
+        "accent": true
+      }
+    ]
+  },
+  "eternity_pressure": {
+    "family": "shockwave",
+    "palette": "relic_eternity",
+    "duration": 18,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "ground",
+        "material": "guardian_eternity_ground",
+        "opacity": 0.89,
+        "start_size": 0.12,
+        "end_size": 1.0
+      },
+      {
+        "shape": "sprite",
+        "material": "guardian_eternity_stream",
+        "detail": true,
+        "opacity": 0.42,
+        "start_size": 0.36,
+        "end_size": 1.0
+      }
+    ]
+  },
+  "eternity_dissolve": {
+    "family": "dissolve",
+    "palette": "relic_eternity",
+    "duration": 25,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "guardian_eternity_dissolve",
+        "opacity": 0.78,
+        "start_size": 0.47,
+        "end_size": 1.28
+      }
+    ]
+  },
+  "destruction_bolt": {
+    "family": "lightning",
+    "palette": "relic_destruction",
+    "duration": 9,
+    "fade_in": 1,
+    "fade_out": 5,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "link",
+        "material": "guardian_destruction_stream",
+        "model": "shenronvoid:models/vfx/gateway/bolt_1.obj",
+        "opacity": 0.93
+      },
+      {
+        "shape": "beam",
+        "material": "guardian_destruction_stream",
+        "start_size": 0.14,
+        "end_size": 0.12,
+        "opacity": 0.53
+      }
+    ]
+  },
+  "abyssal_echo": {
+    "family": "dissolve",
+    "palette": "relic_abyssal",
+    "duration": 22,
+    "fade_in": 2,
+    "fade_out": 5,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "guardian_abyssal_echo",
+        "opacity": 0.81
+      }
+    ]
+  },
+  "abyssal_blade": {
+    "family": "slash",
+    "palette": "relic_abyssal",
+    "duration": 20,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "link",
+        "material": "guardian_abyssal_stream",
+        "model": "shenronvoid:models/vfx/guardian/abyssal_blade.obj",
+        "opacity": 0.91
+      },
+      {
+        "shape": "beam",
+        "material": "guardian_abyssal_stream",
+        "start_size": 0.33,
+        "end_size": 0.33,
+        "opacity": 0.51
+      }
+    ]
   }
 }

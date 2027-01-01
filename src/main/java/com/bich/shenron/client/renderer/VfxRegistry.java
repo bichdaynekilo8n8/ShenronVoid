@@ -20,7 +20,9 @@ final class VfxRegistry {
     static boolean flipbook(ResourceLocation texture) {
         String path = texture.getPath();
         return path.startsWith("textures/vfx/relic/") || switch (path) {
-            case "textures/vfx/skills/laser_mark.png", "textures/vfx/skills/beam_contact.png",
+            case "textures/vfx/skills/lindver_seal.png", "textures/vfx/skills/lindver_veil.png",
+                    "textures/vfx/skills/lindver_flare.png", "textures/vfx/skills/laser_mark.png",
+                    "textures/vfx/skills/beam_contact.png",
                     "textures/vfx/skills/barrage_impact.png", "textures/vfx/skills/awakening_shock.png" -> true;
             default -> false;
         };
@@ -40,8 +42,8 @@ final class VfxRegistry {
             try (var reader = resource.openAsReader()) {
                 var id = path.withPath(p -> p.substring("vfx/effects/".length(), p.length() - ".json".length()));
                 var definition = parse(JsonParser.parseReader(reader).getAsJsonObject());
-                if (id.equals(LindverUltimateLaserRenderer.EFFECT))
-                    LindverUltimateLaserRenderer.validate(definition.channel());
+                if (id.equals(LindverUltimateLaserVfx.EFFECT))
+                    LindverUltimateLaserVfx.validate(definition.channel());
                 var paths = new HashSet<ResourceLocation>();
                 if (definition.shared() != null) SharedVfxArt.textures(paths, definition.shared());
                 for (var layer : definition.layers()) paths.add(layer.material().texture);

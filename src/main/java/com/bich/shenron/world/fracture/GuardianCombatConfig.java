@@ -14,8 +14,6 @@ public final class GuardianCombatConfig {
     private record Tuning(ModConfigSpec.BooleanValue enabled, ModConfigSpec.IntValue cooldown,
                           ModConfigSpec.DoubleValue range, ModConfigSpec.DoubleValue damage) { }
     private static final EnumMap<GuardianAttack, Tuning> ATTACKS = new EnumMap<>(GuardianAttack.class);
-    private static final ModConfigSpec.IntValue MINIONS;
-    private static final ModConfigSpec.DoubleValue STEAL;
     static final ModConfigSpec.DoubleValue SPEED, ACCELERATION, TURN, PURSUIT, LASER_TURN, PRECISION,
             BLUE_DAMAGE, REFLECT_DAMAGE, SPLASH, BLUE_SPLASH, RUSH_SPEED, SIGHT, HEAD_TURN, LIGHTNING_FINALE;
     static final ModConfigSpec.IntValue LOCAL_CAP, WORLD_CAP, LASER_INTERVAL, DECISION, GLOBAL_DELAY,
@@ -78,13 +76,13 @@ public final class GuardianCombatConfig {
         stats(builder, RelicEnergy.DESTRUCTION, 2200, 12, 8, 22, 1.20, 1.40);
         stats(builder, RelicEnergy.ETERNITY, 1500, 16, 10, 24, 1.5, 2);
         builder.pop();
-        MINIONS = builder.defineInRange("summonCap", 4, 0, 8);
-        STEAL = builder.defineInRange("reincarnatedLifeSteal", .5, 0, 1);
+        WitherLegionRules.define(builder);
         for (var attack : GuardianAttack.values()) {
             if (attack.cooldown == 0 && attack != GuardianAttack.SWIPE && !attack.abyssalTechnique()) continue;
-            boolean wither = attack.ordinal() >= GuardianAttack.LASER.ordinal() && attack.ordinal() <= GuardianAttack.LIGHTNING.ordinal();
+            boolean wither = attack.witherTechnique() || attack.ordinal() >= GuardianAttack.LASER.ordinal()
+                    && attack.ordinal() <= GuardianAttack.LIGHTNING.ordinal();
             builder.push((wither ? "reincarnated_" : "") + attack.name().toLowerCase(Locale.ROOT));
-            boolean abyssal = attack.ordinal() >= GuardianAttack.SWIPE.ordinal();
+            boolean abyssal = !wither && attack.ordinal() >= GuardianAttack.SWIPE.ordinal();
             ATTACKS.put(attack, new Tuning(builder.define("enabled", true),
                     builder.defineInRange("cooldown", attack.cooldown, attack.cooldown == 0 ? 0 : 20, 2400),
                     abyssal ? null : builder.defineInRange("range", attack.range, 1, wither ? 128 : 52),
@@ -121,6 +119,7 @@ public final class GuardianCombatConfig {
         builder.pop();
         DomainConfig.define(builder);
         SPEC = builder.build();
+        WitherLegionRules.bind(SPEC);
     }
 
     private GuardianCombatConfig() { }
@@ -135,6 +134,4 @@ public final class GuardianCombatConfig {
         Tuning tuning = ATTACKS.get(attack);
         return tuning != null && tuning.damage != null && SPEC.isLoaded() ? tuning.damage.get().floatValue() : (float) attack.damage;
     }
-    static int minions() { return SPEC.isLoaded() ? MINIONS.get() : 4; }
-    static double steal() { return SPEC.isLoaded() ? STEAL.get() : .5; }
 }

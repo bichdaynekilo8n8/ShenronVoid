@@ -117,8 +117,7 @@ final class ShenronCombatVfx {
             if (old != null) retire(level, ACTIVE.remove(uuid));
             return;
         }
-        var phase = cue.skill() == ShenronCombatCue.HEAVENLY_PUNISHMENT && boss.punishmentActive()
-                && cue.stage() == ShenronCombatCue.Stage.RELEASE ? Phase.RELEASE : phase(cue, tick);
+        var phase = phase(cue, tick);
         if (phase == Phase.CLEANUP) {
             if (old != null) retire(level, ACTIVE.remove(uuid));
             return;
@@ -180,8 +179,8 @@ final class ShenronCombatVfx {
         if (socket == Socket.BODY) return new VfxAttachment.Actor(boss, new Vec3(0, boss.getBbHeight() * .5, 0));
         return new VfxAttachment.Bone(boss, socket.name(), Vec3.ZERO, (entity, name, offset) -> {
             Vec3 point = CastingSocketLayer.point(boss, socket, 0, null);
-            if (point == null) point = com.bich.shenron.combat.CastingSockets.renderFrame(boss, socket, 0, 0).point();
-            return new VfxAttachment.Pose(point, boss.getYRot());
+            // The cast cue can outlive the rig pose. The director keeps the cast hidden until a pose is available.
+            return point == null ? null : new VfxAttachment.Pose(point, boss.getYRot());
         });
     }
 

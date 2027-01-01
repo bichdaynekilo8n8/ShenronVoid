@@ -7,32 +7,61 @@ import com.bich.shenron.world.fracture.UnknownGatewayPacket.Received;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket.Scene;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket.Stage;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.world.phys.Vec3;
 
 import static com.bich.shenron.world.fracture.GatewayRitualTimeline.*;
+import static com.bich.shenron.client.renderer.SkillMeshes.Asset.GATEWAY_GROUND;
 
 final class GatewayLighting {
     private static final Phase[] LANES = {Phase.ABYSSAL, Phase.DESTRUCTION, Phase.ETERNITY};
     private static final String[] PAD = {"abyss", "ruin", "eternity"};
     private static final String[] PILLAR = {"abyss-height", "ruin-height", "eternity-height"};
+    private record Patch(Vec3 at, double radius, double alpha) {}
+    private record Pool(long sampledAt, List<Patch> patches) {}
+    private static final Map<BlockPos, Pool> POOLS = new HashMap<>();
+    private static ClientLevel world;
+
     private GatewayLighting() {}
 
     static void tick(Minecraft mc, Received received) {
-        if (!CovenantClientConfig.GATEWAY_LIGHTS.get() || received == null || mc.level == null || mc.player == null) return;
+        if (world != mc.level) {
+            POOLS.clear();
+            world = mc.level;
+        }
+        if (!CovenantClientConfig.GATEWAY_LIGHTS.get() || received == null || mc.level == null || mc.player == null) {
+            POOLS.clear();
+            return;
+        }
         long now = mc.level.getGameTime();
-        addScene(received.packet().scene(), now - received.receivedAt(), mc.player.position(), now);
-        addScene(received.packet().existing(), now - received.receivedAt(), mc.player.position(), now);
+        var scene = received.packet().scene();
+        var existing = received.packet().existing();
+        POOLS.keySet().removeIf(base -> (scene == null || !base.equals(scene.base()))
+                && (existing == null || !base.equals(existing.base())));
+        addScene(mc, scene, now - received.receivedAt(), now);
+        addScene(mc, existing, now - received.receivedAt(), now);
     }
 
-    private static void addScene(Scene scene, long sincePacket, Vec3 observer, long now) {
+    private static void addScene(Minecraft mc, Scene scene, long sincePacket, long now) {
         if (scene == null || scene.paused() || scene.stage() == Stage.PREVIEW || scene.stage() == Stage.CLOSE_PREVIEW
                 || scene.stage() == Stage.FAILED) return;
         var center = Vec3.atBottomCenterOf(scene.base());
-        if (observer.distanceToSqr(center) > 112*112) return;
+        if (mc.player.distanceToSqr(center) > 112*112) return;
         double age = scene.age(sincePacket, 0);
         double spread = UnknownGatewayRenderer.aperture(scene, age);
-        if (spread > .02) CinematicLights.fx(scene.base(), "rift", center.add(0, scene.legacy() ? 1.3 : 4.3, 0),
-                GatewayVfx.RIFT, .68*spread, 16);
+        if (spread > .02 && mc.player.distanceToSqr(center) < 54 * 54) {
+            Pool previous = POOLS.get(scene.base());
+            if (previous == null || now - previous.sampledAt >= 8 || now < previous.sampledAt)
+                POOLS.put(scene.base(), sampleGround(mc, scene, center, now));
+        } else POOLS.remove(scene.base());
         if (scene.stage() == Stage.OPEN && scene.carrierId() != 0) {
             int elapsed = (int)now - scene.carrierId();
             if (elapsed >= 0 && elapsed < 12)
@@ -58,4 +87,35 @@ final class GatewayLighting {
                     .77*progress(scene.duration(),Phase.CONVERGENCE,age)*(1-ease(age,strike,strike+33)), 23);
     }
 
+    static void ground(Scene scene, double alpha, double clock) {
+        var pool = POOLS.get(scene.base());
+        if (pool == null || !CovenantClientConfig.GATEWAY_LIGHTS.get()) return;
+        int slot = 760;
+        for (var patch : pool.patches) {
+            GatewayVfx.model(GATEWAY_GROUND, scene, slot++, patch.at, SkillMeshes.FORWARD,
+                    patch.radius, 1, patch.radius, patch.alpha * alpha, clock);
+        }
+    }
+
+    private static Pool sampleGround(Minecraft mc, Scene scene, Vec3 center, long now) {
+        var patches = new ArrayList<Patch>();
+        Vec3 source = center.add(0, scene.legacy() ? 1 : 1.95, 0);
+        double scale = scene.legacy() ? .65 : 1;
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
+            double distance = Math.hypot(x, z);
+            if (distance > 2.65) continue;
+            var column = center.add(x * 1.75 * scale, 0, z * 1.75 * scale);
+            if (!mc.level.hasChunkAt(BlockPos.containing(column))) continue;
+            var floor = mc.level.clip(new ClipContext(column.add(0, 1.4, 0), column.add(0, -2.5, 0),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, mc.player));
+            if (floor.getType() != HitResult.Type.BLOCK || floor.getDirection() != net.minecraft.core.Direction.UP
+                    || !mc.level.getFluidState(floor.getBlockPos()).isEmpty()) continue;
+            var at = floor.getLocation().add(0, .025, 0);
+            if (mc.level.clip(new ClipContext(source, at.add(0, .055, 0), ClipContext.Block.COLLIDER,
+                    ClipContext.Fluid.ANY, mc.player)).getType() != HitResult.Type.MISS) continue;
+            double opacity = .39 * (1 - ease(distance, .3, 3.1));
+            patches.add(new Patch(at, 1.38 * scale, opacity));
+        }
+        return new Pool(now, List.copyOf(patches));
+    }
 }

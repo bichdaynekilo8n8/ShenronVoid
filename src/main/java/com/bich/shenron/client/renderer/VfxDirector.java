@@ -87,7 +87,17 @@ public final class VfxDirector {
             return false;
         }
         var instance = ACTIVE.get(key);
-        if (instance == null && ACTIVE.size() >= INSTANCES_LIMIT) return false;
+        if (instance == null && ACTIVE.size() >= INSTANCES_LIMIT) {
+            if (!critical(definition)) return false;
+            for (var entries = ACTIVE.values().iterator(); entries.hasNext();) {
+                var visual = entries.next();
+                if (visual.channel != null || critical(VfxRegistry.get(visual.key.effect))) continue;
+                entries.remove();
+                retire(visual);
+                break;
+            }
+            if (ACTIVE.size() >= INSTANCES_LIMIT) return false;
+        }
         boolean late = level.getGameTime() - startedAt > 1;
         remember(key, revision, late);
         if (instance == null) {
@@ -157,6 +167,23 @@ public final class VfxDirector {
         long start = current == null ? revision : current.start;
         if (updateShared(level, key, revision, start, SharedVfx.seed(key), source, options))
             ACTIVE.get(key).refreshUntil = revision + 2;
+    }
+
+    static void snapshot(ClientLevel level, Key key, long revision, long startedAt,
+                         VfxAttachment source, SharedVfx.Options options) {
+        var current = ACTIVE.get(key);
+        long start = current == null ? startedAt : current.start;
+        if (updateShared(level, key, revision, start, SharedVfx.seed(key), source, options))
+            ACTIVE.get(key).refreshUntil = level.getGameTime() + Math.min(8, options.duration());
+    }
+
+    private static boolean critical(VfxDefinition definition) {
+        return definition != null && definition.shared() != null && definition.shared().library() != null
+                && definition.shared().library().critical();
+    }
+
+    static boolean decorationRoom() {
+        return ACTIVE.size() < INSTANCES_LIMIT * 2 / 3;
     }
 
     static boolean tracking(Key key, net.minecraft.world.entity.Entity entity) {
@@ -231,6 +258,8 @@ public final class VfxDirector {
         if (world == null || mc.isPaused() || tick == world.getGameTime()) return;
         tick = world.getGameTime();
 
+        LindverSkillVfx.tick(world);
+        FracturePresentationVfx.tick(world);
         ShenronCombatVfx.tick(world);
         ShenronCinematicVfx.tick(world);
         ACTIVE.values().removeIf(instance -> {
@@ -326,6 +355,8 @@ public final class VfxDirector {
     private static void bind(ClientLevel level) {
         if (level == world && (level == null || tick <= level.getGameTime())) return;
         ShenronCinematicVfx.clear(false);
+        LindverSkillVfx.clear();
+        FracturePresentationVfx.clear();
         ACTIVE.values().forEach(VfxDirector::retire);
         ACTIVE.clear();
         REVISIONS.clear();

@@ -74,15 +74,17 @@ public final class ServerData {
       if (data.groundUntil < now || data.groundUntil > now + 2400 && !BEDConfig.on(BEDConfig.DRAGON_SHOWCASE))
          data.groundUntil = -1;
       var phase = DragonPhase2.state(dragon);
+      if (phase.phase3() && BEDConfig.on(BEDConfig.DRAGON_PHASE3_CRYSTALS) && level.getDragonFight() != null) {
+         var arena = com.bich.shenron.reborn.world.EternityArena.get(level);
+         data.crystalQueue.clear();
+         data.crystalQueue.addAll(arena.pending(level));
+         data.restoreUntil = arena.restoreUntil();
+         data.crystalNextAt = Math.max(now, data.crystalNextAt);
+      }
       long end = phase.phase3End() != 0 ? phase.phase3End() : phase.transitionEnd();
       if (end == 0) return;
       int half = phase.phase3() ? 40 : 30;
       if (end > now) MonsterStates.play(dragon, "roar", now < end - half ? end - 2L * half : end - half);
-      if (phase.phase3() && BEDConfig.on(BEDConfig.DRAGON_PHASE3_CRYSTALS) && level.getDragonFight() != null) {
-         data.crystalQueue.clear();
-         data.crystalQueue.addAll(DragonCrystals.missing(level));
-         data.crystalNextAt = Math.max(now, data.crystalNextAt);
-      }
    }
 
    static ServerData of(Mob mob) {

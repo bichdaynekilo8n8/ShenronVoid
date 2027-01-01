@@ -106,18 +106,37 @@ final class VfxRenderBackend {
         // Server origin and clipped end are immutable. Bone motion affects only the charge.
         if (i.phase != VfxTimeline.Phase.PREPARATION && f.origin().distanceToSqr(f.end()) > .0001) {
             show(i.key, 0, Mode.BEAM, fire ? c.beam() : c.warning(), f.origin(), f.end(), radius,
-                    fire ? 0xd7baff : f.locked() ? 0xff929a : 0xff658d,
+                    fire ? 0xd5e2fa : f.locked() ? 0xe8f0ff : 0x899bbb,
                     fire ? fade : f.locked() ? .83 : .42, i.seed, true);
             double strike = fire ? 1 - Math.floorMod(f.age() - c.timeline().release(), c.timeline().interval())
                     / (double) c.timeline().interval() : .36;
             show(i.key, 1, Mode.SPRITE, c.contact(), f.end(), f.end(), radius * (1 + strike * .28),
-                    fire ? 0xe7d7ff : 0xff899d, fade * (.36 + .51 * strike), i.seed, true);
+                    fire ? 0xedf7ff : 0xa9bddb, fade * (.36 + .51 * strike), i.seed, true);
         }
         var at = i.current.position();
-        show(i.key, 2, Mode.SPRITE, c.charge(), at, at, .17 + power * .69, 0xe8ceff, fade, i.seed, false);
-        if (fire && detail(at))
+        double pulse = .8 + .2 * Math.sin(f.age() * (.31 + power * .07));
+        if (!fire) {
+            double shell = .26 + 1.2 * Math.sin(Math.PI * power);
+            show(i.key, 2, Mode.SPRITE, c.charge(), at, at, shell, 0xa2b3d1, fade * pulse, i.seed, false);
+            show(i.key, 4, Mode.SPRITE, SharedVfxArt.texture("vfx/skills/beam_core"), at, at,
+                    .24 + .56 * power, 0xf7fcff, fade * (.58 + power * .34), i.seed, true);
+            if (detail(at)) {
+                Vec3 axis = f.end().subtract(f.origin()).normalize();
+                Vec3 side = axis.cross(SkillMeshes.UP).normalize();
+                for (int j = -1; j <= 1; j += 2) {
+                    Vec3 intake = at.add(side.scale(j * shell)).subtract(axis.scale(shell * .8));
+                    show(i.key, 6 + j, Mode.BEAM, c.beam(), intake, at, .095 + power * .1,
+                            0xa5bbdf, fade * pulse * .66, i.seed, false);
+                }
+            }
+        } else {
+            show(i.key, 2, Mode.SPRITE, c.contact(), at, at, radius * 1.2, 0xeef7ff, fade * .84, i.seed, false);
             show(i.key, 3, Mode.BEAM, SharedVfxArt.texture(SharedVfxArt.BEAM), f.origin(), f.end(),
-                    radius * .33, 0xfff4ff, fade * .8, i.seed, false);
+                    radius * .33, 0xffffff, fade * .9, i.seed, true);
+            if (detail(at))
+                show(i.key, 4, Mode.BEAM, c.beam(), f.origin(), f.end(),
+                        radius * .62, 0xaac1e8, fade * pulse * .52, i.seed, false);
+        }
     }
 
     private static void layers(VfxDirector.Instance i, VfxDefinition d, long age) {
@@ -152,15 +171,15 @@ final class VfxRenderBackend {
     }
 
     static void library(PhotonSkillRuntime.Slot key, VfxLibrary.Layer layer, VfxLibrary.Material material,
-                        Vec3 at, Vec3 end, Vec3 axis, double size, int tint, double opacity, double progress,
+                        Vec3 at, Vec3 end, Vec3 axis, Vec3 up, double size, int tint, double opacity, double progress,
                         long seed, boolean distortion) {
-        boolean beam = layer.shape() == VfxLibrary.Shape.BEAM;
-        if (!beam) end = at;
-        if (beam && at.distanceToSqr(end) < 1e-8 || failed.contains(material.map())
+        boolean segment = layer.shape() == VfxLibrary.Shape.BEAM || layer.shape() == VfxLibrary.Shape.LINK;
+        if (!segment) end = at;
+        if (segment && at.distanceToSqr(end) < 1e-8 || failed.contains(material.map())
                 || !(size > 0 && size <= 256 && opacity > .004) || !visible(at, end, size * 2)) return;
         int color = libraryColor(tint, opacity);
         try {
-            if (PhotonSkillRuntime.showLibrary(world, key, layer, material, at, end, axis, (float) size,
+            if (PhotonSkillRuntime.showLibrary(world, key, layer, material, at, end, axis, up, (float) size,
                     color, seed, animationAge, progress, distortion)) submitted++;
         } catch (RuntimeException | LinkageError failure) {
             if (failed.add(material.map())) ShenronMod.LOGGER.warn("Disabled library material {} until reload", material.map(), failure);

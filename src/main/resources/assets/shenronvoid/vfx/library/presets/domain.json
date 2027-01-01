@@ -10,5 +10,469 @@
   "silver_ward": {
     "base": "shenronvoid:shared/energy_shield",
     "palette": "silver"
+  },
+  "abyssal_warning": {
+    "family": "decal",
+    "palette": "warden_soul",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "domain_marks",
+        "opacity": 0.93,
+        "model": "shenronvoid:models/vfx/catastrophe/ground_disc.obj",
+        "critical": true
+      }
+    ]
+  },
+  "abyssal_expansion": {
+    "family": "shockwave",
+    "palette": "warden_soul",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "domain_pressure",
+        "opacity": 0.79,
+        "model": "shenronvoid:models/vfx/catastrophe/ground_disc.obj"
+      }
+    ]
+  },
+  "abyssal_aura": {
+    "family": "energy_core",
+    "palette": "warden_soul",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "domain_soul",
+        "opacity": 0.75
+      },
+      {
+        "shape": "model",
+        "material": "domain_soul",
+        "opacity": 0.22,
+        "detail": true,
+        "spin": 0.14,
+        "model": "shenronvoid:models/vfx/shared/plasma_core.obj"
+      }
+    ]
+  },
+  "abyssal_air": {
+    "family": "fog",
+    "palette": "warden_soul",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "domain_soul",
+        "opacity": 0.56,
+        "detail": true
+      }
+    ]
+  },
+  "destruction_warning": {
+    "family": "decal",
+    "palette": "wither_magma",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "domain_marks",
+        "opacity": 0.93,
+        "model": "shenronvoid:models/vfx/catastrophe/ground_disc.obj",
+        "critical": true
+      }
+    ]
+  },
+  "destruction_expansion": {
+    "family": "shockwave",
+    "palette": "wither_magma",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "domain_pressure",
+        "opacity": 0.79,
+        "model": "shenronvoid:models/vfx/catastrophe/ground_disc.obj"
+      }
+    ]
+  },
+  "destruction_aura": {
+    "family": "energy_core",
+    "palette": "wither_magma",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "domain_embers",
+        "opacity": 0.75
+      },
+      {
+        "shape": "model",
+        "material": "domain_embers",
+        "opacity": 0.22,
+        "detail": true,
+        "spin": 0.14,
+        "model": "shenronvoid:models/vfx/shared/plasma_core.obj"
+      }
+    ]
+  },
+  "destruction_air": {
+    "family": "fog",
+    "palette": "wither_magma",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "domain_embers",
+        "opacity": 0.56,
+        "detail": true
+      }
+    ]
+  },
+  "eternity_warning": {
+    "family": "decal",
+    "palette": "ender_nebula",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "domain_marks",
+        "opacity": 0.93,
+        "model": "shenronvoid:models/vfx/catastrophe/ground_disc.obj",
+        "critical": true
+      }
+    ]
+  },
+  "eternity_expansion": {
+    "family": "shockwave",
+    "palette": "ender_nebula",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "domain_pressure",
+        "opacity": 0.79,
+        "model": "shenronvoid:models/vfx/catastrophe/ground_disc.obj"
+      }
+    ]
+  },
+  "eternity_aura": {
+    "family": "energy_core",
+    "palette": "ender_nebula",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "domain_nebula",
+        "opacity": 0.75
+      },
+      {
+        "shape": "model",
+        "material": "domain_nebula",
+        "opacity": 0.22,
+        "detail": true,
+        "spin": 0.14,
+        "model": "shenronvoid:models/vfx/shared/plasma_core.obj"
+      }
+    ]
+  },
+  "eternity_air": {
+    "family": "fog",
+    "palette": "ender_nebula",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "domain_nebula",
+        "opacity": 0.56,
+        "detail": true
+      }
+    ]
+  },
+  "heartbeat": {
+    "family": "shockwave",
+    "palette": "warden_soul",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "domain_pressure",
+        "opacity": 0.93,
+        "model": "shenronvoid:models/vfx/catastrophe/ground_disc.obj",
+        "critical": true
+      }
+    ]
+  },
+  "roots": {
+    "family": "soul",
+    "palette": "warden_soul",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "link",
+        "material": "domain_roots",
+        "opacity": 0.95,
+        "model": "shenronvoid:models/vfx/domain/root_growth.obj"
+      }
+    ]
+  },
+  "hunt": {
+    "family": "decal",
+    "palette": "warden_soul",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "domain_marks",
+        "opacity": 0.8,
+        "model": "shenronvoid:models/vfx/catastrophe/ground_disc.obj"
+      },
+      {
+        "shape": "sprite",
+        "material": "domain_soul",
+        "opacity": 0.33,
+        "detail": true
+      }
+    ]
+  },
+  "resurrection": {
+    "family": "soul",
+    "palette": "warden_soul",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "domain_soul",
+        "opacity": 0.9,
+        "model": "shenronvoid:models/vfx/shared/plasma_core.obj"
+      },
+      {
+        "shape": "sprite",
+        "material": "domain_pressure",
+        "opacity": 0.26,
+        "detail": true
+      }
+    ]
+  },
+  "throne": {
+    "family": "shockwave",
+    "palette": "wither_magma",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "domain_pressure",
+        "opacity": 0.93,
+        "model": "shenronvoid:models/vfx/catastrophe/ground_disc.obj",
+        "critical": true
+      }
+    ]
+  },
+  "corruption": {
+    "family": "decal",
+    "palette": "wither_magma",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "domain_molten",
+        "opacity": 0.65,
+        "model": "shenronvoid:models/vfx/catastrophe/ground_disc.obj"
+      }
+    ]
+  },
+  "pillars": {
+    "family": "plasma",
+    "palette": "wither_magma",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "link",
+        "material": "domain_molten",
+        "opacity": 0.95,
+        "model": "shenronvoid:models/vfx/domain/flame_pillar.obj"
+      }
+    ]
+  },
+  "destruction": {
+    "family": "impact",
+    "palette": "wither_magma",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "link",
+        "material": "domain_embers",
+        "opacity": 0.93,
+        "model": "shenronvoid:models/vfx/domain/flame_pillar.obj"
+      }
+    ]
+  },
+  "storm": {
+    "family": "lightning",
+    "palette": "wither_magma",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "beam",
+        "material": "catastrophe_bolt",
+        "opacity": 0.92
+      },
+      {
+        "shape": "beam",
+        "material": "domain_molten",
+        "start_size": 0.4,
+        "end_size": 0.4,
+        "opacity": 0.64,
+        "detail": true
+      }
+    ]
+  },
+  "gravity": {
+    "family": "gravity",
+    "palette": "ender_nebula",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "domain_nebula",
+        "opacity": 0.91,
+        "spin": 0.2,
+        "model": "shenronvoid:models/vfx/shared/plasma_core.obj"
+      }
+    ]
+  },
+  "rift": {
+    "family": "dimensional_rift",
+    "palette": "ender_nebula",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "catastrophe_rift",
+        "opacity": 0.96,
+        "model": "shenronvoid:models/vfx/catastrophe/rift.obj"
+      },
+      {
+        "shape": "sprite",
+        "material": "domain_nebula",
+        "opacity": 0.49,
+        "detail": true
+      }
+    ]
+  },
+  "pull": {
+    "family": "beam",
+    "palette": "ender_nebula",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "beam",
+        "material": "domain_crystal",
+        "opacity": 0.72
+      }
+    ]
+  },
+  "collapse": {
+    "family": "dimensional_rift",
+    "palette": "ender_nebula",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "domain_nebula",
+        "opacity": 0.83,
+        "spin": 0.22,
+        "model": "shenronvoid:models/vfx/shared/plasma_core.obj"
+      },
+      {
+        "shape": "model",
+        "material": "catastrophe_rift",
+        "opacity": 0.59,
+        "detail": true,
+        "model": "shenronvoid:models/vfx/catastrophe/rift.obj"
+      }
+    ]
+  },
+  "plasma_crystal": {
+    "family": "energy_core",
+    "palette": "ender_nebula",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "link",
+        "material": "domain_crystal",
+        "opacity": 0.69,
+        "detail": true,
+        "model": "shenronvoid:models/vfx/domain/plasma_shard.obj"
+      }
+    ]
+  },
+  "flight": {
+    "family": "trail",
+    "palette": "ender_nebula",
+    "duration": 28,
+    "fade_in": 0,
+    "fade_out": 4,
+    "layers": [
+      {
+        "shape": "trail",
+        "material": "domain_crystal",
+        "opacity": 0.74
+      }
+    ]
   }
 }

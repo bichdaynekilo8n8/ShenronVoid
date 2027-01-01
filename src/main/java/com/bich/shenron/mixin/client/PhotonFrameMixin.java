@@ -15,6 +15,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class PhotonFrameMixin {
     @Inject(method = "render", at = @At("HEAD"), cancellable = true, require = 1)
     private void shenron$singleUpdate(VertexConsumer target, Camera camera, float partial, CallbackInfo ci) {
-        if (PhotonRenderPolicy.bypassUpdate((FXObject) (Object) this, target, camera, partial)) ci.cancel();
+        if (PhotonRenderPolicy.bypassUpdate((FXObject) (Object) this)) ci.cancel();
     }
 }

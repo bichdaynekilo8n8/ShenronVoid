@@ -53,13 +53,11 @@ final class DomainCinematic {
             case ETERNITY -> {
                 if (!(boss instanceof EnderDragon dragon)) return;
                 if (d.flightStart == null) path(d, dragon);
-                if (beat >= 260) {
-                    double t = smooth(beat, 260, 360);
-                    var at = d.flightStart.lerp(d.flightEnd, t).add(0, 18 * Math.sin(t * Math.PI), 0);
-                    Vec3 dir = d.flightEnd.subtract(d.flightStart);
-                    dragon.setYRot((float)Math.toDegrees(Math.atan2(-dir.x, dir.z)) + 180);
-                    dragon.setPos(at);
-                    if (last < 310 && beat >= 310) dragon.playSound(SoundEvents.ENDER_DRAGON_FLAP, 3, .67f);
+                if (beat >= 320 && com.bich.shenron.reborn.world.EternityArena.get(level).committed()) {
+                    var layout = com.bich.shenron.reborn.world.EternityArena.layout(level);
+                    var ahead = d.flightEnd.add(0, Math.max(0, layout.highest() + 19 - d.flightEnd.y), 0);
+                    com.bich.shenron.reborn.monster.ai.FlightController.forming(dragon, ahead, level.getGameTime());
+                    if (last < 320) dragon.playSound(SoundEvents.ENDER_DRAGON_GROWL, 4, .72f);
                 }
             }
         }

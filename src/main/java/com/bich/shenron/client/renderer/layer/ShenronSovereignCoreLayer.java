@@ -32,7 +32,7 @@ public final class ShenronSovereignCoreLayer extends GeoRenderLayer<ShenronBossE
     public void renderForBone(PoseStack stack, ShenronBossEntity boss, GeoBone bone, RenderType type,
                               MultiBufferSource buffers, VertexConsumer consumer, float partial, int light, int overlay) {
         boolean dying = ShenronSovereignDeathRenderer.active(boss);
-        if (bone.isHidden() || boss.isInvisible() || boss.isDeathLanding() || !CinematicRenderPipeline.mainView()
+        if (boss.isInvisible() || boss.isDeathLanding() || !CinematicRenderPipeline.mainView()
                 || (!boss.shouldRenderSovereign() && !dying)) return;
         boolean rebirth = boss.canRenderRebirth();
         if (boss.isPhaseFiveAwakening() && !rebirth) return;
@@ -50,7 +50,7 @@ public final class ShenronSovereignCoreLayer extends GeoRenderLayer<ShenronBossE
             } else {
                 gain = ShenronCinematicPresentation.armorGlint(name, boss.getCinematicTicks(partial));
             }
-            if (gain <= 0) return;
+            if (dying && (gain <= 0 || bone.isHidden())) return;
             stack.pushPose();
             try {
                 RenderUtil.translateToPivotPoint(stack, bone);
@@ -60,7 +60,7 @@ public final class ShenronSovereignCoreLayer extends GeoRenderLayer<ShenronBossE
             }
             return;
         }
-        if (!name.equals("sovereign_core")) return;
+        if (bone.isHidden() || !name.equals("sovereign_core")) return;
         stack.pushPose();
         try {
             RenderUtil.translateToPivotPoint(stack, bone);

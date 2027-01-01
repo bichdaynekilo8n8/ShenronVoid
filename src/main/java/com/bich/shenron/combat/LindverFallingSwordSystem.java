@@ -5,9 +5,6 @@ import com.bich.shenron.world.altar.ArenaResonanceProfile;
 
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverFallingSwordEntity;
-import com.bich.shenron.entity.LindverWeaponDefinition;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -19,7 +16,6 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
 /**
  * Skill 6 (400 AI weight): manifest one giant 3D sword for 120 world ticks,
@@ -38,10 +34,6 @@ public final class LindverFallingSwordSystem {
     private static final String SWORD_ID = "ShenronVoidLindverFallingSwordId";
     private static final String CAST = "ShenronVoidLindverFallingSwordCast";
     private static final String REWARDED = "ShenronVoidLindverFallingSwordRewarded";
-    private static final DustParticleOptions CHARGE_COLOR = new DustParticleOptions(
-            new Vector3f(0.58F, 0.23F, 0.90F), 1.5F);
-    private static final DustParticleOptions IMPACT_COLOR = new DustParticleOptions(
-            new Vector3f(0.88F, 0.76F, 1.0F), 1.9F);
 
     private LindverFallingSwordSystem() { }
 
@@ -117,22 +109,6 @@ public final class LindverFallingSwordSystem {
             }
             if (elapsed >= CHARGE_TICKS - 10.0D)
                 caster.setMidSkillPose(LindverMidSkillRules.FALL_RELEASE);
-            if (caster.tickCount % 4 == 0) {
-                float visualScale = LindverWeaponDefinition.chargeScale(
-                        sword.getChargeProgress(), LindverFallingSwordEntity.FULL_SCALE);
-                Vec3 center = sword.position().add(0.0D,
-                        LindverWeaponDefinition.fallingCenterOffset(visualScale), 0.0D);
-                level.sendParticles(CHARGE_COLOR, center.x, center.y, center.z,
-                        8, 2.1D, 2.5D, 2.1D, 0.03D);
-                level.sendParticles(ParticleTypes.ENCHANT,
-                        center.x, center.y, center.z, 6,
-                        2.5D, 2.0D, 2.5D, 0.02D);
-                // Lindver is visibly channeling rather than simply idling
-                // while the giant blade forms over its victim.
-                level.sendParticles(ParticleTypes.REVERSE_PORTAL,
-                        caster.getX(), caster.getY() + 1.35D, caster.getZ(),
-                        5, 0.7D, 0.85D, 0.7D, 0.025D);
-            }
         }
         if (previous < CHARGE_TICKS && elapsed >= CHARGE_TICKS) {
             sword.release(level);
@@ -198,21 +174,11 @@ public final class LindverFallingSwordSystem {
             victim.setDeltaMovement(velocity.x * 0.6D,
                     Math.max(1.15D, velocity.y + 1.05D), velocity.z * 0.6D);
             victim.hurtMarked = true;
-            Vec3 at = victim.getBoundingBox().getCenter();
-            level.sendParticles(ParticleTypes.CRIT, at.x, at.y, at.z,
-                    25, 0.5D, 0.8D, 0.5D, 0.12D);
         }
         com.bich.shenron.ShenronMod.LOGGER.debug("[Skill] skillId=L6 castId={} phase={} caster={} target=area state=IMPACT reason={} targetCount={} blockedReason=occlusion:{} damageAttempted={} damageApplied={}",
                 castNumber,caster.isPhaseFourBoss()?4:0,caster.getUUID(),applied>0?"hit":"miss_or_blocked",targetCount,blocked,attempted,applied);
-        // Never call explode()/destroyBlock(): fully cosmetic shockwave.
-        level.sendParticles(ParticleTypes.EXPLOSION,
-                point.x, point.y + 0.2D, point.z, 10, 1.6D, 0.1D, 1.6D, 0.1D);
-        level.sendParticles(IMPACT_COLOR,
-                point.x, point.y + 0.45D, point.z, 72, 4.6D, 0.65D, 4.6D, 0.12D);
-        level.sendParticles(ParticleTypes.CLOUD,
-                point.x, point.y + 0.35D, point.z, 40, 4.6D, 0.32D, 4.6D, 0.14D);
-        level.playSound(null, point.x, point.y, point.z,
-                SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 2.0F, 0.58F);
+        LindverVfxCuePacket.emit(level, caster, LindverVfxCuePacket.Cue.FALLING_CONTACT,
+                castNumber, 0, point, new Vec3(0, 1, 0));
     }
 
     /** Cleanup on a finished or interrupted channel; keep the short fadeout. */

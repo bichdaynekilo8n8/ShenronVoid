@@ -33,10 +33,8 @@ public final class Zipline {
    }
 
    public static Zipline.@Nullable Plan plan(Level level, EndCrystal crystal) {
-      BlockPos anchor = IslandChains.findAnchor(
-         level, crystal.getX(), crystal.getZ(), (int)Math.floor(crystal.getY()), Math.max(level.getMinBuildHeight(), (int)crystal.getY() - 120)
-      );
-      if (anchor == null) {
+      BlockPos anchor = IslandChains.anchor(crystal);
+      if (anchor == null || !level.hasChunkAt(anchor) || !level.getBlockState(anchor).is(net.minecraft.world.level.block.Blocks.CRYING_OBSIDIAN)) {
          return null;
       } else {
          Vec3 top = IslandChains.landing(anchor);

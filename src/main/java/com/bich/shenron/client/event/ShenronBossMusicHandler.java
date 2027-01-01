@@ -240,6 +240,8 @@ public final class ShenronBossMusicHandler {
             if(cue != Cue.ABYSSAL && abyssalRecovery<16)
                 abyssalGain=abyssalRecoveryStart+(1-abyssalRecoveryStart)*(float)com.bich.shenron.combat.AbyssalAwakeningRules.h(++abyssalRecovery/16D);
             this.volume*=abyssalGain;
+            if (cue != Cue.ABYSSAL)
+                this.volume *= com.bich.shenron.client.renderer.ShenronCinematicVfx.musicGain(bossId);
             if(cue == Cue.INVOCATION){
                 float mix=group==1?(t<INVOCATION_HANDOFF?1-.85F*(float)com.bich.shenron.combat.LindverInvocationRules.smooth((t-60)/40):.15F+.85F*(float)com.bich.shenron.combat.LindverInvocationRules.smooth((t-INVOCATION_HANDOFF)/20))
                         :(float)com.bich.shenron.combat.LindverInvocationRules.smooth((t-INVOCATION_HANDOFF)/20);

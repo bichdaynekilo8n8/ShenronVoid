@@ -6,12 +6,10 @@ import com.bich.shenron.reborn.world.IslandChains;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.PoseStack.Pose;
-import java.util.HashMap;
 import com.bich.shenron.reborn.client.render.Mesh;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
-import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -29,14 +27,11 @@ import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
-import org.jetbrains.annotations.Nullable;
 
 public final class CrystalChains {
    private static final RenderType TYPE = RenderType.entityCutoutNoCull(ResourceLocation.withDefaultNamespace("textures/block/chain.png"));
-   private static final Map<Long, CrystalChains.Anchor> ANCHORS = new HashMap<>();
    private static final int RECHECK = 20;
 
-   static void reset() { ANCHORS.clear(); }
    private CrystalChains() {
    }
 
@@ -51,7 +46,7 @@ public final class CrystalChains {
    private static Chain extract(EndCrystal crystal, float partialTicks) {
       Level level = crystal.level();
       if (chained(crystal)) {
-         BlockPos anchor = anchor(level, crystal.getX(), crystal.getY(), crystal.getZ());
+         BlockPos anchor = IslandChains.anchor(crystal);
          if (anchor != null) {
             Vec3 origin = crystal.getPosition(partialTicks);
             float[] points = IslandChains.curve(origin.add(0.0, 1.0, 0.0), IslandChains.landing(anchor));
@@ -74,18 +69,6 @@ public final class CrystalChains {
          }
       }
       return null;
-   }
-
-   private static @Nullable BlockPos anchor(Level level, double x, double y, double z) {
-      long key = BlockPos.asLong((int)Math.floor(x), 0, (int)Math.floor(z));
-      long now = level.getGameTime();
-      CrystalChains.Anchor known = ANCHORS.get(key);
-      if (known == null || now - known.checkedAt() >= 20L || now < known.checkedAt()) {
-         known = new CrystalChains.Anchor(IslandChains.findAnchor(level, x, z, (int)Math.floor(y), Math.max(level.getMinBuildHeight(), (int)y - 120)), now);
-         ANCHORS.put(key, known);
-      }
-
-      return known.pos();
    }
 
    public static void submit(EndCrystal crystal, float partial, PoseStack poseStack, MultiBufferSource collector) {
@@ -158,10 +141,7 @@ public final class CrystalChains {
    public static void snap(ChainBreakPayload payload) {
       ClientLevel level = Minecraft.getInstance().level;
       if (level != null && enabled(level)) {
-         BlockPos anchor = IslandChains.findAnchor(
-            level, payload.x(), payload.z(), (int)Math.floor(payload.y()), Math.max(level.getMinBuildHeight(), (int)payload.y() - 120)
-         );
-         ANCHORS.clear();
+         BlockPos anchor = BlockPos.of(payload.anchor());
          if (anchor != null) {
             float[] p = IslandChains.curve(new Vec3(payload.x(), payload.y() + 1.0, payload.z()), IslandChains.landing(anchor));
             RandomSource random = level.getRandom();
@@ -169,7 +149,7 @@ public final class CrystalChains {
             int points = p.length / 3;
 
             for (int i = 0; i < points - 1; i++) {
-               for (int k = 0; k < 6; k++) {
+               for (int k = 0; k < 2; k++) {
                   float f = random.nextFloat();
                   double x = p[i * 3] + (p[i * 3 + 3] - p[i * 3]) * f;
                   double y = p[i * 3 + 1] + (p[i * 3 + 4] - p[i * 3 + 1]) * f;
@@ -192,8 +172,6 @@ public final class CrystalChains {
       }
    }
 
-   private record Anchor(@Nullable BlockPos pos, long checkedAt) {
-   }
 
    public record Chain(float[] points, int[] lights) {
    }

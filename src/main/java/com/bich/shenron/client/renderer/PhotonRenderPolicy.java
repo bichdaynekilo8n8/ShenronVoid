@@ -9,12 +9,9 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.RendererSetting;
 import com.lowdragmc.photon.client.gameobject.emitter.data.material.BlendMode;
 import com.lowdragmc.photon.client.gameobject.emitter.data.material.IMaterial;
 import com.lowdragmc.photon.client.gameobject.emitter.renderpipeline.FXCompositeMode;
-import com.lowdragmc.photon.client.gameobject.emitter.renderpipeline.RenderPassPipeline;
 import com.lowdragmc.photon.client.gameobject.particle.IParticle;
 import com.lowdragmc.photon.client.gameobject.particle.BeamParticle;
 import com.lowdragmc.photon.client.gameobject.particle.TileParticle;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 
 import java.util.Collection;
@@ -87,18 +84,13 @@ public final class PhotonRenderPolicy {
         targetGeneration = -1;
     }
 
-    /** A secondary view can submit an existing same-world particle without advancing its timeline. */
-    public static boolean bypassUpdate(FXObject object, VertexConsumer buffer, Camera camera, float partial) {
+    /** Advance owned effects once per main frame. */
+    public static boolean bypassUpdate(FXObject object) {
         if (!OWNERS.containsKey(object)) return false;
         if (ShaderPackState.shadowPass() || object.getLevel() != Minecraft.getInstance().level) return true;
         if (CinematicRenderPipeline.mainView()) {
             long frame = CinematicRenderPipeline.frameId();
             return OWNERS.put(object, frame) == frame;
-        }
-        if (UnknownGatewayRenderer.portalPass() && !object.getName().startsWith("Shenron Gateway")
-                && buffer instanceof RenderPassPipeline pipeline) {
-            pipeline.setupRenderingState(camera, partial);
-            object.prepareRenderPass(pipeline);
         }
         return true;
     }
@@ -108,7 +100,7 @@ public final class PhotonRenderPolicy {
 
     /** A pack may discard scene-colour writes even when a nonempty particle draw succeeded.
      * Let Photon composite our colour layer after that pack, still using its live depth texture.
-     * Never reroute a shared batch, a recursive camera or mismatched render resolution. */
+     * Keep shared batches and mismatched render resolutions on their original target. */
     public static IrisFrameTarget target(IrisFrameTarget target, Collection<? extends Collection<IParticle>> batches) {
         if (OWNERS.isEmpty() || !CinematicRenderPipeline.mainView() || target.depthTexture() <= 0
                 || target.compositeMode() != IrisCompositeMode.PREMULTIPLIED_ACCUM) return target;

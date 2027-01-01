@@ -578,21 +578,16 @@ public final class LindverTacticalAI {
                         ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
                 if (wall.getType() != HitResult.Type.MISS) continue;
 
-                if (showBlink) level.sendParticles(ParticleTypes.PORTAL, boss.getX(),
-                        boss.getY() + 1.0D, boss.getZ(),
-                        attackBlink ? 20 : 16, 0.45D, 0.75D, 0.45D, 0.08D);
+                Vec3 departure = boss.position();
                 boss.getNavigation().stop();
                 boss.teleportTo(x, y, z);
                 boss.setDeltaMovement(Vec3.ZERO);
                 boss.setZza(0.0F);
                 boss.setXxa(0.0F);
                 boss.fallDistance = 0.0F;
-                if (showBlink) level.sendParticles(ParticleTypes.PORTAL, x, y + 1.0D, z,
-                        attackBlink ? 26 : 18, 0.4D, 0.8D, 0.4D, 0.09D);
-                if (showBlink && attackBlink) {
-                    level.playSound(null, x, y, z, SoundEvents.ENDERMAN_TELEPORT,
-                            SoundSource.HOSTILE, 0.85F, 1.2F);
-                }
+                if (showBlink)
+                    LindverVfxCuePacket.emit(level, boss, LindverVfxCuePacket.Cue.BLINK,
+                            level.getGameTime(), attackBlink ? 1 : 0, boss.position(), departure);
                 aimAt(boss, target, 1.5D, true);
                 return true;
             }

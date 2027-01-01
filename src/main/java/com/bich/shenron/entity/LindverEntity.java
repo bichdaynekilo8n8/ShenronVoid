@@ -69,6 +69,12 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     private static final EntityDataAccessor<CompoundTag> DATA_POWER_AURA =
             SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.COMPOUND_TAG);
 
+    private static final EntityDataAccessor<Boolean> DATA_RAGE_VISUAL =
+            SynchedEntityData.defineId(LindverEntity.class, EntityDataSerializers.BOOLEAN);
+
+    public boolean hasRageVisual() { return entityData.get(DATA_RAGE_VISUAL); }
+    public void setRageVisual(boolean active) { entityData.set(DATA_RAGE_VISUAL, active); }
+
     public record PowerAura(long start, long end, Vec3 wave) { }
 
     public float powerAuraWingPulse(float partial) {
@@ -343,6 +349,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("animation.lindver.idle");
     private static final RawAnimation WALK = RawAnimation.begin().thenLoop("animation.lindver.walk");
     private static final RawAnimation RUN = RawAnimation.begin().thenLoop("animation.lindver.run");
+    private static final RawAnimation STAGGER = RawAnimation.begin().thenLoop("animation.lindver.stagger");
     private static final RawAnimation FLY = RawAnimation.begin().thenLoop("animation.lindver.fly");
     private static final RawAnimation ATTACK = RawAnimation.begin().thenPlay("animation.lindver.spear_attack");
     private static final RawAnimation IMPALE = RawAnimation.begin().thenPlay("animation.lindver.impale");
@@ -695,13 +702,15 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
                     || getMidSkillPose() != LindverMidSkillRules.NONE
                     || getLateSkillPose() != LindverLateSkillRules.NONE)
                 return software.bernie.geckolib.animation.PlayState.STOP;
+            if (getMovementState() == State.STUNNED) return state.setAndContinue(STAGGER);
             if (getWingFlightMode().airborne()) return state.setAndContinue(FLY);
             if (this.entityData.get(DATA_ENERGY_HOVER)) return state.setAndContinue(IDLE);
             if (secondaryMotion.movingOnGround())
                 return state.setAndContinue(secondaryMotion.runningOnGround() ? RUN : WALK);
             return state.setAndContinue(IDLE);
         }).setAnimationSpeedHandler(state -> {
-            if (isDeadOrDying() || getWingFlightMode().airborne() || secondaryMotion.movingOnGround()) return 1.0D;
+            if (isDeadOrDying() || getMovementState() == State.STUNNED || getWingFlightMode().airborne()
+                    || secondaryMotion.movingOnGround()) return 1.0D;
             return getAccelerationMultiplier();
         }));
         controllers.add(new AnimationController<LindverEntity>(this, "lindver_early_skill", 0, state -> {
@@ -1095,6 +1104,7 @@ public final class LindverEntity extends Monster implements GeoEntity, com.bich.
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(DATA_TEMPORAL_OFFSET,0L);
         super.defineSynchedData(builder);
+        builder.define(DATA_RAGE_VISUAL, false);
         builder.define(DATA_POWER_AURA, new CompoundTag());
         builder.define(DATA_PHASE5_SHADOW, false);
         builder.define(DATA_PHASE5_ULTIMATE_SHADOW, false);

@@ -67,6 +67,18 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
             MODID, "geo/entity/shenron_sovereign.geo.json");
     private static final ResourceLocation SOVEREIGN_DORMANT = ResourceLocation.fromNamespaceAndPath(
             MODID, "textures/entity/shenron_sovereign_dormant.png");
+    private static final ResourceLocation[] MATERIALIZATION = phaseFrames("materialize");
+    private static final ResourceLocation[] ABYSS_BODY = phaseFrames("abyss_body");
+    private static final ResourceLocation[] RAGE_BODY = phaseFrames("rage_body");
+
+    private static ResourceLocation[] phaseFrames(String name) {
+        var frames = new ResourceLocation[8];
+        for (int frame = 0; frame < frames.length; frame++)
+            frames[frame] = ResourceLocation.fromNamespaceAndPath(MODID,
+                    "textures/vfx/transitions/" + name + "_" + frame + ".png");
+        return frames;
+    }
+
     private static final ResourceLocation SOVEREIGN_FRACTURED = ResourceLocation.fromNamespaceAndPath(
             MODID, "textures/entity/shenron_sovereign_fractured.png");
     private static final ResourceLocation SOVEREIGN_TEXTURE = ResourceLocation.fromNamespaceAndPath(
@@ -135,8 +147,20 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
             // Original Shenron player skin, not any armor/flowing-shield atlas.
             return ORIGINAL_SKIN;
         }
-        if (entity.isPhaseFiveAwakening() && entity.getPhaseFiveAwakeningTicks() < 100)
-            return SOVEREIGN_FRACTURED;
+        if (entity.isPhaseFiveAwakening() && entity.getPhaseFiveAwakeningTicks() < 100) {
+            double reveal = (entity.getCinematicTicks(0) - 60) / 40.0;
+            return MATERIALIZATION[Math.clamp((int)Math.round(reveal * 7), 0, 7)];
+        }
+        if (entity.isFinalRage()) {
+            double age = 1 + 6 * com.bich.shenron.combat.ShenronPhase5Rules.between(entity.getFinalRageTicks(), 200, 884);
+            return RAGE_BODY[Math.clamp((int)Math.round(age), 0, 7)];
+        }
+        if (entity.isPhase3Awakening()) {
+            float elapsed = entity.getCinematicTicks(0);
+            double depth = com.bich.shenron.combat.ShenronPhase5Rules.between(elapsed, 32, 288)
+                    * (1 - .29 * com.bich.shenron.combat.ShenronPhase5Rules.between(elapsed, 383, 400));
+            return ABYSS_BODY[Math.clamp((int)Math.round(depth * 7), 0, 7)];
+        }
         if (entity.isPhaseFiveAwakening() && entity.getPhaseFiveAwakeningTicks() < 380)
             return SOVEREIGN_DORMANT;
         if (entity.isPhase5())
@@ -341,7 +365,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
         var sword=com.bich.shenron.entity.ShenronGiantSwordEntity.findFor(entity);
         if (entity.isDeathCharging() && !entity.isPhase5()) applyDeathChargePose(entity, partial);
         if (entity.isDeathCinematic() && !entity.isPhase5()) applyLyingDeathPose(entity, partial);
-        if (entity.isPhaseFiveAwakening()) {
+        if (entity.isPhaseFiveAwakening() && !entity.punishmentPose()) {
             float ritualTick = entity.getCinematicTicks(partial);
             for (int i = 0; i < ShenronPhase5Pose.BONES.length; i++) {
                 var bone = getAnimationProcessor().getBone(ShenronPhase5Pose.BONES[i]);

@@ -32,10 +32,16 @@ public class ShriekerTotem extends Monster implements GeoEntity {
    private static final net.minecraft.network.syncher.EntityDataAccessor<Long> CHARGE =
          net.minecraft.network.syncher.SynchedEntityData.defineId(ShriekerTotem.class,net.minecraft.network.syncher.EntityDataSerializers.LONG);
 
+   private static final net.minecraft.network.syncher.EntityDataAccessor<Integer> ANCHOR =
+         net.minecraft.network.syncher.SynchedEntityData.defineId(ShriekerTotem.class,net.minecraft.network.syncher.EntityDataSerializers.INT);
+
+   public net.minecraft.world.entity.Entity visualOwner(Level level) { return level.getEntity(entityData.get(ANCHOR)); }
+
    @Override
    protected void defineSynchedData(net.minecraft.network.syncher.SynchedEntityData.Builder builder) {
       super.defineSynchedData(builder);
       builder.define(CHARGE,-1L);
+      builder.define(ANCHOR, -1);
    }
 
    public long chargeTick() { return entityData.get(CHARGE); }
@@ -74,6 +80,7 @@ public class ShriekerTotem extends Monster implements GeoEntity {
 
    public void setup(Warden owner, float damage, int offset) {
       this.owner = owner;
+      entityData.set(ANCHOR, owner.getId());
       this.damage = damage;
       this.life = -offset;
    }

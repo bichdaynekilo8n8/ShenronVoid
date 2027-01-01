@@ -37,6 +37,7 @@ public final class LindverShadowTrapSystem {
     public static final double TRIGGER_HALF_WIDTH = 1.05D;
     public static final double BLAST_RADIUS = 3.0D;
     private static final int EFFECT_TICKS = 60;
+    public static final int TRAP_STUN_TICKS = EFFECT_TICKS;
     private static final int EFFECT_AMPLIFIER = 9; // display level 10
     private static final String TRAP_UUID = "ShenronVoidLindverShadowTrapUUID";
     private static final String ACTIVE = "ShenronVoidLindverShadowTrapCasting";

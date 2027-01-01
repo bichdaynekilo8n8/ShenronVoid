@@ -121,8 +121,7 @@ final class RelicCinematics {
 
     static void draw(RenderLevelStageEvent event, Minecraft mc, boolean reduced) {
         var level=mc.level;
-        if (!CovenantClientConfig.REALITY_EFFECTS.get() || level == null || ShaderPackState.shadowPass()
-                || UnknownGatewayRenderer.portalPass()) return;
+        if (!CovenantClientConfig.REALITY_EFFECTS.get() || level == null || ShaderPackState.shadowPass()) return;
         int detail=detail(mc,reduced);
         float partial=event.getPartialTick().getGameTimeDeltaPartialTick(false);
         Vec3 eye=event.getCamera().getPosition();
@@ -251,14 +250,8 @@ final class RelicCinematics {
             }
         }
         if (age > 112 && age < 226) {
-            double tail=switch (energy) {
-                case ABYSSAL -> 19;
-                case DESTRUCTION -> 12;
-                case ETERNITY -> 24;
-            };
             double power=visible*smooth(age,112,135)*(1-smooth(age,207,226));
-            ribbons.stream(visual,t -> RelicVisualPath.absorption(energy,state.source,target,age-(1-t)*tail),
-                    (.24+size*.38)*ribbons.nearScale(center),power,age,true);
+            ribbons.veil(visual, center, .31 + size * .73, power * .57, age);
         }
         if (age > 194) {
             double wind=smooth(age,194,206)*(1-smooth(age,209,232));
@@ -360,6 +353,104 @@ final class RelicCinematics {
             }
         }
         if(release>=0) ground(level,style,state.lanes[4],core,1+release*.47,a*(reduced?.48:.78),age);
+    }
+
+    static void photon(ClientLevel level) {
+        if (!CovenantClientConfig.REALITY_EFFECTS.get()) return;
+        long now = level.getGameTime();
+        var cinematic = RelicPreview.scene(level);
+        if (cinematic != null && !cinematic.packet().created() && !cinematic.packet().collected())
+            FracturePresentationVfx.formation(level, cinematic.packet().scene(), cinematic.age(now, 0));
+
+        for (var active : RelicPreview.effects(level)) {
+            var e = active.effect();
+            var energy = e.energy();
+            var style = FracturePresentationVfx.style(energy);
+            double age = sceneAge(level, active, 0);
+            if (age < 0 || age >= e.duration() || e.strength() <= 0) continue;
+            long cast = e.started() >= 0 ? e.started() : active.at();
+            switch (e.kind()) {
+                case RELIC_CHANNEL -> {
+                    if (energy == null || e.link() == null || !(level.getEntity(e.holderId()) instanceof Player player)
+                            || !player.isAlive()) continue;
+                    if (!RelicPreview.owns(e) && player == Minecraft.getInstance().player && (!player.isUsingItem()
+                            || e.offHand() != (player.getUsedItemHand() == net.minecraft.world.InteractionHand.OFF_HAND))) continue;
+                    var from = RelicHand.capturedPosition(player, e.offHand(), 0, energy.ordinal() + 1);
+                    var core = RelicResonanceRenderer.core(level, e, 0);
+                    if (from == null && RelicPreview.owns(e)) from = e.destination();
+                    if (from == null || core == null) continue;
+                    var head = RelicVisualPath.channelHead(energy, from, core, age);
+                    double load = smooth(age, 12, 154);
+                    double power = smooth(age, 0, 10) * (1 - .75 * smooth(age, 195, e.duration()));
+                    power *= .7 + .25 * RelicEnergyRender.Profile.of(energy).pulse(age, .5);
+                    FracturePresentationVfx.stream(level, style + "_beam", e.link().boss(), cast, 0,
+                            from, head, .105 + .17 * load, power);
+                    FracturePresentationVfx.point(level, style + "_core", e.link().boss(), cast, 1, head,
+                            .18 + .53 * load, power * .81);
+                    if (age > 102 && showLinkBranches()) {
+                        var boss = level.getEntity(e.actorId());
+                        if (boss instanceof LivingEntity living && living.getUUID().equals(e.link().boss())) {
+                            int lanes = energy == RelicEnergy.DESTRUCTION ? 3 : 2;
+                            double split = smooth(age, 102, 157);
+                            for (int lane = 0; lane < lanes; lane++) {
+                                var socket = GuardianAwakeningVfx.socketPoint(living, energy,
+                                        energy == RelicEnergy.ETERNITY ? lane + 2 : lane + 1, 0);
+                                FracturePresentationVfx.stream(level, style + "_beam", e.link().boss(), cast, lane + 2,
+                                        core, core.lerp(socket, split), .12 + .06 * split, power * split * .62);
+                            }
+                        }
+                    }
+                }
+                case ABSORPTION, CLAIM, FINAL_CONVERGENCE -> {
+                    var state = passage(active);
+                    if (state.cancel >= 0) continue;
+                    Vec3 end = target(level, state, 0);
+                    var owner = level.getEntity(e.actorId());
+                    var uuid = e.source() != null ? e.source().uuid() : owner == null
+                            ? new java.util.UUID(0x52454c4943465800L, cast) : owner.getUUID();
+                    if (e.kind() == Kind.ABSORPTION && energy != null) {
+                        anchor(level, state, 0);
+                        var at = RelicVisualPath.absorption(energy, state.source, end, age);
+                        double power = smooth(age, 5, 52) * (1 - smooth(age, 219, e.duration()));
+                        FracturePresentationVfx.point(level, style + "_wake", uuid, cast, 0, at, .34, power);
+                        if (age < 124) {
+                            FracturePresentationVfx.stream(level, style + "_beam", uuid, cast, 1, state.source,
+                                    at, .42, power * (1 - smooth(age, 94, 124)));
+                        }
+                        if (age >= 194) {
+                            FracturePresentationVfx.stream(level, style + "_beam", uuid, cast, 2, at,
+                                    end, .21, power * smooth(age, 194, 212));
+                        }
+                        if (age >= 218 && age <= 220)
+                            FracturePresentationVfx.once(level, style + "_burst", uuid, cast, 3, cast + 218, end, .53, .87);
+                    } else if (e.kind() == Kind.CLAIM) {
+                        var at = RelicVisualPath.claim(e.origin(), end, age);
+                        FracturePresentationVfx.point(level, style + "_wake", uuid, cast, 5, at, .24,
+                                smooth(age, 0, 8) * (1 - smooth(age, 29, 44)));
+                    } else if (e.kind() == Kind.FINAL_CONVERGENCE) {
+                        for (var current : ENERGY) {
+                            int lane = current.ordinal();
+                            var at = RelicVisualPath.convergence(current, end, age, 0);
+                            double gather = smooth(age, 18, 52) * (1 - smooth(age, 102, 111));
+                            FracturePresentationVfx.point(level, FracturePresentationVfx.style(current) + "_wake",
+                                    uuid, cast, lane, at, .28, gather);
+                        }
+                        if (age >= 110 && age <= 112)
+                            FracturePresentationVfx.once(level, style + "_burst", uuid, cast, 9, cast + 110, end, 1.4, 1.15);
+                    }
+                }
+                case GUARDIAN_DENIED -> {
+                    if (level.getEntity(e.actorId()) instanceof Player player && age <= 2)
+                        FracturePresentationVfx.once(level, "relic/destruction_burst", player.getUUID(),
+                                cast, 0, cast, e.origin(), .31, .73);
+                }
+                default -> { }
+            }
+        }
+    }
+
+    private static boolean showLinkBranches() {
+        return VfxDirector.decorationRoom() && !CinematicMaterials.reduced();
     }
 
     static void tick(Minecraft mc) {

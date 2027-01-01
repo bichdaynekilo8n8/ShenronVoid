@@ -37,6 +37,19 @@ public final class GatewayGeometry {
 
     static double halfWidth(Site site) { return HALF_WIDTH * (site.legacy ? .295 : 1); }
 
+    static boolean crosses(Site site, Vec3 previous, Vec3 current, double bodyHeight) {
+        var center = Vec3.atBottomCenterOf(site.base());
+        var normal = Vec3.atLowerCornerOf(site.facing().getNormal());
+        double before = previous.subtract(center).dot(normal);
+        double after = current.subtract(center).dot(normal);
+        if (before == 0 || before * after > 0 || before == after) return false;
+        var hit = previous.lerp(current, before / (before - after)).subtract(center);
+        double y = hit.y + Math.min(1, bodyHeight * .55);
+        if (y < .05 || y > height(site)) return false;
+        double lateral = -hit.dot(Vec3.atLowerCornerOf(site.facing().getClockWise().getNormal()));
+        return site.legacy() ? Math.abs(lateral) <= .89 : Math.abs(lateral - drift(y)) <= width(y) + .12;
+    }
+
     static Site inFront(ServerLevel level, BlockPos origin, Direction forward) {
         Site fallback = null;
         for (int distance : new int[]{6, 8, 5, 10, 4, 12}) for (int offset : STEPS) {
@@ -60,20 +73,6 @@ public final class GatewayGeometry {
             if (!loaded(level, foot) || !UnknownRealm.safe(level, Vec3.atBottomCenterOf(foot))) return false;
         }
         return true;
-    }
-
-    static Site realmAperture(ServerLevel level, BlockPos arrival, Site origin) {
-        for (int radius = 3; radius <= 12; radius++) for (int i = -radius; i <= radius; i++) {
-            for (var direction : Direction.Plane.HORIZONTAL) {
-                var column = arrival.relative(direction, radius).relative(direction.getClockWise(), i);
-                if (!loaded(level, column)) continue;
-                int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, column.getX(), column.getZ());
-                if (Math.abs(y - arrival.getY()) > 4) continue;
-                var site = new Site(new BlockPos(column.getX(), y, column.getZ()), origin.facing, origin.legacy);
-                if (portalApproach(level, site)) return site;
-            }
-        }
-        return null;
     }
 
     static boolean fits(ServerLevel level, Site site) {
@@ -184,13 +183,16 @@ public final class GatewayGeometry {
         return true;
     }
 
-    static Site legacyExit(ServerLevel level, BlockPos origin) {
+    static Site returnExit(ServerLevel level, BlockPos origin) {
         for (int distance = 4; distance <= 8; distance++) {
             for (var direction : new Direction[]{Direction.EAST, Direction.SOUTH, Direction.NORTH, Direction.WEST}) {
                 for (int dy : LEGACY_HEIGHTS) for (int lateral : STEPS) {
                     var base = origin.relative(direction, distance).relative(direction.getClockWise(), lateral).above(dy);
                     var site = new Site(base, direction, true);
-                    if (fits(level, site)) return site;
+                    if (fits(level, site)) {
+                        var full = new Site(base, direction, false);
+                        return fits(level, full) ? full : site;
+                    }
                 }
             }
         }

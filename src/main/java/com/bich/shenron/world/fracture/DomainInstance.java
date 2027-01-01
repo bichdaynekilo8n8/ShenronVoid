@@ -15,8 +15,9 @@ final class DomainInstance {
     final RelicEnergy energy;
     final GuardianEncounter trial;
     final DomainLayout layout;
-    final Vec3 center;
-    final int radius, duration, collapse;
+    Vec3 center;
+    int radius;
+    final int duration, collapse;
     final Map<UUID, DomainReturn> members = new LinkedHashMap<>();
     final Map<UUID, Vec3> safe = new HashMap<>();
     final Map<UUID, Long> corrected = new HashMap<>();
@@ -35,6 +36,7 @@ final class DomainInstance {
     long opened = -1, since, emptySince = -1, missingSince = -1;
     int phase = 1;
     boolean legacyTransfer, resolved, failed, returnedBoss;
+    boolean eternityMigration;
     Vec3 flightStart, flightEnd;
     int lastBeat = -1, waiting;
     net.minecraft.world.level.ChunkPos originTicket;
@@ -73,11 +75,23 @@ final class DomainInstance {
         int height = type.closed() ? c.height.get() : 0;
         int floor = type.closed() && level != null ? DomainLayout.floor(type == RelicEnergy.DESTRUCTION,
                 trial.lastPosition.getY(),height,level.getMinBuildHeight(),level.getMaxBuildHeight()) : 0;
-        return new DomainInstance(UUID.randomUUID(),type,trial,level == null ? 0 : -1,c.radius.get(),
+        var result = new DomainInstance(UUID.randomUUID(),type,trial,level == null ? 0 : -1,c.radius.get(),
                 height,c.duration.get(),c.collapse.get(),floor);
+        if (type == RelicEnergy.ETERNITY && level != null
+                && level.getEntity(trial.id) instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon dragon) {
+            var podium = com.bich.shenron.reborn.BetterEnderDragon.podium(level, dragon.getFightOrigin());
+            if (podium != null) result.eternity(podium, result.radius);
+        }
+        return result;
     }
 
     UUID owner() { return trial.id; }
+    void eternity(BlockPos podium, int radius) {
+        if (energy != RelicEnergy.ETERNITY) return;
+        this.center = Vec3.atBottomCenterOf(podium);
+        this.radius = radius;
+        snapshot = null;
+    }
     SovereignDomain view() {
         if (snapshot == null || snapshot.state() != state || snapshot.phase() != phase || snapshot.opened() != opened
                 || snapshot.since() != since)
@@ -127,6 +141,10 @@ final class DomainInstance {
             tag.putInt("Progress",progress);
         }
         tag.putInt("Radius", radius);
+        if (energy == RelicEnergy.ETERNITY) {
+            tag.putLong("Podium", BlockPos.containing(center).asLong());
+            tag.putBoolean("EternityMigration", eternityMigration);
+        }
         tag.putInt("Height", layout == null ? 0 : layout.height());
         tag.putString("State", state.name());
         tag.putInt("Phase", phase);
@@ -160,6 +178,9 @@ final class DomainInstance {
                     tag.getInt("Height"), Math.clamp(tag.getInt("Duration"), 100, 1200),
                     Math.clamp(tag.getInt("Collapse"), energy.closed() ? 220 : 60, 600),tag.getInt("Floor"));
             d.progress = tag.getInt("Progress");
+            if (energy == RelicEnergy.ETERNITY && tag.contains("Podium"))
+                d.eternity(BlockPos.of(tag.getLong("Podium")), d.radius);
+            d.eternityMigration = tag.getBoolean("EternityMigration");
             d.state = State.valueOf(tag.getString("State"));
             d.opened = tag.getLong("Opened");
             d.since = tag.getLong("Since");

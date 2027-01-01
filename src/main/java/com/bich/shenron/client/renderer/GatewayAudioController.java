@@ -2,7 +2,6 @@ package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.world.UnknownRealm;
-import com.bich.shenron.world.fracture.UnknownGateway;
 import com.bich.shenron.world.fracture.GatewayGeometry;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket.Received;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket.Scene;
@@ -13,7 +12,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.SoundType;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -47,8 +45,7 @@ public final class GatewayAudioController {
         int age, previous = -1;
         boolean seen, paused, freshStart;
         long thunderDue = -1, lastSky = Long.MIN_VALUE;
-        Vec3 thunderSource, projected;
-        long nextTransform;
+        Vec3 thunderSource;
         final long[] discharges = new long[9];
 
         Track(Scene s) {
@@ -67,7 +64,7 @@ public final class GatewayAudioController {
         }
     }
 
-    // Both the native and fallback crossing send one targeted server confirmation.
+    // The server confirms each native crossing once.
     @SubscribeEvent public static void confirm(PlaySoundEvent event) {
         if (!event.getName().equals("gateway.cross") || event.getSound() == null
                 || event.getSound() instanceof CinematicAcoustics.Source
@@ -111,10 +108,11 @@ public final class GatewayAudioController {
         for (int i=tracks.size()-1;i>=0;i--) {
             var b = tracks.get(i);
             if (!b.seen) {
-                if (b.stage == Stage.OPENING) {
-                    Scene next = received == null ? null : received.packet().scene();
-                    if (next == null || next.stage()!=Stage.OPEN || !next.base().equals(b.base)) cancel(b.owner);
-                }
+                cancel(b.owner);
+                Scene next = received == null ? null : received.packet().scene();
+                Scene existing = received == null ? null : received.packet().existing();
+                if ((next == null || !next.base().equals(b.base)) && (existing == null || !existing.base().equals(b.base)))
+                    cancel(portalId(b.base));
                 tracks.remove(i);
             } else if (!b.paused && b.thunderDue >= 0 && now >= b.thunderDue) {
                 double distance = mc.player.getEyePosition().distanceTo(b.thunderSource);
@@ -143,8 +141,7 @@ public final class GatewayAudioController {
     }
 
     private static void update(Minecraft mc, Received packet, Scene s, long now) {
-        // A close preview replaces the packet for the still-open aperture until confirmation.
-        if (s == null || s.stage()==Stage.PREVIEW) return;
+        if (s == null || s.stage() == Stage.PREVIEW || s.stage() == Stage.CLOSE_PREVIEW) return;
         var b = find(s);
         if (b == null) {
             b = new Track(s);
@@ -183,11 +180,7 @@ public final class GatewayAudioController {
             double other = CinematicMix.leak(distance)*aperture;
             if (other>leak) {
                 leak = other;
-                if (s.immersive() && UnknownGateway.immersiveAvailable() && (b.projected==null || now>=b.nextTransform)) {
-                    b.projected = Projection.aperture(mc,center,s);
-                    b.nextTransform = now+10;
-                }
-                leakSource = s.immersive() && b.projected!=null ? b.projected : mouth;
+                leakSource = mouth;
             }
         }
         if (s.stage()!=Stage.OPEN && s.stage()!=Stage.RETURN) return;
@@ -209,22 +202,6 @@ public final class GatewayAudioController {
                 default -> "unknown_realm.whisper";
             };
             one(id,cue,edge,.36,.91,33,cue.endsWith("whisper") ? WHISPERS : PORTAL,DETAIL,100);
-        }
-    }
-
-    /** IP forwards ClientLevel one-shots itself. Only project our own, directly mixed remote bed. */
-    private static final class Projection {
-        static Vec3 aperture(Minecraft mc, Vec3 center, Scene s) {
-            var middle = center.add(0,s.legacy() ? 1.325 : GatewayGeometry.HEIGHT/2,0);
-            var portals = mc.level.getEntitiesOfClass(qouteall.imm_ptl.core.portal.Portal.class,
-                    new AABB(middle,middle).inflate(1), p -> UnknownGateway.immersiveTag(p.portalTag)
-                            && p.getDestDim()==UnknownRealm.KEY && p.getOriginPos().distanceToSqr(middle)<1);
-            for (var portal : portals) {
-                if (portal.getNormal().dot(mc.player.getEyePosition().subtract(middle)) < 0) continue;
-                Vec3 remote = portal.getDestPos().add(1.7,1.2,3.1);
-                return portal.getNearestPointInPortal(portal.inverseTransformPoint(remote));
-            }
-            return center.add(0,1.6,0);
         }
     }
 
@@ -255,7 +232,9 @@ public final class GatewayAudioController {
         b.thunderSource = point;
     }
 
-    private static long portalId(Scene s) { return s.base().asLong() ^ 0x706f7274616cL; }
+    private static long portalId(Scene s) { return portalId(s.base()); }
+
+    private static long portalId(BlockPos base) { return base.asLong() ^ 0x706f7274616cL; }
 
     static void discharge(Minecraft mc, Scene s, int slot, Vec3 start, Vec3 end, double time) {
         Track b = find(s);

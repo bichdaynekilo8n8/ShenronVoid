@@ -2,8 +2,6 @@ package com.bich.shenron.client.event;
 
 import com.bich.shenron.client.renderer.CinematicRenderPipeline;
 import com.bich.shenron.ShenronMod;
-import com.bich.shenron.combat.ShenronPhase5Rules;
-import com.bich.shenron.client.renderer.SkyfractureSceneRenderer;
 import com.bich.shenron.entity.ShenronDeathCinematic;
 import com.bich.shenron.world.altar.AltarEncounter;
 import com.bich.shenron.world.altar.ShenronMusicPacket;
@@ -29,24 +27,10 @@ public final class ShenronPhase5SkyEvents {
         var mc=Minecraft.getInstance();
         if(mc.level==null||(!mc.level.dimensionType().hasSkyLight()&&!mc.level.dimension().equals(UnknownRealm.KEY))
                 ||!ordinaryFog(mc))return;
-        var boss=ShenronAwakeningClientEvents.getRitualBoss();
-        float partial=event.getPartialTick().getGameTimeDeltaPartialTick(false);
-        double dying=deathWeight(mc,partial);
-        if(boss==null&&dying<=0)return;
-        if(mc.level.dimension().equals(UnknownRealm.KEY)&&mc.level.effects() instanceof UnknownRealmEffects effects){
-            float tint=(float)(dying>0?.72*dying:eclipseWeight(boss,partial));
-            if(tint>0)effects.renderVeil(event.getModelViewMatrix(),tint);
-            return;
-        }
-        if(boss==null)return;
-        double amount=eclipseWeight(boss,event.getPartialTick().getGameTimeDeltaPartialTick(false));
-        if(amount<=0)return;
-        SkyfractureSceneRenderer.veil(event, amount, 0x756981);
-    }
-    private static double eclipseWeight(com.bich.shenron.entity.ShenronBossEntity boss,float partial){
-        float t=boss.getCinematicTicks(partial);
-        return .45*ShenronPhase5Rules.between(t,214,250)*(1-ShenronPhase5Rules.between(t,380,400))
-                *ShenronAwakeningClientEvents.environmentWeight(boss);
+        double dying = deathWeight(mc, event.getPartialTick().getGameTimeDeltaPartialTick(false));
+        if (dying > 0 && mc.level.dimension().equals(UnknownRealm.KEY)
+                && mc.level.effects() instanceof UnknownRealmEffects effects)
+            effects.renderVeil(event.getModelViewMatrix(), (float)(.72 * dying));
     }
     private static double deathWeight(Minecraft mc,float partial){
         var active = ShenronMusicPacket.lastCovenant(mc.level);
@@ -68,12 +52,5 @@ public final class ShenronPhase5SkyEvents {
             event.setGreen(net.minecraft.util.Mth.lerp(weight,event.getGreen(),.075F));
             event.setBlue(net.minecraft.util.Mth.lerp(weight,event.getBlue(),.21F));return;
         }
-        var boss=ShenronAwakeningClientEvents.getRitualBoss();if(boss==null)return;
-        float t=boss.getCinematicTicks((float)event.getPartialTick());
-        float amount=(float)(.42F*ShenronPhase5Rules.between(t,214,260)*(1-ShenronPhase5Rules.between(t,380,400))
-                *ShenronAwakeningClientEvents.environmentWeight(boss));
-        event.setRed(net.minecraft.util.Mth.lerp(amount,event.getRed(),.09F));
-        event.setGreen(net.minecraft.util.Mth.lerp(amount,event.getGreen(),.035F));
-        event.setBlue(net.minecraft.util.Mth.lerp(amount,event.getBlue(),.17F));
     }
 }

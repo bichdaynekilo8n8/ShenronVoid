@@ -38,7 +38,7 @@ final class DomainRules {
     private Mob reserve;
     private int flank;
 
-    static Mob throneHost(WitherBoss boss, LivingEntity target) {
+    private static Mob throneHost(WitherBoss boss, LivingEntity target) {
         var d = DomainBoundary.forEntity(boss);
         if (d == null || !d.owner().equals(boss.getUUID()) || d.energy != RelicEnergy.DESTRUCTION
                 || d.trial.combatPhase < 2 || !d.applies(target) || !(boss.level() instanceof ServerLevel level)) return null;
@@ -83,21 +83,9 @@ final class DomainRules {
         return level.getEntitiesOfClass(Mob.class, host.getBoundingBox().inflate(1.5), Mob::isAlive).isEmpty();
     }
 
-    static boolean bindHost(Mob mob) {
-        if (mob.isAddedToLevel()) return true;
-        var d = DomainBoundary.forEntity(mob);
-        if (d == null || d.rules.reserve != mob || !d.fighting() || d.trial.combatPhase < 2
-                || !(mob.level() instanceof ServerLevel level) || !safeHost(d, mob, level)) return false;
-        d.rules.reserve = null;
-        return level.addFreshEntity(mob);
-    }
-
-    static boolean releaseHost(WitherBoss boss, Mob mob) {
-        if (mob.level().dimension() != RelicEnergy.DESTRUCTION.arena()
-                || !mob.getPersistentData().hasUUID(GuardianCombat.OWNER)
-                || !boss.getUUID().equals(mob.getPersistentData().getUUID(GuardianCombat.OWNER))) return false;
-        mob.discard();
-        return true;
+    static Vec3 reserveLegionSite(WitherBoss boss, LivingEntity target) {
+        var reserve = throneHost(boss, target);
+        return reserve == null ? null : reserve.position();
     }
 
     // Only the active guardian may place short-lived fire inside its own vault.
@@ -156,7 +144,7 @@ final class DomainRules {
         if (d.layout == null && signal == null && now >= next && !targets.isEmpty() && now >= crystalScan) {
             crystalScan = now + 20;
             crystals.clear();
-            for (var c : level.getEntitiesOfClass(EndCrystal.class, new AABB(d.center, d.center).inflate(96, 128, 96)))
+            for (var c : com.bich.shenron.reborn.world.EternityArena.get(level).loadedCrystals(level))
                 if (c.isAlive()) crystals.add(c.getUUID());
         }
         var attack = GuardianAppearance.combat(boss).attack();
@@ -321,13 +309,13 @@ final class DomainRules {
                         && DomainTerrain.write(level, at, Blocks.AIR.defaultBlockState())) {
                     consumed |= bit;
                     boss.heal(boss.getMaxHealth() * .065f);
-                    level.sendParticles(com.bich.shenron.world.fracture.abyssal.WRParticles.SOUL_WISP.get(), at.getX(), at.getY(), at.getZ(), 20, 1, 1, 1, .1);
+                    publish(level, d, signal.resolve());
                 }
             }
             case ROOTS, PILLARS -> {
                 boolean root = signal.kind() == ROOTS;
-                for (int i = 0; i < (root ? 9 : signal.count()); i++) {
-                    Vec3 p = root ? signal.origin().add(i - 4, 0, Math.sin(i) * 2) : signal.point(i);
+                for (int i = 0; i < signal.count(); i++) {
+                    Vec3 p = signal.point(i);
                     var base = BlockPos.containing(p.x, d.center.y, p.z);
                     int height = root ? 2 + (i % 3) : 7 + i;
                     for (int y = 0; y < height; y++) {

@@ -436,7 +436,7 @@ public final class RealityFracture {
         data.channel.tick(server, data, now);
         tickCinematic(server, data, now);
         FalseVictory.tick(server, data, now);
-        if (data.returned || data.gatewayActivatedAt >= 0) UnknownGateway.tick(server, data, now);
+        if (data.returned || data.portal != null || data.gatewayActivatedAt >= 0) UnknownGateway.tick(server, data, now);
         if (data.returned) GuardiansOfReality.tick(server, data, now);
         else if (!data.journalsChecked || !data.domains.isEmpty() || !data.returns.isEmpty()) DomainLifecycle.tick(server, data, now);
         if (data.returned && data.returnStart < 0) {

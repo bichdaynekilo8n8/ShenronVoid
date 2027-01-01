@@ -1,8 +1,6 @@
 package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.ShenronMod;
-import com.bich.shenron.registry.ModParticles;
-import net.minecraft.core.particles.ParticleTypes;
 import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.bich.shenron.world.fracture.GuardianAppearance;
 import com.bich.shenron.world.fracture.GuardianAttack;
@@ -57,7 +55,7 @@ public final class ReincarnatedEffects {
                 renderer.addLayer(new RenderLayer<LivingEntity, EntityModel<LivingEntity>>(renderer) {
                     @Override public void render(PoseStack pose, MultiBufferSource buffers, int light, LivingEntity mob,
                             float swing, float amount, float partial, float age, float yaw, float pitch) {
-                        if (!GuardianAppearance.marked(mob) || mob.isInvisible() || ShaderPackState.shadowPass()) return;
+                        if (!GuardianAppearance.servantSkin(mob) || mob.isInvisible() || ShaderPackState.shadowPass()) return;
                         getParentModel().renderToBuffer(pose, buffers.getBuffer(RenderType.eyes(texture)),
                                 LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, -1);
                         double since = mob.level().getGameTime() - GuardianAppearance.beat(mob) + (double)partial;
@@ -71,34 +69,6 @@ public final class ReincarnatedEffects {
                 });
             }
         });
-    }
-
-    @SubscribeEvent public static void particles(net.neoforged.neoforge.event.tick.EntityTickEvent.Post event) {
-        var entity = event.getEntity();
-        if (!entity.level().isClientSide || !(entity instanceof net.minecraft.world.entity.Mob
-                || entity instanceof net.minecraft.world.entity.projectile.WitherSkull)
-                || !GuardianAppearance.marked(entity) || !entity.isAlive() || entity.isInvisible()
-                || !CovenantClientConfig.REALITY_EFFECTS.get()) return;
-        if (entity instanceof net.minecraft.world.entity.projectile.WitherSkull skull) {
-            if (!skull.isDangerous()) return;
-            int count = GuardianCombatVfx.low() ? 1 : 5;
-            for (int i = 0; i < count; i++) {
-                var rng = skull.level().random;
-                double x = rng.nextGaussian(), y = rng.nextGaussian(), z = rng.nextGaussian();
-                skull.level().addParticle(ModParticles.WITHER_ABSORB.get(), skull.getX() + x,
-                        skull.getY() + y, skull.getZ() + z, -x / 5, -y / 5, -z / 5);
-            }
-            return;
-        }
-        var mob = (net.minecraft.world.entity.Mob)entity;
-        var level = mob.level();
-        long age = level.getGameTime() - GuardianAppearance.beat(mob);
-        if (age >= 0 && age < 5)
-            level.addParticle(ParticleTypes.SCULK_SOUL,
-                    mob.getRandomX(.75), mob.getRandomY(), mob.getRandomZ(.75), 0, .04, 0);
-        if (!GuardianCombatVfx.low() || (mob.tickCount & 3) == 0)
-            level.addParticle(ParticleTypes.SMOKE,
-                    mob.getRandomX(.75), mob.getRandomY(), mob.getRandomZ(.75), 0, .015, 0);
     }
 
     private static final class Voice extends AbstractTickableSoundInstance {
@@ -142,64 +112,7 @@ public final class ReincarnatedEffects {
         }
     }
 
-    static java.util.Set<WitherBoss> tracked() { return SOURCES.keySet(); }
-
     private static final class Voices {
-        private long lastDrain = -1, lastBlast = -1;
-        private final java.util.ArrayDeque<GuardianAppearance.WitherPulse> smoke = new java.util.ArrayDeque<>();
-
-        void particles(WitherBoss boss, long now) {
-            var level = boss.level();
-            if (!boss.isAlive() || !CovenantClientConfig.REALITY_EFFECTS.get()) {
-                if (boss.deathTime >= 90 && boss.deathTime < 200 && CovenantClientConfig.REALITY_EFFECTS.get()) {
-                    if (now % 12 == 0 && level instanceof net.minecraft.client.multiplayer.ClientLevel client)
-                        BossCombatVfx.cue(client, "smoke", boss.getUUID(), now, now, boss.getBoundingBox().getCenter(),
-                                18, 2.1, null, false);
-                }
-                smoke.clear();
-                return;
-            }
-            var drain = GuardianAppearance.witherPulse(boss, false);
-            if (drain != null && drain.tick() > lastDrain && now >= drain.tick() && now - drain.tick() < 20
-                    && level instanceof net.minecraft.client.multiplayer.ClientLevel client) {
-                lastDrain = drain.tick();
-                BossCombatVfx.transfer(client, boss, drain.tick(), drain.at());
-            }
-            var blast = GuardianAppearance.witherPulse(boss, true);
-            if (blast == null) smoke.clear();
-            if (blast != null && blast.tick() > lastBlast && now >= blast.tick() && now - blast.tick() < 20) {
-                lastBlast = blast.tick();
-                if (smoke.size() == 8) smoke.removeFirst();
-                smoke.addLast(blast);
-                var at = blast.at();
-                if (level instanceof net.minecraft.client.multiplayer.ClientLevel client) {
-                    BossCombatVfx.cue(client, "smoke", boss.getUUID(), blast.tick(), blast.tick(), at.add(0, .11, 0),
-                            24, 1.6, null, false);
-                    BossCombatVfx.cue(client, "impact", boss.getUUID(), blast.tick(), blast.tick(), at.add(0, .11, 0),
-                            18, 1.08, null, false);
-                }
-            }
-            if (smoke.isEmpty()) return;
-            boolean low = GuardianCombatVfx.low();
-            for (var it = smoke.iterator(); it.hasNext();) {
-                var hit = it.next();
-                var at = hit.at();
-                long age = now - hit.tick();
-                if (age >= 3600 || !level.hasChunkAt(net.minecraft.core.BlockPos.containing(at))) {
-                    it.remove();
-                    continue;
-                }
-                if (!low && age > 0 && age % 100 == 0)
-                    level.addParticle(ModParticles.WITHER_SMOKE.get(), at.x, at.y, at.z, 0, .125, 0);
-                if (!low && age % 4 == 0)
-                    level.addParticle(ParticleTypes.ASH, at.x + level.random.nextGaussian() * 4,
-                            at.y + level.random.nextDouble() * 6, at.z + level.random.nextGaussian() * 4, 0, .1, 0);
-                if (age < 2400 && age % 6 == 0 && level.getBlockState(net.minecraft.core.BlockPos.containing(at))
-                        .is(net.minecraft.tags.BlockTags.FIRE))
-                    level.addParticle(ParticleTypes.FLAME, at.x, at.y, at.z, 0, .06, 0);
-            }
-        }
-
         private Voice hum, laser;
         private long lastLaser = Long.MIN_VALUE;
         private long retry;
@@ -279,7 +192,6 @@ public final class ReincarnatedEffects {
                 entry.getValue().clear();
                 continue;
             }
-            entry.getValue().particles(boss, mc.level.getGameTime());
             entry.getValue().tick(mc, boss, mc.level.getGameTime());
             double d = boss.distanceToSqr(mc.player);
             if (d < best) { best = d; nearby = boss; }

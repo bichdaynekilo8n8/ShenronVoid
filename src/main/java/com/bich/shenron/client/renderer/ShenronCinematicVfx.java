@@ -4,6 +4,7 @@ import com.bich.shenron.client.event.ShenronDeathCameraShake;
 import com.bich.shenron.combat.RealityRules;
 import com.bich.shenron.combat.ShenronPhase5Rules;
 import com.bich.shenron.entity.ShenronBossEntity;
+import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.ShenronDeathCinematic;
 import com.bich.shenron.world.altar.AltarEncounter;
 import com.bich.shenron.world.altar.CovenantClientConfig;
@@ -28,7 +29,7 @@ import static com.bich.shenron.world.altar.CovenantTimeline.envelope;
 
 /** Client presentation leases keyed to the existing, server-owned cinematic clocks. */
 public final class ShenronCinematicVfx {
-    public enum Socket { CHEST, RIGHT, LEFT, LINDVER }
+    public enum Socket { CHEST, RIGHT, LEFT, LINDVER, HEAD, BACK, RIGHT_SHOULDER, LEFT_SHOULDER }
     enum Scene {
         COVENANT(CovenantTimeline.SKY, CovenantTimeline.SWORD_IMPACT, CovenantTimeline.LOOK, CovenantTimeline.END),
         SILVER(40, 164, 188, 200),
@@ -47,16 +48,20 @@ public final class ShenronCinematicVfx {
             timeline = new VfxTimeline(buildup, climax, 1, reveal, duration);
         }
     }
-    private record Id(UUID owner, Scene scene) {}
+    record Id(UUID owner, Scene scene) {}
     private record Pose(Vec3 point, long tick) {}
-    private record Armor(Vec3 point, double gain, long tick) {}
+    record Armor(Vec3 point, double gain, long tick) {}
     private record Beat(int tick, Socket socket, String effect, double radius, String sound,
                         int tint, double gain, double shake, int duration) {}
     private record Audible(Beat beat, Vec3 point) {}
-    private record Frame(Id id, ShenronBossEntity boss, Vec3 ground, Vec3 body, Vec3 stage, int layout, int age, long start) {}
+    private record PhaseAudible(ShenronPhaseProfile.Cue cue, Vec3 point) {}
+    private record PhaseBurst(UUID owner, long cast, CombatBursts.Cue cue, int tick) {}
+    record Atmosphere(double weight, float red, float green, float blue, double shock) {}
+    static final Atmosphere CLEAR = new Atmosphere(0, 0, 0, 0, 0);
+    record Frame(Id id, ShenronBossEntity boss, Vec3 ground, Vec3 body, Vec3 stage, int layout, int age, long start) {}
     private static final Vec3 UP = new Vec3(0, 1, 0);
     private static final int SILVER = 0xdde8ff, VOID = 0x9771ee, ABYSS = 0x6443be;
-    private static final int SPECTRAL = 0xb6c5dc, GOLD = 0xe4ae6d, ROYAL = 0xba87f9, RAGE = 0xe4497c;
+    private static final int GOLD = 0xe4ae6d, ROYAL = 0xba87f9;
 
     private static final Beat[] COVENANT = {
             beat(CovenantTimeline.SKY + 16, null, null, 1, "abyss_compression", VOID, .48, 0, 18),
@@ -68,38 +73,6 @@ public final class ShenronCinematicVfx {
             beat(CovenantTimeline.GRIP_ALIGN, Socket.RIGHT, "energy_core", .6, null, SILVER, .55, 0, 22),
             beat(CovenantTimeline.GRIP, Socket.RIGHT, "energy_impact", .9, "sovereign_lock", GOLD, .7, .16, 15),
             beat(CovenantTimeline.LOOK, Socket.CHEST, "energy_impact", 2.3, "silver_bloom", ROYAL, .68, .26, 21)
-    };
-    private static final Beat[] SILVER_BEATS = {
-            beat(12, Socket.CHEST, null, 1, "silver_bloom", SILVER, .40, 0, 20),
-            beat(80, Socket.CHEST, "energy_impact", 1.8, null, SILVER, .56, 0, 19),
-            beat(164, null, "pulse_shockwave", 7.5, "sovereign_release", SILVER, .88, .45, 26),
-            beat(188, Socket.CHEST, "wandering_soul", 3, null, SILVER, .52, .19, 12)
-    };
-    private static final Beat[] ABYSS_BEATS = {
-            beat(35, Socket.CHEST, null, 1, "abyss_compression", ABYSS, .52, 0, 19),
-            beat(180, Socket.CHEST, "crystal_debris", 2.5, null, VOID, .63, .16, 29),
-            beat(300, Socket.CHEST, "energy_impact", 3.5, null, ABYSS, .62, 0, 25),
-            beat(360, null, "pulse_shockwave", 16, "sovereign_release", VOID, .94, .52, 38)
-    };
-    private static final Beat[] INVOCATION = {
-            beat(20, null, null, 1, "invocation_exhale", SPECTRAL, .5, 0, 20),
-            beat(60, Socket.RIGHT, "energy_impact", .85, "death_glass", SPECTRAL, .45, 0, 18),
-            beat(100, Socket.LINDVER, "noise_dissolve", 4.5, "covenant_fracture", SPECTRAL, .77, .21, 21),
-            beat(126, Socket.LINDVER, "wandering_soul", 3.2, "silver_bloom", SPECTRAL, .5, 0, 14)
-    };
-    private static final Beat[] REBIRTH = {
-            beat(18, Socket.LINDVER, "wandering_soul", 2.2, "invocation_exhale", SPECTRAL, .53, 0, 28),
-            beat(60, Socket.CHEST, "noise_dissolve", 2.3, null, ROYAL, .68, 0, 37),
-            beat(100, Socket.CHEST, "energy_impact", 1.7, "silver_bloom", GOLD, .63, 0, 26),
-            beat(160, Socket.CHEST, null, 1, "sovereign_lock", GOLD, .67, .13, 18),
-            beat(220, null, "crystal_debris", 4, null, ROYAL, .62, .18, 26),
-            beat(ShenronPhase5Rules.RELEASE, null, "pulse_shockwave", ShenronPhase5Rules.WAVE_RADIUS,
-                    null, GOLD, 1, .65, 20)
-    };
-    private static final Beat[] RAGE_BEATS = {
-            beat(1, Socket.CHEST, "energy_impact", 3, "rage_overload", RAGE, .83, .28, 21),
-            beat(32, null, "pulse_shockwave", 8.5, null, RAGE, .6, 0, 26),
-            beat(880, Socket.CHEST, "crystal_debris", 2.3, "death_glass", RAGE, .55, 0, 20)
     };
     private static final Beat[] DEATH = {
             beat(ShenronDeathCinematic.TREMBLE, Socket.CHEST, "energy_impact", 1.2, "death_glass", SILVER, .52, .18, 23),
@@ -120,13 +93,18 @@ public final class ShenronCinematicVfx {
             beat(6, Socket.CHEST, "energy_impact", 1.5, "abyss_compression", VOID, .6, 0, 26)
     };
 
-    private static final class Track {
+    static final class Track {
         final Id id;
         final long cast;
         final EnumMap<Socket, Pose> bones = new EnumMap<>(Socket.class);
         final Map<Integer, Armor> armor = new HashMap<>();
         final Map<Integer, VfxDirector.Key> keys = new HashMap<>();
         final ArrayDeque<Audible> cues = new ArrayDeque<>();
+        final ArrayDeque<PhaseAudible> phaseCues = new ArrayDeque<>();
+        final Map<PhaseBurst, Long> bursts = new HashMap<>();
+        Vec3 floor;
+        long completedAt = Long.MIN_VALUE;
+        boolean hush;
         Frame frame;
         int reached = -1;
         long seen;
@@ -141,6 +119,14 @@ public final class ShenronCinematicVfx {
         }
 
         long soundOwner() { return cast ^ id.owner().getMostSignificantBits() ^ id.owner().getLeastSignificantBits(); }
+
+        double visualAge(float partial) {
+            if (completedAt != Long.MIN_VALUE) return frame.age() + partial;
+            return id.scene() == Scene.RAGE ? Math.min(RealityRules.RAGE_TICKS, frame.age() + partial)
+                    : frame.boss() == null ? frame.age() + partial : frame.boss().getCinematicTicks(partial);
+        }
+
+        Vec3 terrain() { return floor == null ? frame.ground() : floor; }
     }
 
     private static final Map<Id, Track> tracks = new HashMap<>();
@@ -194,7 +180,11 @@ public final class ShenronCinematicVfx {
             int age = age(boss, scene);
             Id id = new Id(boss.getUUID(), scene);
             Track track = tracks.get(id);
-            long start = track == null ? now - age : track.frame.start();
+            long start = switch (scene) {
+                case INVOCATION -> boss.getInvocationGeneration().getLeastSignificantBits();
+                case RAGE -> boss.getFinalRageStart();
+                default -> track == null ? now - age : track.frame.start();
+            };
             Vec3 ground = switch (scene) {
                 case DEATH, ASCENT -> boss.deathOrigin();
                 case REBIRTH -> boss.getRebirthAnchor();
@@ -206,13 +196,8 @@ public final class ShenronCinematicVfx {
             update(level, new Frame(id, boss, ground, boss.position(), stage, layout, age, start));
         }
 
-        for (var tail : com.bich.shenron.combat.SilverAwakeningReceipt.tails(level)) {
-            if (tail.tick() <= now && tail.origin().distanceToSqr(camera) <= 96 * 96)
-                CombatVfxReceipts.play(level, "shared/pulse_shockwave", tail.owner(), tail.tick(), 200, tail.tick(),
-                        8, tail.origin(), null, 10, SILVER, .54);
-        }
         tracks.values().removeIf(track -> {
-            if (track.seen == now) return false;
+            if (track.seen == now || invocationTail(track, level, now)) return false;
             stop(track);
             return true;
         });
@@ -235,10 +220,10 @@ public final class ShenronCinematicVfx {
             case CHARGE -> boss.getDeathChargeTicks();
             case RAGE -> Math.min(RealityRules.RAGE_TICKS, boss.getFinalRageTicks());
             case INVOCATION -> {
-                int elapsed = (int) boss.getCinematicTicks(0);
+                int elapsed = boss.getCinematicElapsed();
                 yield boss.getInvocationBody() == null ? Math.min(100, elapsed) : elapsed;
             }
-            default -> (int) boss.getCinematicTicks(0);
+            default -> boss.getCinematicElapsed();
         };
     }
 
@@ -252,17 +237,17 @@ public final class ShenronCinematicVfx {
         }
         track.seen = level.getGameTime();
         track.frame = next;
+        var profile = ShenronPhaseProfile.of(next.id().scene());
+        if (profile != null) {
+            phaseTick(level, track, profile);
+            return;
+        }
         if (next.age() > track.reached) {
             for (Beat beat : beats(next.id().scene())) {
-                // A blocked invocation waits for the exact linked body before firing its arrival.
-                if (beat.tick() == 100 && next.id().scene() == Scene.INVOCATION
-                        && !linked(next.boss())) break;
                 if (currentCue(track.reached, next.age(), beat.tick()))
                     fire(level, track, beat);
             }
-            if (next.id().scene() != Scene.INVOCATION || next.age() != 100 || linked(next.boss()))
-                track.reached = next.age();
-            else track.reached = Math.max(track.reached, 99);
+            track.reached = next.age();
         }
         layers(level, track);
     }
@@ -283,11 +268,7 @@ public final class ShenronCinematicVfx {
     private static Beat[] beats(Scene scene) {
         return switch (scene) {
             case COVENANT -> COVENANT;
-            case SILVER -> SILVER_BEATS;
-            case ABYSSAL -> ABYSS_BEATS;
-            case INVOCATION -> INVOCATION;
-            case REBIRTH -> REBIRTH;
-            case RAGE -> RAGE_BEATS;
+            case SILVER, ABYSSAL, INVOCATION, REBIRTH, RAGE -> throw new IllegalArgumentException("Transition profile");
             case DEATH -> DEATH;
             case ASCENT -> ASCENT;
             case CHARGE -> CHARGE;
@@ -326,6 +307,11 @@ public final class ShenronCinematicVfx {
         if (level != world) return;
         for (Track track : tracks.values()) {
             Scene scene = track.id.scene();
+            var profile = ShenronPhaseProfile.of(scene);
+            if (profile != null) {
+                phaseAudio(track, profile);
+                continue;
+            }
             var bus = scene == Scene.RAGE ? SpatialSoundController.Bus.COMBAT : SpatialSoundController.Bus.RITUAL;
             while (!track.cues.isEmpty()) {
                 Audible cue = track.cues.removeFirst();
@@ -335,18 +321,13 @@ public final class ShenronCinematicVfx {
             int t = track.frame.age();
             double gain = switch (scene) {
                 case COVENANT -> .45 * envelope(t, 78, 152, 431, 490);
-                case SILVER -> .28 * envelope(t, 10, 78, 157, 198);
-                case ABYSSAL -> .46 * envelope(t, 10, 130, 327, 344);
-                case INVOCATION -> .35 * envelope(t, 14, 55, 107, 138);
-                case REBIRTH -> .45 * envelope(t, 67, 145, 350, 378);
-                case RAGE -> .52 * envelope(t, 0, 30, 870, RealityRules.RAGE_TICKS);
+                case SILVER, ABYSSAL, INVOCATION, REBIRTH, RAGE -> 0;
                 case DEATH -> .32 * envelope(t, 18, 110, 505, ShenronDeathCinematic.SILENCE);
                 case ASCENT -> .26 * envelope(t, 1, 38, 324, 385);
                 case CHARGE -> .32 * ramp(t, 0, 23);
             };
             if (gain > .012) SpatialSoundController.loop(track.soundOwner(),
-                    scene == Scene.RAGE ? "cinematic.rage_bed" : "cinematic.ritual_pressure",
-                    point(track, Socket.CHEST), gain, scene == Scene.RAGE ? 1 + .08 * playback(track) : .85,
+                    "cinematic.ritual_pressure", point(track, Socket.CHEST), gain, .85,
                     82, bus, SpatialSoundController.Priority.AMBIENCE);
         }
     }
@@ -373,36 +354,7 @@ public final class ShenronCinematicVfx {
                 light(track, portal, VOID, .63 * aperture, 8);
                 light(track, heart, ROYAL, reveal * .7, 5);
             }
-            case SILVER -> {
-                double strength = envelope(t, 3, 79, 184, 200);
-                put(level, track, 0, "energy_core", heart, null, .38 + strength * .64, SILVER,
-                        strength * (.65 + .22 * Math.sin(t * .2)));
-                arms(level, track, SILVER, .47 * envelope(t, 38, 94, 172, 198));
-                put(level, track, 3, "wandering_soul", frame.body().add(0, .85, 0), null, 2.8, SILVER,
-                        .66 * envelope(t, 118, 164, 188, 200));
-                light(track, heart, SILVER, .68 * strength, 5);
-            }
-            case ABYSSAL -> {
-                double charge = envelope(t, 10, 265, 323, 345), reveal = envelope(t, 358, 368, 391, 400);
-                put(level, track, 0, "plasma_core", heart, null, .6 + charge * 1.2 + reveal * .38, VOID,
-                        charge * .82 + reveal * .58);
-                put(level, track, 1, "gravity_well", center.add(0, .2, 0), null, 6.8, ABYSS, charge * .62);
-                put(level, track, 2, "energy_beam", center.add(0, .12, 0), heart, .63, VOID, charge * .46);
-                put(level, track, 3, "wandering_soul", frame.body(), null, 4, VOID, reveal * .78);
-                light(track, heart, VOID, charge * .59 + reveal * .57, 7);
-            }
-            case INVOCATION -> invocation(level, track, heart, t);
-            case REBIRTH -> rebirth(level, track, heart, t);
-            case RAGE -> {
-                double live = envelope(t, 0, 28, 870, RealityRules.RAGE_TICKS);
-                double rate = playback(track);
-                put(level, track, 0, "shenron/final_rage", heart, null, .86 + .16 * Math.sin(t * .31), RAGE,
-                        live * (.63 + .14 * Math.sin(t * .35)));
-                put(level, track, 1, "energy_trail", point(track, Socket.RIGHT), null, .72, RAGE, live * (.27 + .17 * rate));
-                put(level, track, 2, "energy_trail", point(track, Socket.LEFT), null, .58, 0x952d85, live * (.24 + .14 * rate));
-                put(level, track, 3, "wandering_soul", frame.body().add(0, .35, 0), null, 2.6, RAGE, live * .41);
-                light(track, heart, RAGE, live * .64, 4.5);
-            }
+            case SILVER, ABYSSAL, INVOCATION, REBIRTH, RAGE -> { }
             case DEATH -> death(level, track, heart, t);
             case ASCENT, CHARGE -> {
                 boolean charge = track.id.scene() == Scene.CHARGE;
@@ -415,64 +367,6 @@ public final class ShenronCinematicVfx {
                 light(track, heart, VOID, power * .53, 4);
             }
         }
-    }
-
-    private static void invocation(ClientLevel level, Track track, Vec3 heart, int t) {
-        var boss = track.frame.boss();
-        var body = boss.getInvocationBody();
-        var ground = boss.getInvocationGround();
-        Vec3 site = ground == null ? null : Vec3.atBottomCenterOf(ground);
-        if (site == null && body != null) site = body.position();
-        if (!java.util.Objects.equals(site, track.site)) {
-            track.oldSite = track.site;
-            track.site = site;
-            track.siteChanged = level.getGameTime();
-        }
-        double fade = ramp(level.getGameTime() - track.siteChanged, 0, 6);
-        double glow = envelope(t, 20, 44, 125, 140);
-        aperture(level, track, 0, site, glow * fade);
-        aperture(level, track, 1, track.oldSite, glow * (1 - fade));
-        Vec3 hand = point(track, Socket.RIGHT);
-        Vec3 endpoint = body == null ? (site == null ? null : site.add(0, 1.6, 0)) : point(track, Socket.LINDVER);
-        if (endpoint != null)
-            put(level, track, 2, "energy_beam", hand, endpoint, .26, SPECTRAL, .69 * envelope(t, 39, 67, 118, 138));
-        put(level, track, 3, "energy_core", hand, null, .35, SILVER, .64 * glow);
-        if (linked(boss) && t >= 100)
-            put(level, track, 4, "noise_dissolve", point(track, Socket.LINDVER), null, 3.8, SPECTRAL,
-                    .72 * envelope(t, 99, 109, 119, 140));
-        light(track, heart, SPECTRAL, .42 * glow, 4.5);
-    }
-
-    private static void aperture(ClientLevel level, Track track, int slot, Vec3 site, double gain) {
-        if (site == null) return;
-        Vec3 aperture = site.add(0, .32, 0);
-        put(level, track, slot, "dimensional_rift", aperture, aperture.add(UP), 2.55, SPECTRAL, gain * .66);
-    }
-
-    private static void rebirth(ClientLevel level, Track track, Vec3 heart, int t) {
-        double farewell = envelope(t, 0, 15, 40, 60), form = envelope(t, 59, 75, 90, 104);
-        double core = envelope(t, 93, 135, 371, 400), compression = ramp(t, 300, 380);
-        Vec3 soul = point(track, Socket.LINDVER), ground = track.frame.ground();
-        double release = envelope(t, 379, 384, 390, 400);
-        put(level, track, 0, "energy_beam", soul, heart, .5, SPECTRAL,
-                .66 * envelope(t, 0, 17, 82, 102));
-        put(level, track, 5, "noise_dissolve", soul, null, 3.1, SPECTRAL, farewell * .59);
-        put(level, track, 1, "noise_dissolve", heart, null, 2.7, ROYAL, form * .82);
-        put(level, track, 2, "plasma_core", heart, null, .68 + .6 * core - .42 * compression, GOLD,
-                core * (.58 + .36 * compression));
-        put(level, track, 3, "energy_beam", ground.add(0, .13, 0), heart, .56, ROYAL,
-                .8 * envelope(t, 220, 253, 355, 380));
-        put(level, track, 4, "wandering_soul", track.frame.body(), null, 3.5, ROYAL, .92 * release);
-        put(level, track, 6, "shenron/sovereign_glyph", ground.add(0, .08, 0), null,
-                1 + 5 * (1 - compression), GOLD, .62 * envelope(t, 159, 220, 369, 393));
-        double heartbeat = 0;
-        for (int i = 0; i < 3; i++) {
-            int marker = com.bich.shenron.combat.ShenronPhase5Ritual.heartbeatTick(i);
-            heartbeat = Math.max(heartbeat, envelope(t, marker - 2, marker, marker + 2, marker + 19));
-        }
-        put(level, track, 7, "energy_core", heart, null, 1.1, GOLD, .48 * heartbeat);
-        armorLayers(level, track, GOLD);
-        light(track, heart, GOLD, core * .6 + release * .38, 7.5);
     }
 
     private static void death(ClientLevel level, Track track, Vec3 heart, int t) {
@@ -496,11 +390,6 @@ public final class ShenronCinematicVfx {
                 SILVER, .68 * envelope(t, 449, 484, 538, ShenronDeathCinematic.RELEASE));
         armorLayers(level, track, SILVER);
         light(track, heart, SILVER, .57 * fracture + .73 * release, 7);
-    }
-
-    private static void arms(ClientLevel level, Track track, int tint, double gain) {
-        put(level, track, 1, "energy_trail", point(track, Socket.RIGHT), null, .58, tint, gain);
-        put(level, track, 2, "energy_trail", point(track, Socket.LEFT), null, .58, tint, gain);
     }
 
     private static void armorLayers(ClientLevel level, Track track, int tint) {
@@ -550,14 +439,14 @@ public final class ShenronCinematicVfx {
 
     public static void armor(ShenronBossEntity boss, int slot, Vec3 point, double gain) {
         if (boss.level() != world || world == null || !CinematicRenderPipeline.mainView()
-                || !SharedVfx.finite(point) || slot < 0 || slot >= 12 || gain <= 0) return;
+                || !SharedVfx.finite(point) || slot < 0 || slot >= 12) return;
         Scene scene = scene(boss);
-        if (scene != Scene.REBIRTH && scene != Scene.DEATH) return;
+        if (scene != Scene.REBIRTH && (scene != Scene.DEATH || gain <= 0)) return;
         Track track = tracks.get(new Id(boss.getUUID(), scene));
         if (track != null) track.armor.put(slot, new Armor(point, gain, world.getGameTime()));
     }
 
-    private static Vec3 point(Track track, Socket socket) {
+    static Vec3 point(Track track, Socket socket) {
         Pose pose = track.bones.get(socket);
         if (pose != null && track.seen - pose.tick() <= 2) return pose.point();
         var frame = track.frame;
@@ -565,17 +454,21 @@ public final class ShenronCinematicVfx {
         double scale = boss == null ? 1 : boss.getScale();
         if (socket == Socket.LINDVER && boss != null) {
             var body = boss.getInvocationBody();
-            if (track.id.scene() == Scene.INVOCATION && body != null) return body.position().add(0, body.getBbHeight() * .61, 0);
+            if (track.id.scene() == Scene.INVOCATION) {
+                if (body != null) return body.position().add(0, body.getBbHeight() * .61, 0);
+                var ground = boss.getInvocationGround();
+                if (ground != null) return Vec3.atBottomCenterOf(ground).add(0, 1.6, 0);
+                if (track.site != null) return track.site.add(0, 1.6, 0);
+            }
             if (track.id.scene() == Scene.REBIRTH) return boss.getRebirthSoulOrigin(0).add(0, .9, 0);
         }
         if (socket == Socket.CHEST || socket == Socket.LINDVER) return frame.body().add(0, 1.52 * scale, 0);
-        double side = socket == Socket.RIGHT ? -.57 : .57;
-        Vec3 offset = new Vec3(side * scale, 1.12 * scale, -.35 * scale);
+        if (socket == Socket.HEAD) return frame.body().add(0, 1.93 * scale, 0);
+        double side = socket == Socket.RIGHT || socket == Socket.RIGHT_SHOULDER ? -.57 : .57;
+        double height = socket == Socket.RIGHT || socket == Socket.LEFT ? 1.12 : 1.63;
+        Vec3 offset = socket == Socket.BACK ? new Vec3(0, 1.53 * scale, .33 * scale)
+                : new Vec3(side * scale, height * scale, -.35 * scale);
         return frame.body().add(offset.yRot((float) Math.toRadians(boss == null ? 0 : -boss.yBodyRot)));
-    }
-
-    private static double playback(Track track) {
-        return Math.clamp(track.frame.boss().getCombatPlaybackRate() / RealityRules.RAGE_PLAYBACK, .33, 1);
     }
 
     private static double ramp(double t, double start, double end) {
@@ -590,29 +483,177 @@ public final class ShenronCinematicVfx {
         if (intensity > .015) CinematicLights.cinematic(track, "cinematic", at, tint, intensity, radius);
     }
 
+    private static void phaseTick(ClientLevel level, Track track, ShenronPhaseProfile profile) {
+        int t = track.frame.age();
+        long now = level.getGameTime();
+        Vec3 ground = track.frame.ground();
+        if (track.floor == null || (profile == ShenronPhaseProfile.RAGE
+                && track.floor.subtract(ground).horizontalDistanceSqr() > 2.25))
+            track.floor = ShenronPhaseArt.floor(level, ground);
+        if (profile == ShenronPhaseProfile.INVOCATION && track.completedAt == Long.MIN_VALUE) {
+            var block = track.frame.boss().getInvocationGround();
+            var body = track.frame.boss().getInvocationBody();
+            Vec3 site = body != null ? body.position() : block == null ? null : Vec3.atBottomCenterOf(block);
+            if (!java.util.Objects.equals(site, track.site)) {
+                track.oldSite = track.site;
+                track.site = site;
+                track.siteChanged = now;
+            }
+        }
+        if (track.reached < 0 && t > 2) track.reached = t;
+        boolean blocked = profile == ShenronPhaseProfile.INVOCATION && t == 100 && !linked(track.frame.boss());
+        for (var cue : profile.cues) {
+            if (blocked && cue.tick() >= 100) continue;
+            var at = cue.anchor() == null ? track.terrain() : point(track, cue.anchor());
+            if (cue.sound() != null && currentCue(track.reached, t, cue.soundTick()))
+                track.phaseCues.addLast(new PhaseAudible(cue, at));
+            if (!currentCue(track.reached, t, cue.tick())) continue;
+            if (cue.burst() > 0) phaseBurst(level, track, profile.burst, cue.tick(), at, UP);
+            if (cue.shake() > 0 && !calm() && ShenronVisualBudget.allowShake())
+                ShenronDeathCameraShake.register(level, at, 16, 0, 45, (float)cue.shake(),
+                        () -> world == level && tracks.get(track.id) == track);
+        }
+        if (profile == ShenronPhaseProfile.REBIRTH) {
+            track.armor.entrySet().removeIf(entry -> now - entry.getValue().tick() > 3);
+            if (t > track.reached) track.armor.forEach((slot, pose) -> {
+                int mark = 178 + slot * 4;
+                if (currentCue(track.reached, t, mark)) phaseBurst(level, track, profile.mote, 2300 + mark, pose.point(), UP);
+            });
+        }
+        track.bursts.values().removeIf(expires -> now >= expires);
+        if (t > track.reached && !(profile == ShenronPhaseProfile.ABYSSAL && t >= 344 && t < 360)) {
+            int interval = calm() ? 16 : 9;
+            if ((t + track.frame.boss().getId()) % interval == 0) {
+                Vec3 at = profile == ShenronPhaseProfile.RAGE ? point(track, Socket.BACK)
+                        : profile == ShenronPhaseProfile.INVOCATION && track.site != null ? track.site.add(0, .32, 0)
+                        : track.terrain().add(0, .32, 0);
+                phaseBurst(level, track, profile.mote, 1000 + t, at, point(track, Socket.CHEST).subtract(at));
+            }
+            if (t > 40 && (profile == ShenronPhaseProfile.SILVER || profile == ShenronPhaseProfile.RAGE)) {
+                PhotonSkillVfx.trail(level, new PhaseBurst(track.id.owner(), track.cast, profile.mote, -1), point(track, Socket.LEFT),
+                        9, .24f, profile == ShenronPhaseProfile.SILVER ? "textures/vfx/transitions/silver_trail.png"
+                                : "textures/vfx/transitions/rage_trail.png");
+                PhotonSkillVfx.trail(level, new PhaseBurst(track.id.owner(), track.cast, profile.mote, -2), point(track, Socket.RIGHT),
+                        9, .24f, profile == ShenronPhaseProfile.SILVER ? "textures/vfx/transitions/silver_trail.png"
+                                : "textures/vfx/transitions/rage_trail.png");
+            }
+        }
+        track.reached = Math.max(track.reached, blocked ? 99 : t);
+        double power = profile.shade(t) * .48 + profile.shock(t) * .45;
+        light(track, point(track, Socket.CHEST), profile.tint, power, profile == ShenronPhaseProfile.REBIRTH ? 10 : 5);
+    }
+
+    private static boolean invocationTail(Track track, ClientLevel level, long now) {
+        if (track.id.scene() != Scene.INVOCATION || track.frame.boss().isRemoved() || track.site == null
+                || track.frame.boss().getPhaseFourSummonTicks() < 140 || track.reached < 124) return false;
+        if (track.completedAt == Long.MIN_VALUE) {
+            if (now - track.seen > 3) return false;
+            track.completedAt = now;
+        }
+        int age = 140 + (int)(now - track.completedAt);
+        if (age >= 154) return false;
+        var f = track.frame;
+        track.frame = new Frame(f.id(), f.boss(), f.ground(), f.body(), f.stage(), f.layout(), age, f.start());
+        track.seen = now;
+        phaseTick(level, track, ShenronPhaseProfile.INVOCATION);
+        return true;
+    }
+
+    private static void phaseBurst(ClientLevel level, Track track, CombatBursts.Cue cue, int mark, Vec3 at, Vec3 axis) {
+        PhaseBurst key = new PhaseBurst(track.id.owner(), track.cast, cue, mark);
+        if (CombatBursts.play(cue, key, mark, at, axis)) track.bursts.put(key, level.getGameTime() + 43);
+    }
+
+    private static void phaseAudio(Track track, ShenronPhaseProfile profile) {
+        var bus = profile == ShenronPhaseProfile.RAGE ? SpatialSoundController.Bus.COMBAT : SpatialSoundController.Bus.RITUAL;
+        int t = track.frame.age();
+        if (profile == ShenronPhaseProfile.ABYSSAL && t >= 344 && t < 360 && !track.hush) {
+            SpatialSoundController.silence(track.soundOwner());
+            track.hush = true;
+        }
+        while (!track.phaseCues.isEmpty()) {
+            var receipt = track.phaseCues.removeFirst();
+            var cue = receipt.cue();
+            SpatialSoundController.one(track.soundOwner(), "phase." + profile.audio + "." + cue.sound(), receipt.point(),
+                    cue.gain(), 1, 96, bus, SpatialSoundController.Priority.IMPACT, 1);
+        }
+        double gain = .46 * ShenronPhaseProfile.window(t, profile.loopIn, profile.loopPeak, profile.loopFade, profile.loopEnd);
+        if (gain > .012) {
+            Vec3 origin = profile == ShenronPhaseProfile.RAGE ? point(track, Socket.CHEST) : track.terrain().add(0, .9, 0);
+            SpatialSoundController.loop(track.soundOwner(), "phase." + profile.audio + ".bed",
+                    origin, gain, 1, 86, bus, SpatialSoundController.Priority.AMBIENCE);
+        }
+    }
+
+    static Iterable<Track> phaseTracks() { return tracks.values(); }
+
+    public static ShenronBossEntity farewellOwner(LindverEntity lindver) {
+        for (var track : tracks.values()) {
+            if (track.id.scene() == Scene.REBIRTH && track.frame.boss().getRebirthBody() == lindver)
+                return track.frame.boss();
+        }
+        return null;
+    }
+
+    public static float musicGain(UUID owner) {
+        double duck = 1;
+        for (var track : tracks.values()) {
+            if (!track.id.owner().equals(owner)) continue;
+            var profile = ShenronPhaseProfile.of(track.id.scene());
+            if (profile == null) continue;
+            int t = track.frame.age();
+            double pulse = profile.shock(t);
+            double attenuation = pulse > .002 ? Math.max(.25, 1 - 1.41 * pulse) : 1;
+            duck = Math.min(duck, attenuation);
+        }
+        return (float)duck;
+    }
+
+    static Atmosphere atmosphere(Vec3 eye, float partial) {
+        if (Minecraft.getInstance().level != world || world == null) return CLEAR;
+        var result = CLEAR;
+        for (Track track : tracks.values()) {
+            var profile = ShenronPhaseProfile.of(track.id.scene());
+            if (profile == null) continue;
+            double age = track.visualAge(partial);
+            double distance = track.terrain().distanceTo(eye);
+            double span = 1 - ramp(distance, profile == ShenronPhaseProfile.REBIRTH ? 38 : 15,
+                    profile == ShenronPhaseProfile.REBIRTH ? 79 : 83);
+            double shade = profile.shade(age) * span;
+            double shock = profile.shock(age) * span;
+            if (shade > result.weight() || (result.weight() == 0 && shock > result.shock())) {
+                int tint = profile.tint;
+                result = new Atmosphere(shade, ((tint >>> 16) & 255) / 255F, ((tint >>> 8) & 255) / 255F,
+                        (tint & 255) / 255F, Math.max(shock, result.shock()));
+            } else if (shock > result.shock())
+                result = new Atmosphere(result.weight(), result.red(), result.green(), result.blue(), shock);
+        }
+        return result;
+    }
+
     static void fog(ViewportEvent.ComputeFogColor event) {
-        if (Minecraft.getInstance().level != world || world == null || !CinematicRenderPipeline.primaryCamera()
-                || event.getCamera().getFluidInCamera() != net.minecraft.world.level.material.FogType.NONE) return;
+        if (!CinematicRenderPipeline.primaryCamera() || event.getCamera().getFluidInCamera() != net.minecraft.world.level.material.FogType.NONE)
+            return;
         if (event.getCamera().getEntity() instanceof net.minecraft.world.entity.LivingEntity viewer
                 && (viewer.hasEffect(net.minecraft.world.effect.MobEffects.BLINDNESS)
                     || viewer.hasEffect(net.minecraft.world.effect.MobEffects.DARKNESS))) return;
-        double shade = 0;
-        for (Track track : tracks.values()) {
-            if (track.id.scene() != Scene.ABYSSAL) continue;
-            double age = track.frame.age() + event.getPartialTick();
-            double distance = track.frame.body().distanceTo(event.getCamera().getPosition());
-            shade = Math.max(shade, envelope(age, 18, 130, 345, 397) * (1 - ramp(distance, 12, 88)));
-        }
-        float weight = (float) (shade * (calm() ? .26 : .58));
+        var shade = atmosphere(event.getCamera().getPosition(), (float)event.getPartialTick());
+        float weight = (float) (shade.weight() * (calm() ? .26 : .63));
         if (weight <= 0) return;
-        event.setRed(Mth.lerp(weight, event.getRed(), .037F));
-        event.setGreen(Mth.lerp(weight, event.getGreen(), .018F));
-        event.setBlue(Mth.lerp(weight, event.getBlue(), .08F));
+        event.setRed(Mth.lerp(weight, event.getRed(), .12F * shade.red()));
+        event.setGreen(Mth.lerp(weight, event.getGreen(), .10F * shade.green()));
+        event.setBlue(Mth.lerp(weight, event.getBlue(), .18F * shade.blue()));
     }
 
     private static void stop(Track track) {
         if (world != null) for (VfxDirector.Key key : track.keys.values()) CombatVfxReceipts.stop(world, key);
-        SpatialSoundController.silence(track.soundOwner());
+        track.bursts.keySet().forEach(key -> VfxDirector.stopBurst(key.cue(), key));
+        var profile = ShenronPhaseProfile.of(track.id.scene());
+        if (profile != null) {
+            PhotonSkillVfx.stop(new PhaseBurst(track.id.owner(), track.cast, profile.mote, -1));
+            PhotonSkillVfx.stop(new PhaseBurst(track.id.owner(), track.cast, profile.mote, -2));
+            SpatialSoundController.cancel(track.soundOwner());
+        } else SpatialSoundController.silence(track.soundOwner());
         CinematicLights.stop(track);
     }
 

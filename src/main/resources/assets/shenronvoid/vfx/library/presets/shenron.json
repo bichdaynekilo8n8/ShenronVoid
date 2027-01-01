@@ -7,10 +7,6 @@
     "base": "shenronvoid:shared/energy_slash",
     "palette": "shenron_royal"
   },
-  "final_rage": {
-    "base": "shenronvoid:shared/plasma_core",
-    "palette": "final_rage"
-  },
   "flight_blade": {
     "family": "slash",
     "palette": "shenron_void",
@@ -151,30 +147,6 @@
         "start_size": 0.8,
         "end_size": 1.3,
         "opacity": 0.42,
-        "detail": true
-      }
-    ]
-  },
-  "sovereign_glyph": {
-    "family": "shield",
-    "palette": "shenron_royal",
-    "radius": 4,
-    "duration": 30,
-    "fade_in": 3,
-    "fade_out": 4,
-    "layers": [
-      {
-        "shape": "ground",
-        "material": "sigil",
-        "opacity": 0.66
-      },
-      {
-        "shape": "ground",
-        "material": "wave",
-        "start_size": 1.12,
-        "end_size": 1.18,
-        "opacity": 0.27,
-        "accent": true,
         "detail": true
       }
     ]

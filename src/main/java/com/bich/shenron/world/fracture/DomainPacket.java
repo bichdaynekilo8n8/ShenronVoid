@@ -15,9 +15,13 @@ import java.util.*;
 import com.bich.shenron.world.fracture.DomainTimeline.State;
 
 /** One transition snapshot per recipient. Tombstones reject delayed pre-cleanup packets. */
-record DomainPacket(SovereignDomain field, long revision, DomainSignal signal, int samples, long serverTick, int progress) implements CustomPacketPayload {
+record DomainPacket(SovereignDomain field, long revision, DomainSignal signal, int samples, long serverTick, int progress,
+                    int formationBeat, List<net.minecraft.world.phys.Vec3> towers) implements CustomPacketPayload {
     DomainPacket(SovereignDomain field,long revision,DomainSignal signal,int samples) {
-        this(field,revision,signal,samples,field.since(),0);
+        this(field,revision,signal,samples,field.since(),0,-1,List.of());
+    }
+    DomainPacket(SovereignDomain field,long revision,DomainSignal signal,int samples,long serverTick,int progress) {
+        this(field,revision,signal,samples,serverTick,progress,-1,List.of());
     }
     private static final Type<DomainPacket> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, "sovereign_domain"));
@@ -49,6 +53,9 @@ record DomainPacket(SovereignDomain field, long revision, DomainSignal signal, i
                 buf.writeByte(packet.samples);
                 buf.writeLong(packet.serverTick);
                 buf.writeVarInt(packet.progress);
+                buf.writeVarInt(packet.formationBeat);
+                buf.writeByte(packet.towers.size());
+                packet.towers.forEach(buf::writeVec3);
                 var warning = packet.signal;
                 buf.writeBoolean(warning != null);
                 if (warning != null) {
@@ -57,6 +64,7 @@ record DomainPacket(SovereignDomain field, long revision, DomainSignal signal, i
                     buf.writeVarLong(warning.start());
                     buf.writeByte(warning.phase());
                     buf.writeBoolean(warning.crystal());
+                    buf.writeBoolean(warning.resolved());
                 }
             }, buf -> {
                 var view = new SovereignDomain(buf.readUUID(), buf.readUUID(), buf.readEnum(RelicEnergy.class),
@@ -67,9 +75,14 @@ record DomainPacket(SovereignDomain field, long revision, DomainSignal signal, i
                 int samples = Math.clamp(buf.readUnsignedByte(), 8, 32);
                 long serverTick=buf.readLong();
                 int progress=Math.clamp(buf.readVarInt(),0,view.expansionTicks());
+                int formationBeat = Math.clamp(buf.readVarInt(), -1, 360);
+                int towerCount = buf.readUnsignedByte();
+                if (towerCount > 20) throw new IllegalArgumentException("Invalid Eternity tower count");
+                var towers = new ArrayList<net.minecraft.world.phys.Vec3>(towerCount);
+                for (int i = 0; i < towerCount; i++) towers.add(buf.readVec3());
                 var signal = buf.readBoolean() ? new DomainSignal(buf.readEnum(DomainSignal.Kind.class), buf.readVec3(),
-                        buf.readVarLong(), Math.clamp(buf.readUnsignedByte(), 1, 3), buf.readBoolean()) : null;
-                return new DomainPacket(view, revision, signal, samples, serverTick, progress);
+                        buf.readVarLong(), Math.clamp(buf.readUnsignedByte(), 1, 3), buf.readBoolean(), buf.readBoolean()) : null;
+                return new DomainPacket(view, revision, signal, samples, serverTick, progress, formationBeat, List.copyOf(towers));
             });
 
     @Override public Type<DomainPacket> type() { return TYPE; }
@@ -80,7 +93,7 @@ record DomainPacket(SovereignDomain field, long revision, DomainSignal signal, i
             if (!level.isClientSide || level.dimension() != d.energy().arena()) return;
             var fields = CLIENT.computeIfAbsent(level, ignored -> new HashMap<>());
             var old = fields.get(d.id());
-            if (old != null && (old.packet.revision > p.revision || old.packet.revision == p.revision && old.packet.serverTick > p.serverTick)) return;
+            if (old != null && (old.packet.revision > p.revision || old.packet.revision == p.revision && old.packet.serverTick >= p.serverTick)) return;
             long now=level.getGameTime();
             double previous=old==null ? p.progress : Math.min(p.progress,old.interpolated(now));
             fields.put(d.id(), new Received(p,now,previous));
@@ -115,12 +128,32 @@ record DomainPacket(SovereignDomain field, long revision, DomainSignal signal, i
         return receipt == null ? null : receipt.packet;
     }
 
+    static double formationAge(Level level, UUID id, double partial) {
+        var fields = CLIENT.get(level);
+        var receipt = fields == null ? null : fields.get(id);
+        if (receipt == null || receipt.packet.formationBeat < 0) return -1;
+        var d = receipt.packet.field;
+        int cap = receipt.packet.progress < 100 ? 319 : 360;
+        double ahead = Math.min(10, Math.max(0, level.getGameTime() - receipt.tick + partial));
+        return Math.min(d.at(cap), d.at(receipt.packet.formationBeat) + ahead);
+    }
+
     static void send(ServerPlayer player, DomainInstance d) {
         if (player.level().dimension() != d.energy.arena() || d.state == State.PREPARING
                 || d.layout != null && !d.members.containsKey(player.getUUID())
                 || player.connection == null || player.connection.getConnection().channel() == null
                 || !NetworkRegistry.hasChannel(player.connection, TYPE.id())) return;
-        PacketDistributor.sendToPlayer(player, new DomainPacket(d.view(), d.revision, d.fighting() ? d.rules.signal : null, DomainConfig.particles.get(),player.level().getGameTime(),d.progress));
+        var layout = d.energy == RelicEnergy.ETERNITY
+                ? com.bich.shenron.reborn.world.EternityArena.layout(player.serverLevel()) : null;
+        var towers = new ArrayList<net.minecraft.world.phys.Vec3>(20);
+        if (layout != null && layout.encounter().equals(d.id) && d.state == State.FORMING) {
+            for (var old : net.minecraft.world.level.levelgen.feature.SpikeFeature.getSpikesForLevel(player.serverLevel()))
+                towers.add(new net.minecraft.world.phys.Vec3(old.getCenterX() + .5, old.getHeight() + 1, old.getCenterZ() + .5));
+            for (var tower : layout.towers()) towers.add(net.minecraft.world.phys.Vec3.atBottomCenterOf(tower.crystal()));
+        }
+        PacketDistributor.sendToPlayer(player, new DomainPacket(d.view(), d.revision, d.fighting() ? d.rules.signal : null,
+                DomainConfig.particles.get(),player.level().getGameTime(),d.progress,
+                d.energy == RelicEnergy.ETERNITY && d.state == State.FORMING ? d.lastBeat : -1, towers));
     }
     static void broadcast(ServerLevel level, DomainInstance d) {
         if (d.layout == null) {

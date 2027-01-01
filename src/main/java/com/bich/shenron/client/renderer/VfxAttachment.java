@@ -28,10 +28,11 @@ public sealed interface VfxAttachment {
         }
     }
 
-    record Pose(Vec3 position, float yaw) {
+    record Pose(Vec3 position, float yaw, Vec3 up) {
+        public Pose(Vec3 position, float yaw) { this(position, yaw, Vec3.ZERO); }
         Vec3 transform(Vec3 offset) { return position.add(offset.yRot((float) Math.toRadians(-yaw))); }
         Pose interpolate(Pose next, float partial) {
-            return new Pose(position.lerp(next.position, partial), net.minecraft.util.Mth.rotLerp(partial, yaw, next.yaw));
+            return new Pose(position.lerp(next.position, partial), net.minecraft.util.Mth.rotLerp(partial, yaw, next.yaw), up.lerp(next.up, partial));
         }
     }
 
@@ -48,9 +49,10 @@ public sealed interface VfxAttachment {
         }
     }
 
-    record World(Vec3 position, float yaw) implements VfxAttachment {
+    record World(Vec3 position, float yaw, Vec3 up) implements VfxAttachment {
+        public World(Vec3 position, float yaw) { this(position, yaw, Vec3.ZERO); }
         public World(Vec3 position) { this(position, 0); }
-        @Override public Pose sample(ClientLevel level) { return new Pose(position, yaw); }
+        @Override public Pose sample(ClientLevel level) { return new Pose(position, yaw, up); }
     }
 
     record Actor(Entity entity, Vec3 offset) implements VfxAttachment {

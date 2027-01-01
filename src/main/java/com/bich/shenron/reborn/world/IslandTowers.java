@@ -1,16 +1,12 @@
 package com.bich.shenron.reborn.world;
 
-import com.bich.shenron.reborn.BEDConfig;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Random;
 import java.util.Map.Entry;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.BlockPos.MutableBlockPos;
-import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.feature.SpikeFeature;
 import net.minecraft.world.level.levelgen.feature.SpikeFeature.EndSpike;
 
 public final class IslandTowers {
@@ -20,42 +16,8 @@ public final class IslandTowers {
    private static final BlockState BRICK = Blocks.END_STONE_BRICKS.defaultBlockState();
    private static final BlockState PURPUR = Blocks.PURPUR_BLOCK.defaultBlockState();
    private static final BlockState PILLAR = Blocks.PURPUR_PILLAR.defaultBlockState();
-   private static final int FALLBACK_GROUND = 60;
 
    private IslandTowers() {
-   }
-
-   public static void decorate(LevelAccessor level, EndSpike spike) {
-      if (BEDConfig.on(BEDConfig.ISLAND_TOWERS)) {
-         Map<BlockPos, BlockState> shape = shape(spike, ground(level, spike), BEDConfig.on(BEDConfig.ISLAND_SHARDS));
-
-         for (Entry<BlockPos, BlockState> e : shape.entrySet()) {
-            BlockState old = level.getBlockState(e.getKey());
-            if (old.isAir() || old.is(Blocks.OBSIDIAN) || old.is(Blocks.END_STONE))
-               level.setBlock(e.getKey(), e.getValue(), 2);
-         }
-      }
-   }
-
-   static int ground(LevelAccessor level, EndSpike spike) {
-      int r = spike.getRadius();
-      int d = r + 8;
-      int sum = 0;
-      int found = 0;
-      int[][] dirs = new int[][]{{d, 0}, {-d, 0}, {0, d}, {0, -d}};
-      MutableBlockPos pos = new MutableBlockPos();
-
-      for (int[] dir : dirs) {
-         for (int y = spike.getHeight() - 10; y > level.getMinBuildHeight(); y--) {
-            if (!level.getBlockState(pos.set(spike.getCenterX() + dir[0], y, spike.getCenterZ() + dir[1])).isAir()) {
-               sum += y;
-               found++;
-               break;
-            }
-         }
-      }
-
-      return found == 0 ? 60 : Math.round((float)sum / found);
    }
 
    public static Map<BlockPos, BlockState> shape(EndSpike spike, int g, boolean shards) {

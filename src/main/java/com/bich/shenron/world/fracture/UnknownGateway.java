@@ -5,23 +5,21 @@ import com.bich.shenron.registry.ModSounds;
 import com.bich.shenron.world.UnknownRealm;
 import com.bich.shenron.world.fracture.GatewayRitualTimeline.Phase;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.util.FakePlayer;
-import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 
 import java.util.HashMap;
 import java.util.List;
@@ -33,7 +31,6 @@ import static com.bich.shenron.world.fracture.GatewayGeometry.Site;
 import static com.bich.shenron.world.fracture.UnknownGatewayPacket.Stage.*;
 
 @EventBusSubscriber(modid = ShenronMod.MODID)
-
 public final class UnknownGateway {
     public static final int DURATION = 1500;
     public static final int REOPEN_DURATION = 720;
@@ -41,6 +38,8 @@ public final class UnknownGateway {
     public static final int QUIET_RADIUS = 120;
     static final int LEGACY_DURATION = 300;
     private static final int PREVIEW_TICKS = 240;
+    private static final int TRANSFER_COVER = 5;
+    private static final int TRANSFER_TIMEOUT = 60;
     private static final String COOLDOWN = "ShenronUnknownGatewayCooldown";
     private static final Map<MinecraftServer, Runtime> RUNTIMES = new WeakHashMap<>();
 
@@ -49,11 +48,16 @@ public final class UnknownGateway {
     private record Viewer(LevelKey level, UnknownGatewayPacket packet, long sentAt) { }
     private enum LevelKey { OVERWORLD, REALM, OTHER }
 
+    private record Position(ServerPlayer player, ServerLevel level, Vec3 feet, long tick) { }
+    private record Transfer(ServerPlayer player, ServerLevel from, Site site, long started,
+                            boolean returning, GlobalPos target, GatewayArrivalTicket ticket) { }
+
     private static final class Runtime {
         final Map<UUID, Viewer> viewers = new HashMap<>();
         final Map<UUID, Preview> previews = new HashMap<>();
-        ImmersiveGatewayBridge.Link live = new ImmersiveGatewayBridge.Link();
-        ImmersiveGatewayBridge.Link forming = new ImmersiveGatewayBridge.Link();
+        final Map<UUID, Position> positions = new HashMap<>();
+        final Map<UUID, Transfer> transfers = new HashMap<>();
+        final GatewayArrivalTicket arrival = new GatewayArrivalTicket();
         Failure failure;
         long thunderAt = -1;
         long lastThunderAt = -1;
@@ -61,18 +65,16 @@ public final class UnknownGateway {
         Site overworld;
         Site emergencyExit;
 
-        // Only the active IP pair owns the return aperture while it exists, including its closing animation.
-        void refreshExit(ServerLevel realm, long now, boolean closing) {
-            if (live.attached() || realm == null || realm.players().isEmpty()) {
+        void refreshExit(ServerLevel realm, long now) {
+            if (realm == null || realm.players().isEmpty()) {
                 emergencyExit = null;
                 exitProbeAt = 0;
                 return;
             }
             if (emergencyExit != null && GatewayGeometry.fits(realm, emergencyExit)) return;
-            // IP retires an almost-zero-width aperture a few ticks before CLOSE.
-            // Finish that transition before advertising a new return route.
-            if (emergencyExit == null && (closing || now < exitProbeAt)) return;
-            emergencyExit = GatewayGeometry.legacyExit(realm, UnknownRealm.arrival(realm));
+            emergencyExit = null;
+            if (now < exitProbeAt) return;
+            emergencyExit = GatewayGeometry.returnExit(realm, UnknownRealm.arrival(realm));
             exitProbeAt = now + 60;
         }
     }
@@ -172,15 +174,15 @@ public final class UnknownGateway {
         var realm = server.getLevel(UnknownRealm.KEY);
         if (realm == null) return "destination";
         var runtime = runtime(server);
-        runtime.forming.preload(realm);
-        // The normal ritual warms this chunk over hundreds of ticks. A direct open has no lead time.
-        if (!runtime.forming.landingReady()) realm.getChunkAt(UnknownRealm.arrival(realm));
-        if (!runtime.forming.landingReady()) {
-            runtime.forming.close();
-            return "destination";
+        runtime.arrival.preload(realm);
+        try {
+            // Operator placement has no ritual lead time.
+            if (!runtime.arrival.landingReady() && !UnknownRealm.prepareGatewayArrival(realm)) return "destination";
+            activate(level, data, runtime, site, level.getGameTime(), false);
+            return null;
+        } finally {
+            runtime.arrival.close();
         }
-        activate(level, data, runtime, site, level.getGameTime(), false);
-        return null;
     }
 
     static String closeDirect(MinecraftServer server) {
@@ -195,9 +197,7 @@ public final class UnknownGateway {
         runtime.previews.clear();
         runtime.failure = null;
         data.gatewayClosingAt = now;
-        if (runtime.live.attached()) runtime.live.update(server.overworld(),
-                new Site(data.portal.pos(), data.gatewayFacing, data.gatewayLegacy), 1, false);
-        runtime.refreshExit(server.getLevel(UnknownRealm.KEY), now, true);
+        runtime.refreshExit(server.getLevel(UnknownRealm.KEY), now);
         data.checkpoint(server);
         reconcileAll(server, data, runtime, now);
     }
@@ -211,17 +211,16 @@ public final class UnknownGateway {
 
     static void tick(MinecraftServer server, FractureData data, long now) {
         // A command gateway also needs a return path after closing, even before story progression.
-        if (!data.opened && data.gatewayActivatedAt < 0 && !opening(data)
+        if (!data.opened && data.portal == null && data.gatewayActivatedAt < 0 && !opening(data)
                 && (!data.collected || !RelicEnergy.awakened(data.energyMask) || data.convergence != null)) return;
         var runtime = runtime(server);
         var overworld = server.overworld();
         var realm = server.getLevel(UnknownRealm.KEY);
         if (runtime.failure != null && now - runtime.failure.started >= GatewayRitualTimeline.FAILURE) runtime.failure = null;
         if (opening(data)) tickRitual(overworld, data, runtime, realm, now);
-        boolean travel = data.opened || data.gatewayActivatedAt >= 0;
+        boolean travel = data.opened || data.portal != null || data.gatewayActivatedAt >= 0;
         boolean closed = data.gatewayClosingAt >= 0 && now - data.gatewayClosingAt >= GatewayRitualTimeline.CLOSE;
         if (closed) {
-            runtime.live.close();
             runtime.overworld = null;
             data.portal = null;
             data.gatewayClosingAt = -1;
@@ -235,24 +234,19 @@ public final class UnknownGateway {
             });
             var saved = data.portal == null ? null : new Site(data.portal.pos(), data.gatewayFacing, data.gatewayLegacy);
             runtime.overworld = saved != null && GatewayGeometry.fits(overworld, saved) ? saved : null;
-            boolean nearby = runtime.overworld != null && (overworld.players().stream().anyMatch(p -> sees(p, saved.base()))
-                    || realm != null && realm.players().stream().anyMatch(p -> sees(p,
-                            runtime.live.arrival() == null ? UnknownRealm.arrival(realm) : runtime.live.arrival().base())));
-            if (nearby && immersiveAvailable()) {
-                runtime.live.preload(realm);
-                double spread = data.gatewayClosingAt < 0 ? 1 : 1 - GatewayRitualTimeline.ease(now - data.gatewayClosingAt, 0, GatewayRitualTimeline.CLOSE);
-                runtime.live.update(overworld, saved, spread, data.gatewayClosingAt < 0);
-            } else runtime.live.close();
-            if (travel) runtime.refreshExit(realm, now, data.gatewayClosingAt >= 0);
+            if (travel) runtime.refreshExit(realm, now);
             reconcileAll(server, data, runtime, now);
         }
         if (travel) {
-            if (!runtime.live.attached()) {
-                if (runtime.overworld != null && data.gatewayClosingAt < 0)
-                    crossings(overworld, runtime.overworld, now, false);
-                if (realm != null && runtime.emergencyExit != null) crossings(realm, runtime.emergencyExit, now, true);
-            }
+            boolean entrance = runtime.overworld != null && data.gatewayClosingAt < 0;
+            boolean exit = realm != null && runtime.emergencyExit != null;
+            if (entrance && now > data.gatewayActivatedAt) crossings(runtime, overworld, runtime.overworld, now, false);
+            if (exit) crossings(runtime, realm, runtime.emergencyExit, now, true);
             if (data.gatewayClosingAt < 0) thunder(overworld, runtime, now);
+            finishTransfers(server, data, runtime, now);
+            runtime.positions.clear();
+            if (entrance) samplePositions(runtime, overworld, now);
+            if (exit) samplePositions(runtime, realm, now);
         }
     }
 
@@ -273,7 +267,7 @@ public final class UnknownGateway {
             if (data.ritualPausedAt < 0) {
                 data.ritualPausedAt = now;
                 data.setDirty();
-                runtime.forming.close();
+                runtime.arrival.close();
                 reconcileAll(level.getServer(), data, runtime, now);
             }
             return;
@@ -291,13 +285,10 @@ public final class UnknownGateway {
                 return;
             }
         }
-        if (elapsed >= GatewayRitualTimeline.at(data.ritualDuration, Phase.CONVERGENCE)) {
-            runtime.forming.preload(realm);
-            if (elapsed % 4 == 0 || elapsed == data.ritualDuration)
-                runtime.forming.preview(level, site, GatewayRitualTimeline.aperture(data.ritualDuration, elapsed));
-        }
+        if (elapsed >= GatewayRitualTimeline.at(data.ritualDuration, Phase.CONVERGENCE))
+            runtime.arrival.preload(realm);
         if (elapsed < data.ritualDuration) return;
-        if (!runtime.forming.destinationSafe() && !runtime.forming.landingReady()) {
+        if (!runtime.arrival.landingReady()) {
             if (realm == null || now - data.ritualStarted - data.ritualDuration > 120)
                 failRitual(level, data, runtime, site, elapsed, now, "destination");
             return;
@@ -321,23 +312,18 @@ public final class UnknownGateway {
         data.gatewayLegacy = site.legacy();
         data.checkpoint(level.getServer());
         if (ritual) FracturePacket.broadcast(level.getServer(), data);
-        runtime.live.close();
-        runtime.live = runtime.forming;
-        runtime.forming = new ImmersiveGatewayBridge.Link();
+        runtime.arrival.close();
         runtime.overworld = site;
         runtime.thunderAt = -1;
         runtime.lastThunderAt = -1;
-        if (!runtime.live.update(level, site, 1, true) && immersiveAvailable())
-            ShenronMod.LOGGER.info("Unknown Gateway at {}: no safe immersive aperture. Safe travel fallback active.", site.base());
-        if (!immersiveAvailable()) runtime.live.close();
-        runtime.refreshExit(level.getServer().getLevel(UnknownRealm.KEY), now, false);
+        runtime.refreshExit(level.getServer().getLevel(UnknownRealm.KEY), now);
         reconcileAll(level.getServer(), data, runtime, now);
     }
 
     private static void failRitual(ServerLevel level, FractureData data, Runtime runtime, Site site,
                                    int elapsed, long now, String reason) {
         runtime.failure = new Failure(site, data.ritualPads, now, data.ritualSeed, elapsed, data.ritualDuration);
-        runtime.forming.close();
+        runtime.arrival.close();
         clearRitual(data);
         data.checkpoint(level.getServer());
         reconcileAll(level.getServer(), data, runtime, now);
@@ -368,44 +354,35 @@ public final class UnknownGateway {
         } else runtime.thunderAt = now + 40;
     }
 
-    public static boolean immersiveAvailable() { return ImmersiveGatewayBridge.available(); }
-
-    public static boolean immersiveTag(String tag) { return ImmersiveGatewayPortals.TAG.equals(tag); }
-
-    public static boolean immersiveEligible(Entity portal, Entity traveler) {
-        if (!(traveler instanceof net.minecraft.world.entity.player.Player) || !traveler.isAlive()
-                || traveler.isSpectator() || traveler.isPassenger() || traveler.isVehicle()) return false;
-        if (!(traveler instanceof ServerPlayer player) || !(portal.level() instanceof ServerLevel origin)) return true;
-        var data = FractureData.get(origin.getServer());
-        var runtime = runtime(origin.getServer());
-        return eligible(player) && data.gatewayClosingAt < 0 && data.portal != null && runtime.live.attached()
-                && runtime.live.destinationSafe() && runtime.overworld != null
-                && GatewayGeometry.portalApproach(origin.getServer().overworld(), runtime.overworld)
-                && player.getPersistentData().getLong(COOLDOWN) <= origin.getGameTime();
-    }
-
-    public static void immersiveCrossed(Entity portal, Entity traveler) {
-        if (!(traveler instanceof ServerPlayer player) || !(portal.level() instanceof ServerLevel origin)
-                || player.serverLevel() == origin) return;
-        var site = runtime(origin.getServer()).overworld;
-        player.getPersistentData().putLong(COOLDOWN, origin.getGameTime() + 70);
-        UnknownRealm.gatewayCrossed(player, origin, site == null || origin.dimension() == UnknownRealm.KEY
-                ? null : GatewayGeometry.landing(origin, site));
-        crossed(player, origin.dimension() == UnknownRealm.KEY);
-    }
-
-    @SubscribeEvent public static void removeSavedPortals(EntityJoinLevelEvent event) {
-        if (!event.loadedFromDisk() || !(event.getLevel() instanceof ServerLevel level)
-                || !ImmersiveGatewayBridge.available()) return;
-        if (ImmersiveGatewayPortals.isManaged(event.getEntity())) event.setCanceled(true);
-        else VanillaPortalFrames.onLoad(level, event.getEntity());
-    }
-
     @SubscribeEvent public static void shutdown(ServerStoppingEvent event) {
         var runtime = RUNTIMES.remove(event.getServer());
         if (runtime != null) {
-            runtime.live.close();
-            runtime.forming.close();
+            runtime.arrival.close();
+            runtime.transfers.values().forEach(t -> t.ticket.close());
+        }
+    }
+
+    @SubscribeEvent public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        var runtime = RUNTIMES.get(player.server);
+        if (runtime == null) return;
+        var id = player.getUUID();
+        runtime.positions.remove(id);
+        runtime.viewers.remove(id);
+        runtime.previews.remove(id);
+        var transfer = runtime.transfers.remove(id);
+        if (transfer != null) transfer.ticket.close();
+    }
+
+    @SubscribeEvent public static void teleport(EntityTeleportEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        var runtime = RUNTIMES.get(player.server);
+        if (runtime != null) runtime.positions.remove(player.getUUID());
+    }
+
+    private static void samplePositions(Runtime runtime, ServerLevel level, long now) {
+        for (var player : level.players()) {
+            if (canCross(player)) runtime.positions.put(player.getUUID(), new Position(player, level, player.position(), now));
         }
     }
 
@@ -413,33 +390,74 @@ public final class UnknownGateway {
         return player.isAlive() && !player.isSpectator() && !(player instanceof FakePlayer);
     }
 
-    private static boolean intersects(ServerPlayer player, Site site) {
-        var center = Vec3.atBottomCenterOf(site.base());
-        var box = player.getBoundingBox();
-        boolean x = site.facing().getAxis() == Direction.Axis.X;
-        double half = site.legacy() ? .89 : GatewayGeometry.HALF_WIDTH;
-        double depth = site.legacy() ? .26 : .45;
-        double dx = x ? depth : half, dz = x ? half : depth;
-        double height = site.legacy() ? 2.65 : GatewayGeometry.HEIGHT;
-        if (!box.intersects(new AABB(center.x - dx, center.y + .05, center.z - dz, center.x + dx, center.y + height, center.z + dz)))
-            return false;
-        if (site.legacy()) return true;
-        var tangent = site.facing().getClockWise();
-        var delta = player.position().subtract(center);
-        double localX = x ? -delta.z * tangent.getStepZ() : -delta.x * tangent.getStepX();
-        double y = Math.clamp(delta.y + Math.min(1, box.getYsize() * .55), .08, GatewayGeometry.HEIGHT);
-        return Math.abs(localX - GatewayGeometry.drift(y)) <= GatewayGeometry.width(y) + .12;
+    private static void crossings(Runtime runtime, ServerLevel level, Site site, long now, boolean returning) {
+        for (var player : level.players()) {
+            var id = player.getUUID();
+            var before = runtime.positions.get(id);
+            if (before == null || before.player != player || before.level != level || before.tick != now - 1
+                    || !canCross(player) || runtime.transfers.containsKey(id)
+                    || coolingDown(player, now)
+                    || !GatewayGeometry.crosses(site, before.feet, player.position(), player.getBbHeight())) continue;
+            if (!GatewayGeometry.fits(level, site)) return;
+            var realm = level.getServer().getLevel(UnknownRealm.KEY);
+            if (!returning && realm == null) return;
+            GlobalPos target = returning ? UnknownRealm.gatewayReturnTarget(player)
+                    : GlobalPos.of(UnknownRealm.KEY, UnknownRealm.arrival(realm));
+            var ticket = new GatewayArrivalTicket();
+            ticket.preload(level.getServer().getLevel(target.dimension()), target.pos());
+            runtime.transfers.put(id, new Transfer(player, level, site, now, returning, target, ticket));
+            UnknownGatewayPacket.transfer(player, UnknownGatewayPacket.Travel.START);
+        }
     }
 
-    private static void crossings(ServerLevel level, Site site, long now, boolean returning) {
-        var travelers = level.getPlayers(p -> eligible(p) && !p.isPassenger() && !p.isVehicle()
-                && p.getPersistentData().getLong(COOLDOWN) <= now && intersects(p, site));
-        if (travelers.isEmpty() || !GatewayGeometry.fits(level, site)) return;
-        Vec3 landing = returning ? null : GatewayGeometry.landing(level, site);
-        if (!returning && landing == null) return;
-        for (var player : travelers) {
-            player.getPersistentData().putLong(COOLDOWN, now + 70);
-            if (returning ? UnknownRealm.leave(player) : UnknownRealm.enter(player, landing)) crossed(player, returning);
+    private static boolean coolingDown(ServerPlayer player, long now) {
+        long until = player.getPersistentData().getLong(COOLDOWN);
+        return until > now && until <= now + 70;
+    }
+
+    private static boolean canCross(ServerPlayer player) {
+        return eligible(player) && !player.isPassenger() && !player.isVehicle();
+    }
+
+    private static void finishTransfers(MinecraftServer server, FractureData data, Runtime runtime, long now) {
+        var iterator = runtime.transfers.values().iterator();
+        while (iterator.hasNext()) {
+            var t = iterator.next();
+            var player = t.player;
+            boolean connected = server.getPlayerList().getPlayer(player.getUUID()) == player;
+            var active = t.returning ? runtime.emergencyExit : data.gatewayClosingAt < 0 ? runtime.overworld : null;
+            boolean valid = connected && player.serverLevel() == t.from && canCross(player) && t.site.equals(active)
+                    && now - t.started < TRANSFER_TIMEOUT;
+            boolean moved = false;
+            if (valid) {
+                if (now - t.started < TRANSFER_COVER
+                        || (t.returning ? !UnknownRealm.gatewayReturnReady(server, t.target) : !t.ticket.landingReady())) continue;
+                if (!GatewayGeometry.fits(t.from, t.site)) valid = false;
+                else if (t.returning && !UnknownRealm.gatewayReturnSafe(player, t.target)
+                        && !t.target.equals(UnknownRealm.gatewayEmergencyTarget(server))) {
+                    var fallback = UnknownRealm.gatewayEmergencyTarget(server);
+                    t.ticket.preload(server.overworld(), fallback.pos());
+                    runtime.transfers.replace(player.getUUID(), new Transfer(player, t.from, t.site, t.started,
+                            true, fallback, t.ticket));
+                    continue;
+                } else {
+                    try {
+                        moved = t.returning ? UnknownRealm.leave(player, t.target)
+                                : UnknownRealm.enter(player, GatewayGeometry.landing(t.from, t.site));
+                    } catch (RuntimeException failure) {
+                        moved = player.serverLevel().dimension().equals(t.target.dimension());
+                        ShenronMod.LOGGER.warn("Gateway transfer failed for {}", player.getUUID(), failure);
+                    }
+                }
+            }
+            t.ticket.close();
+            iterator.remove();
+            if (!connected) continue;
+            if (moved) {
+                player.getPersistentData().putLong(COOLDOWN, now + 70);
+                crossed(player, t.returning);
+            } else if (player.serverLevel() == t.from && player.isAlive()) feedback(player, "cross_failed");
+            UnknownGatewayPacket.transfer(player, moved ? UnknownGatewayPacket.Travel.ARRIVE : UnknownGatewayPacket.Travel.CANCEL);
         }
     }
 
@@ -482,39 +500,36 @@ public final class UnknownGateway {
                         && carrier.distanceToSqr(Vec3.atBottomCenterOf(data.reservedGateway.pos())) <= 72 * 72 ? carrier.getId() : 0;
                 scene = new UnknownGatewayPacket.Scene(OPENING, data.reservedGateway.pos(), data.ritual.pos(),
                         data.ritualFacing, elapsed, data.ritualDuration, data.ritualPads, projectionTarget,
-                        data.ritualDuration == LEGACY_DURATION, data.ritualSeed, paused, runtime.forming.attached(), true, data.ritualOffHand);
+                        data.ritualDuration == LEGACY_DURATION, data.ritualSeed, paused, true, data.ritualOffHand);
             } else if (runtime.failure != null && sees(player, runtime.failure.site.base())) {
                 var fail = runtime.failure;
                 scene = new UnknownGatewayPacket.Scene(FAILED, fail.site.base(), fail.site.base(),
                         fail.site.facing(), (int) Math.clamp(now - fail.started, 0, GatewayRitualTimeline.FAILURE),
                         GatewayRitualTimeline.FAILURE,
-                        fail.pads, fail.at * DURATION / fail.ritualDuration, fail.site.legacy(), fail.seed, false, false, true, false);
+                        fail.pads, GatewayRitualTimeline.canonicalAge(fail.ritualDuration, fail.at), fail.site.legacy(), fail.seed, false, true, false);
             } else if (preview != null && now >= preview.started && now - preview.started < PREVIEW_TICKS
                     && sees(player, preview.site.base())) {
                 scene = new UnknownGatewayPacket.Scene(preview.close ? CLOSE_PREVIEW : PREVIEW, preview.site.base(),
                         preview.site.base(), preview.site.facing(), (int) (now - preview.started), PREVIEW_TICKS, preview.pads, 0,
-                        preview.site.legacy(), preview.started ^ preview.site.base().asLong(), false, false,
+                        preview.site.legacy(), preview.started ^ preview.site.base().asLong(), false,
                         preview.close || valid(level, preview.site, preview.pads), false);
             }
             if (runtime.overworld != null && sees(player, runtime.overworld.base())) {
                 var holder = data.gatewayClosingAt < 0 || data.holder == null ? null
                         : player.server.getPlayerList().getPlayer(data.holder);
                 int recipient = holder != null && holder.level() == level ? holder.getId() : 0;
-                var active = idle(runtime.overworld, OPEN, runtime.live.attached(), data.gatewayClosingAt,
+                var active = idle(runtime.overworld, OPEN, data.gatewayClosingAt,
                         now, runtime.lastThunderAt, data.gatewayActivatedAt, recipient);
                 if (scene == null) scene = active;
-                else if (scene.stage() != CLOSE_PREVIEW) existing = active;
+                else existing = active;
                 if (data.gatewayClosingAt < 0 && player.getUUID().equals(data.holder) && !RealityFracture.carriedRelic(data, player).isEmpty()) {
                     resonance = tier(player.position().distanceTo(Vec3.atBottomCenterOf(runtime.overworld.base())));
-
                 }
             }
         } else if (key == LevelKey.REALM) {
-            boolean paired = runtime.live.attached();
-            Site exit = paired ? runtime.live.arrival() : runtime.emergencyExit;
+            Site exit = runtime.emergencyExit;
             if (exit != null && sees(player, exit.base()))
-                scene = idle(exit, RETURN, paired, paired ? data.gatewayClosingAt : -1,
-                        now, -1, paired ? data.gatewayActivatedAt : -1, 0);
+                scene = idle(exit, RETURN, -1, now, -1, -1, 0);
         }
 
         var old = runtime.viewers.get(player.getUUID());
@@ -532,11 +547,11 @@ public final class UnknownGateway {
     private static boolean sameScene(UnknownGatewayPacket.Scene a, UnknownGatewayPacket.Scene b) {
         return a == null || b == null ? a == b : a.stage() == b.stage() && a.base().equals(b.base())
                 && a.facing() == b.facing() && a.carrierId() == b.carrierId() && a.pads().equals(b.pads())
-                && a.seed() == b.seed() && a.paused() == b.paused() && a.immersive() == b.immersive()
+                && a.seed() == b.seed() && a.paused() == b.paused()
                 && a.valid() == b.valid() && a.offHand() == b.offHand();
     }
 
-    private static UnknownGatewayPacket.Scene idle(Site site, UnknownGatewayPacket.Stage stage, boolean immersive,
+    private static UnknownGatewayPacket.Scene idle(Site site, UnknownGatewayPacket.Stage stage,
                                                      long closing, long now, long thunder, long activated, int recipient) {
         boolean close = closing >= 0;
         int duration = close ? GatewayRitualTimeline.CLOSE : 250;
@@ -544,7 +559,7 @@ public final class UnknownGateway {
         return new UnknownGatewayPacket.Scene(close ? CLOSING : stage, site.base(), site.base(), site.facing(),
                 elapsed, duration, List.of(),
                 close ? recipient : thunder >= 0 && now - thunder <= 30 ? (int) thunder : 0, site.legacy(),
-                site.base().asLong() ^ site.facing().ordinal(), false, immersive, true, false);
+                site.base().asLong() ^ site.facing().ordinal(), false, true, false);
     }
 
     private static boolean sees(ServerPlayer player, BlockPos base) {

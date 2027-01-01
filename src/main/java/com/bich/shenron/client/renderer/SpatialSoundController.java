@@ -105,8 +105,10 @@ final class SpatialSoundController {
         GatewayAudioController.tick(mc, com.bich.shenron.world.fracture.UnknownGatewayPacket.client(level));
         RelicAudioController.tick(mc);
         VfxDirector.audio(level);
+        LindverSkillVfx.audio();
         ShenronCombatVfx.audio(level);
         ShenronCinematicVfx.audio(level);
+        HeavenlyPunishmentRenderer.audio(level);
         refreshEnvironment(mc);
         if (voices.isEmpty()) return;
 

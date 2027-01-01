@@ -58,18 +58,15 @@ public final class GuardianAwakeningVfx {
 
     private static final class Surface {
         final Socket[] bones;
-        final CombatBursts.Owner intro, live;
+        final CombatBursts.Owner intro;
         final ArrayList<Vec3> sources = new ArrayList<>(12);
         long last = -1, scan = -100, attack = -100, burst = -1;
         boolean acting;
-        long cueCast = Long.MIN_VALUE;
-        int cueState, cueMask;
 
         Surface(LivingEntity boss) {
             bones = new Socket[boss instanceof Warden ? 10 : 6];
             long start = GuardianAppearance.started(boss);
             intro = new CombatBursts.Owner(boss.getId(), start, true);
-            live = new CombatBursts.Owner(boss.getId(), start, false);
             for (int i = 0; i < bones.length; i++) bones[i] = new Socket();
         }
 
@@ -194,6 +191,7 @@ public final class GuardianAwakeningVfx {
         Surface s = SURFACES.get(boss);
         if (s == null || boss.isDeadOrDying() || boss.isInvisible() || !CinematicRenderPipeline.mainView()) return;
         double age = GuardianModels.age(boss, partial);
+        if (age >= GuardianAwakening.DURATION) return;
         var profile = GuardianModels.profile(boss);
         double power = emission(boss, partial) * smooth(age, profile.firstForm(), profile.compression);
         double distance = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceTo(boss.position());
@@ -203,8 +201,6 @@ public final class GuardianAwakeningVfx {
         double response = reaction(boss, age);
         double size = 1 + response * .25;
         long tick = boss.level().getGameTime();
-        if (boss instanceof EnderDragon && high && age >= GuardianAwakening.DURATION && response > .1)
-            GuardianAtmosphere.dragon(s.point(boss, 0, partial), tick, power * response);
         for (int i = 0; i < Math.min(6,s.bones.length); i++) {
             Socket socket = s.bones[i];
             if (socket.tick != tick || socket.partial != partial || !high && i != 0 && i != 5) continue;
@@ -294,10 +290,66 @@ public final class GuardianAwakeningVfx {
             if (age < GuardianAwakening.DURATION) {
                 if (CovenantClientConfig.REALITY_EFFECTS.get() && CinematicMaterials.atmosphere() > 0)
                     opening(boss, s, age, tick);
-            } else if (CovenantClientConfig.GUARDIAN_AURA.get() > 0) {
-                active(boss, s, age, tick);
             }
             s.last = tick;
+        }
+    }
+
+    static void photon(ClientLevel level) {
+        var mc = Minecraft.getInstance();
+        var observer = mc.gameRenderer.getMainCamera().getPosition();
+        long tick = level.getGameTime();
+        for (var entity : level.entitiesForRendering()) {
+            if (!(entity instanceof LivingEntity boss) || !boss.isAlive() || boss.isInvisible()
+                    || !(boss instanceof Warden || boss instanceof WitherBoss || boss instanceof EnderDragon)
+                    || boss.distanceToSqr(observer) > 84 * 84) continue;
+            long cast = GuardianAppearance.started(boss);
+            if (cast < 0) continue;
+            long age = tick - cast;
+            var phase = GuardianModels.profile(boss);
+            var energy = switch (phase) {
+                case SCULK -> com.bich.shenron.world.fracture.RelicEnergy.ABYSSAL;
+                case SOUL -> com.bich.shenron.world.fracture.RelicEnergy.DESTRUCTION;
+                case VOID -> com.bich.shenron.world.fracture.RelicEnergy.ETERNITY;
+            };
+            var owner = boss.getUUID();
+            String preset = FracturePresentationVfx.style(energy);
+            Vec3 core = socketPoint(boss, energy, 0, 0);
+            if (age >= GuardianAwakening.DURATION) continue;
+            if (!CovenantClientConfig.REALITY_EFFECTS.get() || age < 0) continue;
+            double infusion = smooth(age, phase.infusion, phase.transform + 9);
+            double pressure = smooth(age, phase.compression, phase.burst);
+            double power = infusion * (1 - smooth(age, phase.burst, phase.reveal() + 5));
+            if (phase == GuardianAwakening.SCULK)
+                power *= .81 + .19 * Math.pow(Math.max(0, Math.sin(age * .18)), 3);
+            var stage = phase.stage(age);
+            if (stage == GuardianAwakening.Stage.ENERGY_INFUSION
+                    || stage == GuardianAwakening.Stage.BODY_TRANSFORMATION
+                    || stage == GuardianAwakening.Stage.ENERGY_COMPRESSION) {
+                double radius = boss instanceof EnderDragon ? 1.9 : .82;
+                FracturePresentationVfx.point(level, preset + "_core", owner, cast, 0, core,
+                        radius * (.68 + .68 * infusion - .78 * pressure), .94 * power);
+                int count = phase == GuardianAwakening.SOUL ? 3 : 2;
+                for (int i = 0; i < count; i++) {
+                    int socket = phase == GuardianAwakening.VOID ? i + 2 : i + 1;
+                    Vec3 point = socketPoint(boss, energy, socket, 0);
+                    if (phase == GuardianAwakening.VOID) {
+                        var surface = SURFACES.get(boss);
+                        if (surface != null && !surface.sources.isEmpty() && i < surface.sources.size())
+                            point = surface.sources.get(i);
+                    }
+                    if (phase == GuardianAwakening.SCULK && age < phase.compression)
+                        point = point.lerp(boss.position(), .42);
+                    FracturePresentationVfx.stream(level, preset + "_beam", owner, cast, i + 1,
+                            point, core, .15 + .17 * pressure, power * .82);
+                }
+            }
+            if (age >= phase.burst && age <= phase.burst + 2)
+                FracturePresentationVfx.once(level, preset + "_burst", owner, cast, 8, cast + phase.burst,
+                        core, boss instanceof EnderDragon ? 3.1 : 1.58, 1.1);
+            if (stage == GuardianAwakening.Stage.AWAKENED_REVEAL)
+                FracturePresentationVfx.point(level, preset + "_core", owner, cast, 0, core,
+                        boss instanceof EnderDragon ? 1.18 : .57, .72 * smooth(age, phase.reveal(), phase.reveal() + 14));
         }
     }
 
@@ -380,46 +432,6 @@ public final class GuardianAwakeningVfx {
         }
     }
 
-    private static void active(LivingEntity boss, Surface s, long age, long tick) {
-        boolean sparse = !detail(boss);
-        double power = reaction(boss, age);
-        var state = GuardianAppearance.combat(boss);
-        if (boss instanceof Warden) {
-            if (s.cueCast != state.tick() || s.cueState != state.abyssalState()) {
-                s.cueCast = state.tick();
-                s.cueState = state.abyssalState();
-                s.cueMask = 0;
-            }
-            s.cueMask = AbyssalVisuals.burst((Warden)boss,state,s.live,s.cueMask,tick);
-            long cue = Math.max(GuardianAppearance.beat(boss), GuardianAppearance.sense(boss));
-            if (cue >= 0 && cue > s.last && tick >= cue && tick - cue <= 3) {
-                CombatBursts.play(SCULK_BLOOM, s.live, tick, s.point(boss, 0, 1), UP);
-                return;
-            }
-        }
-        int phase = boss instanceof EnderDragon d ? DragonPhase3.phase(d) : Math.max(1, state.phase());
-        int interval = sparse ? 15 : Math.max(3, 10 - phase * 2 - (power > .3 ? 2 : 0));
-        if (age % interval != 0) return;
-        int lane = (int)(age / interval % 6);
-        Vec3 back = boss.getDeltaMovement().lengthSqr() > .002 ? boss.getDeltaMovement().normalize().scale(-1) :
-                boss.getLookAngle().scale(-1);
-        switch (GuardianModels.profile(boss)) {
-            case VOID -> {
-                CombatBursts.play(VOID_WAKE, s.live, tick, s.point(boss, lane % 3 == 2 ? 5 : 2 + lane % 3, 1), back);
-                if (!sparse) CombatBursts.play(VOID_CRYSTAL, s.live, tick, s.point(boss, lane, 1), UP);
-            }
-            case SOUL -> {
-                CombatBursts.play(DEATH_PALL, s.live, tick, s.point(boss, 4, 1), back.add(0, .63, 0));
-                if (!sparse) CombatBursts.play(power > .3 || lane % 2 == 0 ? DEATH_COAL : DEATH_SOUL, s.live, tick,
-                        s.point(boss, 1 + lane % 3, 1), back.add(0, .7, 0));
-            }
-            case SCULK -> {
-                CombatBursts.play(SCULK_FOG, s.live, tick, boss.position(), UP);
-                if (!sparse) CombatBursts.play(SCULK_SOUL, s.live, tick, s.point(boss, lane % 4, 1), UP);
-            }
-        }
-    }
-
     static Vec3 abyssalPoint(Warden boss, int slot, float partial) {
         var surface = SURFACES.get(boss);
         if (surface != null && boss.level().getGameTime()-surface.bones[slot].tick <= 2)
@@ -427,8 +439,9 @@ public final class GuardianAwakeningVfx {
         var feet = boss.getPosition(partial);
         return switch (slot) {
             case 0 -> AbyssalTiming.chest(feet);
-            case 4, 5, 9 -> feet;
-            default -> boss.getEyePosition(partial);
+            case 1, 8 -> boss.getEyePosition(partial);
+            case 9 -> feet;
+            default -> null;
         };
     }
 

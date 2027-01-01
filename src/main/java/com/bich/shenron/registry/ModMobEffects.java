@@ -44,13 +44,9 @@ public final class ModMobEffects {
                     .addAttributeModifier(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED,
                             net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("shenronvoid","pressure"),
                             -.45,net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
-    public static final DeferredHolder<MobEffect, MobEffect> HEAVENLY_IMPACT =
-            MOB_EFFECTS.register("heavenly_impact", () -> new MobEffect(
-                    net.minecraft.world.effect.MobEffectCategory.HARMFUL,0xe7bc73) {}
-                    .addAttributeModifier(net.neoforged.neoforge.common.NeoForgeMod.CREATIVE_FLIGHT,
-                            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("shenronvoid","grounded"),
-                            -1,net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL)
-                    .addAttributeModifier(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED,
-                            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("shenronvoid","impact_slow"),
-                            -.45,net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+    public static final DeferredHolder<MobEffect, MobEffect> DIVINE_SUPPRESSION =
+            domain("divine_suppression", 0xe7bc73);
+    // Old saves can contain this registry ID. Its persisted instances are removed on join.
+    public static final DeferredHolder<MobEffect, MobEffect> LEGACY_HEAVENLY_IMPACT =
+            domain("heavenly_impact", 0xe7bc73);
 }

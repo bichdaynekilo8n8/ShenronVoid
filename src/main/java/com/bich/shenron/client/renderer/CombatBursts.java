@@ -1,9 +1,7 @@
 package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.ShenronMod;
-import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.ShenronBossEntity;
-import com.bich.shenron.temporal.TemporalEntityTime;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
@@ -20,38 +18,18 @@ public final class CombatBursts {
     public enum Cue {
         BLACK_HOLE, METEOR, SHENRON_BEAM, LINDVER_BEAM, AURA, SHENRON_SLASH, LINDVER_SLASH, EXPLOSION, CINEMATIC,
         PORTAL_MIST, SCULK_MIST, EMBER_SMOKE, END_MIST, GROUND_DUST,
-        DOMAIN_SOUL, DOMAIN_ASH, DOMAIN_VOID,
         VOID_INTAKE, VOID_WAKE, VOID_CRYSTAL, VOID_BREAK, VOID_DUST,
         DEATH_PALL, DEATH_SOUL, DEATH_COAL, DEATH_FALLOUT, DEATH_RUPTURE,
         SCULK_FOG, SCULK_SOUL, SCULK_BLOOM, SCULK_RESONANCE, SCULK_ECHO,
-        STORM_SPRAY, TEPHRA, SOUL_WAKE, VEIL, RIFT_LEAK, CINDER,
-        BOLT_SPARKS, ELECTRIC_ARC, GROUND_DISCHARGE, STORM_FLASH, IMPACT_DUST, ROCK_FRAGMENT, SCORCH_SMOKE, WATER_SPLASH,
-        STEAM_BURST, RIFT_SHARDS, REALITY_DUST, VOID_STREAM, SOLAR_PLASMA, CORONA_WISP, ACCRETION_DUST, GRAVITY_STREAM,
-        GAZE_CHARGE, GAZE_IMPACT, SPECTRAL_TRAIL, REALITY_FRAGMENT, COLLAPSE_WAVE, HOT_SAND, EMBER, ICE_SHARD,
-        TERRAIN_DUST, FRACTURE_DUST, ROCK_CHIPS, WIND_DEBRIS, SAND_CLOUD, ASH_FALL, GROUND_FOG,
-        FOG_TENDRIL, SHADOW_MIST, SHADOW_DISSOLVE, BLACK_DROPLET, RAIN_SPLASH, CORROSIVE_STEAM, SURFACE_RIPPLE,
-        RELIC_ORBIT, ENERGY_ABSORB, RESONANCE_BURST, LAVA_SPLASH, MOLTEN_DROP, MAGMA_FRAGMENT, HEAT_SMOKE,
-        FIRE_TORNADO, FLAME_TRAIL, EMBER_BURST, SOUL_TRAIL, SOUL_FLAME, SOUL_DISSOLVE, CEILING_DUST,
+        ENERGY_ABSORB, WIND_DEBRIS,
         RELIC_FORMATION, RELIC_CLAIM, RELIC_ABYSS_MIST, RELIC_RUIN_EMBERS, RELIC_ETERNITY_SPLINTERS,
         RELIC_SEALING, RELIC_CONVERGENCE, RELIC_CANCEL,
-        GATEWAY_SOUL, GATEWAY_CINDER, GATEWAY_CRYSTAL, GATEWAY_MIST, GATEWAY_SPARK, GATEWAY_DEBRIS;
+        GATEWAY_SOUL, GATEWAY_CINDER, GATEWAY_CRYSTAL, GATEWAY_MIST, GATEWAY_ABYSS_MIST, GATEWAY_SPARK, GATEWAY_DEBRIS,
+        PUNISHMENT_ASH, PUNISHMENT_DUST, PUNISHMENT_SPARK, PUNISHMENT_SOUL,
+        TRANSITION_SILVER, TRANSITION_ABYSS, TRANSITION_COVENANT, TRANSITION_REBIRTH, TRANSITION_RAGE,
+        TRANSITION_SILVER_MOTE, TRANSITION_ABYSS_MOTE, TRANSITION_COVENANT_MOTE, TRANSITION_REBIRTH_MOTE, TRANSITION_RAGE_MOTE;
 
         boolean relic() { return name().startsWith("RELIC_"); }
-
-        boolean environmental() {
-            if (relic() || name().startsWith("GATEWAY_")) return true;
-            return switch (this) {
-                case STORM_SPRAY, TEPHRA, SOUL_WAKE, VEIL, RIFT_LEAK, CINDER,
-                        BOLT_SPARKS, ELECTRIC_ARC, GROUND_DISCHARGE, STORM_FLASH, IMPACT_DUST, ROCK_FRAGMENT, SCORCH_SMOKE, WATER_SPLASH,
-                        STEAM_BURST, RIFT_SHARDS, REALITY_DUST, VOID_STREAM, SOLAR_PLASMA, CORONA_WISP, ACCRETION_DUST, GRAVITY_STREAM,
-                        GAZE_CHARGE, GAZE_IMPACT, SPECTRAL_TRAIL, REALITY_FRAGMENT, COLLAPSE_WAVE, HOT_SAND, EMBER, ICE_SHARD,
-                        TERRAIN_DUST, FRACTURE_DUST, ROCK_CHIPS, WIND_DEBRIS, SAND_CLOUD, ASH_FALL, GROUND_FOG,
-                        FOG_TENDRIL, SHADOW_MIST, SHADOW_DISSOLVE, BLACK_DROPLET, RAIN_SPLASH, CORROSIVE_STEAM, SURFACE_RIPPLE,
-                        RELIC_ORBIT, ENERGY_ABSORB, RESONANCE_BURST, LAVA_SPLASH, MOLTEN_DROP, MAGMA_FRAGMENT, HEAT_SMOKE,
-                        FIRE_TORNADO, FLAME_TRAIL, EMBER_BURST, SOUL_TRAIL, SOUL_FLAME, SOUL_DISSOLVE, CEILING_DUST -> true;
-                default -> false;
-            };
-        }
     }
 
     record Owner(int id, long started, boolean awakening) {
@@ -87,23 +65,7 @@ public final class CombatBursts {
     public static void entityTick(EntityTickEvent.Post event) {
         var actor = event.getEntity();
         if (actor.level() != Minecraft.getInstance().level || !actor.isAlive() || actor.isInvisible()) return;
-        if (actor instanceof LindverEntity lindver) {
-            long tick = TemporalEntityTime.time(lindver);
-            LindverUltimateLaserRenderer.track(lindver);
-            if (lindver.isPhaseFiveShadow() || lindver.isPhaseFiveUltimateShadow()) {
-                var level = (ClientLevel) actor.level();
-                var source = new VfxAttachment.Actor(lindver, new Vec3(0, lindver.getBbHeight() * .34, 0));
-                boolean ultimate = lindver.isPhaseFiveUltimateShadow();
-                if (ultimate && lindver.getUltimateLaserPhase() == 1 || !ultimate && lindver.tickCount < 22) {
-                    var key = CombatVfxReceipts.key(ultimate ? "shared/plasma_core" : "shared/noise_dissolve",
-                            lindver.getUUID(), ultimate ? lindver.getUltimateLaserStart() : 0, 0);
-                    CombatVfxReceipts.sustain(level, key, source, null, .8, 0xa5afd9, ultimate ? .62 : .43, false);
-                }
-            }
-            if (LindverRenderer.shenronEncounter(lindver)) return;
-            if (tick % 14 == 0 && lindver.isSummoning())
-                play(Cue.AURA, lindver.getUUID(), tick, lindver.position().add(0, .45, 0), null);
-        } else if (actor instanceof ShenronBossEntity boss) {
+        if (actor instanceof ShenronBossEntity boss) {
             var level = (ClientLevel) actor.level();
             ShenronCombatVfx.observe(boss, level);
             ShenronOrbitalShieldRenderer.tick(boss, level);

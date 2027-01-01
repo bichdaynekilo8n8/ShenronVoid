@@ -20,7 +20,7 @@ Server quyết định cast, mục tiêu, hướng, vùng trúng, vật cản, s
 
 ## Sáu pha và mẫu kiểm chứng
 
-Mẫu `lindver_ultimate.json` dùng `LindverUltimateLaserRenderer` và dữ liệu của `LindverUltimateLaserSystem`. Tick bắt đầu trên entity là ID cast trong phạm vi UUID của Lindver.
+Mẫu `lindver_ultimate.json` dùng `LindverUltimateLaserVfx` và dữ liệu của `LindverUltimateLaserSystem`. Tick bắt đầu trên entity là ID cast trong phạm vi UUID của Lindver.
 
 | Pha | Tick của mẫu | Hành vi |
 | --- | --- | --- |
@@ -43,6 +43,8 @@ Trong world thử nghiệm có quyền lệnh cấp 2, dùng `/sv summon lindver
 ## Thư viện preset
 
 Các nhóm `shared`, `shenron`, `lindver`, `relic`, `gateway`, `guardian`, `catastrophe` và `domain` nằm trong `assets/shenronvoid/vfx/library/presets`. Khai báo layer ở preset gốc. Biến thể tham chiếu `base` và chọn `palette` trong `catalog.json`. `VfxRegistry` đọc và kiểm tra đường dẫn tài nguyên khi reload. Material và emitter dùng lại trong giới hạn của pool.
+
+Biến thể có thể khai báo `material` cho các lớp chính. Layer `link` dùng model OBJ dọc trục +Z từ 0 đến 1 để nối hai attachment.
 
 ```java
 var preset = SharedVfx.preset("shenron/royal_blade");

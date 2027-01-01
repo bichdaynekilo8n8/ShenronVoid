@@ -18,7 +18,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 
 public final class DragonPhase2 {
-   static final int TRANSITION = 60;
+   public static final int TRANSITION = 60;
    private static final int SECOND_ROAR = 30;
    private static final String ROAR = "roar";
    private static final int GREEN = -11665472;

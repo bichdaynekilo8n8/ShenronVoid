@@ -55,7 +55,7 @@ public final class CovenantClientConfig {
         REDUCED = builder.comment("Lower ritual mesh detail and particles, and disable ritual camera shake.")
                 .define("reducedEffects", false);
         builder.push("cinematicMaterials");
-        VISUAL_QUALITY = builder.defineEnum("visualQuality", VisualQuality.MEDIUM);
+        VISUAL_QUALITY = builder.defineEnum("visualQuality", VisualQuality.HIGH);
         SHADER_ENHANCEMENTS = builder.comment("SAFE keeps color-only post effects and skips depth sampling. OFF disables cinematic post effects.")
                 .defineEnum("shaderEnhancements", ShaderEnhancements.AUTO);
         DYNAMIC_LIGHT_BUDGET = builder.comment("Maximum simultaneous emissive halos, including the gateway. Zero disables them.")
@@ -68,7 +68,7 @@ public final class CovenantClientConfig {
         ABYSSAL_MUSIC = builder.define("abyssalMusic", true);
         ABYSSAL_SHAKE = builder.defineInRange("abyssalShake", 1.0, 0.0, 1.0);
         GUARDIAN_QUALITY = builder.defineEnum("quality", GuardianQuality.MEDIUM);
-        DOMAIN_QUALITY = builder.defineEnum("domainQuality", GuardianQuality.MEDIUM);
+        DOMAIN_QUALITY = builder.defineEnum("domainQuality", GuardianQuality.HIGH);
         GUARDIAN_AURA = builder.defineInRange("auraIntensity", .85, 0, 1);
         builder.pop();
         builder.push("realityPhenomena");

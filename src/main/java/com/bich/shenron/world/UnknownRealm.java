@@ -9,6 +9,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -43,6 +44,9 @@ public final class UnknownRealm {
     public static final BlockPos SPAWN = VoidColosseum.ARRIVAL;
     private static final BlockPos LEGACY_SPAWN = new BlockPos(0, 1, 0);
     public static final String PLAYER_DATA = "ShenronVoidUnknownRealm";
+    private record GatewayOrigin(ServerPlayer player, ReturnPoint point) { }
+    private static final ThreadLocal<GatewayOrigin> GATEWAY_ORIGIN = new ThreadLocal<>();
+
     private UnknownRealm() { }
 
     @SubscribeEvent public static void load(LevelEvent.Load event) {
@@ -72,12 +76,13 @@ public final class UnknownRealm {
     public static boolean safe(ServerLevel level, Vec3 point) {
         if (!Double.isFinite(point.x) || !Double.isFinite(point.y) || !Double.isFinite(point.z)) return false;
         BlockPos feet=BlockPos.containing(point);
+        var body = new AABB(point.x-.31,point.y,point.z-.31,point.x+.31,point.y+1.85,point.z+.31);
         if (feet.getY()<=level.getMinBuildHeight() || feet.getY()+2>=level.getMaxBuildHeight()
-                || !level.getWorldBorder().isWithinBounds(feet)) return false;
+                || !level.getWorldBorder().isWithinBounds(body)) return false;
         BlockPos floor=feet.below(); BlockState support=level.getBlockState(floor);
         return support.isFaceSturdy(level,floor,Direction.UP) && harmless(support)
                 && harmless(level.getBlockState(feet)) && harmless(level.getBlockState(feet.above()))
-                && level.noCollision(new AABB(point.x-.31,point.y,point.z-.31,point.x+.31,point.y+1.85,point.z+.31));
+                && level.noCollision(body);
     }
 
     private static boolean harmless(BlockState state) {
@@ -101,7 +106,7 @@ public final class UnknownRealm {
     }
 
     private static ReturnPoint overworldSpawn(MinecraftServer server) {
-        ServerLevel level=server.overworld();BlockPos spawn=level.getSharedSpawnPos();
+        ServerLevel level=server.overworld();BlockPos spawn=gatewayEmergencyTarget(server).pos();
         Vec3 close=nearby(level,Vec3.atBottomCenterOf(spawn),16);
         if(close!=null)return new ReturnPoint(Level.OVERWORLD,close,0,0);
         for(int r=0;r<=64;r++) for(int x=-r;x<=r;x++) for(int z=-r;z<=r;z++) {
@@ -115,6 +120,11 @@ public final class UnknownRealm {
     /** Called before vanilla changeDimension, including /execute in ... run tp. */
     private static boolean rememberOrigin(ServerPlayer player) {
         if(player.level().dimension().equals(KEY))return true;
+        var gateway = GATEWAY_ORIGIN.get();
+        if (gateway != null && gateway.player == player) {
+            player.getPersistentData().put(PLAYER_DATA, gateway.point.save());
+            return true;
+        }
         Vec3 point=nearby(player.serverLevel(),player.position(),12);
         try {
             ReturnPoint origin=point==null?overworldSpawn(player.getServer())
@@ -134,11 +144,81 @@ public final class UnknownRealm {
 
     public static boolean gatewayArrivalReady(ServerLevel level) {
         var center = arrival(level);
-        if (!level.hasChunkAt(center)) return false;
-        if (safe(level, Vec3.atBottomCenterOf(center))) return true;
-        for (int x : new int[]{-8, 8}) for (int z : new int[]{-8, 8})
-            if (!level.hasChunkAt(center.offset(x, 0, z))) return false;
+        if (!loadedAround(level, center, 9)) return false;
         return nearby(level, Vec3.atBottomCenterOf(center), 8) != null;
+    }
+
+    /** Operator placement can request the small landing area immediately. Rituals use tickets. */
+    public static boolean prepareGatewayArrival(ServerLevel level) {
+        initialize(level);
+        var center = arrival(level);
+        for (int x = (center.getX() - 9) >> 4; x <= (center.getX() + 9) >> 4; x++) {
+            for (int z = (center.getZ() - 9) >> 4; z <= (center.getZ() + 9) >> 4; z++) level.getChunk(x, z);
+        }
+        return gatewayArrivalReady(level);
+    }
+
+    private static boolean loadedAround(ServerLevel level, BlockPos center, int radius) {
+        for (int x = (center.getX() - radius) >> 4; x <= (center.getX() + radius) >> 4; x++) {
+            for (int z = (center.getZ() - radius) >> 4; z <= (center.getZ() + radius) >> 4; z++) {
+                if (level.getChunkSource().getChunkNow(x, z) == null) return false;
+            }
+        }
+        return true;
+    }
+
+    public static GlobalPos gatewayReturnTarget(ServerPlayer player) {
+        var saved = ReturnPoint.load(player.getPersistentData().getCompound(PLAYER_DATA));
+        var level = saved == null ? null : player.getServer().getLevel(saved.dimension);
+        if (level != null && level.getWorldBorder().isWithinBounds(BlockPos.containing(saved.position)))
+            return GlobalPos.of(saved.dimension, BlockPos.containing(saved.position));
+        return gatewayEmergencyTarget(player.getServer());
+    }
+
+    public static GlobalPos gatewayEmergencyTarget(MinecraftServer server) {
+        var level = server.overworld();
+        var spawn = level.getSharedSpawnPos();
+        return GlobalPos.of(Level.OVERWORLD, level.getWorldBorder().clampToBounds(spawn.getX(), spawn.getY(), spawn.getZ()));
+    }
+
+    public static boolean gatewayReturnReady(MinecraftServer server, GlobalPos target) {
+        var level = server.getLevel(target.dimension());
+        return level != null && loadedAround(level, target.pos(), 13);
+    }
+
+    private static ReturnPoint gatewayReturnPoint(ServerPlayer player, GlobalPos target) {
+        var level = player.getServer().getLevel(target.dimension());
+        var saved = ReturnPoint.load(player.getPersistentData().getCompound(PLAYER_DATA));
+        boolean matches = saved != null && saved.dimension.equals(target.dimension())
+                && BlockPos.containing(saved.position).equals(target.pos());
+        Vec3 origin = matches ? saved.position : Vec3.atBottomCenterOf(target.pos());
+        Vec3 point = nearby(level, origin, 12);
+        if (point == null && target.equals(gatewayEmergencyTarget(player.getServer()))) {
+            for (var pos : BlockPos.spiralAround(target.pos(), 12, Direction.EAST, Direction.SOUTH)) {
+                var surface = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos);
+                var candidate = Vec3.atBottomCenterOf(surface);
+                if (safe(level, candidate)) {
+                    point = candidate;
+                    break;
+                }
+            }
+        }
+        return point == null ? null : new ReturnPoint(target.dimension(), point,
+                matches ? saved.yaw : 0, matches ? saved.pitch : 0);
+    }
+
+    /** Gateway return uses only the destination area covered by its preload lease. */
+    public static boolean leave(ServerPlayer player, GlobalPos target) {
+        if (!player.level().dimension().equals(KEY) || !gatewayReturnReady(player.getServer(), target)) return false;
+        var point = gatewayReturnPoint(player, target);
+        if (point == null) return false;
+        boolean moved = teleport(player, player.getServer().getLevel(point.dimension), point.position, point.yaw, point.pitch);
+        if (moved) player.getPersistentData().remove(PLAYER_DATA);
+        return moved;
+    }
+
+    public static boolean gatewayReturnSafe(ServerPlayer player, GlobalPos target) {
+        return gatewayReturnPoint(player, target) != null;
     }
 
     public static boolean enter(ServerPlayer player) {
@@ -157,19 +237,21 @@ public final class UnknownRealm {
         ServerLevel origin = player.serverLevel();
         ReturnPoint preferred = gatewayLanding != null && !origin.dimension().equals(KEY) && safe(origin, gatewayLanding)
                 ? new ReturnPoint(origin.dimension(), gatewayLanding, player.getYRot(), player.getXRot()) : null;
-        boolean moved = teleport(player,level,spawn,0,0);
-        if (moved && preferred != null) player.getPersistentData().put(PLAYER_DATA, preferred.save());
-        return moved;
-    }
-
-    public static void gatewayCrossed(ServerPlayer player, ServerLevel origin, Vec3 landing) {
-        if (origin.dimension().equals(KEY)) {
-            player.getPersistentData().remove(PLAYER_DATA);
-        } else if (landing != null && safe(origin, landing)) {
-            player.getPersistentData().put(PLAYER_DATA,
-                    new ReturnPoint(origin.dimension(), landing, player.getYRot(), player.getXRot()).save());
+        var previous = player.getPersistentData().get(PLAYER_DATA);
+        var previousOverride = GATEWAY_ORIGIN.get();
+        if (preferred != null) GATEWAY_ORIGIN.set(new GatewayOrigin(player, preferred));
+        boolean moved = false;
+        try {
+            moved = teleport(player,level,spawn,0,0);
+        } finally {
+            if (previousOverride == null) GATEWAY_ORIGIN.remove();
+            else GATEWAY_ORIGIN.set(previousOverride);
+            if (!moved && player.serverLevel() == origin) {
+                if (previous == null) player.getPersistentData().remove(PLAYER_DATA);
+                else player.getPersistentData().put(PLAYER_DATA, previous);
+            }
         }
-        player.fallDistance = 0;
+        return moved;
     }
 
     public static boolean leave(ServerPlayer player) {
@@ -197,6 +279,7 @@ public final class UnknownRealm {
     }
 
     private static boolean teleport(ServerPlayer player,ServerLevel destination,Vec3 position,float yaw,float pitch) {
+        if (!safe(destination, position) || !destination.noCollision(player, player.getBoundingBox().move(position.subtract(player.position())))) return false;
         player.teleportTo(destination,position.x,position.y,position.z,Set.of(),yaw,pitch);
         boolean moved=player.serverLevel()==destination && player.position().distanceToSqr(position)<.01;
         if(moved){player.setDeltaMovement(Vec3.ZERO);player.fallDistance=0;}
@@ -223,7 +306,7 @@ public final class UnknownRealm {
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent event) {
         if(event.getEntity() instanceof ServerPlayer player && player.level().dimension().equals(KEY)) {
             initialize(player.serverLevel());
-            if(!VerticalSpaceLoop.resume(player))enter(player);
+            if(!VerticalSpaceLoop.resume(player) && !enter(player)) leave(player);
         }
     }
 

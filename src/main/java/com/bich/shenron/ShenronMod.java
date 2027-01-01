@@ -102,6 +102,8 @@ public final class ShenronMod {
         modEventBus.addListener(com.bich.shenron.combat.InjuryPunchPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.InjuryMarkPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.LindverPhantomPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.LindverVfxCuePacket::register);
+        modEventBus.addListener(com.bich.shenron.world.fracture.GuardianImpact::register);
         modEventBus.addListener(com.bich.shenron.combat.AreaCurseVisualPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.VoidCelestialJudgmentPacket::register);
         modEventBus.addListener(com.bich.shenron.world.city.MosslornAtmospherePacket::register);
@@ -111,6 +113,7 @@ public final class ShenronMod {
         modEventBus.addListener(com.bich.shenron.combat.LindverShadowChainPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.LindverDragonVolleyPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.SkyLaserPacket::register);
+        modEventBus.addListener(com.bich.shenron.combat.PunishmentPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.LindverDiveSlamPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.LindverClawFrenzyPacket::register);
         modEventBus.addListener(com.bich.shenron.combat.LindverShadowTrapPacket::register);

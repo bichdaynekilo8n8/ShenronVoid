@@ -19,20 +19,6 @@ public final class SilverAwakeningRules {
         return values[values.length-1];
     }
     public static double sourceTick(double t){return curve(t,TARGET,SOURCE);}
-    private static final double[] CRACK_T={0,40,80,104,144},CRACK_A={0,.55,.8,.65,0};
-    private static final double[] GLOW_T={0,40,80,120,160,164,172,188,194,200},GLOW_A={.1,.28,.4,.45,.56,.72,.52,.68,.3,.3};
-    private static final double[] RING_T={32,40,80,120,160,188,198},RING_R={1.35,1.45,1.65,1.45,1.3,1.15,2.2};
-    public static float crack(double t){return (float)curve(t,CRACK_T,CRACK_A);}
-    public static float glow(double t,float ordinary){double w=envelope(t,0,8,194,200);return (float)(ordinary*(1-w)+curve(t,GLOW_T,GLOW_A)*w);}
-    public static float pulse(double t,float ordinary){double w=envelope(t,0,8,194,200);return (float)(ordinary*(1-w)+.18*w);}
-    public static double ringRadius(double t){return curve(t,RING_T,RING_R);}
-    public static float flash(double t){return (float)(.06*envelope(t,164,165,165,168)+.08*envelope(t,188,190,190,194));}
-    /** 0 Minimal, 1 Decreased, 2 All. Distance can only lower the user's quality. */
-    public static int quality(int setting,double distanceSquared){
-        if(distanceSquared>96*96||!Double.isFinite(distanceSquared))return -1;
-        int distance=distanceSquared>64*64?0:distanceSquared>32*32?1:2;
-        return Math.min(Math.clamp(setting,0,2),distance);
-    }
     public static double tailRadius(double age){return 10*smooth(age/8);}
     public static float tailAlpha(double age){return age<0||age>=8?0:(float)(.5*Math.pow(1-age/8,2));}
 }

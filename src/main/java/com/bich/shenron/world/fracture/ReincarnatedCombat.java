@@ -5,13 +5,11 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
-import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.WitherSkull;
 import net.minecraft.world.phys.*;
@@ -38,12 +36,9 @@ final class ReincarnatedCombat {
     private final Set<UUID> hit = new HashSet<>();
     private final long[] ready = new long[GuardianAttack.values().length];
     private final CompoundTag timers;
-    private final Map<UUID, Possession> servants = new HashMap<>();
-
-    private enum Role {MELEE, RANGED, FLANK, GUARD, BLOCK}
-
-    private record Possession(Mob mob, LivingEntity previous, long until, Role role) {
-    }
+    private final WitherLegion legion;
+    private final WitherTechniques techniques;
+    private final WitherLegionRules.HealingBudget healing = new WitherLegionRules.HealingBudget();
 
     private record FlightLock(net.minecraft.world.item.Item item, long until) {
     }
@@ -52,7 +47,7 @@ final class ReincarnatedCombat {
 
     private GuardianAttack action = IDLE;
     private Pattern pattern = Pattern.DIRECT;
-    private long start, recoverUntil, decisionAt, scanAt, nextHit, lastBeam, lostSince = -1;
+    private long start, recoverUntil, decisionAt, nextHit, lastBeam, lostSince = -1;
     private int phase;
     private WitherCast cast;
     private long lastTick = Long.MIN_VALUE;
@@ -63,9 +58,6 @@ final class ReincarnatedCombat {
     private Vec3 chargingFrom, rush, aim;
     private double rushLength;
     private Contact locked;
-    private Mob recruit;
-    private int remaining;
-    private long nextSummon;
 
     ReincarnatedCombat(WitherBoss boss, long now) {
         this(boss, now, GuardianCombat.phaseFor(boss));
@@ -87,6 +79,9 @@ final class ReincarnatedCombat {
         var data = boss.getPersistentData();
         timers = data.getCompound("ShenronWitherTimers");
         data.put("ShenronWitherTimers", timers);
+        healing.load(timers);
+        legion = new WitherLegion(boss, flight, tactics, volley, timers, now);
+        techniques = new WitherTechniques(boss, flight, volley, tactics, legion, timers);
         phase = phase(boss.getHealth() / boss.getMaxHealth(), previousPhase);
         var profile = WitherPhaseProfile.of(phase);
         for (var skill : WitherTactics.SKILLS) {
@@ -111,6 +106,18 @@ final class ReincarnatedCombat {
     int damagePhase(int fallback) {
         return cast == null ? fallback : cast.profile().phase();
     }
+
+    boolean ownsServant(Entity entity) { return legion.tracks(entity); }
+    void servantDeparted(Mob mob) { legion.departed(mob); }
+
+    boolean permitsHit(LivingEntity target) {
+        var domain = DomainBoundary.forEntity(boss);
+        return tactics.valid(target) && DomainBoundary.at(level, target.blockPosition()) == domain
+                && (domain == null || domain.fighting() && (target instanceof ServerPlayer ? domain.applies(target)
+                : domain.fits(target.getBoundingBox())));
+    }
+
+    void servantImpact(ProjectileImpactEvent event) { volley.servantImpact(event); }
 
     void before(WitherSkull skull, LivingEntity victim) { volley.before(skull, victim); }
     void applied(WitherSkull skull, LivingEntity victim, float damage) { volley.applied(skull, victim, damage); }
@@ -153,8 +160,9 @@ final class ReincarnatedCombat {
         if (c != null && (!tactics.valid(c.entity) || c.seen < 0)) c = null;
         LivingEntity target = c == null ? null : c.entity;
         if (boss.getTarget() != target) boss.setTarget(target);
-        upkeep(c != null && c.visible ? target : null, now);
-        if (now % 40 == 0) tactics.repelBystanders(recruit);
+        upkeep(now);
+        legion.tick(phase, now);
+        if (now % 40 == 0) tactics.repelBystanders(null);
         if (action != IDLE) {
             long elapsed = now - start;
             if (elapsed < 0 || elapsed > cast.duration()) finish(now, Stop.TIMEOUT);
@@ -177,17 +185,14 @@ final class ReincarnatedCombat {
         }
         if (action == IDLE && now >= recoverUntil && (now >= decisionAt || tactics.urgent(now)) && c != null) {
             decisionAt = now + profile.decision();
-            if (c.visible && enabled(POSSESSION) && now >= ready[POSSESSION.ordinal()] && now >= scanAt) {
-                recruit = findRecruit(target, now);
-                scanAt = now + (recruit == null ? 30 : profile.decision());
-            }
-            var skill = tactics.choose(c, phase, now, ready, recruit != null && canRecruit(recruit, now)
-                    && servants.size() < minions(), volley.capacity());
+            var selected = c;
+            var skill = tactics.choose(c, phase, now, ready,
+                    candidate -> candidate == POSSESSION ? legion.canSummon(selected.entity, phase, now)
+                            : techniques.available(candidate, selected), volley.capacity());
             if (skill != IDLE) begin(skill, target, now);
-            if (action != POSSESSION) recruit = null;
         }
         int age = (int) (now - start);
-        if (c != null && action != LASER && action != CHARGE && action != STAGGER && action != PHASE) {
+        if (c != null && action != LASER && action != CHARGE && action != STAGGER && action != PHASE && action != PHANTOM_RUSH) {
             Vec3 d = c.last.subtract(boss.getEyePosition());
             face(Mth.approachDegrees(boss.yBodyRot, yaw(d), (float)profile.bodyTurn()),
                     Mth.approachDegrees(boss.getXRot(), pitch(d), (float)profile.headTurn()));
@@ -245,16 +250,28 @@ final class ReincarnatedCombat {
                         finish(now, Stop.COMPLETE);
                     }
                 }
-                case POSSESSION -> summon(target, now);
+                case POSSESSION -> {
+                    brake();
+                    if (legion.summonTick(target, now, start + cast.activeEnd())) {
+                        landed = true;
+                        publish(volley.muzzle(0), aim);
+                    }
+                }
+                case TRIPLE_DEATH_RAY, SOUL_IMPLOSION, SKULL_CONSTELLATION, PHANTOM_RUSH,
+                        DEATH_ZONE, SOUL_REAPER, NECROTIC_COMMAND, APOCALYPSE -> {
+                    brake();
+                    landed |= techniques.tick(cast, c, age, now);
+                }
                 default -> throw new IllegalStateException("Unexpected Wither action " + action);
             }
         }
         volley.sync(now);
+        GuardianAppearance.legion(boss, legion.live(), WitherLegionRules.cap(phase), legion.planned(), legion.summoned());
         if (GuardianAppearance.combat(boss).phase() != phase) publish(boss.position(), boss.position());
         if (DEBUG.get() && now % 20 == 0) ShenronMod.LOGGER.info(
-                "Wither {} phase={} state={} action={} target={} score={} los={} velocity={} blocked={} skulls={} ready={}",
+                "Wither {} phase={} state={} action={} target={} score={} los={} velocity={} blocked={} projectiles={} legion={} ready={}",
                 boss.getId(), phase, tactics.state, action, target == null ? 0 : target.getId(), c == null ? 0 : c.score, c != null && c.visible,
-                boss.getDeltaMovement(), flight.stuck(), volley.count(), Arrays.toString(ready));
+                boss.getDeltaMovement(), flight.stuck(), volley.count(), legion.live(), Arrays.toString(ready));
     }
 
     private void repel() {
@@ -276,15 +293,11 @@ final class ReincarnatedCombat {
 
     void begin(GuardianAttack skill, LivingEntity target, long now) {
         if (action != IDLE || now < recoverUntil || now < ready[skill.ordinal()] || !tactics.valid(target)
-                || !enabled(skill) || skill == CHARGE && phase < 2) return;
+                || !enabled(skill) || phase < skill.witherMinimumPhase()) return;
         var contact = tactics.remember(target, now);
         if (!contact.visible || boss.position().distanceTo(contact.last) > range(skill)) return;
-        if (skill == POSSESSION) {
-            remaining = waveSize(phase, minions() - servants.size());
-            if (remaining == 0) return;
-            if (recruit == null || !canRecruit(recruit, now)) recruit = findRecruit(target, now);
-            if (recruit == null) return;
-        }
+        if (skill == POSSESSION && !legion.prepare(target, phase, now, WitherPhaseProfile.of(phase).windup(skill, false))) return;
+        if (skill.witherTechnique() && !techniques.begin(WitherCast.begin(skill, phase, now, false), contact)) return;
         locked = contact;
         hit.clear();
         lostSince = -1;
@@ -294,9 +307,8 @@ final class ReincarnatedCombat {
         dangerous = skill == SKULLS && !locked.healing && phase != 3 && boss.getRandom().nextDouble() < .33 / (1 + 3 * locked.reflections);
         enter(skill, now);
         tactics.started(cast.id(), skill, now);
-        if (skill == SKULLS || skill == BARRAGE) volley.begin(cast);
-        if (skill == POSSESSION) nextSummon = cast.release();
-        aim = skill == POSSESSION ? recruit.position() : locked.last;
+        if (skill == SKULLS || skill == BARRAGE || skill == SKULL_CONSTELLATION) volley.begin(cast);
+        aim = locked.last;
         if (skill == CHARGE) {
             rush = null;
             chargingFrom = boss.getBoundingBox().getCenter();
@@ -307,19 +319,18 @@ final class ReincarnatedCombat {
         }
         // On unload the interrupted skill still owes its cooldown. Completion replaces this deadline.
         schedule(skill, cast.end() + cast.cooldown());
-        publish(volley.muzzle(0), aim);
+        if (skill.witherTechnique()) techniques.initial(cast);
+        else publish(volley.muzzle(0), aim);
     }
 
     private void finish(long now, Stop reason) {
-        if (action == CHARGE) boss.setDeltaMovement(Vec3.ZERO);
-        if (action == POSSESSION) {
-            recruit = null;
-            remaining = 0;
-        }
+        if (action == CHARGE || action == PHANTOM_RUSH) boss.setDeltaMovement(Vec3.ZERO);
+        if (action == POSSESSION) legion.stopWave();
+        if (action.witherTechnique()) techniques.clear();
         boolean interrupted = reason != Stop.COMPLETE;
         if (action != PHASE && action != STAGGER) {
             if (!interrupted) tactics.completed(cast.id(), action, pattern, cast.profile().phase(), now);
-            if (action == BARRAGE || action == SKULLS) {
+            if (action == BARRAGE || action == SKULLS || action == SKULL_CONSTELLATION) {
                 volley.finish(now, interrupted);
                 pattern = Pattern.DIRECT;
             } else if (!interrupted) {
@@ -340,7 +351,8 @@ final class ReincarnatedCombat {
 
     private void publish(Vec3 from, Vec3 to) {
         GuardianAppearance.combat(boss, new GuardianAppearance.Combat(action, phase, start, from, to,
-                (float) range(action), action == POSSESSION ? nextSummon : cast == null || cast.windup() == 0 ? -1 : cast.release()));
+                (float) range(action), action == POSSESSION ? legion.nextBatch() : cast == null || cast.windup() == 0 ? -1 : cast.release(),
+                cast == null ? 0 : cast.windup()));
     }
 
     private void brake() {
@@ -493,6 +505,8 @@ final class ReincarnatedCombat {
                 chargingHit = null;
                 chargingVictim = null;
             }
+            if (damaged || parried)
+                GuardianImpact.send(level, boss, cast.id(), GuardianImpact.Cue.WITHER_COLLISION, e.getBoundingBox().getCenter(), rush);
             if (parried) {
                 if (e instanceof Player p) {
                     p.getCooldowns().addCooldown(shield, 40);
@@ -526,6 +540,7 @@ final class ReincarnatedCombat {
         bolt.moveTo(strike);
         bolt.setVisualOnly(true);
         if (!level.addFreshEntity(bolt)) return;
+        GuardianImpact.send(level, boss, start, GuardianImpact.Cue.WITHER_LIGHTNING, strike, new Vec3(0, 1, 0));
         var area = new AABB(strike.add(-3, -3, -3), strike.add(3, 9, 3));
         float damage = damagePhase(phase) == 3 ? GuardianCombatConfig.LIGHTNING_FINALE.get().floatValue() : damage(LIGHTNING);
         for (var victim : level.getEntitiesOfClass(LivingEntity.class, area, tactics::valid)) {
@@ -541,36 +556,7 @@ final class ReincarnatedCombat {
         GuardianAppearance.mark(p, true);
     }
 
-    private void summon(LivingEntity target, long now) {
-        brake();
-        if (recruit == null) {
-            tactics.state = State.RECOVERY;
-            if (now >= nextSummon + POSSESSION.recovery) finish(now, Stop.COMPLETE);
-            return;
-        }
-        if (recruit.isAddedToLevel() && now % 4 == 0 && canRecruit(recruit, now) && aim.distanceToSqr(recruit.position()) > .04) {
-            aim = recruit.position();
-            publish(boss.getEyePosition(), aim);
-        }
-        volley.point(0, aim.add(0, 1, 0).subtract(volley.muzzle(0)), (float)cast.profile().headTurn());
-        if (now < nextSummon) return;
-
-        // Validate the location again after the warning. Never move a spawn under a player.
-        boolean released = possess(recruit, target, now);
-        landed |= released;
-        remaining--;
-        recruit = remaining > 0 && locked.visible ? findRecruit(target, now) : null;
-        if (recruit != null) {
-            nextSummon = now + SUMMON_INTERVAL;
-            aim = recruit.position();
-            publish(boss.getEyePosition(), aim);
-        } else if (released) {
-            nextSummon = now;
-            publish(boss.getEyePosition(), aim);
-        } else finish(now, landed ? Stop.COMPLETE : Stop.OBSTRUCTED);
-    }
-
-    private void upkeep(LivingEntity target, long now) {
+    private void upkeep(long now) {
         if (!grounded.isEmpty()) grounded.entrySet().removeIf(entry -> {
             var p = level.getServer().getPlayerList().getPlayer(entry.getKey());
             var lock = entry.getValue();
@@ -579,108 +565,18 @@ final class ReincarnatedCombat {
             unlock(p, lock);
             return true;
         });
-        if (servants.isEmpty() || now % 10 != 0) return;
-        servants.values().removeIf(s -> {
-            var mob = s.mob;
-            if (mob.isRemoved() || !mob.isAlive() || mob.level() != level || now >= s.until
-                    || !enabled(POSSESSION) || minions() == 0 || mob.distanceToSqr(boss) > 96 * 96) {
-                release(s, true);
-                return true;
-            }
-            var aggressor = boss.getLastHurtByMob();
-            LivingEntity order = aggressor instanceof ServerPlayer && tactics.valid(aggressor)
-                    && boss.tickCount - boss.getLastHurtByMobTimestamp() < 80
-                    && flight.visible(boss.getEyePosition(), aggressor.getEyePosition()) ? aggressor : target;
-            if (mob.getTarget() != order) mob.setTarget(order);
-            if (now % 20 == 0) {
-                mob.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 22, 0, true, false));
-                if (order == null) {
-                    if (mob.distanceToSqr(boss) > 12 * 12 && flight.loaded(mob.position(), boss.position()))
-                        mob.getNavigation().moveTo(boss.getX(), mob.getY(), boss.getZ(), 1.1);
-                    return false;
-                }
-                Vec3 delta = boss.position().subtract(order.position()).multiply(1, 0, 1).normalize();
-                Vec3 goal = switch (s.role) {
-                    case MELEE -> order.position();
-                    case RANGED -> order.position().add(delta.scale(10));
-                    case FLANK -> order.position().add(-delta.z * 4, 0, delta.x * 4);
-                    case GUARD -> order.position().add(delta.scale(Math.min(8, boss.distanceTo(order) * .6)));
-                    case BLOCK -> order.position().add(WitherFlight.limit(order.getDeltaMovement().scale(9), 4));
-                };
-                if (mob.distanceToSqr(goal) > 6 && mob.distanceToSqr(order) > 5 && mob.distanceToSqr(goal) < 48 * 48
-                        && flight.loaded(mob.position(), goal))
-                    mob.getNavigation().moveTo(goal.x, goal.y, goal.z, 1.15);
-            }
-            return false;
-        });
     }
 
-    private boolean canRecruit(Mob mob, long now) {
-        return mob.isAlive() && mob.level() == level && !mob.isRemoved() && mob.getType().is(EntityTypeTags.UNDEAD)
-                && !(mob instanceof WitherBoss) && !mob.getType().is(WitherTactics.IMMUNE)
-                && GuardianAppearance.started(mob) < 0 && !mob.isAlliedTo(boss) && !mob.isNoAi() && !mob.isPassenger() && !GuardianAppearance.marked(mob)
-                && mob.getPersistentData().getLong("ShenronPossessionImmune") <= now
-                && mob.distanceTo(boss) <= range(POSSESSION) && flight.visible(boss.getEyePosition(), mob.getEyePosition());
-    }
-
-    private Mob findRecruit(LivingEntity target, long now) {
-        if (target == null || servants.size() >= minions()) return null;
-        for (var mob : level.getEntitiesOfClass(Mob.class, boss.getBoundingBox().inflate(range(POSSESSION)),
-                m -> m != target && !m.getPersistentData().hasUUID(GuardianCombat.OWNER)
-                        && m.distanceToSqr(target) < 40 * 40 && canRecruit(m, now)))
-            return mob;
-        return DomainRules.throneHost(boss, target);
-    }
-
-    private boolean possess(Mob mob, LivingEntity target, long now) {
-        if (!enabled(POSSESSION) || !tactics.valid(target) || servants.size() >= minions() || !canRecruit(mob, now))
-            return false;
-        if (!mob.isAddedToLevel() && !DomainRules.bindHost(mob)) return false;
-        Role role = mob instanceof RangedAttackMob && mob.getType() != EntityType.WITHER_SKELETON
-                ? Role.RANGED : switch (servants.size() % 4) {
-            case 0 -> Role.MELEE;
-            case 1 -> Role.FLANK;
-            case 2 -> Role.GUARD;
-            default -> Role.BLOCK;
-        };
-        long until = now + 600 + boss.getRandom().nextInt(1801);
-        servants.put(mob.getUUID(), new Possession(mob, mob.getTarget(), until, role));
-        mob.getPersistentData().putLong("ShenronPossessionImmune", until + 1200);
-        GuardianAppearance.heartbeat(mob);
-        GuardianAppearance.mark(mob, true);
-        mob.getNavigation().stop();
-        mob.setTarget(target);
-        mob.lookAt(target, 180, 60);
-        mob.playSound(ReincarnatedSounds.boss("possess"), 1.5f, ReincarnatedSounds.pitch());
-        return true;
-    }
-
-    private void release(Possession s, boolean expired) {
-        Mob mob = s.mob;
-        GuardianAppearance.mark(mob, false);
-        if (expired && mob.isAlive() && !mob.isRemoved() && mob.level() == level) {
-            mob.playSound(ReincarnatedSounds.get("entity.possessed.unpossess"), 1, ReincarnatedSounds.pitch());
-            level.sendParticles(ParticleTypes.SCULK_SOUL, mob.getX(), mob.getY(.5), mob.getZ(), 8, .3, .45, .3, .05);
-        }
-        if (DomainRules.releaseHost(boss, mob)) return;
-        mob.getPersistentData().putLong("ShenronPossessionImmune", level.getGameTime() + 1200);
-        if (!mob.isAlive() || mob.isRemoved() || mob.level() != level) return;
-        mob.getNavigation().stop();
-        mob.setTarget(s.previous != null && s.previous.isAlive() && s.previous.level() == level ? s.previous : null);
-        if (expired) {
-            mob.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 200));
-            mob.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 200, 2, false, false));
-        }
-    }
-
-    void lifeSteal(LivingEntity attacker, LivingEntity victim, float damage, long now) {
-        if (!(damage > 0) || !Float.isFinite(damage) || !boss.isAlive() || victim instanceof WitherBoss
-                || boss.isAlliedTo(victim) || attacker.isAlliedTo(victim)
-                || victim instanceof Mob && GuardianAppearance.marked(victim) || victim.level() != level
-                || attacker != boss && !servants.containsKey(attacker.getUUID()) || boss.getHealth() >= boss.getMaxHealth())
-            return;
-        boss.heal(Math.min(boss.getMaxHealth() - boss.getHealth(), (float) (damage * steal())));
-        GuardianAppearance.pulse(boss, victim.getBoundingBox().getCenter(), false);
+    void lifeSteal(LivingEntity attacker, LivingEntity victim, boolean ranged, float damage, long now) {
+        if (!(damage > 0) || !Float.isFinite(damage) || !boss.isAlive()
+                || !(victim instanceof ServerPlayer player) || !legion.canDrain(player)
+                || (attacker != boss && !legion.tracks(attacker)) || boss.getHealth() >= boss.getMaxHealth()) return;
+        float wanted = (float)(damage * WitherLegionRules.leech(attacker != boss, ranged));
+        float gain = healing.use(now, boss.getMaxHealth(), Math.min(wanted, boss.getMaxHealth() - boss.getHealth()));
+        if (gain <= 0) return;
+        boss.heal(gain);
+        healing.save(timers);
+        if (now % 3 == 0) GuardianAppearance.pulse(boss, victim.getBoundingBox().getCenter(), false);
     }
 
     private void unlock(ServerPlayer p, FlightLock lock) {
@@ -693,14 +589,13 @@ final class ReincarnatedCombat {
     void clear() {
         volley.clear();
         tactics.clear();
-        servants.values().forEach(s -> release(s, false));
-        servants.clear();
+        legion.clear(WitherLegion.loading(boss));
+        techniques.clear();
+        GuardianAppearance.legion(boss, 0, 0, 0, 0);
         GuardianAppearance.clearPulses(boss);
         grounded.forEach((id, lock) -> unlock(level.getServer().getPlayerList().getPlayer(id), lock));
         grounded.clear();
         hit.clear();
-        recruit = null;
-        remaining = 0;
         action = IDLE;
         cast = null;
         locked = null;

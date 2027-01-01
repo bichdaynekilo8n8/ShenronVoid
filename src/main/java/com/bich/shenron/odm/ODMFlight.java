@@ -215,7 +215,7 @@ public final class ODMFlight {
         if (!ODMConfig.ALLOWED.get() || !OdmHarness.isGear(gear) || !player.isAlive() || player.isSpectator()
                 || player.isPassenger() || player.isSleeping() || player.getAbilities().flying || player.isFallFlying()
                 || player.isInWaterOrBubble() || player.isInLava() || ShenronStunHandler.isStunned(player)
-                || player.hasEffect(com.bich.shenron.registry.ModMobEffects.HEAVENLY_IMPACT)
+                || com.bich.shenron.combat.DivineSuppression.grounds(player)
                 || TemporalDominion.rate(player) < 1 || RealityInversion.affected(player)) return false;
         return validGrip(player, gear, 0) || validGrip(player, gear, 1);
     }

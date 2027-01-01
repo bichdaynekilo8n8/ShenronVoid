@@ -18,7 +18,7 @@
   },
   "GATEWAY_CINDER": {
     "texture": "relic/ruin_embers",
-    "argb": "dfFF5420",
+    "argb": "dfFF2418",
     "fade": "00390009",
     "count": 13,
     "ttl": 37,
@@ -50,9 +50,26 @@
     "collision": true,
     "drag": 0.084
   },
+  "GATEWAY_ABYSS_MIST": {
+    "texture": "gateway/mist",
+    "argb": "7000E6C3",
+    "fade": "00002624",
+    "count": 5,
+    "ttl": 47,
+    "radius": 1.25,
+    "size": 1.1,
+    "speed": 0.08,
+    "gravity": 0,
+    "spread": 58,
+    "drift": 0.026,
+    "alpha": true,
+    "shape": "CONE",
+    "collision": true,
+    "drag": 0.93
+  },
   "GATEWAY_MIST": {
     "texture": "gateway/mist",
-    "argb": "bfdfc2ff",
+    "argb": "81c6ace8",
     "fade": "00030107",
     "count": 9,
     "ttl": 40,

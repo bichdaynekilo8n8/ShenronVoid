@@ -34,9 +34,6 @@ public final class ModParticles {
     public static final Supplier<SimpleParticleType> WITHER_ABSORB =
             PARTICLES.register("wither_absorb", () -> new SimpleParticleType(false));
 
-    public static final Supplier<SimpleParticleType> SOVEREIGN_SOUL =
-            PARTICLES.register("sovereign_soul", () -> new SimpleParticleType(false));
-
     public static final Supplier<SimpleParticleType> STORM_TRAIL =
             PARTICLES.register("storm_trail", () -> new SimpleParticleType(false));
 

@@ -88,11 +88,10 @@ final class GuardianWitherRenderer extends MobRenderer<WitherBoss, GuardianRig<W
                     anchor(pose, boss, 4, "tail", partial);
                     GuardianAwakeningVfx.aura(boss, pose, buffers, partial);
                 }
-                double expansion = DomainClient.expansionAge(boss, partial);
-                if (CinematicRenderPipeline.mainView() && (expansion >= 0 && expansion < 104 || expansion >= 237 && expansion < 245)) {
+                if (CinematicRenderPipeline.mainView() && DomainClient.owns(boss)) {
                     Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
                     for (int i = 0; i < HEADS.length; i++)
-                        DomainClient.head(boss, i, muzzle(pose, camera, HEADS[i]), partial);
+                        DomainClient.head(boss, i, muzzle(pose, camera, HEADS[i]));
                 }
                 if (formation < 1) {
                     var mask = GuardianMorphMaterials.formingEdge(BASE, formation);
@@ -133,7 +132,9 @@ final class GuardianWitherRenderer extends MobRenderer<WitherBoss, GuardianRig<W
                                 emission * com.bich.shenron.world.fracture.FractureTimeline.smooth(elapsed, 86, 95), 0xff7175));
                 var cast = GuardianAppearance.combat(boss);
                 if (boss.isAlive() && (cast.attack() == GuardianAttack.LASER || cast.attack() == GuardianAttack.BARRAGE
-                        || cast.attack() == GuardianAttack.SKULLS || cast.attack() == GuardianAttack.POSSESSION) && CinematicRenderPipeline.mainView()) {
+                        || cast.attack() == GuardianAttack.SKULLS || cast.attack() == GuardianAttack.POSSESSION
+                        || cast.attack() == GuardianAttack.LIGHTNING || cast.attack().witherTechnique())
+                        && CinematicRenderPipeline.mainView()) {
                     Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
                     GuardianCombatVfx.witherHeads(boss, cast.tick(), boss.level().getGameTime() + (double)partial,
                             muzzle(pose, camera, "lHead"), muzzle(pose, camera, "mHead"), muzzle(pose, camera, "rHead"));
@@ -214,8 +215,8 @@ final class GuardianWitherRenderer extends MobRenderer<WitherBoss, GuardianRig<W
         var cast = GuardianAppearance.combat(boss);
         String clip = boss.isDeadOrDying() ? "death" : now < GuardianAppearance.awakeningEnd(boss) ? "spawning"
                 : switch (cast.attack()) {
-                    case CHARGE -> "charge";
-                    case BARRAGE -> "barrage";
+                    case CHARGE, PHANTOM_RUSH -> "charge";
+                    case BARRAGE, APOCALYPSE, SKULL_CONSTELLATION -> "barrage";
                     case STAGGER -> "stunned";
                     default -> "idle";
                 };
@@ -243,10 +244,23 @@ final class GuardianWitherRenderer extends MobRenderer<WitherBoss, GuardianRig<W
             model.bone("body").xRot += lean;
             model.bone("wings").xRot -= lean;
             model.bone("tail").xRot -= lean * .45F;
-            if (cast.attack() == GuardianAttack.POSSESSION) {
+            double age = now - cast.tick();
+            var attack = cast.attack();
+            if (attack == GuardianAttack.LASER || attack == GuardianAttack.LIGHTNING
+                    || attack == GuardianAttack.PHASE || attack == GuardianAttack.SKULLS || attack.witherTechnique()) {
+                var timing = cast.witherCast();
+                double pre = com.bich.shenron.world.fracture.FractureTimeline.smooth(age, 0, Math.max(5, timing.windup()));
+                double recovery = 1 - com.bich.shenron.world.fracture.FractureTimeline.smooth(age,
+                        timing.activeEnd(), Math.max(timing.activeEnd() + 1, timing.duration()));
+                float spread = (float)(pre * recovery * (attack == GuardianAttack.PHASE ? .51 : .24));
+                model.bone("wings").xRot -= spread;
+                model.bone("tail").xRot += spread * .37F;
+            }
+            if (attack == GuardianAttack.POSSESSION) {
                 double t = cast.witherCast().animation(now - cast.tick());
                 float opening = (float)(com.bich.shenron.world.fracture.FractureTimeline.smooth(t, 0, 18)
-                        * (1 - com.bich.shenron.world.fracture.FractureTimeline.smooth(now - cast.impact(), 0, GuardianAttack.POSSESSION.recovery)));
+                        * (1 - com.bich.shenron.world.fracture.FractureTimeline.smooth(now - cast.tick(),
+                        cast.witherCast().activeEnd(), cast.witherCast().duration())));
                 model.bone("wings").xRot -= opening * .57f;
                 model.bone("body").xRot -= opening * .16f;
             }

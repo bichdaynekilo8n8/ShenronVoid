@@ -344,6 +344,8 @@ public class VoidOrb extends Entity {
                level.playSound(null, c.x, c.y, c.z, SoundEvents.AMETHYST_BLOCK_HIT, SoundSource.HOSTILE, 2.0F, 0.6F);
                return true;
             } else {
+               com.bich.shenron.world.fracture.GuardianImpact.send(level, this, 0,
+                     com.bich.shenron.world.fracture.GuardianImpact.Cue.DRAGON_ORB, c, Vec3.ZERO);
                this.burst(level, 1.0F);
                level.playSound(null, c.x, c.y, c.z, SoundEvents.GLASS_BREAK, SoundSource.HOSTILE, 3.0F, 0.6F);
                level.playSound(null, c.x, c.y, c.z, SoundEvents.BEACON_DEACTIVATE, SoundSource.HOSTILE, 4.0F, 1.2F);

@@ -17,9 +17,6 @@ public final class GuardianAtmosphere {
     private static final Vector4f FOCUS = new Vector4f();
     private static volatile float attenuation = 1;
     private static float depth, exposure, shade, bloom, refract, time, kind, x, y;
-    private static double dragonGain;
-    private static Vec3 dragon;
-    private static long dragonTick, dragonFrame;
     private static FracturePacket.Effect source;
     private static GuardianAwakening current;
     private static double age;
@@ -39,7 +36,6 @@ public final class GuardianAtmosphere {
         exposure = 0;
         source = null;
         current = null;
-        dragon = null;
         mix(Minecraft.getInstance(), 1);
     }
 
@@ -68,17 +64,6 @@ public final class GuardianAtmosphere {
             }
         }
         mix(mc, mix);
-        if (dragon != null && mc.level.getGameTime() - dragonTick > 1) dragon = null;
-    }
-
-    static void dragon(Vec3 center, long tick, double gain) {
-        if (!CinematicRenderPipeline.mainView()) return;
-        long frame = CinematicRenderPipeline.frameId();
-        if (dragon != null && dragonFrame == frame && gain < dragonGain) return;
-        dragonFrame = frame;
-        dragon = center;
-        dragonTick = tick;
-        dragonGain = gain;
     }
 
     private static double falloff(GuardianAwakening p, double distance) {
@@ -99,7 +84,7 @@ public final class GuardianAtmosphere {
 
     static void project(RenderLevelStageEvent event) {
         exposure = 0;
-        if (current == null && dragon == null) return;
+        if (current == null || source == null) return;
         var mc = Minecraft.getInstance();
         if (mc.level == null || !CovenantClientConfig.REALITY_EFFECTS.get()
                 || !PhenomenonPresentation.clearView(event.getCamera())) return;
@@ -121,15 +106,6 @@ public final class GuardianAtmosphere {
                 bloom = (float)(smooth(dt, -2, 2) * (1 - smooth(dt, 2, 17)));
                 refract = (float)(current == GuardianAwakening.VOID ? .41 * shade + .55 * bloom : .72 * bloom);
             }
-        }
-        if (dragon != null && (mc.level.getGameTime() != dragonTick || dragonFrame != CinematicRenderPipeline.frameId())) dragon = null;
-        if (focus == null && dragon != null && dragonGain > 0 && !GuardianCombatVfx.low()) {
-            focus = dragon;
-            kind = 2;
-            time = mc.level.getGameTime() % 240 + partial;
-            exposure = (float)(comfort * dragonGain * (1 - smooth(view.distanceTo(focus), 10, 43)));
-            shade = bloom = 0;
-            refract = .24F;
         }
         if (focus == null || exposure < .01F) return;
         FOCUS.set((float)(focus.x - view.x), (float)(focus.y - view.y), (float)(focus.z - view.z), 1);

@@ -16,8 +16,7 @@ public final class VerticalSeamMixinPlugin implements IMixinConfigPlugin {
             "com.bich.shenron.mixin.client.VerticalSeamViewAreaAccess",
             "com.bich.shenron.mixin.client.VerticalSeamShaderMixin");
     private static final Set<String> TERRAIN_RENDERERS = Set.of(
-            "sodium", "embeddium", "rubidium", "iris", "oculus", "optifine",
-            "immersive_portals", "immersive_portals_core", "imm_ptl", "immersiveportals");
+            "sodium", "embeddium", "rubidium", "iris", "oculus", "optifine");
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
@@ -25,15 +24,6 @@ public final class VerticalSeamMixinPlugin implements IMixinConfigPlugin {
             var photon = LoadingModList.get().getModFileById("photon");
             return photon != null && photon.getMods().stream().anyMatch(mod -> mod.getModId().equals("photon")
                     && mod.getVersion().toString().equals("2.2.9"));
-        }
-        if (mixinClassName.endsWith(".ImmersiveGatewayPhotonMixin")
-                && LoadingModList.get().getModFileById("photon") == null) return false;
-        if (mixinClassName.endsWith(".ImmersiveGatewayPhotonMixin")
-                || mixinClassName.endsWith(".ImmersiveGatewayPortalMixin")
-                || mixinClassName.endsWith(".ImmersiveVanillaPortalMixin")) {
-            var file = LoadingModList.get().getModFileById("immersive_portals_core");
-            return file != null && file.getMods().stream().anyMatch(mod -> mod.getModId().equals("immersive_portals_core")
-                    && mod.getVersion().toString().equals("6.0.7"));
         }
         if (!VANILLA_TERRAIN_MIXINS.contains(mixinClassName)) return true;
         // Mixin applies before the runtime ModList is available.

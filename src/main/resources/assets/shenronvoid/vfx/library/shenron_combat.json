@@ -539,21 +539,6 @@
     ],
     "at_contact": false
   },
-  "37": {
-    "skill": "heavenly_punishment",
-    "socket": "CHEST",
-    "rgb": "f6e1ba",
-    "radius": 2.2,
-    "pitch": 0.54,
-    "stages": [
-      "shared/wandering_soul",
-      "shared/plasma_core",
-      "shared/energy_impact",
-      "shared/energy_impact",
-      "shared/soft_fog"
-    ],
-    "at_contact": false
-  },
   "101": {
     "skill": "void_slash",
     "socket": "PALM_R",

@@ -5,14 +5,16 @@ import net.minecraft.world.phys.Vec3;
 
 /** One fixed step in the horizontal velocity frame. Units are blocks and degrees per server tick. */
 final class FlightPhysics {
-    private double thrust, lift;
+    private double thrust, lift, wingCycle;
     private float angular;
     private int recovery;
     private boolean diving;
     Vec3 velocity=Vec3.ZERO;
+    float turnRate() { return angular; }
 
     void reset() {
         thrust=lift=angular=recovery=0;
+        wingCycle=0;
         diving=false;
         velocity=Vec3.ZERO;
     }
@@ -34,8 +36,8 @@ final class FlightPhysics {
         boolean dive=delta.y<-.7*range && delta.y<-.8;
         if(diving && !dive && p.pitch()<-18) recovery=21;
         diving=dive;
-        double authority=evade?.186:.145;
-        float limit=(float)Math.min(10.5,Math.toDegrees(authority/Math.max(.12,h)));
+        double authority=evade?.167:.126;
+        float limit=(float)Math.min(8.4,Math.toDegrees(authority/Math.max(.18,h)));
         float wanted=Mth.clamp(error*.31f,-limit,limit);
         angular=Mth.approach(angular,wanted,evade?1.8f:1.04f);
         float heading=Mth.wrapDegrees(bearing+Mth.clamp(angular,-limit,limit));
@@ -44,12 +46,15 @@ final class FlightPhysics {
         double cruise=Math.min(speed,Math.min(distance*.32,Math.sqrt(.25*distance)));
         double target=brake?0:cruise*corner*range/Math.max(distance,.01);
         double drag=.023*h*h;
-        double forward=Math.clamp((target-h)*.55,-.158,.126);
+        wingCycle=(wingCycle+.29+.05*Math.min(1.8,h))%(2*Math.PI);
+        double drive=Math.clamp((target-h)*2.5+Math.max(0,delta.y)/20,0,1);
+        double pulse=drive*Math.max(0,Math.sin(wingCycle));
+        double forward=Math.clamp((target-h)*.51 + .015*pulse,-.146,.112);
         thrust+=Math.clamp(forward+drag-thrust,-.047,.047);
         double next=Math.max(0,h+thrust-drag);
         double vertical=brake?0:cruise*delta.y/Math.max(.01,distance);
         double weight=.072;
-        double support=.045*Math.min(1,h*h)*Math.cos(Math.toRadians(p.bank()));
+        double support=(.045*Math.min(1,h*h)+.014*pulse)*Math.cos(Math.toRadians(p.bank()));
         double climb=Math.clamp((vertical-old.y)*.46,-.14,.145);
         lift+=Math.clamp(weight+climb-support-lift,-.048,.048);
         double vy=old.y+lift+support-weight;

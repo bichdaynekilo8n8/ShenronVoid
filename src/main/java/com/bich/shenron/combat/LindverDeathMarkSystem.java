@@ -7,14 +7,12 @@ import com.bich.shenron.ShenronMod;
 import com.bich.shenron.registry.ModDamageTypes;
 import com.bich.shenron.world.altar.AltarEncounter;
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -123,11 +121,7 @@ public final class LindverDeathMarkSystem {
         mark.putInt(STACK_KEY, stacks);
         root.put(MARK_KEY, mark);
 
-        double cy = target.getY() + target.getBbHeight() * 0.65D;
-        level.sendParticles(ParticleTypes.PORTAL, target.getX(), cy, target.getZ(),
-                5 + stacks * 2, 0.35D, 0.45D, 0.35D, 0.07D);
-        level.sendParticles(ParticleTypes.SOUL, target.getX(), cy, target.getZ(),
-                Math.min(5, stacks), 0.25D, 0.35D, 0.25D, 0.01D);
+        markVisual(level, target, mark, now);
         if (target instanceof ServerPlayer player) {
             player.displayClientMessage(Component.literal(
                     "☠ Dấu Ấn Tử Vong " + stacks + "/7 — 10s")
@@ -142,18 +136,8 @@ public final class LindverDeathMarkSystem {
         double currentHp = target.getHealth();
         double damage = LindverPassiveRules.burstDamage(maxHp, currentHp);
 
-        double cy = target.getY() + target.getBbHeight() * 0.5D;
-        level.sendParticles(ParticleTypes.REVERSE_PORTAL,
-                target.getX(), cy, target.getZ(), 48,
-                0.65D, 0.8D, 0.65D, 0.13D);
-        level.sendParticles(ParticleTypes.SOUL,
-                target.getX(), cy, target.getZ(), 25,
-                0.5D, 0.7D, 0.5D, 0.08D);
-        level.sendParticles(ParticleTypes.EXPLOSION,
-                target.getX(), cy, target.getZ(), 2,
-                0.35D, 0.5D, 0.35D, 0.0D);
-        level.playSound(null, target.getX(), target.getY(), target.getZ(),
-                SoundEvents.WITHER_SHOOT, SoundSource.HOSTILE, 1.5F, 0.6F);
+        LindverVfxCuePacket.emit(level, target, LindverVfxCuePacket.Cue.MARK_BURST,
+                level.getGameTime(), 7, target.getBoundingBox().getCenter(), Vec3.ZERO);
         if (target instanceof ServerPlayer player) {
             player.displayClientMessage(Component.literal(
                     "☠ DẤU ẤN TỬ VONG BỘC PHÁT!")
@@ -193,15 +177,19 @@ public final class LindverDeathMarkSystem {
                 || now >= mark.getLong(EXPIRES_KEY)
                 || (stacks <= 0 && now > mark.getLong(LAST_HIT_KEY))) {
             data.remove(MARK_KEY);
+            LindverVfxCuePacket.emit(level, target, LindverVfxCuePacket.Cue.MARK_END,
+                    mark.getLong(LAST_HIT_KEY), 0, target.position(), Vec3.ZERO);
             return;
         }
 
-        if (stacks > 0 && target.tickCount % 10 == 0) {
-            level.sendParticles(ParticleTypes.PORTAL,
-                    target.getX(), target.getY() + target.getBbHeight() * 0.75D,
-                    target.getZ(), Math.min(7, stacks + 1),
-                    0.32D, 0.45D, 0.32D, 0.015D);
-        }
+        if (stacks > 0 && target.tickCount % 10 == 0) markVisual(level, target, mark, now);
+    }
+
+    private static void markVisual(ServerLevel level, LivingEntity victim, CompoundTag mark, long now) {
+        if (mark.getBoolean("InheritedVisual")) return;
+        LindverVfxCuePacket.emit(level, victim, LindverVfxCuePacket.Cue.MARK,
+                mark.getLong(LAST_HIT_KEY), mark.getInt(STACK_KEY), victim.position(),
+                new Vec3(mark.getLong(EXPIRES_KEY) - now, 0, 0));
     }
 
     private static boolean active(LivingEntity target, CompoundTag mark) {

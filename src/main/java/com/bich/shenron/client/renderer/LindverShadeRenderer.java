@@ -12,12 +12,12 @@ import net.minecraft.resources.ResourceLocation;
 
 /** Full Lindver silhouette for the skill's two/four shadow cross-dashes. */
 public final class LindverShadeRenderer extends LindverRigRenderer<LindverShadeEntity> {
-    private final ShadowChainHandLayer<LindverShadeEntity> chainHand = new ShadowChainHandLayer<>(this);
+    private final LindverRigSockets<LindverShadeEntity> rigSockets = new LindverRigSockets<>(this);
 
     public LindverShadeRenderer(EntityRendererProvider.Context context) {
         super(context, new LindverShadeGeoModel());
         this.shadowRadius = 0.0F;
-        addRenderLayer(chainHand);
+        addRenderLayer(rigSockets);
     }
 
     @Override
@@ -28,19 +28,23 @@ public final class LindverShadeRenderer extends LindverRigRenderer<LindverShadeE
 
     @Override
     public Color getRenderColor(LindverShadeEntity entity, float partialTick, int packedLight) {
-        return Color.ofRGBA(255, 255, 255, 255);
+        return Color.ofRGBA(132, 154, 194, 222);
     }
 
     @Override
     public void render(LindverShadeEntity entity, float yaw, float partialTick,
                        PoseStack poses, MultiBufferSource buffers, int light) {
-        if (entity.isTrap()) LindverShadowTrapRenderer.observe(entity);
+        if (entity.isTrap()) return;
         poses.pushPose();
-        chainHand.begin(entity, partialTick, poses, !entity.isTrap());
+        rigSockets.begin(entity, partialTick, poses);
         float scale = entity.getChainScale();
         poses.scale(scale, scale, scale);
-        super.render(entity, yaw, partialTick, poses, ShadowOpacity.translucent(buffers), light);
-        poses.popPose();
+        try {
+            super.render(entity, yaw, partialTick, poses, ShadowOpacity.translucent(buffers), light);
+        } finally {
+            rigSockets.end();
+            poses.popPose();
+        }
     }
 
     @Override

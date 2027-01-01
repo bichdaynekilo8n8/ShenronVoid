@@ -17,7 +17,8 @@ public record WitherCast(GuardianAttack skill, WitherPhaseProfile profile, long 
         return Math.max(0, windup - switch (skill) {
             case CHARGE, LIGHTNING -> 6;
             case SKULLS -> 4;
-            case LASER, BARRAGE, POSSESSION -> 3;
+            case LASER, BARRAGE, POSSESSION, SKULL_CONSTELLATION, NECROTIC_COMMAND -> 3;
+            case TRIPLE_DEATH_RAY, SOUL_IMPLOSION, DEATH_ZONE, SOUL_REAPER, PHANTOM_RUSH, APOCALYPSE -> 7;
             default -> 0;
         });
     }
@@ -38,8 +39,9 @@ public record WitherCast(GuardianAttack skill, WitherPhaseProfile profile, long 
         var profile = WitherPhaseProfile.of(state.phase());
         long offset = state.impact() - state.tick();
         // Legacy states had no release timestamp except skulls and the next summon.
-        int lead = state.impact() < 0 || offset <= 0 ? skill.windup : Math.clamp(offset, 1, 240);
-        if (skill == POSSESSION && state.impact() >= 0) lead = Math.min(lead, profile.windup(skill, false));
+        int lead = state.lead() >= 0 ? state.lead()
+                : state.impact() < 0 || offset <= 0 ? skill.windup : Math.clamp(offset, 1, 240);
+        if (state.lead() < 0 && skill == POSSESSION && state.impact() >= 0) lead = Math.min(lead, profile.windup(skill, false));
         return new WitherCast(skill, profile, state.tick(), lead, 0);
     }
 }

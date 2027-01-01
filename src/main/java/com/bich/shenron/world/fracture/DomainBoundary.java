@@ -206,7 +206,11 @@ public final class DomainBoundary {
     public static void travel(EntityTravelToDimensionEvent event) {
         var e = event.getEntity();
         if (internal(e) || !e.isAlive()) return;
-        if (forEntity(e)!=null || RelicEnergy.isolated(event.getDimension()) || RelicEnergy.isolated(e.level().dimension())) event.setCanceled(true);
+        boolean witherShot = e.getPersistentData().getBoolean(WitherLegion.ARROW)
+                || e instanceof net.minecraft.world.entity.projectile.WitherSkull && GuardianAppearance.marked(e);
+        if (WitherLegion.tagged(e) || witherShot
+                || forEntity(e) != null || RelicEnergy.isolated(event.getDimension())
+                || RelicEnergy.isolated(e.level().dimension())) event.setCanceled(true);
     }
 
     static boolean safe(DomainInstance d, Entity e, ServerLevel level, Vec3 pos) {

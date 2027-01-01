@@ -1,6 +1,7 @@
 {
   "format_version": "1.8.0",
   "animations": {
+    "animation.lindver.stagger": {"animation_length":0.55,"loop":true,"bones":{"AllBody":{"rotation":{"0.0":[8,0,2],".17":[19,-4,-7],".39":[15,3,5],".55":[8,0,2]}},"Left_Wing_1":{"rotation":{"0.0":[22,-19,8],".21":[31,-15,16],".55":[22,-19,8]}},"Right_Wing_1":{"rotation":{"0.0":[26,21,-9],".21":[40,13,-23],".55":[26,21,-9]}}}},
     "animation.lindver.wing_parry": {
       "animation_length": 0.5,
       "loop": false,
@@ -28,17 +29,11 @@
       "loop": false,
       "bones": {
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": ["(17) + ((43.203701 + (0.91000 * ((0.270232 * math.cos(query.lindver_flight_time * 300 - 13)) + (-23.888390 * math.sin(query.lindver_flight_time * 300 - 13)) + (-6.289184 * math.cos(query.lindver_flight_time * 600 - 26)) + (5.268170 * math.sin(query.lindver_flight_time * 600 - 26))))) - (17)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.22) / 0.78, 0, 1)))", "(-12) + ((7.533360 + (0.91000 * ((-7.316641 * math.cos(query.lindver_flight_time * 300 - 13)) + (-22.543111 * math.sin(query.lindver_flight_time * 300 - 13)) + (1.665580 * math.cos(query.lindver_flight_time * 600 - 26)) + (-11.808251 * math.sin(query.lindver_flight_time * 600 - 26))))) - (-12)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.04) / 0.87, 0, 1)))", "(5) + ((7.113045 + (0.91000 * ((10.420749 * math.cos(query.lindver_flight_time * 300 - 13)) + (-3.008748 * math.sin(query.lindver_flight_time * 300 - 13)) + (6.631925 * math.cos(query.lindver_flight_time * 600 - 26)) + (1.993606 * math.sin(query.lindver_flight_time * 600 - 26))))) - (5)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.0) / 0.72, 0, 1)))"],
-            "0.25": ["(17) + ((43.203701 + (0.91000 * ((0.270232 * math.cos(query.lindver_flight_time * 300 - 13)) + (-23.888390 * math.sin(query.lindver_flight_time * 300 - 13)) + (-6.289184 * math.cos(query.lindver_flight_time * 600 - 26)) + (5.268170 * math.sin(query.lindver_flight_time * 600 - 26))))) - (17)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.22) / 0.78, 0, 1)))", "(-12) + ((7.533360 + (0.91000 * ((-7.316641 * math.cos(query.lindver_flight_time * 300 - 13)) + (-22.543111 * math.sin(query.lindver_flight_time * 300 - 13)) + (1.665580 * math.cos(query.lindver_flight_time * 600 - 26)) + (-11.808251 * math.sin(query.lindver_flight_time * 600 - 26))))) - (-12)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.04) / 0.87, 0, 1)))", "(5) + ((7.113045 + (0.91000 * ((10.420749 * math.cos(query.lindver_flight_time * 300 - 13)) + (-3.008748 * math.sin(query.lindver_flight_time * 300 - 13)) + (6.631925 * math.cos(query.lindver_flight_time * 600 - 26)) + (1.993606 * math.sin(query.lindver_flight_time * 600 - 26))))) - (5)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.0) / 0.72, 0, 1)))"]
-          },
+          "rotation": {"0.0":["(17) + ((43.203701 + (0.91000 * ((0.270232 * math.cos(query.lindver_flight_time * 300 - 13)) + (-23.888390 * math.sin(query.lindver_flight_time * 300 - 13)) + (-6.289184 * math.cos(query.lindver_flight_time * 600 - 26)) + (5.268170 * math.sin(query.lindver_flight_time * 600 - 26))))) - (17)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.22) / 0.78, 0, 1)))","(-12) + ((7.533360 + (0.91000 * ((-7.316641 * math.cos(query.lindver_flight_time * 300 - 13)) + (-22.543111 * math.sin(query.lindver_flight_time * 300 - 13)) + (1.665580 * math.cos(query.lindver_flight_time * 600 - 26)) + (-11.808251 * math.sin(query.lindver_flight_time * 600 - 26))))) - (-12)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.04) / 0.87, 0, 1)))","((5) + ((7.113045 + (0.91000 * ((10.420749 * math.cos(query.lindver_flight_time * 300 - 13)) + (-3.008748 * math.sin(query.lindver_flight_time * 300 - 13)) + (6.631925 * math.cos(query.lindver_flight_time * 600 - 26)) + (1.993606 * math.sin(query.lindver_flight_time * 600 - 26))))) - (5)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.0) / 0.72, 0, 1)))) + 9 * math.sin(180 * math.clamp(query.anim_time / 0.25, 0, 1))"],"0.25":["(17) + ((43.203701 + (0.91000 * ((0.270232 * math.cos(query.lindver_flight_time * 300 - 13)) + (-23.888390 * math.sin(query.lindver_flight_time * 300 - 13)) + (-6.289184 * math.cos(query.lindver_flight_time * 600 - 26)) + (5.268170 * math.sin(query.lindver_flight_time * 600 - 26))))) - (17)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.22) / 0.78, 0, 1)))","(-12) + ((7.533360 + (0.91000 * ((-7.316641 * math.cos(query.lindver_flight_time * 300 - 13)) + (-22.543111 * math.sin(query.lindver_flight_time * 300 - 13)) + (1.665580 * math.cos(query.lindver_flight_time * 600 - 26)) + (-11.808251 * math.sin(query.lindver_flight_time * 600 - 26))))) - (-12)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.04) / 0.87, 0, 1)))","((5) + ((7.113045 + (0.91000 * ((10.420749 * math.cos(query.lindver_flight_time * 300 - 13)) + (-3.008748 * math.sin(query.lindver_flight_time * 300 - 13)) + (6.631925 * math.cos(query.lindver_flight_time * 600 - 26)) + (1.993606 * math.sin(query.lindver_flight_time * 600 - 26))))) - (5)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.0) / 0.72, 0, 1)))) + 9 * math.sin(180 * math.clamp(query.anim_time / 0.25, 0, 1))"]},
           "scale": [1, 1, 1]
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": ["(17) + ((43.203701 + (0.91000 * ((0.270232 * math.cos(query.lindver_flight_time * 300 - 13)) + (-23.888390 * math.sin(query.lindver_flight_time * 300 - 13)) + (-6.289184 * math.cos(query.lindver_flight_time * 600 - 26)) + (5.268170 * math.sin(query.lindver_flight_time * 600 - 26))))) - (17)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.22) / 0.78, 0, 1)))", "(12) + ((-7.533360 + (0.91000 * ((7.316641 * math.cos(query.lindver_flight_time * 300 - 13)) + (22.543111 * math.sin(query.lindver_flight_time * 300 - 13)) + (-1.665580 * math.cos(query.lindver_flight_time * 600 - 26)) + (11.808251 * math.sin(query.lindver_flight_time * 600 - 26))))) - (12)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.04) / 0.87, 0, 1)))", "(-5) + ((-7.113045 + (0.91000 * ((-10.420749 * math.cos(query.lindver_flight_time * 300 - 13)) + (3.008748 * math.sin(query.lindver_flight_time * 300 - 13)) + (-6.631925 * math.cos(query.lindver_flight_time * 600 - 26)) + (-1.993606 * math.sin(query.lindver_flight_time * 600 - 26))))) - (-5)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.0) / 0.72, 0, 1)))"],
-            "0.25": ["(17) + ((43.203701 + (0.91000 * ((0.270232 * math.cos(query.lindver_flight_time * 300 - 13)) + (-23.888390 * math.sin(query.lindver_flight_time * 300 - 13)) + (-6.289184 * math.cos(query.lindver_flight_time * 600 - 26)) + (5.268170 * math.sin(query.lindver_flight_time * 600 - 26))))) - (17)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.22) / 0.78, 0, 1)))", "(12) + ((-7.533360 + (0.91000 * ((7.316641 * math.cos(query.lindver_flight_time * 300 - 13)) + (22.543111 * math.sin(query.lindver_flight_time * 300 - 13)) + (-1.665580 * math.cos(query.lindver_flight_time * 600 - 26)) + (11.808251 * math.sin(query.lindver_flight_time * 600 - 26))))) - (12)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.04) / 0.87, 0, 1)))", "(-5) + ((-7.113045 + (0.91000 * ((-10.420749 * math.cos(query.lindver_flight_time * 300 - 13)) + (3.008748 * math.sin(query.lindver_flight_time * 300 - 13)) + (-6.631925 * math.cos(query.lindver_flight_time * 600 - 26)) + (-1.993606 * math.sin(query.lindver_flight_time * 600 - 26))))) - (-5)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.0) / 0.72, 0, 1)))"]
-          },
+          "rotation": {"0.0":["(17) + ((43.203701 + (0.91000 * ((0.270232 * math.cos(query.lindver_flight_time * 300 - 13)) + (-23.888390 * math.sin(query.lindver_flight_time * 300 - 13)) + (-6.289184 * math.cos(query.lindver_flight_time * 600 - 26)) + (5.268170 * math.sin(query.lindver_flight_time * 600 - 26))))) - (17)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.22) / 0.78, 0, 1)))","(12) + ((-7.533360 + (0.91000 * ((7.316641 * math.cos(query.lindver_flight_time * 300 - 13)) + (22.543111 * math.sin(query.lindver_flight_time * 300 - 13)) + (-1.665580 * math.cos(query.lindver_flight_time * 600 - 26)) + (11.808251 * math.sin(query.lindver_flight_time * 600 - 26))))) - (12)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.04) / 0.87, 0, 1)))","((-5) + ((-7.113045 + (0.91000 * ((-10.420749 * math.cos(query.lindver_flight_time * 300 - 13)) + (3.008748 * math.sin(query.lindver_flight_time * 300 - 13)) + (-6.631925 * math.cos(query.lindver_flight_time * 600 - 26)) + (-1.993606 * math.sin(query.lindver_flight_time * 600 - 26))))) - (-5)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.0) / 0.72, 0, 1)))) + -9 * math.sin(180 * math.clamp(query.anim_time / 0.25, 0, 1))"],"0.25":["(17) + ((43.203701 + (0.91000 * ((0.270232 * math.cos(query.lindver_flight_time * 300 - 13)) + (-23.888390 * math.sin(query.lindver_flight_time * 300 - 13)) + (-6.289184 * math.cos(query.lindver_flight_time * 600 - 26)) + (5.268170 * math.sin(query.lindver_flight_time * 600 - 26))))) - (17)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.22) / 0.78, 0, 1)))","(12) + ((-7.533360 + (0.91000 * ((7.316641 * math.cos(query.lindver_flight_time * 300 - 13)) + (22.543111 * math.sin(query.lindver_flight_time * 300 - 13)) + (-1.665580 * math.cos(query.lindver_flight_time * 600 - 26)) + (11.808251 * math.sin(query.lindver_flight_time * 600 - 26))))) - (12)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.04) / 0.87, 0, 1)))","((-5) + ((-7.113045 + (0.91000 * ((-10.420749 * math.cos(query.lindver_flight_time * 300 - 13)) + (3.008748 * math.sin(query.lindver_flight_time * 300 - 13)) + (-6.631925 * math.cos(query.lindver_flight_time * 600 - 26)) + (-1.993606 * math.sin(query.lindver_flight_time * 600 - 26))))) - (-5)) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.25) - 0.0) / 0.72, 0, 1)))) + -9 * math.sin(180 * math.clamp(query.anim_time / 0.25, 0, 1))"]},
           "scale": [1, 1, 1]
         },
         "Left_Wing_1_bone": {
@@ -1522,17 +1517,11 @@
       "loop": false,
       "bones": {
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": ["(48.079086 + (0.79000 * ((0.228007 * math.cos(query.lindver_flight_time * 300 - 13)) + (-20.155827 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.306497 * math.cos(query.lindver_flight_time * 600 - 26)) + (4.445018 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((17) - (48.079086 + (0.79000 * ((0.228007 * math.cos(query.lindver_flight_time * 300 - 13)) + (-20.155827 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.306497 * math.cos(query.lindver_flight_time * 600 - 26)) + (4.445018 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.0) / 0.74, 0, 1)))", "(10.950274 + (0.79000 * ((-6.173418 * math.cos(query.lindver_flight_time * 300 - 13)) + (-19.020755 * math.sin(query.lindver_flight_time * 300 - 13)) + (1.405334 * math.cos(query.lindver_flight_time * 600 - 26)) + (-9.963214 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((-12) - (10.950274 + (0.79000 * ((-6.173418 * math.cos(query.lindver_flight_time * 300 - 13)) + (-19.020755 * math.sin(query.lindver_flight_time * 300 - 13)) + (1.405334 * math.cos(query.lindver_flight_time * 600 - 26)) + (-9.963214 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.13) / 0.81, 0, 1)))", "(6.625645 + (0.79000 * ((8.792510 * math.cos(query.lindver_flight_time * 300 - 13)) + (-2.538631 * math.sin(query.lindver_flight_time * 300 - 13)) + (5.595688 * math.cos(query.lindver_flight_time * 600 - 26)) + (1.682106 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((5) - (6.625645 + (0.79000 * ((8.792510 * math.cos(query.lindver_flight_time * 300 - 13)) + (-2.538631 * math.sin(query.lindver_flight_time * 300 - 13)) + (5.595688 * math.cos(query.lindver_flight_time * 600 - 26)) + (1.682106 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.24) / 0.76, 0, 1)))"],
-            "0.2": ["(48.079086 + (0.79000 * ((0.228007 * math.cos(query.lindver_flight_time * 300 - 13)) + (-20.155827 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.306497 * math.cos(query.lindver_flight_time * 600 - 26)) + (4.445018 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((17) - (48.079086 + (0.79000 * ((0.228007 * math.cos(query.lindver_flight_time * 300 - 13)) + (-20.155827 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.306497 * math.cos(query.lindver_flight_time * 600 - 26)) + (4.445018 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.0) / 0.74, 0, 1)))", "(10.950274 + (0.79000 * ((-6.173418 * math.cos(query.lindver_flight_time * 300 - 13)) + (-19.020755 * math.sin(query.lindver_flight_time * 300 - 13)) + (1.405334 * math.cos(query.lindver_flight_time * 600 - 26)) + (-9.963214 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((-12) - (10.950274 + (0.79000 * ((-6.173418 * math.cos(query.lindver_flight_time * 300 - 13)) + (-19.020755 * math.sin(query.lindver_flight_time * 300 - 13)) + (1.405334 * math.cos(query.lindver_flight_time * 600 - 26)) + (-9.963214 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.13) / 0.81, 0, 1)))", "(6.625645 + (0.79000 * ((8.792510 * math.cos(query.lindver_flight_time * 300 - 13)) + (-2.538631 * math.sin(query.lindver_flight_time * 300 - 13)) + (5.595688 * math.cos(query.lindver_flight_time * 600 - 26)) + (1.682106 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((5) - (6.625645 + (0.79000 * ((8.792510 * math.cos(query.lindver_flight_time * 300 - 13)) + (-2.538631 * math.sin(query.lindver_flight_time * 300 - 13)) + (5.595688 * math.cos(query.lindver_flight_time * 600 - 26)) + (1.682106 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.24) / 0.76, 0, 1)))"]
-          },
+          "rotation": {"0.0":["(48.079086 + (0.79000 * ((0.228007 * math.cos(query.lindver_flight_time * 300 - 13)) + (-20.155827 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.306497 * math.cos(query.lindver_flight_time * 600 - 26)) + (4.445018 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((17) - (48.079086 + (0.79000 * ((0.228007 * math.cos(query.lindver_flight_time * 300 - 13)) + (-20.155827 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.306497 * math.cos(query.lindver_flight_time * 600 - 26)) + (4.445018 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.0) / 0.74, 0, 1)))","(10.950274 + (0.79000 * ((-6.173418 * math.cos(query.lindver_flight_time * 300 - 13)) + (-19.020755 * math.sin(query.lindver_flight_time * 300 - 13)) + (1.405334 * math.cos(query.lindver_flight_time * 600 - 26)) + (-9.963214 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((-12) - (10.950274 + (0.79000 * ((-6.173418 * math.cos(query.lindver_flight_time * 300 - 13)) + (-19.020755 * math.sin(query.lindver_flight_time * 300 - 13)) + (1.405334 * math.cos(query.lindver_flight_time * 600 - 26)) + (-9.963214 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.13) / 0.81, 0, 1)))","((6.625645 + (0.79000 * ((8.792510 * math.cos(query.lindver_flight_time * 300 - 13)) + (-2.538631 * math.sin(query.lindver_flight_time * 300 - 13)) + (5.595688 * math.cos(query.lindver_flight_time * 600 - 26)) + (1.682106 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((5) - (6.625645 + (0.79000 * ((8.792510 * math.cos(query.lindver_flight_time * 300 - 13)) + (-2.538631 * math.sin(query.lindver_flight_time * 300 - 13)) + (5.595688 * math.cos(query.lindver_flight_time * 600 - 26)) + (1.682106 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.24) / 0.76, 0, 1)))) + -7 * math.sin(180 * math.clamp(query.anim_time / 0.2, 0, 1))"],"0.2":["(48.079086 + (0.79000 * ((0.228007 * math.cos(query.lindver_flight_time * 300 - 13)) + (-20.155827 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.306497 * math.cos(query.lindver_flight_time * 600 - 26)) + (4.445018 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((17) - (48.079086 + (0.79000 * ((0.228007 * math.cos(query.lindver_flight_time * 300 - 13)) + (-20.155827 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.306497 * math.cos(query.lindver_flight_time * 600 - 26)) + (4.445018 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.0) / 0.74, 0, 1)))","(10.950274 + (0.79000 * ((-6.173418 * math.cos(query.lindver_flight_time * 300 - 13)) + (-19.020755 * math.sin(query.lindver_flight_time * 300 - 13)) + (1.405334 * math.cos(query.lindver_flight_time * 600 - 26)) + (-9.963214 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((-12) - (10.950274 + (0.79000 * ((-6.173418 * math.cos(query.lindver_flight_time * 300 - 13)) + (-19.020755 * math.sin(query.lindver_flight_time * 300 - 13)) + (1.405334 * math.cos(query.lindver_flight_time * 600 - 26)) + (-9.963214 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.13) / 0.81, 0, 1)))","((6.625645 + (0.79000 * ((8.792510 * math.cos(query.lindver_flight_time * 300 - 13)) + (-2.538631 * math.sin(query.lindver_flight_time * 300 - 13)) + (5.595688 * math.cos(query.lindver_flight_time * 600 - 26)) + (1.682106 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((5) - (6.625645 + (0.79000 * ((8.792510 * math.cos(query.lindver_flight_time * 300 - 13)) + (-2.538631 * math.sin(query.lindver_flight_time * 300 - 13)) + (5.595688 * math.cos(query.lindver_flight_time * 600 - 26)) + (1.682106 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.24) / 0.76, 0, 1)))) + -7 * math.sin(180 * math.clamp(query.anim_time / 0.2, 0, 1))"]},
           "scale": [1, 1, 1]
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": ["(48.079086 + (0.79000 * ((0.228007 * math.cos(query.lindver_flight_time * 300 - 13)) + (-20.155827 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.306497 * math.cos(query.lindver_flight_time * 600 - 26)) + (4.445018 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((17) - (48.079086 + (0.79000 * ((0.228007 * math.cos(query.lindver_flight_time * 300 - 13)) + (-20.155827 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.306497 * math.cos(query.lindver_flight_time * 600 - 26)) + (4.445018 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.0) / 0.74, 0, 1)))", "(-10.950274 + (0.79000 * ((6.173418 * math.cos(query.lindver_flight_time * 300 - 13)) + (19.020755 * math.sin(query.lindver_flight_time * 300 - 13)) + (-1.405334 * math.cos(query.lindver_flight_time * 600 - 26)) + (9.963214 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((12) - (-10.950274 + (0.79000 * ((6.173418 * math.cos(query.lindver_flight_time * 300 - 13)) + (19.020755 * math.sin(query.lindver_flight_time * 300 - 13)) + (-1.405334 * math.cos(query.lindver_flight_time * 600 - 26)) + (9.963214 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.13) / 0.81, 0, 1)))", "(-6.625645 + (0.79000 * ((-8.792510 * math.cos(query.lindver_flight_time * 300 - 13)) + (2.538631 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.595688 * math.cos(query.lindver_flight_time * 600 - 26)) + (-1.682106 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((-5) - (-6.625645 + (0.79000 * ((-8.792510 * math.cos(query.lindver_flight_time * 300 - 13)) + (2.538631 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.595688 * math.cos(query.lindver_flight_time * 600 - 26)) + (-1.682106 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.24) / 0.76, 0, 1)))"],
-            "0.2": ["(48.079086 + (0.79000 * ((0.228007 * math.cos(query.lindver_flight_time * 300 - 13)) + (-20.155827 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.306497 * math.cos(query.lindver_flight_time * 600 - 26)) + (4.445018 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((17) - (48.079086 + (0.79000 * ((0.228007 * math.cos(query.lindver_flight_time * 300 - 13)) + (-20.155827 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.306497 * math.cos(query.lindver_flight_time * 600 - 26)) + (4.445018 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.0) / 0.74, 0, 1)))", "(-10.950274 + (0.79000 * ((6.173418 * math.cos(query.lindver_flight_time * 300 - 13)) + (19.020755 * math.sin(query.lindver_flight_time * 300 - 13)) + (-1.405334 * math.cos(query.lindver_flight_time * 600 - 26)) + (9.963214 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((12) - (-10.950274 + (0.79000 * ((6.173418 * math.cos(query.lindver_flight_time * 300 - 13)) + (19.020755 * math.sin(query.lindver_flight_time * 300 - 13)) + (-1.405334 * math.cos(query.lindver_flight_time * 600 - 26)) + (9.963214 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.13) / 0.81, 0, 1)))", "(-6.625645 + (0.79000 * ((-8.792510 * math.cos(query.lindver_flight_time * 300 - 13)) + (2.538631 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.595688 * math.cos(query.lindver_flight_time * 600 - 26)) + (-1.682106 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((-5) - (-6.625645 + (0.79000 * ((-8.792510 * math.cos(query.lindver_flight_time * 300 - 13)) + (2.538631 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.595688 * math.cos(query.lindver_flight_time * 600 - 26)) + (-1.682106 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.24) / 0.76, 0, 1)))"]
-          },
+          "rotation": {"0.0":["(48.079086 + (0.79000 * ((0.228007 * math.cos(query.lindver_flight_time * 300 - 13)) + (-20.155827 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.306497 * math.cos(query.lindver_flight_time * 600 - 26)) + (4.445018 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((17) - (48.079086 + (0.79000 * ((0.228007 * math.cos(query.lindver_flight_time * 300 - 13)) + (-20.155827 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.306497 * math.cos(query.lindver_flight_time * 600 - 26)) + (4.445018 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.0) / 0.74, 0, 1)))","(-10.950274 + (0.79000 * ((6.173418 * math.cos(query.lindver_flight_time * 300 - 13)) + (19.020755 * math.sin(query.lindver_flight_time * 300 - 13)) + (-1.405334 * math.cos(query.lindver_flight_time * 600 - 26)) + (9.963214 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((12) - (-10.950274 + (0.79000 * ((6.173418 * math.cos(query.lindver_flight_time * 300 - 13)) + (19.020755 * math.sin(query.lindver_flight_time * 300 - 13)) + (-1.405334 * math.cos(query.lindver_flight_time * 600 - 26)) + (9.963214 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.13) / 0.81, 0, 1)))","((-6.625645 + (0.79000 * ((-8.792510 * math.cos(query.lindver_flight_time * 300 - 13)) + (2.538631 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.595688 * math.cos(query.lindver_flight_time * 600 - 26)) + (-1.682106 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((-5) - (-6.625645 + (0.79000 * ((-8.792510 * math.cos(query.lindver_flight_time * 300 - 13)) + (2.538631 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.595688 * math.cos(query.lindver_flight_time * 600 - 26)) + (-1.682106 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.24) / 0.76, 0, 1)))) + 7 * math.sin(180 * math.clamp(query.anim_time / 0.2, 0, 1))"],"0.2":["(48.079086 + (0.79000 * ((0.228007 * math.cos(query.lindver_flight_time * 300 - 13)) + (-20.155827 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.306497 * math.cos(query.lindver_flight_time * 600 - 26)) + (4.445018 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((17) - (48.079086 + (0.79000 * ((0.228007 * math.cos(query.lindver_flight_time * 300 - 13)) + (-20.155827 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.306497 * math.cos(query.lindver_flight_time * 600 - 26)) + (4.445018 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.0) / 0.74, 0, 1)))","(-10.950274 + (0.79000 * ((6.173418 * math.cos(query.lindver_flight_time * 300 - 13)) + (19.020755 * math.sin(query.lindver_flight_time * 300 - 13)) + (-1.405334 * math.cos(query.lindver_flight_time * 600 - 26)) + (9.963214 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((12) - (-10.950274 + (0.79000 * ((6.173418 * math.cos(query.lindver_flight_time * 300 - 13)) + (19.020755 * math.sin(query.lindver_flight_time * 300 - 13)) + (-1.405334 * math.cos(query.lindver_flight_time * 600 - 26)) + (9.963214 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.13) / 0.81, 0, 1)))","((-6.625645 + (0.79000 * ((-8.792510 * math.cos(query.lindver_flight_time * 300 - 13)) + (2.538631 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.595688 * math.cos(query.lindver_flight_time * 600 - 26)) + (-1.682106 * math.sin(query.lindver_flight_time * 600 - 26))))) + ((-5) - (-6.625645 + (0.79000 * ((-8.792510 * math.cos(query.lindver_flight_time * 300 - 13)) + (2.538631 * math.sin(query.lindver_flight_time * 300 - 13)) + (-5.595688 * math.cos(query.lindver_flight_time * 600 - 26)) + (-1.682106 * math.sin(query.lindver_flight_time * 600 - 26)))))) * (0.5 - 0.5 * math.cos(180 * math.clamp(((query.anim_time / 0.2) - 0.24) / 0.76, 0, 1)))) + 7 * math.sin(180 * math.clamp(query.anim_time / 0.2, 0, 1))"]},
           "scale": [1, 1, 1]
         },
         "Left_Wing_1_bone": {
@@ -2350,32 +2339,7 @@
           }
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {
-              "vector": [125.364, 10.188, 15.995],
-              "easing": "easeinoutquint"
-            },
-            "0.4": {
-              "vector": [125.364, 10.188, 15.995],
-              "easing": "easeinoutquint"
-            },
-            "1.1": {
-              "vector": [125.364, 10.188, 15.995],
-              "easing": "easeinoutquint"
-            },
-            "1.8": {
-              "vector": [125.364, 10.188, 15.995],
-              "easing": "easeinoutquint"
-            },
-            "2.4": {
-              "vector": [125.364, 10.188, 15.995],
-              "easing": "easeinoutquint"
-            },
-            "3.0": {
-              "vector": [125.364, 10.188, 15.995],
-              "easing": "easeinoutquint"
-            }
-          }
+          "rotation": {"0.0":{"vector":[125.364,10.188,15.995],"easing":"easeinoutquint"},"0.4":{"vector":[126.02574,9.19539,16.65674],"easing":"easeinoutquint"},"1.1":{"vector":[128.70226,5.18061,19.33326],"easing":"easeinoutquint"},"1.8":{"vector":[128.98203,4.76095,19.61303],"easing":"easeinoutquint"},"2.4":{"vector":[126.74597,8.11505,17.37697],"easing":"easeinoutquint"},"3.0":{"vector":[125.364,10.188,15.995],"easing":"easeinoutquint"}}
         },
         "Left_Wing_1_bone": {
           "rotation": {
@@ -3634,32 +3598,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {
-              "vector": [125.364, -10.188, -15.995],
-              "easing": "easeinoutquint"
-            },
-            "0.4": {
-              "vector": [125.364, -10.188, -15.995],
-              "easing": "easeinoutquint"
-            },
-            "1.1": {
-              "vector": [125.364, -10.188, -15.995],
-              "easing": "easeinoutquint"
-            },
-            "1.8": {
-              "vector": [125.364, -10.188, -15.995],
-              "easing": "easeinoutquint"
-            },
-            "2.4": {
-              "vector": [125.364, -10.188, -15.995],
-              "easing": "easeinoutquint"
-            },
-            "3.0": {
-              "vector": [125.364, -10.188, -15.995],
-              "easing": "easeinoutquint"
-            }
-          }
+          "rotation": {"0.0":{"vector":[125.364,-10.188,-15.995],"easing":"easeinoutquint"},"0.4":{"vector":[126.02574,-9.19539,-16.65674],"easing":"easeinoutquint"},"1.1":{"vector":[128.70226,-5.18061,-19.33326],"easing":"easeinoutquint"},"1.8":{"vector":[128.98203,-4.76095,-19.61303],"easing":"easeinoutquint"},"2.4":{"vector":[126.74597,-8.11505,-17.37697],"easing":"easeinoutquint"},"3.0":{"vector":[125.364,-10.188,-15.995],"easing":"easeinoutquint"}}
         },
         "Right_Wing_1_bone": {
           "rotation": {
@@ -61621,13 +61560,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.115": {"vector": [13.21849, -7.67827, 2.56903], "easing": "easeInOutSine"},
-            "0.285": {"vector": [31.0056, -28.0064, 14.0036], "easing": "easeInOutSine"},
-            "0.425": {"vector": [21.48179, -17.12205, 7.88115], "easing": "easeInOutSine"},
-            "0.5": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.115":{"vector":[17.15449,-4.61694,5.19303],"easing":"easeInOutSine"},"0.285":{"vector":[39.57732,-21.33951,19.71808],"easing":"easeInOutSine"},"0.425":{"vector":[23.33676,-15.6793,9.11779],"easing":"easeInOutSine"},"0.5":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -61711,13 +61644,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.115": {"vector": [14.58231, 9.23693, -3.44577], "easing": "easeInOutSine"},
-            "0.285": {"vector": [25.9544, 22.2336, -10.7564], "easing": "easeInOutSine"},
-            "0.425": {"vector": [19.86541, 15.27475, -6.84205], "easing": "easeInOutSine"},
-            "0.5": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.115":{"vector":[18.51831,6.1756,-6.06977],"easing":"easeInOutSine"},"0.285":{"vector":[34.52612,15.56671,-16.47088],"easing":"easeInOutSine"},"0.425":{"vector":[21.72038,13.832,-8.07869],"easing":"easeInOutSine"},"0.5":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -65101,13 +65028,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.115": {"vector": [15.5454, -10.06054, 3.70702], "easing": "easeInOutSine"},
-            "0.285": {"vector": [22.3874, -19.1832, 9.7888], "easing": "easeInOutSine"},
-            "0.425": {"vector": [18.72397, -14.29862, 6.53242], "easing": "easeInOutSine"},
-            "0.5": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.115":{"vector":[18.1694,-13.99654,6.33102],"easing":"easeInOutSine"},"0.285":{"vector":[28.10188,-27.75492,15.50328],"easing":"easeInOutSine"},"0.425":{"vector":[19.96061,-16.15359,7.76906],"easing":"easeInOutSine"},"0.5":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -65191,13 +65112,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.115": {"vector": [14.4694, 8.62586, -2.75058], "easing": "easeInOutSine"},
-            "0.285": {"vector": [26.3726, 24.4968, -13.3312], "easing": "easeInOutSine"},
-            "0.425": {"vector": [19.99923, 15.99898, -7.66598], "easing": "easeInOutSine"},
-            "0.5": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.115":{"vector":[17.0934,12.56186,-5.37458],"easing":"easeInOutSine"},"0.285":{"vector":[32.08708,33.06852,-19.04568],"easing":"easeInOutSine"},"0.425":{"vector":[21.23587,17.85395,-8.90262],"easing":"easeInOutSine"},"0.5":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -68568,13 +68483,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.115": {"vector": [13.85833, -7.71591, 2.42955], "easing": "easeInOutSine"},
-            "0.285": {"vector": [28.6358, -27.867, 14.5202], "easing": "easeInOutSine"},
-            "0.425": {"vector": [20.72346, -17.07744, 8.04646], "easing": "easeInOutSine"},
-            "0.5": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.115":{"vector":[16.91966,-3.77991,-0.63178],"easing":"easeInOutSine"},"0.285":{"vector":[35.30269,-19.29528,7.85331],"easing":"easeInOutSine"},"0.425":{"vector":[22.16621,-15.22247,6.60371],"easing":"easeInOutSine"},"0.5":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -68658,13 +68567,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.115": {"vector": [15.27087, 9.64209, -3.58525], "easing": "easeInOutSine"},
-            "0.285": {"vector": [23.4042, 20.733, -10.2398], "easing": "easeInOutSine"},
-            "0.425": {"vector": [19.04934, 14.79456, -6.67674], "easing": "easeInOutSine"},
-            "0.5": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.115":{"vector":[18.3322,5.70609,-0.52392],"easing":"easeInOutSine"},"0.285":{"vector":[30.07109,12.16128,-3.57291],"easing":"easeInOutSine"},"0.425":{"vector":[20.49209,12.93959,-5.23399],"easing":"easeInOutSine"},"0.5":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -72027,13 +71930,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.115": {"vector": [14.45833, -8.91368, 3.54762], "easing": "easeInOutSine"},
-            "0.285": {"vector": [26.4136, -23.4308, 10.3792], "easing": "easeInOutSine"},
-            "0.425": {"vector": [20.01235, -15.65786, 6.72134], "easing": "easeInOutSine"},
-            "0.5": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.115":{"vector":[19.269,-7.60168,6.60895],"easing":"easeInOutSine"},"0.285":{"vector":[36.89015,-20.57356,17.04609],"easing":"easeInOutSine"},"0.425":{"vector":[22.27953,-15.03954,8.16409],"easing":"easeInOutSine"},"0.5":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -72117,13 +72014,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.115": {"vector": [13.34247, 7.55872, -2.90998], "easing": "easeInOutSine"},
-            "0.285": {"vector": [30.5464, 28.4492, -12.7408], "easing": "easeInOutSine"},
-            "0.425": {"vector": [21.33485, 17.26374, -7.47706], "easing": "easeInOutSine"},
-            "0.5": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.115":{"vector":[18.15314,6.24672,-5.97131],"easing":"easeInOutSine"},"0.285":{"vector":[41.02295,25.59196,-19.40769],"easing":"easeInOutSine"},"0.425":{"vector":[23.60203,16.64542,-8.91981],"easing":"easeInOutSine"},"0.5":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -76267,13 +76158,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.2484": {"vector": [12.49672, -6.99636, 2.248], "easing": "easeInOutSine"},
-            "0.6156": {"vector": [33.6788, -30.532, 15.1926], "easing": "easeInOutSine"},
-            "0.918": {"vector": [22.33722, -17.93024, 8.26163], "easing": "easeInOutSine"},
-            "1.08": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.2484":{"vector":[19.05672,-8.74569,7.05867],"easing":"easeInOutSine"},"0.6156":{"vector":[47.965,-34.34165,25.66915],"easing":"easeInOutSine"},"0.918":{"vector":[25.42883,-18.75467,10.52881],"easing":"easeInOutSine"},"1.08":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -76357,13 +76242,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.2484": {"vector": [13.53288, 8.14764, -2.8812], "easing": "easeInOutSine"},
-            "0.6156": {"vector": [29.8412, 26.268, -12.8474], "easing": "easeInOutSine"},
-            "0.918": {"vector": [21.10918, 16.56576, -7.51117], "easing": "easeInOutSine"},
-            "1.08": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.2484":{"vector":[20.09288,9.89697,-7.69187],"easing":"easeInOutSine"},"0.6156":{"vector":[44.1274,30.07765,-23.32395],"easing":"easeInOutSine"},"0.918":{"vector":[24.20079,17.39019,-9.77835],"easing":"easeInOutSine"},"1.08":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -85055,7 +84934,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": [17, -12, 5]
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.144":{"vector":[19.81163,-5.90814,1.71977],"easing":"easeInOutSine"},"0.36":{"vector":[22.42705,-0.24139,-1.33156],"easing":"easeInOutSine"},"0.504":{"vector":[18.39252,-8.98287,3.37539],"easing":"easeInOutSine"},"0.6":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": [-14, 16, 4]
@@ -85085,7 +84964,7 @@
           "rotation": [-8, 28, -8]
         },
         "Right_Wing_1": {
-          "rotation": [17, 12, -5]
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.144":{"vector":[19.81163,5.90814,-1.71977],"easing":"easeInOutSine"},"0.36":{"vector":[22.42705,0.24139,1.33156],"easing":"easeInOutSine"},"0.504":{"vector":[18.39252,8.98287,-3.37539],"easing":"easeInOutSine"},"0.6":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": [-14, -16, -4]
@@ -88402,13 +88281,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.1265": {"vector": [14.44283, -8.9314, 3.12474], "easing": "easeInOutSine"},
-            "0.3135": {"vector": [26.471, -23.3652, 11.9454], "easing": "easeInOutSine"},
-            "0.4675": {"vector": [20.03072, -15.63686, 7.22253], "easing": "easeInOutSine"},
-            "0.55": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.1265":{"vector":[18.81616,-5.43273,6.18607],"easing":"easeInOutSine"},"0.3135":{"vector":[35.99514,-15.74589,18.61229],"easing":"easeInOutSine"},"0.4675":{"vector":[22.09179,-13.988,8.66528],"easing":"easeInOutSine"},"0.55":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -88492,13 +88365,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.1265": {"vector": [12.91517, 7.0982, -2.00446], "easing": "easeInOutSine"},
-            "0.3135": {"vector": [32.129, 30.1548, -16.0946], "easing": "easeInOutSine"},
-            "0.4675": {"vector": [21.84128, 17.80954, -8.55027], "easing": "easeInOutSine"},
-            "0.55": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.1265":{"vector":[17.2885,3.59953,-5.06579],"easing":"easeInOutSine"},"0.3135":{"vector":[41.65314,22.53549,-22.76149],"easing":"easeInOutSine"},"0.4675":{"vector":[23.90235,16.16068,-9.99302],"easing":"easeInOutSine"},"0.55":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -113543,7 +113410,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": [17, -12, 5]
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.6":{"vector":[13.25116,-4.50232,-0.15465],"easing":"easeInOutSine"},"1.5":{"vector":[9.76393,2.47214,-4.94959],"easing":"easeInOutSine"},"2.1":{"vector":[15.14331,-8.28661,2.44705],"easing":"easeInOutSine"},"2.5":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": [-14, 16, 4]
@@ -113573,7 +113440,7 @@
           "rotation": [-8, 28, -8]
         },
         "Right_Wing_1": {
-          "rotation": [17, 12, -5]
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.6":{"vector":[13.25116,4.50232,0.15465],"easing":"easeInOutSine"},"1.5":{"vector":[9.76393,-2.47214,4.94959],"easing":"easeInOutSine"},"2.1":{"vector":[15.14331,8.28661,-2.44705],"easing":"easeInOutSine"},"2.5":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": [-14, -16, -4]
@@ -118729,13 +118596,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.1265": {"vector": [12.49672, -6.74618, 1.74763], "easing": "easeInOutSine"},
-            "0.3135": {"vector": [33.6788, -31.4586, 17.0458], "easing": "easeInOutSine"},
-            "0.4675": {"vector": [22.33722, -18.22675, 8.85466], "easing": "easeInOutSine"},
-            "0.55": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.1265":{"vector":[19.93139,-10.68218,7.43296],"easing":"easeInOutSine"},"0.3135":{"vector":[49.86983,-40.03032,29.42718],"easing":"easeInOutSine"},"0.4675":{"vector":[25.84105,-20.08172,11.53406],"easing":"easeInOutSine"},"0.55":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -118819,13 +118680,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.1265": {"vector": [13.53288, 7.95502, -2.49597], "easing": "easeInOutSine"},
-            "0.3135": {"vector": [29.8412, 26.9814, -14.2742], "easing": "easeInOutSine"},
-            "0.4675": {"vector": [21.10918, 16.79405, -7.96774], "easing": "easeInOutSine"},
-            "0.55": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.1265":{"vector":[20.96755,11.89102,-8.1813],"easing":"easeInOutSine"},"0.3135":{"vector":[46.03223,35.55312,-26.65558],"easing":"easeInOutSine"},"0.4675":{"vector":[24.61301,18.64902,-10.64714],"easing":"easeInOutSine"},"0.55":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -143870,7 +143725,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": [17, -12, 5]
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.06":{"vector":[24.96628,-17.15465,9.21744],"easing":"easeInOutSine"},"0.15":{"vector":[32.37664,-21.94959,13.14058],"easing":"easeInOutSine"},"0.21":{"vector":[20.94547,-14.55295,7.08878],"easing":"easeInOutSine"},"0.25":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": [-14, 16, 4]
@@ -143900,7 +143755,7 @@
           "rotation": [-8, 28, -8]
         },
         "Right_Wing_1": {
-          "rotation": [17, 12, -5]
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.06":{"vector":[24.96628,17.15465,-9.21744],"easing":"easeInOutSine"},"0.15":{"vector":[32.37664,21.94959,-13.14058],"easing":"easeInOutSine"},"0.21":{"vector":[20.94547,14.55295,-7.08878],"easing":"easeInOutSine"},"0.25":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": [-14, -16, -4]
@@ -160767,7 +160622,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": [17, -12, 5]
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.288":{"vector":[20.74884,-6.84535,8.28023],"easing":"easeInOutSine"},"0.72":{"vector":[24.23607,-2.05041,11.33156],"easing":"easeInOutSine"},"1.008":{"vector":[18.85669,-9.44705,6.62461],"easing":"easeInOutSine"},"1.2":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": [-14, 16, 4]
@@ -160797,7 +160652,7 @@
           "rotation": [-8, 28, -8]
         },
         "Right_Wing_1": {
-          "rotation": [17, 12, -5]
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.288":{"vector":[20.74884,6.84535,-8.28023],"easing":"easeInOutSine"},"0.72":{"vector":[24.23607,2.05041,-11.33156],"easing":"easeInOutSine"},"1.008":{"vector":[18.85669,9.44705,-6.62461],"easing":"easeInOutSine"},"1.2":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": [-14, -16, -4]
@@ -197419,7 +197274,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": [17, -12, 5]
+          "rotation": {"0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.48":{"vector":[13.71977,-8.71977,2.65698],"easing":"easeInOutSine"},"1.2":{"vector":[10.66844,-5.66844,0.47746],"easing":"easeInOutSine"},"1.68":{"vector":[15.37539,-10.37539,3.83957],"easing":"easeInOutSine"},"2":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": [-14, 16, 4]
@@ -197449,7 +197304,7 @@
           "rotation": [-8, 28, -8]
         },
         "Right_Wing_1": {
-          "rotation": [17, 12, -5]
+          "rotation": {"0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.48":{"vector":[13.71977,8.71977,-2.65698],"easing":"easeInOutSine"},"1.2":{"vector":[10.66844,5.66844,-0.47746],"easing":"easeInOutSine"},"1.68":{"vector":[15.37539,10.37539,-3.83957],"easing":"easeInOutSine"},"2":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": [-14, -16, -4]
@@ -202605,13 +202460,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.115": {"vector": [13.0148, -7.572, 2.3432], "easing": "easeInOutSine"},
-            "0.285": {"vector": [31.76, -28.4, 14.84], "easing": "easeInOutSine"},
-            "0.425": {"vector": [21.7232, -17.248, 8.1488], "easing": "easeInOutSine"},
-            "0.5": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.115":{"vector":[20.01213,-9.32133,6.2792],"easing":"easeInOutSine"},"0.285":{"vector":[46.99862,-32.20965,23.41172],"easing":"easeInOutSine"},"0.425":{"vector":[25.02092,-18.07243,10.00377],"easing":"easeInOutSine"},"0.5":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -202695,13 +202544,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.115": {"vector": [13.0148, 7.572, -2.3432], "easing": "easeInOutSine"},
-            "0.285": {"vector": [31.76, 28.4, -14.84], "easing": "easeInOutSine"},
-            "0.425": {"vector": [21.7232, 17.248, -8.1488], "easing": "easeInOutSine"},
-            "0.5": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.115":{"vector":[20.01213,9.32133,-6.2792],"easing":"easeInOutSine"},"0.285":{"vector":[46.99862,32.20965,-23.41172],"easing":"easeInOutSine"},"0.425":{"vector":[25.02092,18.07243,-10.00377],"easing":"easeInOutSine"},"0.5":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -218457,13 +218300,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.0805": {"vector": [12.53658, -7.28861, 2.02438], "easing": "easeInOutSine"},
-            "0.1995": {"vector": [33.5312, -29.4496, 16.0208], "easing": "easeInOutSine"},
-            "0.2975": {"vector": [22.28998, -17.58387, 8.52666], "easing": "easeInOutSine"},
-            "0.35": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.0805":{"vector":[9.03791,-13.84861,-4.53562],"easing":"easeInOutSine"},"0.1995":{"vector":[25.91189,-43.7358,1.7346],"easing":"easeInOutSine"},"0.2975":{"vector":[20.64112,-20.67548,5.43505],"easing":"easeInOutSine"},"0.35":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -218547,13 +218384,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.0805": {"vector": [13.49302, 8.29819, -2.66202], "easing": "easeInOutSine"},
-            "0.1995": {"vector": [29.9888, 25.7104, -13.6592], "easing": "easeInOutSine"},
-            "0.2975": {"vector": [21.15642, 16.38733, -7.77094], "easing": "easeInOutSine"},
-            "0.35": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.0805":{"vector":[9.99435,14.85819,3.89798],"easing":"easeInOutSine"},"0.1995":{"vector":[22.36949,39.9966,0.627],"easing":"easeInOutSine"},"0.2975":{"vector":[19.50756,19.47894,-4.67933],"easing":"easeInOutSine"},"0.35":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -223763,13 +223594,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.046": {"vector": [13.9004, -7.7934, 2.3432], "easing": "easeInOutSine"},
-            "0.114": {"vector": [28.48, -27.58, 14.84], "easing": "easeInOutSine"},
-            "0.17": {"vector": [20.6736, -16.9856, 8.1488], "easing": "easeInOutSine"},
-            "0.2": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.046":{"vector":[20.89773,-2.10807,6.2792],"easing":"easeInOutSine"},"0.114":{"vector":[43.71862,-15.19862,23.41172],"easing":"easeInOutSine"},"0.17":{"vector":[23.97132,-14.3062,10.00377],"easing":"easeInOutSine"},"0.2":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -223853,13 +223678,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.046": {"vector": [13.9004, 7.7934, -2.3432], "easing": "easeInOutSine"},
-            "0.114": {"vector": [28.48, 27.58, -14.84], "easing": "easeInOutSine"},
-            "0.17": {"vector": [20.6736, 16.9856, -8.1488], "easing": "easeInOutSine"},
-            "0.2": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.046":{"vector":[20.89773,2.10807,-6.2792],"easing":"easeInOutSine"},"0.114":{"vector":[43.71862,15.19862,-23.41172],"easing":"easeInOutSine"},"0.17":{"vector":[23.97132,14.3062,-10.00377],"easing":"easeInOutSine"},"0.2":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -227243,13 +227062,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.138": {"vector": [14.9277, -9.06424, 3.27308], "easing": "easeInOutSine"},
-            "0.342": {"vector": [24.6752, -22.8732, 11.396], "easing": "easeInOutSine"},
-            "0.51": {"vector": [19.45606, -15.47942, 7.04672], "easing": "easeInOutSine"},
-            "0.6": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.138":{"vector":[19.30103,-13.00024,6.33441],"easing":"easeInOutSine"},"0.342":{"vector":[34.19934,-31.44492,18.06289],"easing":"easeInOutSine"},"0.51":{"vector":[21.51713,-17.33439,8.48947],"easing":"easeInOutSine"},"0.6":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -227333,13 +227146,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.138": {"vector": [13.7587, 7.40816, -2.29892], "easing": "easeInOutSine"},
-            "0.342": {"vector": [29.0048, 29.0068, -15.004], "easing": "easeInOutSine"},
-            "0.51": {"vector": [20.84154, 17.44218, -8.20128], "easing": "easeInOutSine"},
-            "0.6": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.138":{"vector":[18.13203,11.34416,-5.36025],"easing":"easeInOutSine"},"0.342":{"vector":[38.52894,37.57852,-21.67089],"easing":"easeInOutSine"},"0.51":{"vector":[22.90261,19.29715,-9.64403],"easing":"easeInOutSine"},"0.6":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -230710,13 +230517,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.138": {"vector": [13.7587, -7.40816, 2.29892], "easing": "easeInOutSine"},
-            "0.342": {"vector": [29.0048, -29.0068, 15.004], "easing": "easeInOutSine"},
-            "0.51": {"vector": [20.84154, -17.44218, 8.20128], "easing": "easeInOutSine"},
-            "0.6": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.138":{"vector":[17.6947,-3.03483,-0.76241],"easing":"easeInOutSine"},"0.342":{"vector":[37.57652,-19.48266,8.33711],"easing":"easeInOutSine"},"0.51":{"vector":[22.69651,-15.38111,6.75853],"easing":"easeInOutSine"},"0.6":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -230800,13 +230601,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.138": {"vector": [14.9277, 9.06424, -3.27308], "easing": "easeInOutSine"},
-            "0.342": {"vector": [24.6752, 22.8732, -11.396], "easing": "easeInOutSine"},
-            "0.51": {"vector": [19.45606, 15.47942, -7.04672], "easing": "easeInOutSine"},
-            "0.6": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.138":{"vector":[18.8637,4.69091,-0.21175],"easing":"easeInOutSine"},"0.342":{"vector":[33.24692,13.34906,-4.72911],"easing":"easeInOutSine"},"0.51":{"vector":[21.31103,13.41835,-5.60397],"easing":"easeInOutSine"},"0.6":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -234169,13 +233964,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.1265": {"vector": [13.03251, -6.5447, 2.52032], "easing": "easeInOutSine"},
-            "0.3135": {"vector": [31.6944, -32.2048, 14.184], "easing": "easeInOutSine"},
-            "0.4675": {"vector": [21.70221, -18.46554, 7.93888], "easing": "easeInOutSine"},
-            "0.55": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.1265":{"vector":[18.71784,-4.79537,6.01899],"easing":"easeInOutSine"},"0.3135":{"vector":[44.07578,-28.39515,21.80331],"easing":"easeInOutSine"},"0.4675":{"vector":[24.38161,-17.64111,9.58774],"easing":"easeInOutSine"},"0.55":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -234259,13 +234048,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.1265": {"vector": [13.88269, 7.7137, -3.05168], "easing": "easeInOutSine"},
-            "0.3135": {"vector": [28.5456, 27.8752, -12.216], "easing": "easeInOutSine"},
-            "0.4675": {"vector": [20.69459, 17.08006, -7.30912], "easing": "easeInOutSine"},
-            "0.55": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.1265":{"vector":[19.56802,5.96437,-6.55035],"easing":"easeInOutSine"},"0.3135":{"vector":[40.92698,24.06555,-19.83531],"easing":"easeInOutSine"},"0.4675":{"vector":[23.37399,16.25563,-8.95798],"easing":"easeInOutSine"},"0.55":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -238409,13 +238192,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.2645": {"vector": [13.4576, -8.0148, 2.3432], "easing": "easeInOutSine"},
-            "0.6555": {"vector": [30.12, -26.76, 14.84], "easing": "easeInOutSine"},
-            "0.9775": {"vector": [21.1984, -16.7232, 8.1488], "easing": "easeInOutSine"},
-            "1.15": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.2645":{"vector":[20.45493,-11.07613,8.46587],"easing":"easeInOutSine"},"0.6555":{"vector":[45.35862,-33.42689,28.17379],"easing":"easeInOutSine"},"0.9775":{"vector":[24.49612,-18.16595,11.0343],"easing":"easeInOutSine"},"1.15":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -238499,13 +238276,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.2645": {"vector": [13.4576, 8.0148, -2.3432], "easing": "easeInOutSine"},
-            "0.6555": {"vector": [30.12, 26.76, -14.84], "easing": "easeInOutSine"},
-            "0.9775": {"vector": [21.1984, 16.7232, -8.1488], "easing": "easeInOutSine"},
-            "1.15": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.2645":{"vector":[20.45493,11.07613,-8.46587],"easing":"easeInOutSine"},"0.6555":{"vector":[45.35862,33.42689,-28.17379],"easing":"easeInOutSine"},"0.9775":{"vector":[24.49612,18.16595,-11.0343],"easing":"easeInOutSine"},"1.15":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -253154,7 +252925,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": [17, -12, 5]
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.144":{"vector":[21.21744,-17.15465,2.18837],"easing":"easeInOutSine"},"0.36":{"vector":[25.14058,-21.94959,-0.42705],"easing":"easeInOutSine"},"0.504":{"vector":[19.08878,-14.55295,3.60748],"easing":"easeInOutSine"},"0.6":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": [-14, 16, 4]
@@ -253184,7 +252955,7 @@
           "rotation": [-8, 28, -8]
         },
         "Right_Wing_1": {
-          "rotation": [17, 12, -5]
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.144":{"vector":[21.21744,17.15465,-2.18837],"easing":"easeInOutSine"},"0.36":{"vector":[25.14058,21.94959,0.42705],"easing":"easeInOutSine"},"0.504":{"vector":[19.08878,14.55295,-3.60748],"easing":"easeInOutSine"},"0.6":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": [-14, -16, -4]
@@ -283885,7 +283656,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": [17, -12, 5]
+          "rotation": {"0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.24":{"vector":[21.21744,-5.90814,8.74884],"easing":"easeInOutSine"},"0.6":{"vector":[25.14058,-0.24139,12.23607],"easing":"easeInOutSine"},"0.84":{"vector":[19.08878,-8.98287,6.85669],"easing":"easeInOutSine"},"1":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": [-14, 16, 4]
@@ -283915,7 +283686,7 @@
           "rotation": [-8, 28, -8]
         },
         "Right_Wing_1": {
-          "rotation": [17, 12, -5]
+          "rotation": {"0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.24":{"vector":[21.21744,5.90814,-8.74884],"easing":"easeInOutSine"},"0.6":{"vector":[25.14058,0.24139,-12.23607],"easing":"easeInOutSine"},"0.84":{"vector":[19.08878,8.98287,-6.85669],"easing":"easeInOutSine"},"1":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": [-14, -16, -4]
@@ -313026,7 +312797,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": [17, -12, 5]
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.288":{"vector":[11.84535,-16.68605,-0.62326],"easing":"easeInOutSine"},"0.72":{"vector":[7.05041,-21.04508,-5.8541],"easing":"easeInOutSine"},"1.008":{"vector":[14.44705,-14.32087,2.21496],"easing":"easeInOutSine"},"1.2":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": [-14, 16, 4]
@@ -313056,7 +312827,7 @@
           "rotation": [-8, 28, -8]
         },
         "Right_Wing_1": {
-          "rotation": [17, 12, -5]
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.288":{"vector":[11.84535,16.68605,0.62326],"easing":"easeInOutSine"},"0.72":{"vector":[7.05041,21.04508,5.8541],"easing":"easeInOutSine"},"1.008":{"vector":[14.44705,14.32087,-2.21496],"easing":"easeInOutSine"},"1.2":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": [-14, -16, -4]
@@ -321692,13 +321463,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.092": {"vector": [13.08122, -7.81997, 2.38748], "easing": "easeInOutSine"},
-            "0.228": {"vector": [31.514, -27.4816, 14.676], "easing": "easeInOutSine"},
-            "0.34": {"vector": [21.64448, -16.95411, 8.09632], "easing": "easeInOutSine"},
-            "0.4": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.092":{"vector":[7.83322,-10.8813,-1.11119],"easing":"easeInOutSine"},"0.228":{"vector":[20.08504,-34.14849,7.05669],"easing":"easeInOutSine"},"0.34":{"vector":[19.17119,-18.39686,6.44746],"easing":"easeInOutSine"},"0.4":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -321782,13 +321547,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.092": {"vector": [14.27678, 9.09523, -3.18452], "easing": "easeInOutSine"},
-            "0.228": {"vector": [27.086, 22.7584, -11.724], "easing": "easeInOutSine"},
-            "0.34": {"vector": [20.22752, 15.44269, -7.15168], "easing": "easeInOutSine"},
-            "0.4": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.092":{"vector":[9.02878,12.15656,0.31415],"easing":"easeInOutSine"},"0.228":{"vector":[15.65704,29.42529,-4.10469],"easing":"easeInOutSine"},"0.34":{"vector":[17.75423,16.88544,-5.50282],"easing":"easeInOutSine"},"0.4":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -350172,13 +349931,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.069": {"vector": [13.69228, -7.95724, 2.42733], "easing": "easeInOutSine"},
-            "0.171": {"vector": [29.2508, -26.9732, 14.5284], "easing": "easeInOutSine"},
-            "0.255": {"vector": [20.92026, -16.79142, 8.04909], "easing": "easeInOutSine"},
-            "0.3": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.069":{"vector":[21.56428,-10.58124,7.67533],"easing":"easeInOutSine"},"0.171":{"vector":[46.39424,-32.68768,25.95736],"easing":"easeInOutSine"},"0.255":{"vector":[24.63019,-18.02806,10.52238],"easing":"easeInOutSine"},"0.3":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -350262,13 +350015,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.069": {"vector": [12.33732, 6.30116, -1.37347], "easing": "easeInOutSine"},
-            "0.171": {"vector": [34.2692, 33.1068, -18.4316], "easing": "easeInOutSine"},
-            "0.255": {"vector": [22.52614, 18.75418, -9.29811], "easing": "easeInOutSine"},
-            "0.3": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.069":{"vector":[20.20932,8.92516,-6.62147],"easing":"easeInOutSine"},"0.171":{"vector":[51.41264,38.82128,-29.86056],"easing":"easeInOutSine"},"0.255":{"vector":[26.23607,19.99082,-11.7714],"easing":"easeInOutSine"},"0.3":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -372636,13 +372383,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.138": {"vector": [12.59635, -7.85539, 2.15058], "easing": "easeInOutSine"},
-            "0.342": {"vector": [33.3098, -27.3504, 15.5534], "easing": "easeInOutSine"},
-            "0.51": {"vector": [22.21914, -16.91213, 8.37709], "easing": "easeInOutSine"},
-            "0.6": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.138":{"vector":[6.47368,-11.35406,-3.53475],"easing":"easeInOutSine"},"0.342":{"vector":[19.97601,-34.96971,3.17202],"easing":"easeInOutSine"},"0.51":{"vector":[19.33364,-18.56099,5.69769],"easing":"easeInOutSine"},"0.6":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -372726,13 +372467,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.138": {"vector": [13.87605, 9.05981, -2.97862], "easing": "easeInOutSine"},
-            "0.342": {"vector": [28.5702, 22.8896, -12.4866], "easing": "easeInOutSine"},
-            "0.51": {"vector": [20.70246, 15.48467, -7.39571], "easing": "easeInOutSine"},
-            "0.6": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.138":{"vector":[7.75338,12.55848,2.70671],"easing":"easeInOutSine"},"0.342":{"vector":[15.23641,30.50891,-0.10522],"easing":"easeInOutSine"},"0.51":{"vector":[17.81696,17.13353,-4.71631],"easing":"easeInOutSine"},"0.6":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -397777,13 +397512,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.092": {"vector": [13.80077, -8.42439, 2.74172], "easing": "easeInOutSine"},
-            "0.228": {"vector": [28.849, -25.243, 13.364], "easing": "easeInOutSine"},
-            "0.34": {"vector": [20.79168, -16.23776, 7.67648], "easing": "easeInOutSine"},
-            "0.4": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.092":{"vector":[18.61144,-4.48839,7.11505],"easing":"easeInOutSine"},"0.228":{"vector":[39.32555,-16.67128,22.88814],"easing":"easeInOutSine"},"0.34":{"vector":[23.05886,-14.38279,9.73755],"easing":"easeInOutSine"},"0.4":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -397867,13 +397596,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.092": {"vector": [12.67163, 7.16241, -1.94468], "easing": "easeInOutSine"},
-            "0.228": {"vector": [33.031, 29.917, -16.316], "easing": "easeInOutSine"},
-            "0.34": {"vector": [22.12992, 17.73344, -8.62112], "easing": "easeInOutSine"},
-            "0.4": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.092":{"vector":[17.4823,3.22641,-6.31801],"easing":"easeInOutSine"},"0.228":{"vector":[43.50755,21.34528,-25.84014],"easing":"easeInOutSine"},"0.34":{"vector":[24.3971,15.87847,-10.68219],"easing":"easeInOutSine"},"0.4":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -403083,13 +402806,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.276": {"vector": [13.4576, -7.7934, 2.3432], "easing": "easeInOutSine"},
-            "0.684": {"vector": [30.12, -27.58, 14.84], "easing": "easeInOutSine"},
-            "1.02": {"vector": [21.1984, -16.9856, 8.1488], "easing": "easeInOutSine"},
-            "1.2": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.276":{"vector":[18.7056,-3.42007,8.02853],"easing":"easeInOutSine"},"0.684":{"vector":[41.54896,-18.05586,27.22138],"easing":"easeInOutSine"},"1.02":{"vector":[23.67169,-14.92453,10.8282],"easing":"easeInOutSine"},"1.2":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -403173,13 +402890,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.276": {"vector": [13.4576, 7.7934, -2.3432], "easing": "easeInOutSine"},
-            "0.684": {"vector": [30.12, 27.58, -14.84], "easing": "easeInOutSine"},
-            "1.02": {"vector": [21.1984, 16.9856, -8.1488], "easing": "easeInOutSine"},
-            "1.2": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.276":{"vector":[18.7056,3.42007,-8.02853],"easing":"easeInOutSine"},"0.684":{"vector":[41.54896,18.05586,-27.22138],"easing":"easeInOutSine"},"1.02":{"vector":[23.67169,14.92453,-10.8282],"easing":"easeInOutSine"},"1.2":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {
@@ -408412,7 +408123,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": [17, -12, 5]
+          "rotation": {"0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"1.2":{"vector":[11.84535,-4.50232,0.31395],"easing":"easeInOutSine"},"3.0":{"vector":[7.05041,2.47214,-4.04508],"easing":"easeInOutSine"},"4.2":{"vector":[14.44705,-8.28661,2.67913],"easing":"easeInOutSine"},"5":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": [-14, 16, 4]
@@ -408442,7 +408153,7 @@
           "rotation": [-8, 28, -8]
         },
         "Right_Wing_1": {
-          "rotation": [17, 12, -5]
+          "rotation": {"0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"1.2":{"vector":[11.84535,4.50232,-0.31395],"easing":"easeInOutSine"},"3.0":{"vector":[7.05041,-2.47214,4.04508],"easing":"easeInOutSine"},"4.2":{"vector":[14.44705,8.28661,-2.67913],"easing":"easeInOutSine"},"5":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": [-14, -16, -4]
@@ -433433,13 +433144,7 @@
           "scale": [1, 1, 1]
         },
         "Left_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"},
-            "0.069": {"vector": [14.3432, -8.0148, 2.3432], "easing": "easeInOutSine"},
-            "0.171": {"vector": [26.84, -26.76, 14.84], "easing": "easeInOutSine"},
-            "0.255": {"vector": [20.1488, -16.7232, 8.1488], "easing": "easeInOutSine"},
-            "0.3": {"vector": [17.0, -12.0, 5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"},"0.069":{"vector":[19.15387,-5.3908,6.2792],"easing":"easeInOutSine"},"0.171":{"vector":[37.31655,-21.04552,23.41172],"easing":"easeInOutSine"},"0.255":{"vector":[22.41598,-15.48656,10.00377],"easing":"easeInOutSine"},"0.3":{"vector":[17.0,-12.0,5.0],"easing":"easeInOutSine"}}
         },
         "Left_Wing_2": {
           "rotation": {
@@ -433523,13 +433228,7 @@
           }
         },
         "Right_Wing_1": {
-          "rotation": {
-            "0.0": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"},
-            "0.069": {"vector": [14.3432, 8.0148, -2.3432], "easing": "easeInOutSine"},
-            "0.171": {"vector": [26.84, 26.76, -14.84], "easing": "easeInOutSine"},
-            "0.255": {"vector": [20.1488, 16.7232, -8.1488], "easing": "easeInOutSine"},
-            "0.3": {"vector": [17.0, 12.0, -5.0], "easing": "easeInOutSine"}
-          }
+          "rotation": {"0.0":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"},"0.069":{"vector":[19.15387,5.3908,-6.2792],"easing":"easeInOutSine"},"0.171":{"vector":[37.31655,21.04552,-23.41172],"easing":"easeInOutSine"},"0.255":{"vector":[22.41598,15.48656,-10.00377],"easing":"easeInOutSine"},"0.3":{"vector":[17.0,12.0,-5.0],"easing":"easeInOutSine"}}
         },
         "Right_Wing_2": {
           "rotation": {

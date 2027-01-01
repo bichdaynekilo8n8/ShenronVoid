@@ -6,5 +6,201 @@
   "seal": {
     "base": "shenronvoid:shared/ground_decal",
     "palette": "relic"
+  },
+  "abyssal_beam": {
+    "family": "beam",
+    "palette": "relic_abyssal",
+    "duration": 24,
+    "fade_in": 1,
+    "fade_out": 6,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "beam",
+        "material": "relic_abyssal_stream",
+        "opacity": 0.94
+      },
+      {
+        "shape": "beam",
+        "material": "relic_abyssal_stream",
+        "detail": true,
+        "accent": true,
+        "start_size": 0.28,
+        "end_size": 0.28,
+        "opacity": 0.81
+      }
+    ]
+  },
+  "abyssal_core": {
+    "base": "shenronvoid:shared/energy_core",
+    "palette": "relic_abyssal",
+    "material": "relic_abyssal_core"
+  },
+  "abyssal_wake": {
+    "family": "trail",
+    "palette": "relic_abyssal",
+    "duration": 24,
+    "fade_in": 1,
+    "fade_out": 6,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "trail",
+        "material": "relic_abyssal_stream",
+        "opacity": 0.84
+      }
+    ]
+  },
+  "abyssal_burst": {
+    "base": "shenronvoid:shared/energy_impact",
+    "palette": "relic_abyssal",
+    "material": "relic_abyssal_core"
+  },
+  "destruction_beam": {
+    "family": "beam",
+    "palette": "relic_destruction",
+    "duration": 24,
+    "fade_in": 1,
+    "fade_out": 6,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "beam",
+        "material": "relic_destruction_stream",
+        "opacity": 0.94
+      },
+      {
+        "shape": "beam",
+        "material": "relic_destruction_stream",
+        "detail": true,
+        "accent": true,
+        "start_size": 0.28,
+        "end_size": 0.28,
+        "opacity": 0.81
+      }
+    ]
+  },
+  "destruction_core": {
+    "base": "shenronvoid:shared/energy_core",
+    "palette": "relic_destruction",
+    "material": "relic_destruction_core"
+  },
+  "destruction_wake": {
+    "family": "trail",
+    "palette": "relic_destruction",
+    "duration": 24,
+    "fade_in": 1,
+    "fade_out": 6,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "trail",
+        "material": "relic_destruction_stream",
+        "opacity": 0.84
+      }
+    ]
+  },
+  "destruction_burst": {
+    "base": "shenronvoid:shared/energy_impact",
+    "palette": "relic_destruction",
+    "material": "relic_destruction_core"
+  },
+  "eternity_beam": {
+    "family": "beam",
+    "palette": "relic_eternity",
+    "duration": 24,
+    "fade_in": 1,
+    "fade_out": 6,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "beam",
+        "material": "relic_eternity_stream",
+        "opacity": 0.94
+      },
+      {
+        "shape": "beam",
+        "material": "relic_eternity_stream",
+        "detail": true,
+        "accent": true,
+        "start_size": 0.28,
+        "end_size": 0.28,
+        "opacity": 0.81
+      }
+    ]
+  },
+  "eternity_core": {
+    "base": "shenronvoid:shared/energy_core",
+    "palette": "relic_eternity",
+    "material": "relic_eternity_core"
+  },
+  "eternity_wake": {
+    "family": "trail",
+    "palette": "relic_eternity",
+    "duration": 24,
+    "fade_in": 1,
+    "fade_out": 6,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "trail",
+        "material": "relic_eternity_stream",
+        "opacity": 0.84
+      }
+    ]
+  },
+  "eternity_burst": {
+    "base": "shenronvoid:shared/energy_impact",
+    "palette": "relic_eternity",
+    "material": "relic_eternity_core"
+  },
+  "silver_beam": {
+    "family": "beam",
+    "palette": "silver",
+    "duration": 24,
+    "fade_in": 1,
+    "fade_out": 6,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "beam",
+        "material": "relic_silver_stream",
+        "opacity": 0.94
+      },
+      {
+        "shape": "beam",
+        "material": "relic_silver_stream",
+        "detail": true,
+        "accent": true,
+        "start_size": 0.28,
+        "end_size": 0.28,
+        "opacity": 0.81
+      }
+    ]
+  },
+  "silver_core": {
+    "base": "shenronvoid:shared/energy_core",
+    "palette": "silver",
+    "material": "relic_silver_core"
+  },
+  "silver_wake": {
+    "family": "trail",
+    "palette": "silver",
+    "duration": 24,
+    "fade_in": 1,
+    "fade_out": 6,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "trail",
+        "material": "relic_silver_stream",
+        "opacity": 0.84
+      }
+    ]
+  },
+  "silver_burst": {
+    "base": "shenronvoid:shared/energy_impact",
+    "palette": "silver",
+    "material": "relic_silver_core"
   }
 }

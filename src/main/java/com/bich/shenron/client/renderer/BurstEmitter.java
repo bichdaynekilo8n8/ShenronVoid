@@ -48,7 +48,8 @@ final class BurstEmitter {
         int reserved = impact ? 0 : 3;
         if (starts >= MAX_STARTS_PER_TICK - (impact ? 0 : 1) || ACTIVE.size() >= MAX_EFFECTS - reserved) return false;
         Preset preset = GUARDIANS.get(cue);
-        if (preset == null && cue.name().startsWith("GATEWAY_")) return false;
+        if (preset == null && (cue.name().startsWith("GATEWAY_") || cue.name().startsWith("PUNISHMENT_")
+                || cue.name().startsWith("TRANSITION_"))) return false;
         Style style = preset == null ? style(cue) : preset.style;
         if (style == null) return false;
         int limit = reduced ? Math.min(style.count, Math.max(2, style.count / 2)) : style.count;
@@ -64,9 +65,7 @@ final class BurstEmitter {
         if (stopPhoton == null) return false;
         ACTIVE.add(new Active(receipt, position, now + style.ttl + 3, count, stopPhoton));
         if (impact || switch (cue) {
-            case SCULK_BLOOM, SCULK_RESONANCE, BOLT_SPARKS, ELECTRIC_ARC, GROUND_DISCHARGE, STORM_FLASH,
-                    GAZE_IMPACT, RELIC_CONVERGENCE, RELIC_SEALING, ENERGY_ABSORB, DOMAIN_SOUL, DOMAIN_ASH,
-                    DOMAIN_VOID -> true;
+            case SCULK_BLOOM, SCULK_RESONANCE, RELIC_CONVERGENCE, RELIC_SEALING, ENERGY_ABSORB -> true;
             default -> false;
         }) CinematicLights.fx(receipt, cue.name(), position, style.color & 0xffffff,
                 reduced ? .32 : .65, impact ? 14 : 9);
@@ -79,7 +78,8 @@ final class BurstEmitter {
 
     static boolean impact(Cue cue) {
         return switch (cue) {
-            case SHENRON_SLASH, LINDVER_SLASH, SHENRON_BEAM, LINDVER_BEAM, METEOR, EXPLOSION -> true;
+            case SHENRON_SLASH, LINDVER_SLASH, SHENRON_BEAM, LINDVER_BEAM, METEOR, EXPLOSION,
+                    TRANSITION_SILVER, TRANSITION_ABYSS, TRANSITION_COVENANT, TRANSITION_REBIRTH, TRANSITION_RAGE -> true;
             default -> false;
         };
     }
@@ -122,10 +122,11 @@ final class BurstEmitter {
         GUARDIANS.clear();
         PhotonCombatVfx.reload();
         loadPresets(resources, "guardians/bursts.json");
-        loadPresets(resources, "textures/fracture/cosmic/bursts.json");
-        loadPresets(resources, "textures/fracture/cosmic/terrain_bursts.json");
+        loadPresets(resources, "vfx/shenron/tornado_bursts.json");
         loadPresets(resources, "textures/vfx/relic/bursts.json");
         loadPresets(resources, "textures/vfx/gateway/bursts.json");
+        loadPresets(resources, "textures/vfx/punishment/bursts.json");
+        loadPresets(resources, "textures/vfx/transitions/bursts.json");
     }
 
     private static void loadPresets(net.minecraft.server.packs.resources.ResourceManager resources, String path) {
@@ -155,28 +156,19 @@ final class BurstEmitter {
             case BLACK_HOLE -> new Style(Shape.RING, "abyss_spark_0", 0xCABF70FF, 0x006727ED, 10, 16, 2.4F, .15F, -.095F, 0);
             case METEOR -> new Style(Shape.CONE, "shenron_sword_spark_2", 0xE8FFD39E, 0x00EA541B, 12, 16, .42F, .22F, .19F, .37F);
             case SHENRON_BEAM -> new Style(Shape.CONE, "sky_laser_spark", 0xCEEBECFF, 0x007986F3, 6, 9, .16F, .13F, .14F, .04F);
-            case LINDVER_BEAM -> new Style(Shape.CONE, "sky_laser_spark", 0xCDFAC0FF, 0x00A84CED, 7, 10, .25F, .15F, .16F, .04F);
+            case LINDVER_BEAM -> new Style(Shape.CONE, "sky_laser_spark", 0xEDF6FCFF, 0x006E85AB, 7, 10, .25F, .15F, .16F, .04F);
             case AURA -> new Style(Shape.CONE, "abyss_spark_0", 0x99EDC8FF, 0x007959E8, 6, 20, 1.05F, .12F, .12F, 0);
             case SHENRON_SLASH -> new Style(Shape.CONE, "shenron_sword_spark_1", 0xDFE6DAFF, 0x007953D9, 7, 10, .28F, .16F, .25F, .04F);
             case LINDVER_SLASH -> new Style(Shape.CONE, "abyss_spark_0", 0xE5FFF1FF, 0x00B454E4, 8, 11, .28F, .17F, .24F, .04F);
             case EXPLOSION -> new Style(Shape.SPHERE, "abyss_spark_0", 0xE8FFF1FF, 0x006D24CA, 16, 17, .62F, .27F, .31F, .11F);
             case CINEMATIC -> new Style(Shape.RING, "shenron_sword_spark_2", 0xDFF5EBFF, 0x008960FF, 16, 23, .7F, .2F, .25F, -.085F);
-            case GATEWAY_SOUL, GATEWAY_CINDER, GATEWAY_CRYSTAL, GATEWAY_MIST, GATEWAY_SPARK, GATEWAY_DEBRIS ->
+            case GATEWAY_SOUL, GATEWAY_CINDER, GATEWAY_CRYSTAL, GATEWAY_MIST, GATEWAY_ABYSS_MIST, GATEWAY_SPARK, GATEWAY_DEBRIS ->
                     throw new IllegalStateException("Missing Gateway native preset for " + cue);
             case PORTAL_MIST -> smoke("abyss_mist_1", 0x655a536a, 6, 36, 1.1F, 1.7F, .042F);
             case SCULK_MIST -> smoke("abyss_mist_0", 0x67546f75, 5, 30, .58F, .81F, .045F);
             case EMBER_SMOKE -> smoke("abyss_mist_2", 0x6d543132, 6, 43, .88F, 1.25F, .088F);
             case END_MIST -> smoke("abyss_mist_3", 0x625f526f, 5, 46, .70F, 1.7F, .055F);
             case GROUND_DUST -> smoke("abyss_mist_0", 0x746f6573, 5, 35, 1.7F, 1.9F, .068F);
-            case STORM_SPRAY -> new Style(Shape.CONE, "fracture_mote", 0xc8e9deff, 0x00592b96, 9, 14, .61F, .28F, .28F, .46F);
-            case TEPHRA -> smoke("fracture_ash", 0xcfa67b6a, 9, 24, .86F, .29F, .19F);
-            case SOUL_WAKE -> smoke("fracture_wisp", 0x8776ffff, 4, 20, .23F, .57F, .029F);
-            case VEIL -> smoke("fracture_mist", 0x89504462, 5, 31, .8F, 1.43F, .047F);
-            case RIFT_LEAK -> smoke("fracture_smoke", 0x917358aa, 6, 29, .69F, 1.27F, .089F);
-            case CINDER -> new Style(Shape.CONE, "fracture_fire", 0xdfffbf76, 0x00ed2104, 7, 13, .44F, .78F, .18F, -.17F);
-            case DOMAIN_SOUL -> new Style(Shape.CONE, "soul_wisp_1", 0xb08bffec, 0x0029abc8, 4, 32, .57F, .24F, .042F, -.06F);
-            case DOMAIN_ASH -> new Style(Shape.CONE, "abyss_shard_2", 0xd6ff8c38, 0x00300a0d, 6, 33, .84F, .082F, .055F, .08F);
-            case DOMAIN_VOID -> new Style(Shape.CONE, "abyss_spark_2", 0xbbe5d5ff, 0x006627d5, 5, 25, .68F, .16F, .083F, -.02F);
             default -> null;
         };
     }

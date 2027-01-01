@@ -4,12 +4,12 @@ import com.bich.shenron.ShenronMod;
 import com.bich.shenron.registry.ModItems;
 import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.bich.shenron.world.fracture.FracturePacket;
-import com.bich.shenron.world.fracture.FractureField;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import com.mojang.math.Axis;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.FogRenderer;
@@ -26,12 +26,13 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 
-import static com.bich.shenron.client.renderer.ShenronVfxGeometry.SILVER;
 import static com.bich.shenron.client.renderer.ShenronVfxGeometry.color;
+import static com.bich.shenron.world.fracture.FractureTimeline.ASSEMBLY;
 import static com.bich.shenron.world.fracture.FractureTimeline.CLAIM;
 
 
@@ -39,6 +40,7 @@ import static com.bich.shenron.world.fracture.FractureTimeline.CLAIM;
 public final class SkyfractureSceneRenderer {
     private static final ResourceLocation CANOPY = ResourceLocation.fromNamespaceAndPath(
             ShenronMod.MODID, "meshes/fracture/sky.json");
+    private static final ResourceLocation ECLIPSE_VEIL = GuardianModels.id("textures/fracture/catastrophe/eclipse_veil.png");
     private static float[][] canopy = new float[0][];
     private static ItemStack relicProjection;
 
@@ -62,6 +64,7 @@ public final class SkyfractureSceneRenderer {
             if (mc.level.effects() instanceof com.bich.shenron.client.event.UnknownRealmEffects realm)
                 realm.renderResolvedSky(mc.level, partial, event.getModelViewMatrix(), event.getCamera());
             else CosmicSky.draw(event, mc.level, partial, reduced);
+            drawDomainSky(event, partial);
             return;
         }
         if (!sky) {
@@ -69,11 +72,14 @@ public final class SkyfractureSceneRenderer {
             RelicCinematics.draw(event,mc,reduced);
         }
         if (obscured) {
-            if (!sky) renderEffects(event, mc, false, true, true);
             return;
         }
-        if (sky && !CinematicRenderPipeline.lateCosmicSky()) CosmicSky.draw(event, mc.level, event.getPartialTick().getGameTimeDeltaPartialTick(false), reduced);
-        renderEffects(event, mc, sky, reduced, false);
+        if (sky && !CinematicRenderPipeline.lateCosmicSky()) {
+            float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+            CosmicSky.draw(event, mc.level, partial, reduced);
+            drawDomainSky(event, partial);
+        }
+        if (!sky) PhenomenonPresentation.render(event);
         var received = RelicPreview.scene(mc.level);
         if (received == null || !CovenantClientConfig.REALITY_EFFECTS.get()) return;
         var scene = received.packet().scene();
@@ -99,7 +105,7 @@ public final class SkyfractureSceneRenderer {
         try {
             var relative = scene.relic().subtract(camera);
             pose.translate(relative.x, relative.y, relative.z);
-            if (!received.packet().created() && !received.packet().collected() && age >= 232 && age < CLAIM && distance < 96) {
+            if (!received.packet().created() && !received.packet().collected() && age >= ASSEMBLY && age < CLAIM && distance < 96) {
                 if (relicProjection == null) {
                     relicProjection = new ItemStack(ModItems.SKYFRACTURE_RELIC.get());
                     relicProjection.set(com.bich.shenron.world.fracture.RelicComponents.VEILED.get(), true);
@@ -108,7 +114,7 @@ public final class SkyfractureSceneRenderer {
                 pose.translate(heart.x, heart.y, heart.z);
                 double dock = smooth(age,384,CLAIM);
                 pose.mulPose(Axis.YP.rotation((float)(age*.011*(1-dock)+dock*1.24)));
-                float scale = (float) smooth(age,232,320);
+                float scale = (float) smooth(age,ASSEMBLY,320);
                 pose.scale(scale, scale, scale);
                 if (scale > .01F) {
                     SkyfractureRelicRenderer.assembly(age,() -> mc.getItemRenderer().renderStatic(relicProjection,
@@ -122,8 +128,38 @@ public final class SkyfractureSceneRenderer {
         }
     }
 
+    private static void drawDomainSky(RenderLevelStageEvent event, float partial) {
+        var view = DomainClient.view(partial);
+        if (view != null && view.kind() == com.bich.shenron.world.fracture.RelicEnergy.ETERNITY && DomainClient.visuals())
+            CosmicSky.domain(event, view);
+    }
+
     @SubscribeEvent
-    public static void captions(net.neoforged.neoforge.client.event.RenderGuiEvent.Post event) {
+    public static void eclipseVeil(RenderGuiEvent.Pre event) {
+        // Shader packs can light terrain independently of vanilla's light texture.
+        if (!ShaderPackState.active() || !CinematicRenderPipeline.primaryCamera()) return;
+        var mc = Minecraft.getInstance();
+        var camera = mc.gameRenderer.getMainCamera();
+        if (!PhenomenonPresentation.clearView(camera)) return;
+        var eclipse = CosmicSky.eclipse(mc.level, camera.getPosition(), CinematicRenderPipeline.context().partialTick());
+        if (eclipse == null || eclipse.darkness() < .015) return;
+        var graphics = event.getGuiGraphics();
+        int width = graphics.guiWidth(), height = graphics.guiHeight();
+        graphics.flush();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        try {
+            graphics.setColor(1, 1, 1, (float)(.53 * eclipse.darkness()));
+            graphics.blit(ECLIPSE_VEIL, 0, 0, width, height, 0, 0, 64, 64, 64, 64);
+            graphics.flush();
+        } finally {
+            graphics.setColor(1, 1, 1, 1);
+            RenderSystem.disableBlend();
+        }
+    }
+
+    @SubscribeEvent
+    public static void captions(RenderGuiEvent.Post event) {
         VictoryClient.captions(event);
     }
 
@@ -131,89 +167,12 @@ public final class SkyfractureSceneRenderer {
     public static void particles(ClientTickEvent.Post event) {
         var mc = Minecraft.getInstance();
         VictoryClient.tick(mc);
-        PhenomenonPresentation.tick(mc);
-    }
-
-    private static void renderEffects(RenderLevelStageEvent event, Minecraft mc, boolean sky, boolean reduced, boolean warningsOnly) {
-        var camera = event.getCamera().getPosition();
-        var buffs = mc.renderBuffers().bufferSource();
-        var pose = event.getPoseStack();
-        var level = mc.level;
-        long now = level.getGameTime();
-        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
-        float fade = PhenomenonPresentation.fade(level, partial);
-        boolean enabled = CovenantClientConfig.REALITY_EFFECTS.get();
-        boolean drew = false;
-
-        for (var active : FracturePacket.clientEffects(level)) {
-            var effect = active.effect();
-            var kind = effect.kind();
-            if (RelicCinematics.handles(kind)) continue;
-            boolean preview = effect.phenomenon() != null && effect.phenomenon().preview();
-            if (kind.environmental() && (!enabled || !preview && fade <= 0 || UnknownGatewayPacket.suppresses(level, camera))) continue;
-            double age = GuardianAwakeningVfx.age(level, active, partial);
-            int duration = effect.duration();
-            boolean cinematic = kind.environmental() && effect.phenomenon() != null;
-            if (sky || kind == FracturePacket.Kind.RETURN || kind == FracturePacket.Kind.RESONANCE) continue;
-            if (warningsOnly && !canHurt(kind)) continue;
-            Vec3 origin = effect.origin();
-            Vec3 target = effect.destination();
-            if (target == null) target = origin;
-            if (cinematic) {
-                if (warningsOnly && camera.distanceToSqr(origin) > 45*45
-                        && PhenomenonPresentation.distance(effect,camera) > 26) continue;
-                double distance = PhenomenonPresentation.distance(effect,camera);
-                double range = PhenomenonPresentation.range();
-                if (distance > range) continue;
-                double radius = switch (kind) {
-                    case VOID_HEARTBEAT, REALITY_COLLAPSE, ABYSS_LIGHTNING, VOID_THUNDERSTORM -> 178;
-                    case DRAGON_AFTERIMAGE, RETURN, SKY_PULSE, BLACK_SUN, BLACK_RAIN -> 116;
-                    default -> 68;
-                };
-                if (distance > radius && !event.getFrustum().isVisible(new AABB(origin,origin).inflate(radius))) continue;
-                double gain = (0.39 + .61 * effect.strength()) * (preview ? 1 : fade) * FractureField.envelope(age,duration)
-                        * (1 - smooth(distance,range*.72,range));
-                pose.pushPose();
-                try {
-                    pose.translate(-camera.x,-camera.y,-camera.z);
-                    if (warningsOnly) CatastropheRenderer.draw(pose, level, effect, camera, age, gain, false);
-                    else FractureAssets.weather(() -> CatastropheRenderer.draw(pose, level, effect, camera, age, gain,
-                            !reduced && distance<76 && PhenomenonPresentation.budget()>=600));
-                } finally { pose.popPose(); }
-                continue;
-            }
-            if (kind.environmental()) continue;
-            if (Math.min(camera.distanceToSqr(origin), camera.distanceToSqr(target)) > 130*130) continue;
-            var bounds = new AABB(origin, target).inflate(13,26,13).expandTowards(0,30,0);
-            if (!bounds.contains(camera) && !event.getFrustum().isVisible(bounds)) continue;
-            boolean detail = !reduced && camera.distanceToSqr(target) < 76 * 76;
-            var out = buffs.getBuffer(SILVER);
-            pose.pushPose();
-            try {
-                var offset = origin.subtract(camera);
-                pose.translate(offset.x, offset.y, offset.z);
-                drew = true;
-            } finally {
-                pose.popPose();
-            }
-        }
-        if (!sky && enabled && !warningsOnly && !UnknownGatewayPacket.suppresses(level,camera)) {
-            pose.pushPose();
-            try {
-                pose.translate(-camera.x,-camera.y,-camera.z);
-                FractureWeather.draw(pose,level,camera,partial);
-            } finally { pose.popPose(); }
-        }
-        FractureAssets.flush();
-        if (drew) buffs.endBatch(SILVER);
     }
 
     @SubscribeEvent
     public static void reloadSky(RegisterClientReloadListenersEvent event) {
         event.registerReloadListener((ResourceManagerReloadListener) resources -> {
-            CosmicSky.reload(resources);
             RelicHand.clear();
-            PhenomenonPresentation.stop(Minecraft.getInstance());
             RelicCinematics.reload();
         });
         event.registerReloadListener((ResourceManagerReloadListener) resources -> {
@@ -223,15 +182,6 @@ public final class SkyfractureSceneRenderer {
                 throw new java.io.UncheckedIOException(error);
             }
         });
-    }
-
-    private static boolean canHurt(FracturePacket.Kind kind) {
-        return switch (kind) {
-            case TREMOR, CRACK, BLACK_RAIN, VOID_FOG, SHADOW_INVASION, SOUL_ESCAPE, INFERNAL_ERUPTION,
-                    HELLFIRE_STORM, NETHER_CEILING_FRACTURE, LAVA_REVERSAL, VOID_THUNDERSTORM, VOID_HEARTBEAT,
-                    ABYSS_LIGHTNING, VOID_SINGULARITY, ABYSSAL_WATCHER, REALITY_COLLAPSE -> true;
-            default -> false;
-        };
     }
 
     public static void veil(RenderLevelStageEvent event, double weight, int rgb) {
@@ -249,7 +199,7 @@ public final class SkyfractureSceneRenderer {
     public static float eclipseLight(float daylight) {
         var mc = Minecraft.getInstance();
         if (mc.level == null || !CovenantClientConfig.REALITY_EFFECTS.get()) return daylight;
-        return Math.min(1, UnknownGatewayRenderer.daylight(daylight, mc) * (1 - .79F * PhenomenonPresentation.eclipse(mc.level))
+        return Math.min(1, daylight * (1 - .79F * PhenomenonPresentation.eclipse(mc.level))
                 * PhenomenonPresentation.localSkyLight(mc.level)
                 * RelicCinematics.ambientLight(mc.level,mc.gameRenderer.getMainCamera().getPosition()));
     }
@@ -323,7 +273,7 @@ public final class SkyfractureSceneRenderer {
             FracturePacket.forgetClient(client);
             if (client != Minecraft.getInstance().level) return;
             RelicHand.clear();
-            PhenomenonPresentation.stop(Minecraft.getInstance());
+            PhenomenonPresentation.stop();
             RelicCinematics.clear();
             VictoryClient.reset(Minecraft.getInstance());
         }
@@ -332,7 +282,7 @@ public final class SkyfractureSceneRenderer {
     @SubscribeEvent
     public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
         RelicHand.clear();
-        PhenomenonPresentation.stop(Minecraft.getInstance());
+        PhenomenonPresentation.stop();
         RelicCinematics.clear();
         VictoryClient.reset(Minecraft.getInstance());
     }

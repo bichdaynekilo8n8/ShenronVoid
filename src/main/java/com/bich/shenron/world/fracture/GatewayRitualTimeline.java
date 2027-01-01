@@ -19,6 +19,20 @@ public final class GatewayRitualTimeline {
                 : (int) Math.round(FIRST[index] * (double) duration / UnknownGateway.DURATION);
     }
 
+    static int canonicalAge(int duration, int age) {
+        if (age >= duration) return UnknownGateway.DURATION;
+        for (var phase : Phase.values()) {
+            int index = phase.ordinal();
+            int sourceEnd = boundary(duration, index + 1);
+            if (age < sourceEnd) {
+                int sourceStart = boundary(duration, index);
+                double fraction = (age - sourceStart) / (double)(sourceEnd - sourceStart);
+                return FIRST[index] + (int)Math.round((FIRST[index + 1] - FIRST[index]) * fraction);
+            }
+        }
+        return UnknownGateway.DURATION;
+    }
+
     public static double progress(int duration, Phase phase, double tick) {
         return ease(tick, at(duration, phase), boundary(duration, phase.ordinal() + 1));
     }

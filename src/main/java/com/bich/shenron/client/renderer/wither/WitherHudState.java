@@ -118,7 +118,7 @@ final class WitherHudState {
         trail = value >= trail ? fill : Math.max(fill, ease(trail, value, pending, 5));
         hp = health;
         ratio = value;
-        labels(health, maximum, action, phase, firing, awakened);
+        labels(health, maximum, action, phase, firing, awakened, GuardianAppearance.legion(boss));
         initialized = true;
         last = now;
     }
@@ -161,7 +161,10 @@ final class WitherHudState {
         laser = ease(laser,aiming ? .18f+.82f*smooth(elapsed/LASER.windup) : 0,dt,2);
     }
 
-    private void labels(float health, float maximum, GuardianAttack action, int phase, boolean firing, boolean awakened) {
+    private String legionLabel = "";
+
+    private void labels(float health, float maximum, GuardianAttack action, int phase, boolean firing, boolean awakened,
+                        GuardianAppearance.Legion legion) {
         int h = Math.round(health * 10), m = Math.round(maximum * 10);
         if (hp10 != h || max10 != m) {
             hp10 = h;
@@ -178,17 +181,23 @@ final class WitherHudState {
             case SKULLS -> "skulls";
             case LIGHTNING -> "lightning";
             case POSSESSION -> phase >= 2 ? "summon" : "possession";
+            case TRIPLE_DEATH_RAY, SOUL_IMPLOSION, SKULL_CONSTELLATION, PHANTOM_RUSH, DEATH_ZONE,
+                    SOUL_REAPER, NECROTIC_COMMAND, APOCALYPSE -> action.name().toLowerCase(java.util.Locale.ROOT);
             case PHASE -> "shift";
             default -> powered && phase > 0 && !dying && !spawning ? "powered" : "";
         };
         int pct = spawning ? (int)(spawn*100) : -1;
-        if (status != mode || activity != move || percent != pct) {
+        String squad = legion.limit() == 0 || dying || spawning ? "" : legion.alive() + "/" + legion.limit()
+                + (legion.planned() == 0 ? "" : " · +" + legion.summoned() + "/" + legion.planned());
+        if (!status.equals(mode) || !move.equals(activity) || percent != pct || !squad.equals(legionLabel)) {
             mode = status;
             activity = move;
             percent = pct;
+            legionLabel = squad;
             label = I18n.get("hud.shenronvoid.wither."+status);
             if (spawning) label += "  "+pct+"%";
             else if (!move.isEmpty()) label += " / "+I18n.get("hud.shenronvoid.wither."+move);
+            if (!squad.isEmpty()) label += " · " + squad;
         }
     }
 

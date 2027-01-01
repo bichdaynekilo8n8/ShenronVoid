@@ -32,7 +32,8 @@ public final class ShenronCinematicAnchorLayer<T extends Entity & GeoAnimatable>
         if (!CinematicRenderPipeline.mainView() || bone.isHidden() || entity.isInvisible()) return;
         if (entity instanceof LindverEntity lindver) {
             if (!bone.getName().equals("UpperBody") || !(lindver.isLinkedMaterializing() || lindver.isPhaseFourFarewell())) return;
-            var owner = lindver.getInvocationOwner();
+            var owner = lindver.isPhaseFourFarewell()
+                    ? ShenronCinematicVfx.farewellOwner(lindver) : lindver.getInvocationOwner();
             if (owner != null && (owner.getInvocationBody() == lindver || owner.getRebirthBody() == lindver))
                 capture(stack, bone, owner, Socket.LINDVER, 0, -2.3 / 16);
             return;
@@ -42,6 +43,10 @@ public final class ShenronCinematicAnchorLayer<T extends Entity & GeoAnimatable>
             case "chest" -> {
                 if (!boss.shouldRenderSovereign()) capture(stack, bone, boss, Socket.CHEST, 2.0 / 16, -3.5 / 16);
             }
+            case "head" -> capture(stack, bone, boss, Socket.HEAD, .20, -.21);
+            case "body" -> capture(stack, bone, boss, Socket.BACK, .50, .24);
+            case "right_shoulder" -> capture(stack, bone, boss, Socket.RIGHT_SHOULDER, 0, .07);
+            case "left_shoulder" -> capture(stack, bone, boss, Socket.LEFT_SHOULDER, 0, .07);
             case "right_hand" -> capture(stack, bone, boss, Socket.RIGHT, -.75 / 16, -2.25 / 16);
             case "left_hand" -> capture(stack, bone, boss, Socket.LEFT, -.75 / 16, -2.25 / 16);
             default -> {}

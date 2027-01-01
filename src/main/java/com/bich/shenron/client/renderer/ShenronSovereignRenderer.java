@@ -12,8 +12,9 @@ public final class ShenronSovereignRenderer {
     private ShenronSovereignRenderer() { }
 
     public static void render(ShenronBossEntity boss, float partial) {
+        ShenronPhaseArt.settledCrown(boss, partial);
         if (!boss.shouldRenderSovereign() || !boss.hasShield() || boss.isPhaseFiveAwakening()
-                || boss.isDeathLanding() || boss.isDeathCinematic() || boss.isDeathCharging()) return;
+                || boss.isFinalRage() || boss.isDeathLanding() || boss.isDeathCinematic() || boss.isDeathCharging()) return;
         var mc = Minecraft.getInstance();
         if (mc.player == null || boss.level() != mc.level || boss.isRemoved() || boss.isInvisible()
                 || boss.distanceToSqr(mc.player) > 96 * 96) return;

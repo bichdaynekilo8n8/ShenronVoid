@@ -35,9 +35,12 @@ public final class CinematicPost {
     private CinematicPost() {}
 
     enum Film {
+        ECLIPSE("shenronvoid:eclipse_field", true),
+        ECLIPSE_COLOR("shenronvoid:eclipse_color", false),
         FRACTURE("shenronvoid:fracture_lens", true),
         GUARDIAN("shenronvoid:guardian_wake", true),
-        DOMAIN("shenronvoid:eternal_void", false),
+        PUNISHMENT("shenronvoid:eternal_void", false),
+        TRANSITION("shenronvoid:phase_atmosphere", false),
         DRAGON("betterenderdragon:anaglyph", false);
 
         final String shader;
@@ -50,8 +53,10 @@ public final class CinematicPost {
             this.depth = depth;
         }
 
+        boolean eclipse() { return this == ECLIPSE || this == ECLIPSE_COLOR; }
+
         boolean enabled(ShaderEnhancements mode) {
-            return mode == ShaderEnhancements.AUTO || mode == ShaderEnhancements.SAFE && !depth;
+            return this == ECLIPSE_COLOR || mode == ShaderEnhancements.AUTO || mode == ShaderEnhancements.SAFE && !depth;
         }
     }
 
@@ -90,9 +95,37 @@ public final class CinematicPost {
         var mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
         compose(() -> {
+            GatewayEnvironment.composite(event.getCamera());
+            var phase = ShenronCinematicVfx.atmosphere(event.getCamera().getPosition(),
+                    CinematicRenderPipeline.context().partialTick());
+            if (phase.weight() > .005 || phase.shock() > .005) {
+                boolean soften = CinematicMaterials.reduced() || CovenantClientConfig.REALITY_REDUCED_FLASH.get();
+                float pulse = (float)(phase.shock() * (soften ? .24 : 1));
+                float distortion = !soften && CovenantClientConfig.REALITY_DISTORTION.get() ? 1 : 0;
+                apply(Film.TRANSITION, uniforms -> {
+                    uniforms.safeGetUniform("Exposure").set((float)phase.weight());
+                    uniforms.safeGetUniform("Pulse").set(pulse);
+                    uniforms.safeGetUniform("Tone").set(phase.red(), phase.green(), phase.blue());
+                    uniforms.safeGetUniform("Distortion").set(distortion);
+                });
+            }
             GuardianAtmosphere.project(event);
             FractureLens.afterLevel(event);
-            DomainLens.render(HeavenlyPunishmentEffects.blur());
+            float partial = CinematicRenderPipeline.context().partialTick();
+            float exposure = (float)(HeavenlyPunishmentRenderer.exposure(event.getCamera().getPosition(), partial)
+                    * (1 - .68 * phase.weight()));
+            float suppression = HeavenlyPunishmentEffects.suppression(partial);
+            if (exposure > .005f || suppression > .005f) {
+                float impact = HeavenlyPunishmentEffects.impulse(partial);
+                float distortion = CovenantClientConfig.REALITY_DISTORTION.get() && !CinematicMaterials.reduced() ? 1 : 0;
+                apply(Film.PUNISHMENT, uniforms -> {
+                    uniforms.safeGetUniform("Exposure").set(exposure);
+                    uniforms.safeGetUniform("Suppression").set(suppression);
+                    uniforms.safeGetUniform("Impact").set(impact);
+                    uniforms.safeGetUniform("Distortion").set(distortion);
+                    uniforms.safeGetUniform("Phase").set((float)(mc.level.getGameTime() % 4096 + partial));
+                });
+            }
             GuardianAtmosphere.render();
             ScreenFx.render();
         });
@@ -122,18 +155,19 @@ public final class CinematicPost {
         });
     }
 
-    static void apply(Film film, Consumer<EffectInstance> uniforms) {
-        if (!composing || skipped || films >= ShenronVisualBudget.filmLimit() || film.failed
-                || !film.enabled(CovenantClientConfig.SHADER_ENHANCEMENTS.get())) return;
+    static boolean apply(Film film, Consumer<EffectInstance> uniforms) {
+        if (!composing || skipped || (!film.eclipse() && films >= ShenronVisualBudget.filmLimit()) || film.failed
+                || !film.enabled(CovenantClientConfig.SHADER_ENHANCEMENTS.get())) return false;
         var mc = Minecraft.getInstance();
         var target = mc.getMainRenderTarget();
-        if (film.depth && (!target.useDepth || target.getDepthTextureId() <= 0)) return;
+        if (film.depth && (!target.useDepth || target.getDepthTextureId() <= 0)) return false;
+        if (film == Film.ECLIPSE && !sampleableDepth(target)) return false;
         if (!captured) {
             var binding = CinematicRenderPipeline.context().target();
             if (!binding.main() || target.getColorTextureId() <= 0 || target.width <= 0 || target.height <= 0
                     || glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
                 skipped = true;
-                return;
+                return false;
             }
             STATE.capture();
             captured = true;
@@ -155,7 +189,8 @@ public final class CinematicPost {
             GlStateManager._glBindFramebuffer(GL_READ_FRAMEBUFFER, scratch.frameBufferId);
             GlStateManager._glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target.frameBufferId);
             GlStateManager._glBlitFrameBuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-            films++;
+            if (!film.eclipse()) films++;
+            return true;
         } catch (IOException | RuntimeException ex) {
             if (film.pass != null) {
                 film.pass.getEffect().clear();
@@ -164,7 +199,18 @@ public final class CinematicPost {
             }
             film.failed = true;
             ShenronMod.LOGGER.warn("Cannot composite {} this generation, retaining world effects", film.shader, ex);
+            return false;
         }
+    }
+
+
+    private static boolean sampleableDepth(RenderTarget target) {
+        return glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING) == target.frameBufferId
+                && glGetInteger(GL_SAMPLES) == 0
+                && glGetFramebufferAttachmentParameteri(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+                GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) == GL_TEXTURE
+                && glGetFramebufferAttachmentParameteri(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
+                GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME) == target.getDepthTextureId();
     }
 
     private static void release() {

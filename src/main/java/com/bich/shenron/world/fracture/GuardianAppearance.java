@@ -24,8 +24,12 @@ public final class GuardianAppearance {
             DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, ShenronMod.MODID);
     private static final Supplier<AttachmentType<Long>> START = TYPES.register("guardian_appearance",
             () -> AttachmentType.builder(() -> -1L).serialize(Codec.LONG).sync(ByteBufCodecs.VAR_LONG).build());
-    public record Combat(GuardianAttack attack, int phase, long tick, Vec3 from, Vec3 to, float range, long impact) {
+    public record Combat(GuardianAttack attack, int phase, long tick, Vec3 from, Vec3 to, float range, long impact, int lead) {
         public static final Combat NONE = new Combat(GuardianAttack.IDLE, 0, 0, Vec3.ZERO, Vec3.ZERO, 0, -1);
+
+        public Combat(GuardianAttack attack, int phase, long tick, Vec3 from, Vec3 to, float range, long impact) {
+            this(attack, phase, tick, from, to, range, impact, -1);
+        }
 
         public WitherCast witherCast() { return WitherCast.synced(this); }
 
@@ -48,8 +52,9 @@ public final class GuardianAppearance {
                     buf.writeVec3(s.to);
                     buf.writeFloat(s.range);
                     buf.writeVarLong(s.impact);
+                    buf.writeVarInt(s.lead);
                 }, buf -> new Combat(buf.readEnum(GuardianAttack.class), buf.readUnsignedByte(), buf.readVarLong(),
-                        buf.readVec3(), buf.readVec3(), buf.readFloat(), buf.readVarLong()));
+                        buf.readVec3(), buf.readVec3(), buf.readFloat(), buf.readVarLong(), buf.readVarInt()));
     }
     private static final Supplier<AttachmentType<Combat>> COMBAT = TYPES.register("guardian_combat",
             () -> AttachmentType.builder(() -> Combat.NONE).sync(Combat.STREAM).build());
@@ -198,8 +203,77 @@ public final class GuardianAppearance {
     private static final Supplier<AttachmentType<Boolean>> REFLECTABLE = TYPES.register("guardian_reflectable",
             () -> AttachmentType.builder(() -> false).sync(ByteBufCodecs.BOOL).build());
 
+    private static final Supplier<AttachmentType<Boolean>> BARRAGE_SKULL = TYPES.register("guardian_barrage_skull",
+            () -> AttachmentType.builder(() -> false).sync(ByteBufCodecs.BOOL).build());
+
+    public static boolean barrageSkull(Entity entity) {
+        return Boolean.TRUE.equals(entity.getExistingDataOrNull(BARRAGE_SKULL));
+    }
+
+    static void barrageSkull(Entity entity, boolean barrage) {
+        if (barrage) entity.setData(BARRAGE_SKULL, true);
+    }
+
     private static final Supplier<AttachmentType<Boolean>> REINCARNATED = TYPES.register("reincarnated_mark",
             () -> AttachmentType.builder(() -> false).sync(ByteBufCodecs.BOOL).build());
+    private static final Supplier<AttachmentType<Boolean>> SERVANT_SKIN = TYPES.register("wither_servant_skin",
+            () -> AttachmentType.builder(() -> false).sync(ByteBufCodecs.BOOL).build());
+    private static final Supplier<AttachmentType<Integer>> LEGION = TYPES.register("wither_legion",
+            () -> AttachmentType.builder(() -> 0).sync(ByteBufCodecs.VAR_INT).build());
+    private static final Supplier<AttachmentType<Integer>> ORDER = TYPES.register("wither_legion_order",
+            () -> AttachmentType.builder(() -> 0).sync(ByteBufCodecs.VAR_INT).build());
+
+    public static int legionOrder(LivingEntity boss) {
+        var target = boss.getExistingDataOrNull(ORDER);
+        return target == null ? 0 : target;
+    }
+
+    static void legionOrder(LivingEntity boss, int id) {
+        if (id == 0) boss.removeData(ORDER);
+        else boss.setData(ORDER, id);
+    }
+
+    public record Legion(int alive, int limit, int planned, int summoned) {
+        static Legion decode(int bits) {
+            return new Legion(bits & 63, bits >>> 6 & 63, bits >>> 12 & 63, bits >>> 18 & 63);
+        }
+        int encode() { return alive | limit << 6 | planned << 12 | summoned << 18; }
+    }
+
+    public static Legion legion(LivingEntity boss) {
+        var bits = boss.getExistingDataOrNull(LEGION);
+        return Legion.decode(bits == null ? 0 : bits);
+    }
+
+    static void legion(LivingEntity boss, int alive, int limit, int planned, int summoned) {
+        int bits = new Legion(alive, limit, planned, summoned).encode();
+        var old = boss.getExistingDataOrNull(LEGION);
+        if (bits == 0) { if (old != null) boss.removeData(LEGION); }
+        else if (old == null || old != bits) boss.setData(LEGION, bits);
+    }
+
+    public static boolean servantSkin(Entity entity) {
+        return Boolean.TRUE.equals(entity.getExistingDataOrNull(SERVANT_SKIN));
+    }
+
+    static void servantSkin(Entity entity, boolean enabled) {
+        if (enabled) entity.setData(SERVANT_SKIN, true);
+        else entity.removeData(SERVANT_SKIN);
+    }
+
+    private static final Supplier<AttachmentType<Vec3>> ABYSSAL_VISUAL_AIM = TYPES.register("abyssal_visual_aim",
+            () -> AttachmentType.builder(() -> Vec3.ZERO).sync(ByteBufCodecs.VECTOR3F.map(Vec3::new, Vec3::toVector3f)).build());
+
+    public static Vec3 abyssalVisualAim(LivingEntity entity) {
+        return entity.getExistingDataOrNull(ABYSSAL_VISUAL_AIM);
+    }
+
+    static void abyssalVisualAim(LivingEntity entity, Vec3 at) {
+        var previous = abyssalVisualAim(entity);
+        if (at == null) {
+            if (previous != null) entity.removeData(ABYSSAL_VISUAL_AIM);
+        } else if (previous == null || previous.distanceToSqr(at) > .0025) entity.setData(ABYSSAL_VISUAL_AIM, at);
+    }
 
     public static boolean marked(Entity entity) {
         return Boolean.TRUE.equals(entity.getExistingDataOrNull(REINCARNATED));
@@ -225,6 +299,7 @@ public final class GuardianAppearance {
             if (started(boss) != encounter.started) boss.setData(START, encounter.started);
         } else if (boss.isAlive()) {
             boss.removeData(START);
+            abyssalVisualAim(boss, null);
             if (boss.hasData(ABYSSAL_HUD)) boss.removeData(ABYSSAL_HUD);
         }
     }

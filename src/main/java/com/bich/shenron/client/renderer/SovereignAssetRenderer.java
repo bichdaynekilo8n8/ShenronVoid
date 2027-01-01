@@ -44,9 +44,10 @@ import java.util.Optional;
 @EventBusSubscriber(modid = ShenronMod.MODID, value = Dist.CLIENT)
 public final class SovereignAssetRenderer {
     private record Key(Asset asset, Object owner) {}
+    record TextureRegion(float u, float v, float width, float height) {}
     private record Draw(Asset asset, Vec3 at, Vec3 axis, float x, float y, float z, int alpha, int frame,
-                        Priority priority, boolean surface, double distance, Quaternionf rotation) {
-        boolean opaque() { return asset.solid() && alpha >= 249; }
+                        Priority priority, boolean surface, double distance, Quaternionf rotation, TextureRegion region) {
+        boolean opaque() { return (asset.solid() || asset == Asset.GATEWAY_ABYSS_SURFACE) && alpha >= 249; }
     }
     private record Materials(RenderType solid, RenderType glow, RenderType lit) {}
     record Corner(float x, float y, float z, float u, float v, float nx, float ny, float nz) {}
@@ -68,7 +69,7 @@ public final class SovereignAssetRenderer {
         var axis = direction.lengthSqr() > 1e-8 ? direction.normalize()
                 : surface ? SkillMeshes.UP : SkillMeshes.FORWARD;
         return enqueue(owner, new Draw(asset, at, axis, scale(x), scale(y), scale(z), alpha(opacity),
-                SkillMeshes.atlasFrame(age), priority, surface, distance, null));
+                SkillMeshes.atlasFrame(age), priority, surface, distance, null, null));
     }
 
     static void submitRotated(Asset asset, Object owner, Vec3 at, Quaternionfc rotation, double opacity,
@@ -78,8 +79,19 @@ public final class SovereignAssetRenderer {
 
     static void submitRotated(Asset asset, Object owner, Vec3 at, Quaternionfc rotation, double x, double y, double z,
                               double opacity, Priority priority, double distance) {
-        enqueue(owner, new Draw(asset, at, null, scale(x), scale(y), scale(z), alpha(opacity), 0, priority, false, distance,
-                new Quaternionf(rotation)));
+        submitRotated(asset, owner, at, rotation, x, y, z, opacity, 0, priority, distance);
+    }
+
+    static void submitRotated(Asset asset, Object owner, Vec3 at, Quaternionfc rotation, double x, double y, double z,
+                              double opacity, double age, Priority priority, double distance) {
+        enqueue(owner, new Draw(asset, at, null, scale(x), scale(y), scale(z), alpha(opacity),
+                SkillMeshes.atlasFrame(age), priority, false, distance, new Quaternionf(rotation), null));
+    }
+
+    static void groundDecal(Asset asset, Object owner, Vec3 point, double width, double depth, double opacity,
+                            Priority priority, double distance, TextureRegion region) {
+        enqueue(owner, new Draw(asset, point, SkillMeshes.FORWARD, scale(width), 1, scale(depth),
+                alpha(opacity), 0, priority, false, distance, null, region));
     }
 
     private static boolean enqueue(Object owner, Draw draw) {
@@ -117,14 +129,18 @@ public final class SovereignAssetRenderer {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void render(RenderLevelStageEvent event) {
-        if (!CinematicRenderPipeline.translucent(event) || world != Minecraft.getInstance().level || FRAME.isEmpty()) return;
+        boolean opaque = CinematicRenderPipeline.opaque(event);
+        if ((!opaque && !CinematicRenderPipeline.translucent(event)) || world != Minecraft.getInstance().level
+                || FRAME.isEmpty()) return;
+        if (opaque) FRAME.values().stream().filter(SovereignAssetRenderer::gatewayDepth).forEach(ORDERED::add);
+        else ORDERED.addAll(FRAME.values());
+        if (ORDERED.isEmpty()) return;
         var camera = event.getCamera().getPosition();
         var pose = event.getPoseStack();
         boolean pack = ShaderPackState.active();
         if (storage == null) storage = new ByteBufferBuilder(65536);
         var batch = MultiBufferSource.immediate(storage);
 
-        ORDERED.addAll(FRAME.values());
         // Write opaque depth before transparent layers, then composite distant transparent draws first.
         ORDERED.sort(Comparator.comparing(Draw::opaque).reversed().thenComparing(
                 Comparator.comparingDouble(Draw::distance).reversed()));
@@ -138,6 +154,7 @@ public final class SovereignAssetRenderer {
                 var material = MATERIALS.computeIfAbsent(draw.asset, SovereignAssetRenderer::material);
                 var type = draw.opaque() ? material.solid : pack || draw.asset.solid()
                         || draw.asset == Asset.GATEWAY_WIND || draw.asset == Asset.GATEWAY_CLOUD
+                        || draw.asset == Asset.PUNISHMENT_STORM || draw.asset == Asset.PUNISHMENT_SMOKE
                         ? material.lit : material.glow;
                 pose.pushPose();
                 try {
@@ -159,8 +176,14 @@ public final class SovereignAssetRenderer {
             throw ex;
         } finally {
             ORDERED.clear();
-            FRAME.clear();
+            if (opaque) FRAME.values().removeIf(SovereignAssetRenderer::gatewayDepth);
+            else FRAME.clear();
         }
+    }
+
+    // Fabulous renders particles to another target. Keep the aperture's opaque depth on the world target.
+    private static boolean gatewayDepth(Draw draw) {
+        return draw.asset == Asset.GATEWAY_ABYSS_SURFACE && draw.opaque();
     }
 
     private static void emit(VertexConsumer out, PoseStack.Pose pose, Mesh mesh, Draw draw) {
@@ -172,14 +195,18 @@ public final class SovereignAssetRenderer {
                     : CinematicMaterials.Profile.SURFACE.light();
         } else {
             light = switch (draw.asset) {
-                case GATEWAY_WIND, GATEWAY_CLOUD -> CinematicMaterials.Profile.CLOUD.light();
-                case GATEWAY_RIM, GATEWAY_VEIL -> CinematicMaterials.Profile.PORTAL.light();
+                case PUNISHMENT_STORM, PUNISHMENT_SMOKE, GATEWAY_WIND, GATEWAY_CLOUD -> CinematicMaterials.Profile.CLOUD.light();
+                case GATEWAY_ABYSS_SURFACE, GATEWAY_RIM, PUNISHMENT_LANCE, PUNISHMENT_BOLT, PUNISHMENT_SEAL, PUNISHMENT_CONDEMN -> net.minecraft.client.renderer.LightTexture.FULL_BRIGHT;
+                case GATEWAY_NEBULA_SURFACE, GATEWAY_ISLANDS, GATEWAY_GROUND -> CinematicMaterials.Profile.FLOW.light();
                 default -> CinematicMaterials.emissiveLight();
             };
         }
         for (var corner : mesh.triangles) {
-            float u = draw.asset.flipbook() ? (corner.u * .992F + .004F + draw.frame) * .25F : corner.u;
-            out.addVertex(pose, corner.x, corner.y, corner.z).setColor(tint).setUv(u, corner.v)
+            var region = draw.region;
+            float localU = region == null ? corner.u : region.u + corner.u * region.width;
+            float v = region == null ? corner.v : region.v + corner.v * region.height;
+            float u = draw.asset.flipbook() ? (localU * .992F + .004F + draw.frame) * .25F : localU;
+            out.addVertex(pose, corner.x, corner.y, corner.z).setColor(tint).setUv(u, v)
                     .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
                     .setNormal(pose, corner.nx, corner.ny, corner.nz);
         }
@@ -221,7 +248,7 @@ public final class SovereignAssetRenderer {
         MATERIALS.clear();
         Map<String, Optional<Mesh>> seen = new HashMap<>();
         for (Asset asset : Asset.values()) seen.computeIfAbsent(asset.meshPath(), name -> load(resources, name));
-        for (String path : CosmicMesh.MODELS) seen.computeIfAbsent(path, name -> load(resources, name));
+        for (String path : CosmicSky.MODELS) seen.computeIfAbsent(path, name -> load(resources, name));
         Map<String, Mesh> loaded = new HashMap<>();
         seen.forEach((id, mesh) -> mesh.ifPresent(value -> loaded.put(id, value)));
         meshes = Map.copyOf(loaded);

@@ -22,30 +22,16 @@ dependencies {
     devCommonMods 'maven.modrinth:twkfQtEc:fAIfWX6M' // Moonlight 3.7.2
     devCommonMods 'maven.modrinth:LbrJcAlI:jN0Gh0z4' // Mob Battle 2.8.0
 
-    // IP 6.0.7 targets Sodium's 0.6 occlusion API. 0.8 removed OcclusionCuller.Visitor.
     devShaderMods 'maven.modrinth:YL57xq9U:t3ruzodq' // Iris 1.8.12
     devShaderMods 'maven.modrinth:AANobbMI:Pb3OXVqC' // Sodium 0.6.13
 }
 
-def withPortals = providers.gradleProperty('withImmersivePortals').map { it.toBoolean() }
-// Existing -I smoke tests use the main runtime and opt into IP explicitly.
-if (withPortals.getOrElse(false)) {
-    configurations.localRuntime.extendsFrom(configurations.portalsRuntime, configurations.clothRuntime)
-}
-
-def devSource = { String name, boolean client, boolean shaders, boolean portals ->
+def devSource = { String name, boolean client, boolean shaders ->
     def source = sourceSets.create("dev${name.capitalize()}")
     def runtime = configurations.getByName(source.runtimeClasspathConfigurationName)
     runtime.extendsFrom(configurations.runtimeClasspath, configurations.devCommonMods)
     if (client) runtime.extendsFrom(configurations.devClientMods)
     if (shaders) runtime.extendsFrom(configurations.devShaderMods)
-    if (portals && withPortals.getOrElse(true)) {
-        runtime.extendsFrom(configurations.portalsRuntime)
-        // Freecam includes Cloth Config 15.0.128 as Jar-in-Jar on client only.
-        if (!client || providers.gradleProperty('immersiveClothJar').isPresent()) {
-            runtime.extendsFrom(configurations.clothRuntime)
-        }
-    }
     source.runtimeClasspath += sourceSets.main.output
     return source
 }
@@ -73,11 +59,10 @@ def installPrickle = { profile, String name ->
 }
 
 // Do not scan run/mods or write saves/options into an existing personal game.
-def clientProfiles = [client: [true, true], clientShaders: [true, false], clientPortals: [false, true]]
-clientProfiles.each { String name, flags ->
-    def (shaders, portals) = flags
+def clientProfiles = [client: true, clientShaders: true]
+clientProfiles.each { String name, boolean shaders ->
     def gameDir = file("run/dev/${name}")
-    def runtimeSource = devSource(name, true, shaders, portals)
+    def runtimeSource = devSource(name, true, shaders)
     def profile = neoForge.runs.create(name) {
         client()
         sourceSet = runtimeSource
@@ -99,21 +84,13 @@ clientProfiles.each { String name, flags ->
             }
             // Only the dedicated shader profile opts in to an existing local pack.
             def sample = new File(target, 'MakeUp-UltraFast-9.5e.zip')
-            if (!portals && sample.isFile()) {
+            if (name == "clientShaders" && sample.isFile()) {
                 def iris = new File(dir, 'config/iris.properties')
                 iris.parentFile.mkdirs()
                 if (iris.createNewFile()) iris.text = "enableShaders=true\nshaderPack=${sample.name}\n"
             }
-            // IP's normal Iris framebuffer depth blit fails on NeoForge with MakeUp.
-            // Use the supported single-layer renderer up front for the combined profile.
-            // The portal-only run keeps IP's native renderer. Preserve all existing settings.
-            if (portals && withPortals.getOrElse(true)) {
-                def config = new File(dir, 'config/immersive_portals.json')
-                config.parentFile.mkdirs()
-                if (config.createNewFile()) config.text = '{"compatibilityRenderMode":true,"maxPortalLayer":1,"netherPortalMode":"vanilla","endPortalMode":"vanilla","lightVanillaNetherPortalWhenCrouching":false}\n'
-            }
         }
     })
 }
-neoForge.runs.server.sourceSet = devSource('server', false, false, true)
+neoForge.runs.server.sourceSet = devSource('server', false, false)
 installPrickle(neoForge.runs.server, 'server')

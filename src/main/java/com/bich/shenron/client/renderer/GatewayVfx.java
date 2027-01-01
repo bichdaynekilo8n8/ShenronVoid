@@ -1,7 +1,9 @@
 package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.world.altar.CovenantClientConfig;
+import com.bich.shenron.world.fracture.UnknownGatewayPacket.Received;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket.Scene;
+import com.bich.shenron.world.fracture.UnknownGatewayPacket.Stage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.ClipContext;
@@ -25,7 +27,7 @@ final class GatewayVfx {
     static final Asset[] IMPACT = {Asset.GATEWAY_IMPACT_ABYSS, Asset.GATEWAY_IMPACT_RUIN, Asset.GATEWAY_IMPACT_ETERNITY};
     static final CombatBursts.Cue[] IONS = {CombatBursts.Cue.GATEWAY_SOUL, CombatBursts.Cue.GATEWAY_CINDER,
             CombatBursts.Cue.GATEWAY_CRYSTAL};
-    private record Spawn(Key key, long beat, long until, int count) {}
+    private record Spawn(Key key, CombatBursts.Cue cue, Stage stage, long beat, long until, int count) {}
     private static final ArrayDeque<Spawn> burstBudget = new ArrayDeque<>();
     private static final Map<Key, Long> lastBeat = new HashMap<>();
     private static int reserved;
@@ -44,6 +46,7 @@ final class GatewayVfx {
     }
 
     static void clear() {
+        for (var burst : burstBudget) VfxDirector.stopBurst(burst.cue, burst.key);
         burstBudget.clear();
         lastBeat.clear();
         reserved = 0;
@@ -62,10 +65,8 @@ final class GatewayVfx {
     static void burst(ClientLevel level, CombatBursts.Cue cue, Scene scene, int slot, long tick, Vec3 at, Vec3 axis) {
         long now = level.getGameTime();
         if (level != world) {
+            clear();
             world = level;
-            burstBudget.clear();
-            lastBeat.clear();
-            reserved = 0;
         }
         while (!burstBudget.isEmpty() && burstBudget.getFirst().until <= now) {
             var expired = burstBudget.removeFirst();
@@ -79,8 +80,28 @@ final class GatewayVfx {
         if (CombatBursts.play(cue, key, tick, at, axis)) {
             lastBeat.put(key, tick);
             reserved += cost;
-            burstBudget.addLast(new Spawn(key, tick, now + 45, cost));
+            burstBudget.addLast(new Spawn(key, cue, scene.stage(), tick, now + 54, cost));
         }
+    }
+
+    static void reconcile(Received received) {
+        if (burstBudget.isEmpty()) return;
+        var scene = received == null ? null : received.packet().scene();
+        var existing = received == null ? null : received.packet().existing();
+        var active = burstBudget.iterator();
+        while (active.hasNext()) {
+            var burst = active.next();
+            if (matches(burst, scene) || matches(burst, existing)) continue;
+            VfxDirector.stopBurst(burst.cue, burst.key);
+            reserved -= burst.count;
+            lastBeat.remove(burst.key, burst.beat);
+            active.remove();
+        }
+    }
+
+    private static boolean matches(Spawn burst, Scene scene) {
+        return scene != null && !scene.paused() && scene.stage() == burst.stage
+                && burst.key.equals(key(scene, burst.key.slot()));
     }
 
     static CovenantClientConfig.GatewayQuality quality() { return CovenantClientConfig.GATEWAY_QUALITY.get(); }

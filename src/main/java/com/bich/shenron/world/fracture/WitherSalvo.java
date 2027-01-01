@@ -25,6 +25,8 @@ final class WitherSalvo {
         private final Set<UUID> damaged = new HashSet<>();
         private boolean settled, returned;
 
+        long castId() { return WitherSalvo.this.id; }
+
         boolean reflect() {
             if (settled || returned) return false;
             returned = true;

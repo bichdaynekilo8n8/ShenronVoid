@@ -39,6 +39,7 @@ final class BetterWitherSkullRenderer extends EntityRenderer<WitherSkull> {
    }
 
    public void render(WitherSkull pEntity, float pEntityYaw, float pPartialTicks, PoseStack pPoseStack, MultiBufferSource pBuffer, int pPackedLight) {
+      if (com.bich.shenron.world.fracture.GuardianAppearance.barrageSkull(pEntity)) return;
       pPoseStack.pushPose();
       float f = pEntity.tickCount + pPartialTicks;
       pPoseStack.scale(-1.0F, -1.0F, 1.0F);
@@ -62,11 +63,6 @@ final class BetterWitherSkullRenderer extends EntityRenderer<WitherSkull> {
       }
 
       pPoseStack.popPose();
-      var eye = BossCombatVfx.eye(pEntity, pPartialTicks);
-      var center = new net.minecraft.world.phys.Vec3(0, pEntity.getBbHeight() * .52, 0);
-      BossCombatVfx.projectileTrail(pPoseStack, pBuffer, pEntity, pPartialTicks, eye, center,
-            SharedVfx.Profile.DESTRUCTION, pEntity.isDangerous() ? .34 : .22);
-      BossCombatVfx.flash(pPoseStack, pBuffer, eye, center, SharedVfx.Profile.DESTRUCTION, .49, .18);
       super.render(pEntity, pEntityYaw, pPartialTicks, pPoseStack, pBuffer, pPackedLight);
    }
 

@@ -7,7 +7,6 @@ import com.bich.shenron.client.renderer.LindverRenderer;
 import com.bich.shenron.client.renderer.LindverShadeRenderer;
 import com.bich.shenron.client.renderer.LindverMagicSwordRenderer;
 import com.bich.shenron.client.renderer.LindverFallingSwordRenderer;
-import com.bich.shenron.client.renderer.LindverHomingOrbRenderer;
 import com.bich.shenron.client.renderer.LindverEnderDragonShadowRenderer;
 import com.bich.shenron.client.renderer.ShenronGiantSwordRenderer;
 import com.bich.shenron.client.renderer.Sandstorm_Renderer;
@@ -54,7 +53,7 @@ public class ModClientEvents {
         event.registerEntityRenderer(ModEntities.LINDVER_SHADE.get(), LindverShadeRenderer::new);
         event.registerEntityRenderer(ModEntities.LINDVER_MAGIC_SWORD.get(), LindverMagicSwordRenderer::new);
         event.registerEntityRenderer(ModEntities.LINDVER_FALLING_SWORD.get(), LindverFallingSwordRenderer::new);
-        event.registerEntityRenderer(ModEntities.LINDVER_HOMING_ORB.get(), LindverHomingOrbRenderer::new);
+        event.registerEntityRenderer(ModEntities.LINDVER_HOMING_ORB.get(), net.minecraft.client.renderer.entity.NoopRenderer::new);
         event.registerEntityRenderer(ModEntities.LINDVER_ENDER_DRAGON_SHADOW.get(),
                 LindverEnderDragonShadowRenderer::new);
         event.registerEntityRenderer(ModEntities.SILVER_TORNADO.get(), Sandstorm_Renderer::new);
@@ -68,8 +67,6 @@ public class ModClientEvents {
     public static void registerParticles(RegisterParticleProvidersEvent event) {
         event.registerSpriteSet(ModParticles.WITHER_SMOKE.get(), com.bich.shenron.client.particle.WitherParticle.Factory::new);
         event.registerSpriteSet(ModParticles.WITHER_ABSORB.get(), com.bich.shenron.client.particle.WitherParticle.Factory::new);
-        event.registerSpriteSet(ModParticles.SOVEREIGN_SOUL.get(),
-                com.bich.shenron.client.particle.SovereignSoulParticle.Factory::new);
         event.registerSpriteSet(ModParticles.STORM_TRAIL.get(), StormParticle.Factory::new);
         event.registerSpriteSet(ModParticles.SANDSTORM_MIST.get(), SandStormParticle.Factory::new);
         event.registerSpriteSet(ModParticles.VOID_SLASH_SWING.get(), VoidSlashSwingParticle.Factory::new);

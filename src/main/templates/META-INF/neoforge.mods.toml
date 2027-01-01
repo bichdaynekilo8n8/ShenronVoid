@@ -124,13 +124,6 @@ ordering="AFTER"
 side="CLIENT"
 
 [[dependencies.${mod_id}]]
-modId="immersive_portals_core"
-type="optional"
-ordering="AFTER"
-side="BOTH"
-
-
-[[dependencies.${mod_id}]]
 modId="ldlib2"
 type="required"
 versionRange="[${ldlib2_version},3)"

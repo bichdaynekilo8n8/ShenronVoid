@@ -16,7 +16,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import java.util.UUID;
 
 /** The terminal visual survives the combat entity's immediate server removal. */
-public record LindverPhantomPacket(ResourceLocation dimension, UUID phantom, Vec3 feet, float height)
+public record LindverPhantomPacket(ResourceLocation dimension, UUID phantom, long tick, Vec3 feet, float height)
         implements CustomPacketPayload {
     public static final int VIEW_RADIUS = 64;
     private static final Type<LindverPhantomPacket> TYPE = new Type<>(
@@ -25,21 +25,22 @@ public record LindverPhantomPacket(ResourceLocation dimension, UUID phantom, Vec
             (buf, packet) -> {
                 buf.writeResourceLocation(packet.dimension);
                 buf.writeUUID(packet.phantom);
+                buf.writeVarLong(packet.tick);
                 buf.writeVec3(packet.feet);
                 buf.writeFloat(packet.height);
             },
-            buf -> new LindverPhantomPacket(buf.readResourceLocation(), buf.readUUID(), buf.readVec3(), buf.readFloat()));
+            buf -> new LindverPhantomPacket(buf.readResourceLocation(), buf.readUUID(), buf.readVarLong(), buf.readVec3(), buf.readFloat()));
 
     static void dissolve(ServerLevel level, LindverEntity shade) {
         Vec3 at = shade.position();
         PacketDistributor.sendToPlayersNear(level, null, at.x, at.y, at.z, VIEW_RADIUS + 8,
-                new LindverPhantomPacket(level.dimension().location(), shade.getUUID(), at, shade.getBbHeight()));
+                new LindverPhantomPacket(level.dimension().location(), shade.getUUID(), level.getGameTime(), at, shade.getBbHeight()));
     }
 
     @Override public Type<LindverPhantomPacket> type() { return TYPE; }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("lindver_phantom_1").playToClient(TYPE, CODEC, (packet, context) -> {
+        event.registrar("lindver_phantom_2").playToClient(TYPE, CODEC, (packet, context) -> {
             if (context.player().level().dimension().location().equals(packet.dimension))
                 NeoForge.EVENT_BUS.post(new Received(packet));
         });

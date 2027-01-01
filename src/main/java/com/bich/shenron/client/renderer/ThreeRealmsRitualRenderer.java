@@ -72,6 +72,11 @@ final class ThreeRealmsRitualRenderer {
             model(CORE[lane], scene, 20 + lane, core,
                     new Vec3(Math.cos(age*.05+lane), .24, Math.sin(age*.05+lane)),
                     coreScale, coreScale, coreScale, coreGlow * (1 - returning), age);
+            if (!scene.paused() && distance < 54 && age >= departure(duration, lane) && age < landed
+                    && ((long) age + lane * 3) % (quality().arcs < 2 ? 11 : 6) == 0) {
+                var path = pad.subtract(core).normalize();
+                burst(mc.level, IONS[lane], scene, 24 + lane, (long)age, core, path.scale(-1));
+            }
             double contact = ease(travel, .77, .999);
             double impact = ease(age, landed - 4, landed + 1)*(1-ease(age, landed + 1, landed + 25));
             if (impact > .009) {
@@ -108,6 +113,15 @@ final class ThreeRealmsRitualRenderer {
                 var edge = pad.add(towardCenter.normalize().scale(1.2)).add(0, height*.29, 0);
                 GatewayLightningVfx.bolt(mc, scene, 60 + lane, edge, age >= prime(duration) && age < hit ? pad : sky,
                         .32 + lane*.1, gain * (age >= prime(duration) && age < hit ? priming : .68), age, lane);
+            }
+            if (!scene.paused() && distance < 58 && lane == 0 && age < at(duration, Phase.CONVERGENCE)
+                    && (long) age % 27 == 0) {
+                var driftAt = pad.add(horizontal.scale(1.25)).add(0, .32, 0);
+                burst(mc.level, CombatBursts.Cue.GATEWAY_ABYSS_MIST, scene, 72, (long) age, driftAt, horizontal);
+            }
+            if (lane == 1 && !scene.paused() && distance < 48 && age >= ignition && age < ignition + 26
+                    && (long) age % 8 == 0) {
+                burst(mc.level, CombatBursts.Cue.GATEWAY_DEBRIS, scene, 73, (long) age, pad.add(0, .4, 0), UP);
             }
             if (distance < 66 && !scene.paused() && (long) age % (quality().arcs == 1 ? 12 : 7) == lane * 2) {
                 var emitter = pad.add(horizontal.scale(.8)).add(0,.22,0);
@@ -182,7 +196,9 @@ final class ThreeRealmsRitualRenderer {
     }
 
     static Motion motion(Minecraft mc, Scene scene, Vec3 center, double age, float partial) {
-        Vec3 rest = center.add(0, 4.1 + .19 * Math.sin(age * .11), 0);
+        double awakening = 1 - progress(scene.duration(), Phase.AWAKENING, age);
+        Vec3 rest = center.add(.075 * awakening * Math.sin(age * .94), 4.1 + .19 * Math.sin(age * .11),
+                .052 * awakening * Math.cos(age * 1.17));
         Player carrier = mc.level.getEntity(scene.carrierId()) instanceof Player player && player.isAlive() ? player : null;
         Vec3 hand = carrier == null ? center.add(0, 1.6, 0) : RelicHand.destination(carrier, scene.offHand(), null, partial);
         boolean reopen = scene.duration() == 720;
@@ -218,14 +234,6 @@ final class ThreeRealmsRitualRenderer {
         if (lane < scene.pads().size()) return Vec3.atBottomCenterOf(scene.pads().get(lane)).add(0,.04,0);
         double angle = Math.toRadians(scene.facing().toYRot()) + Math.TAU * lane / 3;
         return center.add(Math.cos(angle)*7,.04,Math.sin(angle)*7);
-    }
-
-    static double darkness(Scene scene, double age) {
-        if (scene.paused()) return 0;
-        int duration = scene.duration();
-        double entry = .18*progress(duration, Phase.AWAKENING, age);
-        return (entry + .72*progress(duration, Phase.CONVERGENCE, age))
-                * (1-progress(duration, Phase.STABILIZATION, age));
     }
 
     private static void project(PoseStack pose, Minecraft mc, Scene scene, Vec3 at, Vec3 camera,

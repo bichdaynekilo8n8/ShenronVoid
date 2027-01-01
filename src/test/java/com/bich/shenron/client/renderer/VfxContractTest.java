@@ -28,7 +28,7 @@ class VfxContractTest {
 
     @Test void matchesServerClockAndPulseBoundaries() throws IOException {
         var timeline = sample().channel().timeline();
-        LindverUltimateLaserRenderer.validate(sample().channel());
+        LindverUltimateLaserVfx.validate(sample().channel());
         assertEquals(LindverUltimateLaserRules.TOTAL_TICKS, timeline.duration());
         assertEquals(LindverUltimateLaserRules.CHARGE_TICKS, timeline.release());
         assertEquals(PREPARATION, timeline.phase(0));
@@ -94,7 +94,7 @@ class VfxContractTest {
         var altered = json("vfx/effects/lindver_ultimate.json");
         altered.getAsJsonObject("channel").addProperty("interval", 9);
         var channel = VfxRegistry.parse(altered).channel();
-        assertThrows(IllegalArgumentException.class, () -> LindverUltimateLaserRenderer.validate(channel));
+        assertThrows(IllegalArgumentException.class, () -> LindverUltimateLaserVfx.validate(channel));
     }
 
     @Test void everyEffectParsesAndResolvesItsArt() throws Exception {

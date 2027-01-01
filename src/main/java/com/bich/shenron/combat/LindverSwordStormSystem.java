@@ -6,8 +6,6 @@ import com.bich.shenron.world.altar.ArenaResonanceProfile;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverMagicSwordEntity;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -19,7 +17,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
 /**
  * Lindver Skill 5 (660 AI weight): rise and hover while eight real 3D blades
@@ -43,10 +40,6 @@ public final class LindverSwordStormSystem {
     private static final String OLD_GRAVITY = "ShenronVoidLindverSwordStormOldNoGravity";
     private static final String CAST = "ShenronVoidLindverSwordStormCast";
     private static final String REWARDED = "ShenronVoidLindverSwordStormRewarded";
-    private static final DustParticleOptions MAGIC = new DustParticleOptions(
-            new Vector3f(0.72F, 0.25F, 1.0F), 1.2F);
-    private static final DustParticleOptions HALO = new DustParticleOptions(
-            new Vector3f(0.93F, 0.81F, 1.0F), 0.9F);
 
     private LindverSwordStormSystem() { }
 
@@ -106,8 +99,6 @@ public final class LindverSwordStormSystem {
         caster.setCombatAnimationActive(true);
         caster.setMidSkillPose(LindverMidSkillRules.STORM_RISE);
         LindverRageSystem.onSkillCast(caster);
-        level.sendParticles(MAGIC, caster.getX(), caster.getY() + 1.9D, caster.getZ(),
-                64, 1.6D, 1.25D, 1.6D, 0.035D);
         level.playSound(null, caster.getX(), caster.getY(), caster.getZ(),
                 SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 1.4F, 0.73F);
         return true;
@@ -178,17 +169,6 @@ public final class LindverSwordStormSystem {
             return;
         }
 
-        if (caster.tickCount % 5 == 0) {
-            Vec3 center = caster.position().add(0.0D, 1.5D, 0.0D);
-            level.sendParticles(MAGIC, center.x, center.y, center.z,
-                    5, 1.7D, 0.62D, 1.7D, 0.015D);
-            level.sendParticles(HALO, center.x, center.y, center.z,
-                    3, 1.5D, 0.55D, 1.5D, 0.009D);
-            if (elapsed < FIRST_SHOT_TICK)
-                level.sendParticles(ParticleTypes.ENCHANT, center.x, center.y, center.z,
-                        4, 1.6D, 0.65D, 1.6D, 0.02D);
-        }
-
         // Every blade locks its own firing vector at its release tick.
         // Neither launched swords nor completed casts pursue a dodging target.
         for (int i = 0; i < SWORD_COUNT; i++) {
@@ -205,10 +185,10 @@ public final class LindverSwordStormSystem {
             if (sword.launch(direction)) {
                 ArenaResonance.impact(caster, ArenaResonanceProfile.LINDVER_SWORD_STORM, sword.position());
                 LindverCombatController.recordNativeRelease(caster,5);
-                level.sendParticles(ParticleTypes.END_ROD,
-                        sword.getX(), sword.getY(), sword.getZ(),
-                        5, 0.25D, 0.25D, 0.25D, 0.07D);
-                level.playSound(null, sword.getX(), sword.getY(), sword.getZ(),
+                if (!sword.usesShenronCombatVisuals())
+                    LindverVfxCuePacket.emit(level, sword, LindverVfxCuePacket.Cue.STORM_RELEASE,
+                            cast, i, sword.position(), direction.normalize());
+                else level.playSound(null, sword.getX(), sword.getY(), sword.getZ(),
                         SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE,
                         1.05F, 0.77F + i * 0.065F);
             }

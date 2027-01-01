@@ -477,6 +477,8 @@
       }
     ]
   },
+  "fracture_wind_bed": {"sounds": [{"name": "shenronvoid:fracture/wind", "attenuation_distance": 96}]},
+  "fracture_rain_bed": {"sounds": [{"name": "shenronvoid:fracture/rain", "attenuation_distance": 96}]},
   "fracture_wind": {
     "subtitle": "subtitles.shenronvoid.fracture_wind",
     "sounds": [
@@ -853,5 +855,339 @@
   "unknown_realm.roar": {"subtitle": "subtitles.shenronvoid.unknown_realm.roar", "sounds": [{"name": "shenronvoid:unknown_realm/roar", "attenuation_distance": 80}]},
   "unknown_realm.void_echo": {"subtitle": "subtitles.shenronvoid.unknown_realm.void_echo", "sounds": [{"name": "shenronvoid:unknown_realm/void_echo", "attenuation_distance": 80}]},
   "unknown_realm.whisper": {"subtitle": "subtitles.shenronvoid.unknown_realm.whisper", "sounds": [{"name": "shenronvoid:unknown_realm/whisper", "attenuation_distance": 80}]},
-  "unknown_realm.wind": {"subtitle": "subtitles.shenronvoid.unknown_realm.wind", "sounds": [{"name": "shenronvoid:unknown_realm/wind", "attenuation_distance": 80}]}
+  "unknown_realm.wind": {"subtitle": "subtitles.shenronvoid.unknown_realm.wind", "sounds": [{"name": "shenronvoid:unknown_realm/wind", "attenuation_distance": 80}]},
+  "guardian.abyssal.contact": {
+    "sounds": [
+      "shenronvoid:guardian/abyssal_contact"
+    ]
+  },
+  "guardian.abyssal.release": {
+    "sounds": [
+      "shenronvoid:guardian/abyssal_release"
+    ]
+  },
+  "guardian.destruction.contact": {
+    "sounds": [
+      "shenronvoid:guardian/destruction_contact"
+    ]
+  },
+  "guardian.destruction.release": {
+    "sounds": [
+      "shenronvoid:guardian/destruction_release"
+    ]
+  },
+  "guardian.eternity.contact": {
+    "sounds": [
+      "shenronvoid:guardian/eternity_contact"
+    ]
+  },
+  "guardian.eternity.release": {
+    "sounds": [
+      "shenronvoid:guardian/eternity_release"
+    ]
+  },
+  "phase.silver.seal": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/silver/seal",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.silver.splinter": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/silver/splinter",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.silver.inhale": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/silver/inhale",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.silver.plate": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/silver/plate",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.silver.ascend": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/silver/ascend",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.silver.roar": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/silver/roar",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.silver.tail": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/silver/tail",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.silver.bed": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/silver/bed",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.abyss.pulse": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/abyss/pulse",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.abyss.corrosion": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/abyss/corrosion",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.abyss.tear": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/abyss/tear",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.abyss.absorb": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/abyss/absorb",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.abyss.hush": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/abyss/hush",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.abyss.implosion": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/abyss/implosion",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.abyss.roar": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/abyss/roar",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.abyss.bed": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/abyss/bed",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.invocation.chant": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/invocation/chant",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.invocation.crush": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/invocation/crush",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.invocation.rupture": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/invocation/rupture",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.invocation.chain": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/invocation/chain",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.invocation.arrival": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/invocation/arrival",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.invocation.step": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/invocation/step",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.invocation.transfer": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/invocation/transfer",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.invocation.shut": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/invocation/shut",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.invocation.bed": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/invocation/bed",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.rebirth.farewell": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/rebirth/farewell",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.rebirth.reconstruct": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/rebirth/reconstruct",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.rebirth.crown": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/rebirth/crown",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.rebirth.ascend": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/rebirth/ascend",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.rebirth.roar": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/rebirth/roar",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.rebirth.bed": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/rebirth/bed",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.rage.shatter": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/rage/shatter",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.rage.scream": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/rage/scream",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.rage.heartbeat": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/rage/heartbeat",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.rage.arc": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/rage/arc",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.rage.overload": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/rage/overload",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.rage.handoff": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/rage/handoff",
+        "attenuation_distance": 96
+      }
+    ]
+  },
+  "phase.rage.bed": {
+    "sounds": [
+      {
+        "name": "shenronvoid:phase/rage/bed",
+        "attenuation_distance": 96
+      }
+    ]
+  }
 }

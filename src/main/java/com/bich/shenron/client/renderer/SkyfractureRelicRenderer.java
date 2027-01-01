@@ -27,11 +27,17 @@ import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
 import static com.bich.shenron.world.fracture.FractureTimeline.smooth;
 
 public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureRelicItem> {
+    private static double resonanceEnvelope(double age, double duration) {
+        return smooth(age, 0, duration * .18) * (1 - smooth(age, duration * .64, duration));
+    }
+
     private static final ResourceLocation RELIC =
             ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, "skyfracture_relic");
     private static final ResourceLocation GLOW = RELIC.withPath("textures/item/skyfracture_relic_glowing.png");
     private static final ResourceLocation SEAL = RELIC.withPath("textures/item/skyfracture_relic_seal.png");
     private static final ResourceLocation ANIMATIONS = RELIC.withPath("animations/item/skyfracture_relic.animation.json");
+    private static final ResourceLocation AURA = RELIC.withPath("textures/item/relic_orbit.png");
+    private boolean auraPass;
     private double handTime;
     private int renderedMask;
     private int resonance;
@@ -67,14 +73,24 @@ public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureR
                     var glow = CinematicMaterials.glow(GLOW);
                     getRenderer().reRender(model, pose, buffers, item, glow, buffers.getBuffer(glow),
                             partial, CinematicMaterials.emissiveLight(), overlay, domainTint == 0
-                                    ? CosmicMesh.tint(alpha, 0xb7a9ca)
-                                    : CosmicMesh.tint(boundedGlow(alpha + (domainTint >>> 24) / 380.0),
+                                    ? ShenronVfxGeometry.color(alpha, 0xb7a9ca)
+                                    : ShenronVfxGeometry.color(boundedGlow(alpha + (domainTint >>> 24) / 380.0),
                                             domainTint & 0xffffff));
+                    if (renderedMask != 0) {
+                        var aura = CinematicMaterials.glow(AURA);
+                        auraPass = true;
+                        try {
+                            getRenderer().reRender(model, pose, buffers, item, aura, buffers.getBuffer(aura),
+                                    partial, CinematicMaterials.emissiveLight(), overlay, 0xffffff);
+                        } finally {
+                            auraPass = false;
+                        }
+                    }
                     if (renderedMask != 0 || focusPower > .015 || arrival > .015) {
                         sealPass = true;
                         var seal = CinematicMaterials.glow(SEAL);
                         getRenderer().reRender(model,pose,buffers,item,seal,buffers.getBuffer(seal),partial,CinematicMaterials.emissiveLight(),
-                                overlay,CosmicMesh.tint(.83,0xffffff));
+                                overlay,ShenronVfxGeometry.color(.83,0xffffff));
                     }
                 } finally {
                     emissionPass = sealPass = false;
@@ -183,7 +199,7 @@ public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureR
                         tremor = smooth(age,0,12) * (1-smooth(age,16,29));
                         mergeReveal = .14 + .86*smooth(age,101,120);
                     }
-                    guardianGlow = Math.max(guardianGlow, OverworldPhenomenaRenderer.envelope(age, effect.duration()));
+                    guardianGlow = Math.max(guardianGlow, resonanceEnvelope(age, effect.duration()));
                     continue;
                 }
                 if (effect.kind() == FracturePacket.Kind.RESONANCE && effect.phenomenon() != null && seal != null
@@ -194,12 +210,12 @@ public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureR
                     resonanceAge = age;
                     resonanceMask = effect.energyMask() & RelicEnergy.ALL;
                     double factor = effect.phenomenon().preview() ? 1 : PhenomenonPresentation.fade(level,partial);
-                    resonancePower = factor * (.39+.61*effect.strength()) * OverworldPhenomenaRenderer.envelope(age,effect.duration());
+                    resonancePower = factor * (.39+.61*effect.strength()) * resonanceEnvelope(age,effect.duration());
                     phenomenonGlow = Math.max(phenomenonGlow, resonancePower * (.78 + .22 * Math.cos(age*.27)));
                 }
                 if (!localHand) continue;
                 if (effect.kind() == FracturePacket.Kind.GUARDIAN_READY || effect.kind() == FracturePacket.Kind.GUARDIAN_DENIED)
-                    guardianGlow = Math.max(guardianGlow, OverworldPhenomenaRenderer.envelope(age, effect.duration())
+                    guardianGlow = Math.max(guardianGlow, resonanceEnvelope(age, effect.duration())
                             * (.47 + .41 * Math.sin((level.getGameTime() + partial) * .16)));
                 if (!CovenantClientConfig.REALITY_EFFECTS.get()) continue;
                 if (effect.kind() == FracturePacket.Kind.VOID_HEARTBEAT || effect.kind() == FracturePacket.Kind.INFERNAL_ERUPTION
@@ -236,6 +252,39 @@ public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureR
     public void renderRecursively(PoseStack pose, SkyfractureRelicItem item, GeoBone bone, RenderType type,
                                   MultiBufferSource buffers, VertexConsumer out, boolean reRender, float partial,
                                   int light, int overlay, int color) {
+        RelicEnergy aura = switch (bone.getName()) {
+            case "aura_abyssal" -> RelicEnergy.ABYSSAL;
+            case "aura_destruction" -> RelicEnergy.DESTRUCTION;
+            case "aura_eternity" -> RelicEnergy.ETERNITY;
+            default -> null;
+        };
+        if (auraPass) {
+            if (aura == null) {
+                super.renderRecursively(pose, item, bone, type, buffers, out, reRender, partial, light, overlay, 0);
+                return;
+            }
+            if (!aura.present(renderedMask)) return;
+            double pulse = CinematicMaterials.reduced() ? .81
+                    : RelicEnergyRender.Profile.of(aura).pulse(handTime, aura.ordinal() * .21);
+            double opacity = boundedGlow(pulse * (.57 - .075 * (Integer.bitCount(renderedMask) - 1))
+                    * CinematicMaterials.emission());
+            int tint = switch (aura) {
+                case ABYSSAL -> 0x76eac1;
+                case DESTRUCTION -> 0xe53938;
+                case ETERNITY -> 0xc9b7ef;
+            };
+            pose.pushPose();
+            try {
+                pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees((float) ((aura.ordinal() * 119
+                        + (CinematicMaterials.reduced() ? 0 : handTime * (1.43 + aura.ordinal() * .35))) % 360)));
+                super.renderRecursively(pose, item, bone, type, buffers, out, reRender, partial, light, overlay,
+                        ShenronVfxGeometry.color(opacity, tint));
+            } finally {
+                pose.popPose();
+            }
+            return;
+        }
+        if (aura != null) return;
         RelicEnergy emblem = switch (bone.getName()) {
             case "abyssal_emblem" -> RelicEnergy.ABYSSAL;
             case "destruction_emblem" -> RelicEnergy.DESTRUCTION;
@@ -255,7 +304,7 @@ public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureR
         double response = energy == null ? 0 : energy == incoming ? arrival : energy == focus ? focusPower
                 : energy.present(renderedMask) ? convergence : 0;
         if (emissionPass && bone.getName().equals("core") && resonancePower > .005 && resonanceMask == RelicEnergy.ALL) {
-            color = CosmicMesh.tint((color >>> 24)/255.0 + .37*resonancePower,0xffeac2);
+            color = ShenronVfxGeometry.color((color >>> 24)/255.0 + .37*resonancePower,0xffeac2);
         }
         if (emissionPass && energy != null) {
             int gain = color >>> 24;
@@ -263,7 +312,7 @@ public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureR
                 gain = Math.min(255,gain + (int)(resonancePower*59*(.71+.29*Math.cos(resonanceAge*.24+energy.ordinal()*2))));
             color = domainTint != 0 && (domainTint & 0xffffff) == energy.color()
                     ? domainTint : energy.present(renderedMask) || response > 0
-                    ? CosmicMesh.tint(boundedGlow((energy.present(renderedMask) ? gain / 255.0 : .055) + .55 * response),
+                    ? ShenronVfxGeometry.color(boundedGlow((energy.present(renderedMask) ? gain / 255.0 : .055) + .55 * response),
                             energy.relicLight())
                     : (gain / 4) << 24 | 0xa89bb9;
         }
@@ -278,7 +327,7 @@ public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureR
             if (assembly >= 0) {
                 var track=assemblyTracks.get(bone.getName());
                 if(track!=null) {
-                    var at=AltarSigilRenderer.sample(track.positionKeyFrames(),Math.clamp(assembly-232,0,192),0);
+                    var at=AltarSigilRenderer.sample(track.positionKeyFrames(),Math.clamp(assembly-com.bich.shenron.world.fracture.FractureTimeline.ASSEMBLY,0,192),0);
                     pose.translate(-at.x/16,at.y/16,at.z/16);
                 }
             }
@@ -290,13 +339,13 @@ public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureR
             }
             if (!reRender) RelicHand.capture(currentItemStack, renderPerspective, pose, bone);
             if(emissionPass && "inner_core".equals(bone.getName()))
-                color=CosmicMesh.tint(boundedGlow(RelicEnergy.awakened(renderedMask) ? .79*mergeReveal : .075),0xead6ff);
+                color=ShenronVfxGeometry.color(boundedGlow(RelicEnergy.awakened(renderedMask) ? .79*mergeReveal : .075),0xead6ff);
             if(emissionPass && "seal_fragments".equals(bone.getName()))
-                color=CosmicMesh.tint(boundedGlow(RelicEnergy.awakened(renderedMask) ? .64*mergeReveal : .026),0xe4a8ff);
+                color=ShenronVfxGeometry.color(boundedGlow(RelicEnergy.awakened(renderedMask) ? .64*mergeReveal : .026),0xe4a8ff);
             if(emblem!=null) {
                 double accent = emblem==incoming ? arrival : emblem==focus ? focusPower : convergence;
                 double lightStrength = emblem.present(renderedMask) ? .57+.21*accent : accent*.66;
-                color=CosmicMesh.tint(boundedGlow(lightStrength),emblem.relicLight());
+                color=ShenronVfxGeometry.color(boundedGlow(lightStrength),emblem.relicLight());
             }
             // Transparent atlas texels suppress ordinary cubes in the seal pass. The two interior bones own the atlas islands.
             super.renderRecursively(pose,item,bone,type,buffers,out,reRender,partial,light,overlay,

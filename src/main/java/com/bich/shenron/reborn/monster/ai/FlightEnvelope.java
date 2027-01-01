@@ -80,14 +80,21 @@ final class FlightEnvelope {
     // Three overlapping sweeps per semi-span. Near a wall, retract only the affected side.
     boolean spanClear(Vec3 at,FlightPose p,Vec3 end,FlightPose q) {
         blockedWing=0;
+        double bank = Math.abs(p.bank() - q.bank()), pitch = Math.abs(p.pitch() - q.pitch());
+        double degrees = Math.abs(Mth.wrapDegrees(p.yaw() - q.yaw())) + Math.max(bank, pitch);
+        int pieces = Math.max(1, (int)Math.ceil(degrees / 8));
         for(int side=-1;side<=1;side+=2) {
             for(int i=0;i<3;i++) {
                 double reach=8.25+i*3;
                 Vec3 start=at.add(p.wing(side,reach));
-                Vec3 finish=end.add(q.wing(side,reach));
-                if(!segment(new AABB(start,start).inflate(1.62,1.15,1.62),finish.subtract(start),false)) {
-                    blockedWing=side;
-                    return false;
+                for (int k = 1; k <= pieces; k++) {
+                    float progress = (float)k / pieces;
+                    Vec3 finish = at.lerp(end, progress).add(p.blend(q, progress).wing(side, reach));
+                    if(!segment(new AABB(start,start).inflate(1.62,1.15,1.62),finish.subtract(start),false)) {
+                        blockedWing=side;
+                        return false;
+                    }
+                    start = finish;
                 }
             }
         }
@@ -95,6 +102,7 @@ final class FlightEnvelope {
     }
 
     boolean sweep(Vec3 from, FlightPose p, Vec3 to, FlightPose q, boolean escape) {
+        reason = "clear";
         overlap = false;
         separation = Vec3.ZERO;
         double length = from.distanceTo(to);

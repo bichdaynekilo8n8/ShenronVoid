@@ -6,6 +6,8 @@ import java.util.HashSet;
 import java.util.Set;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import com.bich.shenron.world.fracture.GuardianImpact;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.ClipContext;
@@ -51,6 +53,11 @@ public class SonicWave extends FxEntity {
       this.setScale(0.35F, 0.35F);
    }
 
+   private void resonance(Vec3 at) {
+      if (level() instanceof ServerLevel level)
+         GuardianImpact.send(level, owner == null ? this : owner, 0, GuardianImpact.Cue.SCULK_SONIC, at, dir);
+   }
+
    @Override
    protected void serverTick() {
       Vec3 from = this.position();
@@ -62,7 +69,7 @@ public class SonicWave extends FxEntity {
 
       HitResult block = level().clip(new ClipContext(from,to,Block.COLLIDER,Fluid.NONE,this));
       if (block.getType() != Type.MISS && (blade || ++insideBlock > 3)) {
-         impactWisps(block.getLocation(),6);
+         resonance(block.getLocation());
          playSound(WRSounds.BOSS_ECHO.get(),.72F,blade ? 1.5F : 1.2F);
          discard();
          return;
@@ -72,7 +79,7 @@ public class SonicWave extends FxEntity {
                && (!blade || com.bich.shenron.world.fracture.AbyssalTerrain.clear(this,from,e.getBoundingBox().getCenter()))) {
             this.hit.add(e.getId());
             if (damageVictim(e, damage, damageSources().sonicBoom(owner != null ? owner : this))) {
-               impactWisps(e.getBoundingBox().getCenter(),4);
+               resonance(e.getBoundingBox().getCenter());
                boolean barrage = outcome != null && outcome.is(com.bich.shenron.world.fracture.AbyssalCombat.BARRAGE);
                double push = barrage ? .32 : blade ? .6 : 1.5;
                Vec3 kb = dir.scale(push);

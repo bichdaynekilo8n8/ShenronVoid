@@ -16,11 +16,13 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import net.minecraft.world.entity.LivingEntity;
 
 /** Cosmetic cues for the native shade lanes, confirmed contacts and checked blade segments. */
-public record LindverShadowChainPacket(ResourceLocation dimension, int owner, int cast, Cue cue,
+public record LindverShadowChainPacket(ResourceLocation dimension, int owner, UUID ownerUuid, int cast, long tick, Cue cue, int target, UUID targetUuid,
                                        int beat, float rate, Vec3 center, List<Ray> rays) implements CustomPacketPayload {
-    public enum Cue { SUMMON, DASH, RESOLVE, END, BLADES }
+    public enum Cue { SUMMON, WARN, DASH, RESOLVE, END, FINISH, BLADES }
     public record Ray(Vec3 from, Vec3 to, int shade) {}
 
     private static final int MAX_RAYS = 8;
@@ -31,8 +33,12 @@ public record LindverShadowChainPacket(ResourceLocation dimension, int owner, in
             (buf, packet) -> {
                 buf.writeResourceLocation(packet.dimension);
                 buf.writeVarInt(packet.owner);
+                buf.writeUUID(packet.ownerUuid);
                 buf.writeVarInt(packet.cast);
+                buf.writeVarLong(packet.tick);
                 buf.writeEnum(packet.cue);
+                buf.writeVarInt(packet.target);
+                if (packet.target >= 0) buf.writeUUID(packet.targetUuid);
                 buf.writeByte(packet.beat);
                 buf.writeFloat(packet.rate);
                 buf.writeVec3(packet.center);
@@ -45,8 +51,13 @@ public record LindverShadowChainPacket(ResourceLocation dimension, int owner, in
             },
             buf -> {
                 var dimension = buf.readResourceLocation();
-                int owner = buf.readVarInt(), cast = buf.readVarInt();
+                int owner = buf.readVarInt();
+                UUID ownerUuid = buf.readUUID();
+                int cast = buf.readVarInt();
+                long tick = buf.readVarLong();
                 Cue cue = buf.readEnum(Cue.class);
+                int target = buf.readVarInt();
+                UUID targetUuid = target >= 0 ? buf.readUUID() : null;
                 int beat = buf.readUnsignedByte();
                 float rate = buf.readFloat();
                 Vec3 center = buf.readVec3();
@@ -55,12 +66,18 @@ public record LindverShadowChainPacket(ResourceLocation dimension, int owner, in
                 List<Ray> rays = new ArrayList<>(count);
                 for (int i = 0; i < count; i++)
                     rays.add(new Ray(buf.readVec3(), buf.readVec3(), buf.readVarInt()));
-                return new LindverShadowChainPacket(dimension, owner, cast, cue, beat, rate, center, List.copyOf(rays));
+                return new LindverShadowChainPacket(dimension, owner, ownerUuid, cast, tick, cue, target, targetUuid, beat, rate, center, List.copyOf(rays));
             });
 
     static void send(ServerLevel level, LindverEntity caster, int cast, Cue cue, int beat, Vec3 point, List<Ray> rays) {
-        var packet = new LindverShadowChainPacket(level.dimension().location(), caster.getId(), cast, cue,
-                beat, (float) caster.getAccelerationMultiplier(), point, rays);
+        send(level, caster, cast, cue, beat, point, rays, null);
+    }
+
+    static void send(ServerLevel level, LindverEntity caster, int cast, Cue cue, int beat, Vec3 point,
+                     List<Ray> rays, LivingEntity victim) {
+        var packet = new LindverShadowChainPacket(level.dimension().location(), caster.getId(), caster.getUUID(),
+                cast, level.getGameTime(), cue, victim == null ? -1 : victim.getId(),
+                victim == null ? null : victim.getUUID(), beat, (float) caster.getAccelerationMultiplier(), point, rays);
         if (cue == Cue.END) PacketDistributor.sendToPlayersInDimension(level, packet);
         else PacketDistributor.sendToPlayersNear(level, null, point.x, point.y, point.z, RANGE + 24, packet);
     }
@@ -68,7 +85,7 @@ public record LindverShadowChainPacket(ResourceLocation dimension, int owner, in
     @Override public Type<LindverShadowChainPacket> type() { return TYPE; }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("lindver_shadow_chain_1").playToClient(TYPE, CODEC, (packet, context) -> {
+        event.registrar("lindver_shadow_chain_2").playToClient(TYPE, CODEC, (packet, context) -> {
             if (context.player().level().dimension().location().equals(packet.dimension))
                 NeoForge.EVENT_BUS.post(new Received(packet));
         });

@@ -4,7 +4,6 @@ import com.bich.shenron.entity.ShenronBossEntity;
 import com.bich.shenron.registry.ModSounds;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 
 /** Existing server SFX track. The synced remaining counter is still the only ritual clock. */
@@ -24,7 +23,7 @@ public final class ShenronPhase5Ritual {
         for(int i=0;i<3;i++)if(tick==heartbeatCueTick(i))cue(level,boss,2+i,ModSounds.SOVEREIGN_HEARTBEAT.get(),1.3F,1);
         if(tick>=178&&tick<=218&&(tick-178)%4==0)
             cue(level,boss,5+(tick-178)/4,ModSounds.SOVEREIGN_ARMOR_LOCK.get(),.65F,.85F+(tick-178)*.008F);
-        if(tick==220)cue(level,boss,16,SoundEvents.BEACON_POWER_SELECT,1.5F,.65F);
+        if(tick==220)cue(level,boss,16,ModSounds.phaseCue("rebirth.ascend"),1.13F,1F);
         if(tick==300)cue(level,boss,17,ModSounds.SOVEREIGN_CHARGE.get(),1.7F,1);
         if(tick==ShenronPhase5Rules.RELEASE)release(level,boss);
     }
@@ -33,7 +32,7 @@ public final class ShenronPhase5Ritual {
         var at=bit==0?boss.getRebirthSoulOrigin(0):boss.position().add(0,1.2,0);
         level.playSound(null,at.x,at.y,at.z,sound,SoundSource.HOSTILE,volume,pitch);
     }
-    public static void release(ServerLevel level,ShenronBossEntity boss){cue(level,boss,18,ModSounds.SOVEREIGN_RELEASE.get(),3,1);}
+    public static void release(ServerLevel level,ShenronBossEntity boss){cue(level,boss,18,ModSounds.SOVEREIGN_RELEASE.get(),1.7F,1);}
     /** Binary/source compatibility. This cinematic never exerts force. */
     public static void pullPlayers(ServerLevel level,ShenronBossEntity boss) { }
 }

@@ -7,7 +7,6 @@ import com.bich.shenron.combat.LindverMidSkillSupport;
 import com.bich.shenron.combat.LindverMidSkillRules;
 import net.minecraft.world.phys.AABB;
 import com.bich.shenron.registry.ModEntities;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -152,12 +151,6 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
             entityData.set(DISSOLVE_AGE, age);
             float fade = Math.max(0.01F, 1.0F - age / (float) DISSOLVE_TICKS);
             if (age % 2 == 0)
-                if (!caster.isPhaseFiveShadow()) server.sendParticles(ParticleTypes.REVERSE_PORTAL,
-                        getX(), getY() - BLADE_LENGTH
-                                + (LindverWeaponDefinition.NATIVE_TIP + LindverWeaponDefinition.NATIVE_HEEL)
-                                * FULL_SCALE * LindverWeaponDefinition.FALLING_VISUAL_MULTIPLIER
-                                * fade * 0.5D, getZ(),
-                        14, 0.8D, 3.1D, 0.8D, 0.05D);
             if (age >= DISSOLVE_TICKS) discard();
             return;
         }
@@ -195,9 +188,6 @@ public final class LindverFallingSwordEntity extends Entity implements GeoEntity
                 || tipTo.y <= groundHeight;
         double tipHeight = first!=null?first.y : Math.max(tipTo.y, groundHeight);
         setPos(getX(), tipHeight + BLADE_LENGTH, getZ());
-        if (!caster.isPhaseFiveShadow()) server.sendParticles(ParticleTypes.END_ROD,
-                getX(), tipHeight + 2.1D, getZ(),
-                12, 0.5D, 2.6D, 0.5D, 0.06D);
         if (madeContact) {
             entityData.set(PHASE, 2); // Mutate BEFORE attributed damage.
             Vec3 impact = new Vec3(getX(), tipHeight, getZ());

@@ -112,7 +112,7 @@ public final class RelicChannel {
         if (user.isUsingItem()) return false;
         if (!(user instanceof ServerPlayer player)) {
             var preview = FracturePacket.clientLink(user.level());
-            if (preview == null || preview.holderId() != user.getId()
+            if (preview == null || preview.kind() != RELIC_TARGET || preview.holderId() != user.getId()
                     || preview.offHand() != (hand == InteractionHand.OFF_HAND)) return false;
             user.startUsingItem(hand);
             return true;
@@ -129,7 +129,12 @@ public final class RelicChannel {
         nextStart = player.tickCount + 5;
         var energy = RelicEnergy.forRealm(player.level().dimension());
         var boss = select(data, player, energy);
-        if (boss == null) return false;
+        if (boss == null) {
+            Vec3 at = player.position().add(0, player.getBbHeight() * .62, 0);
+            FracturePacket.send(player, data,
+                    new FracturePacket.Effect(GUARDIAN_DENIED, at, player.getId(), at, null, 1, now, 0, data.energyMask));
+            return false;
+        }
         player.startUsingItem(hand);
         if (!player.isUsingItem() || player.getUseItem() != stack) return false;
         target = new Target(player.getUUID(), boss.getUUID(), boss.getId(), hand, energy, now);

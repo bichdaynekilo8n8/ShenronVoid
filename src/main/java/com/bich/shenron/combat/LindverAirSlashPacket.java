@@ -1,6 +1,8 @@
 package com.bich.shenron.combat;
 
 import com.bich.shenron.ShenronMod;
+import java.util.UUID;
+
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -11,7 +13,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 /** A server-confirmed flight segment, including the exact endpoint on impact. */
-public record LindverAirSlashPacket(ResourceLocation dimension, int casterId, int age,
+public record LindverAirSlashPacket(ResourceLocation dimension, int casterId, UUID owner, long cast, long tick, int age,
                                    Vec3 from, Vec3 forward, Vec3 span, float distance,
                                    boolean impact) implements CustomPacketPayload {
     public static final Type<LindverAirSlashPacket> TYPE = new Type<>(
@@ -20,6 +22,9 @@ public record LindverAirSlashPacket(ResourceLocation dimension, int casterId, in
             (buf, packet) -> {
                 buf.writeResourceLocation(packet.dimension);
                 buf.writeVarInt(packet.casterId);
+                buf.writeUUID(packet.owner);
+                buf.writeVarLong(packet.cast);
+                buf.writeVarLong(packet.tick);
                 buf.writeByte(packet.age);
                 buf.writeVec3(packet.from);
                 writeAxis(buf, packet.forward);
@@ -28,7 +33,7 @@ public record LindverAirSlashPacket(ResourceLocation dimension, int casterId, in
                 buf.writeBoolean(packet.impact);
             },
             buf -> new LindverAirSlashPacket(buf.readResourceLocation(), buf.readVarInt(),
-                    buf.readUnsignedByte(), buf.readVec3(), readAxis(buf), readAxis(buf),
+                    buf.readUUID(), buf.readVarLong(), buf.readVarLong(), buf.readUnsignedByte(), buf.readVec3(), readAxis(buf), readAxis(buf),
                     buf.readFloat(), buf.readBoolean()));
 
     public Vec3 to() {
@@ -41,7 +46,7 @@ public record LindverAirSlashPacket(ResourceLocation dimension, int casterId, in
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("lindver_air_slash_1").playToClient(TYPE, CODEC, (packet, context) ->
+        event.registrar("lindver_air_slash_2").playToClient(TYPE, CODEC, (packet, context) ->
                 context.enqueueWork(() -> {
                     if (context.player().level().dimension().location().equals(packet.dimension))
                         NeoForge.EVENT_BUS.post(new Received(packet));

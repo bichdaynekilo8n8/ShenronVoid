@@ -2,13 +2,11 @@ package com.bich.shenron.reborn.world;
 
 import com.bich.shenron.reborn.BEDConfig;
 import com.bich.shenron.reborn.network.ChainBreakPayload;
+import com.bich.shenron.reborn.monster.BEDAttachments;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.BlockPos.MutableBlockPos;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
@@ -18,30 +16,18 @@ public final class IslandChains {
    public static final float HALF_WIDTH = 0.1875F;
    public static final double CRYSTAL_TIE = 1.0;
    private static final double SAG = 0.06;
-   private static final double MIN_TOWER = 30.0;
-   private static final double MAX_TOWER = 90.0;
-   private static final int SAMPLES = 64;
 
    private IslandChains() {
    }
 
    public static boolean isTowerCrystal(BlockGetter level, EndCrystal crystal) {
-      double d = Math.sqrt(crystal.getX() * crystal.getX() + crystal.getZ() * crystal.getZ());
-      return d >= 30.0 && d <= 90.0 && level.getBlockState(crystal.blockPosition().below()).is(Blocks.BEDROCK);
+      if (level instanceof ServerLevel server) return EternityArena.get(server).isOwned(crystal);
+      return anchor(crystal) != null;
    }
 
-   public static @Nullable BlockPos findAnchor(BlockGetter level, double x, double z, int fromY, int minY) {
-      int[] o = IslandAltar.anchorOffset(x, z);
-      MutableBlockPos pos = new MutableBlockPos(o[0], fromY, o[1]);
-
-      for (int y = fromY; y > minY; y--) {
-         pos.setY(y);
-         if (!level.getBlockState(pos).isAir()) {
-            return level.getBlockState(pos).is(Blocks.CRYING_OBSIDIAN) ? pos.immutable() : null;
-         }
-      }
-
-      return null;
+   public static @Nullable BlockPos anchor(EndCrystal crystal) {
+      Long state = crystal.getExistingDataOrNull(BEDAttachments.CHAIN_ANCHOR);
+      return state == null || state == Long.MIN_VALUE ? null : BlockPos.of(state);
    }
 
    public static Vec3 landing(BlockPos anchor) {
@@ -89,8 +75,10 @@ public final class IslandChains {
    }
 
    public static void onCrystalDestroyed(ServerLevel level, EndCrystal crystal) {
-      if (BEDConfig.on(BEDConfig.ISLAND_CHAINS) && isTowerCrystal(level, crystal)) {
-         PacketDistributor.sendToPlayersInDimension(level, new ChainBreakPayload(crystal.getX(), crystal.getY(), crystal.getZ()), new CustomPacketPayload[0]);
+      var anchor = anchor(crystal);
+      if (anchor != null && BEDConfig.on(BEDConfig.ISLAND_CHAINS) && isTowerCrystal(level, crystal)) {
+         PacketDistributor.sendToPlayersNear(level, null, crystal.getX(), crystal.getY(), crystal.getZ(), 240,
+                 new ChainBreakPayload(crystal.getX(), crystal.getY(), crystal.getZ(), anchor.asLong()));
       }
    }
 

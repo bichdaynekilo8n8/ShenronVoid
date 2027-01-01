@@ -24,7 +24,9 @@ final class WitherTactics {
 
     enum Pattern {DIRECT, STAGGERED, BURST, CROSSFIRE, INTERCEPT, SWEEP, RING}
 
-    static final GuardianAttack[] SKILLS = {SKULLS, CHARGE, LASER, BARRAGE, POSSESSION, LIGHTNING};
+    static final GuardianAttack[] SKILLS = {SKULLS, CHARGE, LASER, BARRAGE, POSSESSION, LIGHTNING,
+            TRIPLE_DEATH_RAY, SOUL_IMPLOSION, SKULL_CONSTELLATION, PHANTOM_RUSH, DEATH_ZONE,
+            SOUL_REAPER, NECROTIC_COMMAND, APOCALYPSE};
 
     private static net.minecraft.tags.TagKey<net.minecraft.world.entity.EntityType<?>> tag(String key) {
         return net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ENTITY_TYPE,
@@ -207,8 +209,19 @@ final class WitherTactics {
                 && boss.getPersistentData().getUUID(GuardianCombat.OWNER).equals(e.getUUID()))
                 && !(e instanceof Mob && (GuardianAppearance.marked(e) || GuardianAppearance.started(e) >= 0))
                 && DomainBoundary.forEntity(boss) == DomainBoundary.forEntity(e)
+                && DomainBoundary.at(level, e.blockPosition()) == DomainBoundary.forEntity(boss)
                 && !(e instanceof com.bich.shenron.entity.ShenronBossEntity) && boss.canAttack(e)
                 && e.distanceToSqr(boss) <= SIGHT.get() * SIGHT.get();
+    }
+
+    java.util.List<ServerPlayer> legionContacts() {
+        return memory.values().stream().filter(c -> c.entity instanceof ServerPlayer && valid(c.entity))
+                .map(c -> (ServerPlayer)c.entity).toList();
+    }
+
+    double legionThreat(ServerPlayer player, boolean hunter) {
+        var contact = memory.get(player.getUUID());
+        return contact == null ? 0 : Math.clamp(contact.score, -35, 90) * .45 + (hunter && contact.healing ? 30 : 0);
     }
 
     // Limit avoidance to the active encounter. No permanent goals on unrelated mobs.
@@ -355,6 +368,7 @@ final class WitherTactics {
 
     static double utility(GuardianAttack skill, int phase, double d, boolean flying, boolean blocked,
                           boolean circling, boolean escaping, boolean healing, boolean still) {
+        if (phase < skill.witherMinimumPhase()) return -1000;
         return switch (skill) {
             case SKULLS -> 41 + (healing ? 42 : 0) + (circling ? 9 : 0) + (d < 8 ? 10 : 0);
             case LASER -> 33 + (d >= 16 ? 22 : 0) + (flying ? 16 : 0) + (still ? 12 : 0)
@@ -365,12 +379,20 @@ final class WitherTactics {
                     + (still ? 9 : 0) - (flying ? 25 : 0) - (d > 32 ? 26 : 0);
             case POSSESSION -> (phase >= 2 ? 78 : 48) + (blocked ? 12 : 0) - (flying ? 26 : 0);
             case LIGHTNING -> flying ? 84 : -1000;
+            case TRIPLE_DEATH_RAY -> 50 + (d > 16 ? 19 : 0) + (still ? 10 : 0) - (blocked ? 15 : 0);
+            case SOUL_IMPLOSION -> 49 + (d < 20 ? 17 : 0) + (blocked ? 15 : 0) - (escaping ? 16 : 0);
+            case SKULL_CONSTELLATION -> 54 + (circling ? 15 : 0) + (healing ? 17 : 0);
+            case PHANTOM_RUSH -> 48 + (escaping || flying ? 25 : 0) - (blocked ? 21 : 0);
+            case DEATH_ZONE -> 50 + (blocked || still ? 24 : 0) - (flying ? 24 : 0);
+            case SOUL_REAPER -> 77;
+            case NECROTIC_COMMAND -> 66 + (healing || escaping ? 13 : 0);
+            case APOCALYPSE -> 63 + (still || blocked ? 18 : 0);
             default -> -1000;
         };
     }
 
     private boolean feasible(GuardianAttack skill, Contact c, WitherPhaseProfile profile, double d,
-                             boolean possession, boolean capacity) {
+                             java.util.function.Predicate<GuardianAttack> available, boolean capacity) {
         return switch (skill) {
             case CHARGE -> profile.chargeSpeed() > 0 && d >= 4 && d <= 42 &&
                     flight.chargeClear(flight.chargeAim(c.predict(Math.min(12, d / profile.chargeSpeed()))));
@@ -378,7 +400,9 @@ final class WitherTactics {
             case SKULLS -> capacity;
             case LIGHTNING -> c.entity instanceof ServerPlayer && c.airborne >= 20 &&
                     flight.visible(c.last, c.last.add(0, 4, 0));
-            case POSSESSION -> possession;
+            case POSSESSION, SOUL_REAPER, NECROTIC_COMMAND, SOUL_IMPLOSION, DEATH_ZONE, APOCALYPSE, PHANTOM_RUSH,
+                    TRIPLE_DEATH_RAY -> available.test(skill);
+            case SKULL_CONSTELLATION -> capacity && available.test(skill);
             case LASER -> true;
             default -> false;
         };
@@ -397,7 +421,8 @@ final class WitherTactics {
         return 0;
     }
 
-    GuardianAttack choose(Contact c, int phase, long now, long[] ready, boolean possession, boolean capacity) {
+    GuardianAttack choose(Contact c, int phase, long now, long[] ready,
+                          java.util.function.Predicate<GuardianAttack> available, boolean capacity) {
         if (c == null || !valid(c.entity) || reposition(now) && ready[LASER.ordinal()] <= now + 12) return IDLE;
         c.observe(boss, flight, now);
         if (!c.visible) return IDLE;
@@ -408,8 +433,8 @@ final class WitherTactics {
             if (other != c && other.visible && c.last.distanceToSqr(other.last) <= 36 && valid(other.entity)) nearby++;
         for (var skill : SKILLS) {
             int i = skill.ordinal();
-            if (!enabled(skill) || now < ready[i] || d > range(skill)
-                    || !feasible(skill, c, profile, d, possession, capacity)) continue;
+            if (!enabled(skill) || phase < skill.witherMinimumPhase() || now < ready[i] || d > range(skill)
+                    || !feasible(skill, c, profile, d, available, capacity)) continue;
             double value = utility(skill, phase, d, c.airborne >= 20, c.shield >= 10, Math.abs(c.dodge) > .35,
                     c.fleeing, c.healing, c.stationary > 18);
             int time = profile.windup(skill, false) + (skill == SKULLS ? WitherVolley.travelTicks(d, false) : 0);
@@ -422,7 +447,8 @@ final class WitherTactics {
                 case LIGHTNING -> Math.min(14, 7 * nearby);
                 default -> 0;
             };
-            value += c.history.preference(skill) + effectiveness(skill, now) - (skill == previous ? 14 : 0);
+            value += c.history.preference(skill) + effectiveness(skill, now) - (skill == previous ? 14 : 0)
+                    + Math.min(22, Math.max(0, now - ready[i]) / 20.0);
             if (skill == combo.follow && now < combo.until) value += phase == 3 ? 34 : 27;
             if (value <= 0) continue;
             int at = count;
@@ -462,18 +488,22 @@ final class WitherTactics {
         private int length;
         private GuardianAttack active = IDLE, follow = IDLE;
         private boolean complete, resolved, success, interrupt, crossfire;
+        private GuardianAttack opening = IDLE;
 
         void reset() {
             length = 0;
             active = follow = IDLE;
+            opening = IDLE;
             until = repositionUntil = 0;
             complete = resolved = success = interrupt = crossfire = false;
         }
 
         void start(long cast, GuardianAttack skill, long now) {
             int depth = skill == follow && now < until ? length + 1 : 1;
+            var first = depth == 1 ? skill : opening;
             reset();
             length = depth;
+            opening = first;
             active = skill;
             id = cast;
         }
@@ -514,7 +544,10 @@ final class WitherTactics {
             follow = switch (active) {
                 case SKULLS -> interrupt ? LASER : CHARGE;
                 case BARRAGE, LIGHTNING -> LASER;
-                case POSSESSION -> SKULLS;
+                case POSSESSION -> NECROTIC_COMMAND;
+                case NECROTIC_COMMAND -> opening == POSSESSION ? BARRAGE : DEATH_ZONE;
+                case DEATH_ZONE -> SKULLS;
+                case SOUL_REAPER -> SKULL_CONSTELLATION;
                 case CHARGE -> length > 1 ? SKULLS : IDLE;
                 default -> IDLE;
             };

@@ -1,0 +1,14 @@
+{
+  "vertex": "blit",
+  "fragment": "shenronvoid:phase_atmosphere",
+  "attributes": ["Position"],
+  "samplers": [{"name": "DiffuseSampler"}],
+  "uniforms": [
+    {"name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name": "OutSize", "type": "float", "count": 2, "values": [1,1]},
+    {"name": "Exposure", "type": "float", "count": 1, "values": [0]},
+    {"name": "Pulse", "type": "float", "count": 1, "values": [0]},
+    {"name": "Tone", "type": "float", "count": 3, "values": [0.5,0.4,0.7]},
+    {"name": "Distortion", "type": "float", "count": 1, "values": [0]}
+  ]
+}

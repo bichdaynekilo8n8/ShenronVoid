@@ -69,15 +69,17 @@ final class Perception {
             terrainAt = now + 16;
             crystals.clear();
             level.getEntities(EntityTypeTest.forClass(EndCrystal.class), d.getBoundingBox().inflate(55),
-                    e -> e.isAlive() && arena.inside(e.position()), crystals, 16);
+                    e -> e.isAlive() && arena.inside(e.position())
+                            && com.bich.shenron.reborn.world.EternityArena.get(level).isOwned(e), crystals, 16);
         }
         var players = level.players();
         int size = players.size();
         Vec3 front = front(d);
+        double observation = Math.clamp(arena.radius * .86, 208, 420);
         for (int i = 0; i < Math.min(64, size); i++) {
             ServerPlayer p = players.get((cursor+i) % size);
             if (!DomainAwareness.valid(p, level) || !arena.inside(p.position())
-                    || d.distanceToSqr(p) > 208*208 || !sees(d, p)) continue;
+                    || d.distanceToSqr(p) > observation * observation || !sees(d, p)) continue;
             UUID id = p.getUUID();
             if (!contacts.containsKey(id) && contacts.size() >= CombatMemory.CAP) contacts.pollFirstEntry();
             Contact c = contacts.computeIfAbsent(id, Contact::new);

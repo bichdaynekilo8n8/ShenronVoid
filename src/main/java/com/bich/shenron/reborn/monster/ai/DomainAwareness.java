@@ -1,6 +1,8 @@
 package com.bich.shenron.reborn.monster.ai;
 
 import com.bich.shenron.world.fracture.SovereignDomain;
+import com.bich.shenron.reborn.world.EternityArena;
+import com.bich.shenron.reborn.world.EternityArenaLayout;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -15,12 +17,16 @@ public final class DomainAwareness {
     public static final double REACH = 80, ORB_RANGE = 75;
     final Vec3 podium, center;
     final double radius;
+    final EternityArenaLayout layout;
 
     DomainAwareness(EnderDragon dragon) {
-        podium = Vec3.atBottomCenterOf(EndPodiumFeature.getLocation(dragon.getFightOrigin()));
+        var existing = dragon.level() instanceof ServerLevel server ? EternityArena.layout(server) : null;
+        layout = existing != null && existing.dragon().equals(dragon.getUUID()) ? existing : null;
+        podium = layout == null ? Vec3.atBottomCenterOf(EndPodiumFeature.getLocation(dragon.getFightOrigin()))
+                : layout.center();
         var d = SovereignDomain.eternity(dragon);
-        center = d == null ? podium : d.center();
-        radius = d == null ? REACH : d.radius();
+        center = layout != null || d == null ? podium : d.center();
+        radius = layout != null ? layout.radius() : d == null ? REACH : d.radius();
     }
 
     boolean inside(Vec3 point) {
@@ -28,7 +34,7 @@ public final class DomainAwareness {
     }
 
     boolean permits(Vec3 from, Vec3 to) {
-        double limit = Math.max(1, radius - 9);
+        double limit = Math.max(1, radius - EternityArenaLayout.HALF_SPAN);
         return to.subtract(center).horizontalDistanceSqr() <= Math.max(limit*limit,
                 from.subtract(center).horizontalDistanceSqr()) + 1e-6;
     }
@@ -38,7 +44,7 @@ public final class DomainAwareness {
     }
 
     Vec3 constrain(Vec3 point, ServerLevel level) {
-        double limit = Math.max(8, radius - 9);
+        double limit = Math.max(8, radius - EternityArenaLayout.HALF_SPAN);
         Vec3 flat = new Vec3(point.x - center.x, 0, point.z - center.z);
         Vec3 h = MovementPredictor.limit(flat, limit);
         return new Vec3(center.x + h.x, Math.clamp(point.y, level.getMinBuildHeight()+12.0,

@@ -167,6 +167,13 @@ public final class AbyssalCombat {
             : beamHint ? beamEnd(from,boss.yBodyRot-50*beamSweep,beamPitch) : Vec3.ZERO;
       GuardianAppearance.combat(boss, new GuardianAppearance.Combat(CLIPS[state], getPhase(), start,
             from, to, link ? (float)from.distanceTo(to) : beamLength, state == LEAP_LAND || state == EMERGE_ATTACK ? start : -1));
+      Vec3 visualAim = switch (state) {
+         case SEIZE -> seized == null ? null : seized.getBoundingBox().getCenter();
+         case FISSURE -> forward(2);
+         case SPIKES, SONIC, GRASP, ENCLOSURE, LEAP -> lockedAim;
+         default -> null;
+      };
+      GuardianAppearance.abyssalVisualAim(boss, visualAim);
       GuardianAppearance.abyssalCue(boss, start, state == NONE ? 0 : hudCue);
    }
 
@@ -519,6 +526,9 @@ public final class AbyssalCombat {
       float before = victim.getHealth();
       boolean hit = victim.hurt(source, damage);
       brain.commit(now, false);
+      if (hit && boss.level() instanceof ServerLevel level
+            && (state == SWIPE || state == SEIZE || state == SLAM || state == GRASP || state == REND || state == LEAP_LAND))
+         GuardianImpact.send(level, boss, start, GuardianImpact.Cue.SCULK_CONTACT, victim.getBoundingBox().getCenter(), boss.getLookAngle());
       if (hit && receipt != null) {
          receipt.damageAccepted(victim, damage);
          receipt.applied(victim, before);
@@ -719,6 +729,8 @@ public final class AbyssalCombat {
       if (t == timeline.authoredRelease()) {
          boss.playSound(WRSounds.BOSS_ECHO.get(), 4.0F, 1.0F);
          this.spawnEchoPulse(24.0F, 20);
+         if (boss.level() instanceof ServerLevel level)
+            GuardianImpact.send(level, boss, start, GuardianImpact.Cue.SCULK_ECHO, boss.position(), boss.getLookAngle());
          this.echoPositions.clear();
          this.heard.clear();
 
@@ -1172,6 +1184,8 @@ public final class AbyssalCombat {
    private void tickLeapLand(int t) {
       if (t == 0) {
          boss.playSound(WRSounds.BOSS_LAND.get(), 5.0F, 1.0F);
+         if (boss.level() instanceof ServerLevel level)
+            GuardianImpact.send(level, boss, start, GuardianImpact.Cue.SCULK_LANDING, boss.position(), Vec3.ZERO);
          this.shake(1.7F, 30, 36.0);
 
          var wave = new Shockwave(boss.level(), boss, boss.position(), 7.5F, 12,
@@ -1381,7 +1395,8 @@ public final class AbyssalCombat {
             Vec3 step = dir.yRot((float)Math.toRadians((i - fissure.length/2)*25)).scale(2.1);
             Vec3 floor = AbyssalTerrain.surface(boss,from,from.add(step));
             fissure[i] = floor;
-            if (floor != null) spawnSpike(floor,6,tunedDamage());
+            if (floor != null && spawnSpike(floor,6,tunedDamage()) && boss.level() instanceof ServerLevel level)
+               GuardianImpact.send(level, boss, start, GuardianImpact.Cue.SCULK_FISSURE, floor, boss.getLookAngle());
          }
       }
       if (t >= timeline.authoredEnd()) endAttack();

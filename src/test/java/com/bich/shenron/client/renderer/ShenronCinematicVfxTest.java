@@ -58,6 +58,59 @@ class ShenronCinematicVfxTest {
         }
     }
 
+    @Test void authoredProfilesKeepPulsesAndArrivalBehindServerBoundaries() {
+        var abyss = ShenronPhaseProfile.ABYSSAL.cues;
+        for (int tick : new int[]{80, 180, 300, 360, 384})
+            assertTrue(abyss.stream().anyMatch(cue -> cue.tick() == tick && cue.burst() > 0), "abyssal pulse " + tick);
+        for (int tick : new int[]{100, 110, 120, 130, 140})
+            assertTrue(ShenronPhaseProfile.INVOCATION.cues.stream().anyMatch(cue -> cue.tick() == tick));
+        var arrival = ShenronPhaseProfile.INVOCATION.cues.stream().filter(cue -> cue.tick() == 100).findFirst().orElseThrow();
+        assertEquals(100, arrival.soundTick());
+        for (int i = 0; i < 3; i++) {
+            int tick = 107 + i * 26;
+            assertEquals(tick, com.bich.shenron.combat.ShenronPhase5Ritual.heartbeatTick(i));
+            assertEquals(tick - 2, com.bich.shenron.combat.ShenronPhase5Ritual.heartbeatCueTick(i));
+            assertTrue(ShenronPhaseProfile.REBIRTH.cues.stream().anyMatch(cue -> cue.tick() == tick));
+        }
+        assertEquals(380, com.bich.shenron.world.altar.ShenronMusicPacket.REBIRTH_HANDOFF);
+        assertEquals(900, RealityRules.RAGE_TICKS);
+    }
+
+    @Test void transitionTracksUseMonoRecordingsAndUniqueAuthoredVfx() throws IOException {
+        String root = "/assets/shenronvoid/";
+        try (var stream = getClass().getResourceAsStream(root + "sounds.json")) {
+            assertNotNull(stream);
+            var sounds = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
+            var phase = sounds.keySet().stream().filter(id -> id.startsWith("phase.")).toList();
+            assertEquals(38, phase.size());
+            for (String id : phase) {
+                var entry = sounds.getAsJsonObject(id).getAsJsonArray("sounds").get(0).getAsJsonObject();
+                var path = entry.get("name").getAsString().replace("shenronvoid:", "");
+                assertEquals(96, entry.get("attenuation_distance").getAsInt());
+                try (var ogg = getClass().getResourceAsStream(root + "sounds/" + path + ".ogg")) {
+                    assertNotNull(ogg, id);
+                    byte[] bytes = ogg.readNBytes(64);
+                    String header = new String(bytes, StandardCharsets.ISO_8859_1);
+                    int index = header.indexOf("vorbis");
+                    assertTrue(header.startsWith("OggS") && index >= 0, id);
+                    assertEquals(1, bytes[index + 10], id);
+                }
+            }
+        }
+        try (var stream = getClass().getResourceAsStream(root + "textures/vfx/transitions/bursts.json")) {
+            assertNotNull(stream);
+            var particleSets = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
+            for (var profile : ShenronPhaseProfile.values()) {
+                for (var emitter : List.of(profile.burst, profile.mote)) {
+                    var preset = particleSets.getAsJsonObject(emitter.name());
+                    assertNotNull(preset, emitter.name());
+                    var texture = preset.get("texture").getAsString();
+                    assertNotNull(getClass().getResource(root + "textures/particle/" + texture + ".png"), texture);
+                }
+            }
+        }
+    }
+
     private static void assertClock(Scene scene, int release, int reveal, int end) {
         assertEquals(Phase.RELEASE, scene.timeline.phase(release));
         assertEquals(Phase.IMPACT, scene.timeline.phase(release + 1));

@@ -51,6 +51,7 @@ public final class LindverAirSlashSystem {
     private static final String SPAN_X = "SpanX";
     private static final String SPAN_Y = "SpanY";
     private static final String SPAN_Z = "SpanZ";
+    private static final String VISUAL_CAST = "VisualCast";
     private static final String AGE = "Age";
     private LindverAirSlashSystem() {}
 
@@ -126,7 +127,7 @@ public final class LindverAirSlashSystem {
         HitResult obstruction = level.clip(new ClipContext(chest, origin, ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.NONE, lindver));
         if (obstruction.getType() != HitResult.Type.MISS) {
-            sendSegment(level, lindver, 0, obstruction.getLocation(), direction, span, 0, true);
+            sendSegment(level, lindver, level.getGameTime(), 0, obstruction.getLocation(), direction, span, 0, true);
             return;
         }
 
@@ -142,6 +143,7 @@ public final class LindverAirSlashSystem {
         shot.putDouble(SPAN_X, span.x);
         shot.putDouble(SPAN_Y, span.y);
         shot.putDouble(SPAN_Z, span.z);
+        shot.putLong(VISUAL_CAST, level.getGameTime());
         shot.putInt(AGE, 0);
         lindver.getPersistentData().put(SHOT_KEY, shot);
         LindverCombatController.recordNativeRelease(lindver, 2);
@@ -236,7 +238,8 @@ public final class LindverAirSlashSystem {
         }
 
         boolean impact = hitEntity != null || wallDistance != Double.POSITIVE_INFINITY;
-        sendSegment(level, lindver, age, from, velocity, span, from.distanceTo(hitPoint), impact);
+        sendSegment(level, lindver, shot.contains(VISUAL_CAST) ? shot.getLong(VISUAL_CAST) : level.getGameTime() - age,
+                age, from, velocity, span, from.distanceTo(hitPoint), impact);
         if (impact) {
             clear(lindver);
             if (hitEntity != null) {
@@ -272,11 +275,11 @@ public final class LindverAirSlashSystem {
         return expanded.contains(from) ? from : expanded.clip(from, to).orElse(null);
     }
 
-    private static void sendSegment(ServerLevel level, LindverEntity caster, int age,
+    private static void sendSegment(ServerLevel level, LindverEntity caster, long cast, int age,
                                     Vec3 from, Vec3 forward, Vec3 span, double distance, boolean impact) {
         Vec3 middle = from.add(forward.scale(distance * 0.5D));
         PacketDistributor.sendToPlayersNear(level, null, middle.x, middle.y, middle.z, VIEW_RADIUS,
-                new LindverAirSlashPacket(level.dimension().location(), caster.getId(), age,
+                new LindverAirSlashPacket(level.dimension().location(), caster.getId(), caster.getUUID(), cast, level.getGameTime(), age,
                         from, forward, span, (float) distance, impact));
     }
 }

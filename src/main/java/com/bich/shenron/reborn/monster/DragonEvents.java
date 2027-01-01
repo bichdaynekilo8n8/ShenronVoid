@@ -22,9 +22,20 @@ import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 
 public final class DragonEvents {
+   public static void fireballContact(net.neoforged.neoforge.event.entity.ProjectileImpactEvent event) {
+      if (event.getProjectile() instanceof DragonFireball ball && DragonSkills.rebornFireball(ball)
+            && ball.level() instanceof ServerLevel level && ball.getOwner() instanceof EnderDragon dragon) {
+         var at = event.getRayTraceResult().getLocation();
+         com.bich.shenron.world.fracture.GuardianImpact.send(level, dragon, 0,
+               com.bich.shenron.world.fracture.GuardianImpact.Cue.DRAGON_PLASMA, at,
+               ball.getDeltaMovement().normalize());
+      }
+   }
+
     private DragonEvents() {}
 
     public static void register() {
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, DragonEvents::fireballContact);
         NeoForge.EVENT_BUS.addListener(LivingDamageEvent.Post.class, DragonEvents::damage);
         NeoForge.EVENT_BUS.addListener(ExplosionEvent.Detonate.class, DragonEvents::blast);
         NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class, event -> {

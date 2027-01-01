@@ -225,11 +225,35 @@ public final class GuardiansOfReality {
 
     public static boolean awakening(LivingEntity boss) {
         var guardian = trial(boss);
-        return guardian != null && boss.isAlive() && (!guardian.ready || !DomainLifecycle.active(boss));
+        return guardian != null && boss.isAlive()
+                && (!guardian.ready || !DomainLifecycle.active(boss) && !openWitherEncounter(boss, guardian));
+    }
+
+    private static boolean openWitherEncounter(LivingEntity boss, GuardianEncounter guardian) {
+        return boss instanceof WitherBoss && boss.level() instanceof ServerLevel level
+                && level.dimension() == RelicEnergy.DESTRUCTION.realm() && guardian.ready
+                && !FractureData.get(level.getServer()).domains.containsKey(guardian.id);
+    }
+
+    @SubscribeEvent
+    public static void witherOutsideDomain(EntityTickEvent.Post event) {
+        if (!(event.getEntity() instanceof WitherBoss boss) || !(boss.level() instanceof ServerLevel level)
+                || GuardianAppearance.started(boss) < 0 || !boss.isAlive()) return;
+        var guardian = trial(boss);
+        if (guardian == null || !openWitherEncounter(boss, guardian)) return;
+        if (guardian.combat == null) guardian.combat = new GuardianCombat();
+        guardian.combat.tick(guardian, level, boss, level.getGameTime());
+        ((FractureWitherAccess)boss).shenron$guardianBossBar().setProgress(boss.getHealth() / boss.getMaxHealth());
     }
 
     @SubscribeEvent
     public static void freeze(EntityTickEvent.Pre event) {
+        if (event.getEntity() instanceof Mob mob && mob.level() instanceof ServerLevel level && WitherLegion.tagged(mob)
+                && Math.floorMod(level.getGameTime() + mob.getId(), 40) == 0
+                && !WitherLegion.reconcile(level, mob, false)) {
+            event.setCanceled(true);
+            return;
+        }
         if (event.getEntity() instanceof LivingEntity boss && awakening(boss)) {
             if (boss instanceof EnderDragon dragon && dragon.level() instanceof ServerLevel end && end.getDragonFight() != null)
                 end.getDragonFight().updateDragon(dragon);
@@ -240,12 +264,16 @@ public final class GuardiansOfReality {
 
     @SubscribeEvent
     public static void despawn(MobDespawnEvent event) {
-        if (trial(event.getEntity()) != null) event.setResult(MobDespawnEvent.Result.DENY);
+        if (trial(event.getEntity()) != null || WitherLegion.tagged(event.getEntity())) event.setResult(MobDespawnEvent.Result.DENY);
     }
 
     @SubscribeEvent
     public static void joined(EntityJoinLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
+        if (event.loadedFromDisk() && event.getEntity() instanceof Mob mob && WitherLegion.tagged(mob)) {
+            if (!WitherLegion.reconcile(level, mob, true)) event.setCanceled(true);
+            return;
+        }
         if (event.getEntity().getPersistentData().hasUUID(GuardianCombat.OWNER) && event.loadedFromDisk()) {
             event.setCanceled(true);
             return;
@@ -299,8 +327,13 @@ public final class GuardiansOfReality {
 
     @SubscribeEvent
     public static void servantTarget(net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent event) {
-        if (!(event.getEntity() instanceof Mob mob) || mob.level().isClientSide || !GuardianAppearance.marked(mob)) return;
+        if (!(event.getEntity() instanceof Mob mob) || mob.level().isClientSide) return;
         var target = event.getNewAboutToBeSetTarget();
+        if (WitherLegion.tagged(mob)) {
+            if (target != null && !WitherLegion.validTarget(mob, target)) event.setCanceled(true);
+            return;
+        }
+        if (!GuardianAppearance.marked(mob)) return;
         if (target instanceof WitherBoss || target instanceof Mob ally && GuardianAppearance.marked(ally)
                 || target instanceof ServerPlayer player && DomainBoundary.forEntity(mob) != DomainBoundary.forEntity(player))
             event.setCanceled(true);
@@ -318,13 +351,15 @@ public final class GuardiansOfReality {
             var tag = skull.getPersistentData();
             var victim = event.getEntity();
             var owner = skull.getOwner();
-            if (victim == owner || owner != null && owner.isAlliedTo(victim)
+            if (!(owner instanceof WitherBoss original) || !permittedWitherHit(original, victim)
+                    || victim == owner || owner.isAlliedTo(victim)
                     || tag.hasUUID("GuardianDirectHit") && victim.getUUID().equals(tag.getUUID("GuardianDirectHit"))) {
                 event.setCanceled(true);
                 return;
             }
             float splash = (skull.isDangerous() ? GuardianCombatConfig.BLUE_SPLASH : GuardianCombatConfig.SPLASH).get().floatValue();
-            if (tag.getBoolean(WitherVolley.BOMB)) splash = GuardianCombatConfig.damage(GuardianAttack.BARRAGE);
+            if (tag.getBoolean(WitherVolley.BOMB)) splash = GuardianCombatConfig.damage(GuardianAttack.BARRAGE) * .7F;
+            if (tag.getBoolean("WitherConstellation")) splash = GuardianCombatConfig.damage(GuardianAttack.SKULL_CONSTELLATION) * .65F;
             event.setAmount(splash);
         }
         if (event.getEntity() instanceof net.minecraft.world.entity.monster.warden.Warden warden) {
@@ -340,6 +375,12 @@ public final class GuardiansOfReality {
         }
         Entity attacker = event.getSource().getEntity();
         if (attacker == null && event.getSource().getDirectEntity() instanceof Projectile shot) attacker = shot.getOwner();
+        var target = event.getEntity();
+        if (attacker instanceof Mob minion && WitherLegion.tagged(minion) && !WitherLegion.validTarget(minion, target)
+                || attacker instanceof WitherBoss original && trial(original) != null && !permittedWitherHit(original, target)) {
+            event.setCanceled(true);
+            return;
+        }
         if (attacker instanceof Mob source && event.getEntity() instanceof Mob victim
                 && (GuardianAppearance.marked(source) && (GuardianAppearance.marked(victim)
                     || victim instanceof WitherBoss && GuardianAppearance.started(victim) >= 0)
@@ -369,12 +410,21 @@ public final class GuardiansOfReality {
 
     @SubscribeEvent
     public static void guardianMinionDrops(LivingDropsEvent event) {
-        if (event.getEntity().getPersistentData().hasUUID(GuardianCombat.OWNER)) event.setCanceled(true);
+        if (noServantLoot(event.getEntity())) event.setCanceled(true);
     }
 
     @SubscribeEvent
     public static void guardianMinionExperience(LivingExperienceDropEvent event) {
-        if (event.getEntity().getPersistentData().hasUUID(GuardianCombat.OWNER)) event.setDroppedExperience(0);
+        if (noServantLoot(event.getEntity())) event.setDroppedExperience(0);
+    }
+
+    private static boolean noServantLoot(LivingEntity entity) {
+        return WitherLegion.tagged(entity) ? WitherLegion.created(entity) : entity.getPersistentData().hasUUID(GuardianCombat.OWNER);
+    }
+
+    private static boolean permittedWitherHit(WitherBoss boss, LivingEntity target) {
+        var record = trial(boss);
+        return record != null && record.ready && record.combat != null && record.combat.permitsWitherHit(target);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -395,24 +445,20 @@ public final class GuardiansOfReality {
                 boss.getMaxHealth() * com.bich.shenron.world.fracture.abyssal.WRConfig.maxSingleHitFraction.get().floatValue(), damage);
     }
 
-    private static GuardianCombat damageOwner(Entity attacker, Entity direct) {
+    private static GuardianCombat damageOwner(Entity attacker) {
         if (!(attacker instanceof LivingEntity owner) || !(owner.level() instanceof ServerLevel level)) return null;
-        if (!(owner instanceof WitherBoss) && !GuardianAppearance.marked(owner)) return null;
-        boolean missile = direct instanceof WitherSkull skull && skull.getOwner() == owner && GuardianAppearance.marked(skull);
-        if (!missile && (level.dimension() != RelicEnergy.DESTRUCTION.realm() || DomainBoundary.forEntity(owner) == null))
-            return null;
+        if (!(owner instanceof WitherBoss) && WitherLegion.owner(owner) == null) return null;
         var record = FractureData.get(level.getServer()).guardians.get(RelicEnergy.DESTRUCTION);
         if (record == null || !record.ready || record.combat == null) return null;
         if (owner instanceof WitherBoss) return record.id.equals(owner.getUUID()) ? record.combat : null;
-        // Possession marks existing undead without giving them the temporary summon tag.
-        return record.find(level) instanceof WitherBoss ? record.combat : null;
+        return record.combat.ownsServant(owner) ? record.combat : null;
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void beforeDamage(LivingDamageEvent.Pre event) {
         var source = event.getSource();
-        var combat = damageOwner(source.getEntity(), source.getDirectEntity());
-        if (combat != null) combat.healthBefore(event.getEntity(), source.getDirectEntity());
+        var combat = damageOwner(source.getEntity());
+        if (combat != null) combat.healthBefore(event.getEntity(), source);
     }
 
     @SubscribeEvent
@@ -438,9 +484,9 @@ public final class GuardiansOfReality {
             }
         }
         var source = event.getSource();
-        var combat = damageOwner(source.getEntity(), source.getDirectEntity());
+        var combat = damageOwner(source.getEntity());
         if (combat != null && source.getEntity() instanceof LivingEntity attacker)
-            combat.appliedDamage(attacker, source.getDirectEntity(), boss, event.getNewDamage(), boss.level().getGameTime());
+            combat.appliedDamage(attacker, source, boss, event.getNewDamage(), boss.level().getGameTime());
     }
 
     @SubscribeEvent
@@ -518,6 +564,11 @@ public final class GuardiansOfReality {
     @SubscribeEvent
     public static void removed(EntityLeaveLevelEvent event) {
         if (!(event.getLevel() instanceof ServerLevel level) || !(event.getEntity() instanceof LivingEntity boss)) return;
+        if (boss instanceof Mob servant && WitherLegion.tagged(servant)) {
+            var guardian = trial(FractureData.get(level.getServer()), RelicEnergy.DESTRUCTION, WitherLegion.owner(servant));
+            if (guardian != null && guardian.combat != null) guardian.combat.servantDeparted(servant);
+            return;
+        }
         var energy = source(boss);
         if (energy == null) return;
         var data = FractureData.get(level.getServer());

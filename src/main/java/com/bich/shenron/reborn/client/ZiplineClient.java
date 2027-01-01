@@ -31,7 +31,10 @@ public final class ZiplineClient {
             EndCrystal best = null;
             double bestAt = Double.MAX_VALUE;
 
-            for (EndCrystal crystal : mc.level.getEntitiesOfClass(EndCrystal.class, player.getBoundingBox().inflate(128.0))) {
+            var arena = com.bich.shenron.world.fracture.SovereignDomain.clientAt(player);
+            double search = arena == null ? 32 : Math.min(248, arena.radius());
+            for (EndCrystal crystal : mc.level.getEntitiesOfClass(EndCrystal.class, player.getBoundingBox().inflate(search),
+                    c -> IslandChains.anchor(c) != null)) {
                if (CrystalChains.chained(crystal)) {
                   Zipline.Plan plan = Zipline.plan(mc.level, crystal);
                   if (plan != null && plan.startFrom(player.position()) != 0) {

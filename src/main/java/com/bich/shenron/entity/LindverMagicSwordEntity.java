@@ -4,18 +4,16 @@ import com.bich.shenron.world.altar.AltarEncounter;
 
 import com.bich.shenron.combat.LindverCombatController;
 import com.bich.shenron.combat.LindverSwordStormSystem;
+import com.bich.shenron.combat.LindverVfxCuePacket;
 import com.bich.shenron.combat.LindverMidSkillSupport;
 import com.bich.shenron.combat.LindverMidSkillRules;
 import com.bich.shenron.combat.LindverTacticalAI;
 import com.bich.shenron.registry.ModEntities;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -200,24 +198,15 @@ public final class LindverMagicSwordEntity extends Entity implements GeoEntity {
             if (hit) {
                 LindverSwordStormSystem.onSwordHit(caster, castNumber);
                 Vec3 impact = target.getBoundingBox().getCenter();
-                level.sendParticles(ParticleTypes.ENCHANTED_HIT, impact.x, impact.y, impact.z,
-                        20, 0.35D, 0.45D, 0.35D, 0.12D);
-                level.sendParticles(ParticleTypes.CRIT, impact.x, impact.y, impact.z,
-                        7, 0.28D, 0.35D, 0.28D, 0.04D);
+                if (!usesShenronCombatVisuals())
+                    LindverVfxCuePacket.emit(level, this, LindverVfxCuePacket.Cue.STORM_CONTACT,
+                            flightTicks, target.getId(), impact, flightDirection);
             }
         }
-        if (flightTicks % 2 == 0) {
-        Vec3 trail = from.lerp(to, 0.5D);
-        level.sendParticles(ParticleTypes.END_ROD, trail.x, trail.y, trail.z,
-                5, 0.12D, 0.12D, 0.12D, 0.015D);
-        level.sendParticles(ParticleTypes.REVERSE_PORTAL, trail.x, trail.y, trail.z,
-                3, 0.16D, 0.16D, 0.16D, 0.01D);
-        }
         if (wall.getType() != HitResult.Type.MISS) {
-            level.sendParticles(ParticleTypes.ENCHANTED_HIT, to.x, to.y, to.z,
-                    11, 0.22D, 0.22D, 0.22D, 0.06D);
-            level.playSound(null, to.x, to.y, to.z, SoundEvents.AMETHYST_BLOCK_HIT,
-                    SoundSource.HOSTILE, 0.7F, 1.12F);
+            if (!usesShenronCombatVisuals())
+                LindverVfxCuePacket.emit(level, this, LindverVfxCuePacket.Cue.STORM_BLOCK,
+                        flightTicks, 0, to, flightDirection);
             discard();
         } else {
             setPos(desired.x, desired.y, desired.z);

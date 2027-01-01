@@ -22,7 +22,11 @@ public record SovereignDomain(UUID id, UUID owner, RelicEnergy energy, Vec3 cent
 
     public double age(Entity viewer,double partial) {
         long now=viewer.level().getGameTime();
-        if(!energy.closed()) return now-opened+partial;
+        if(!energy.closed()) {
+            double age = state == DomainTimeline.State.FORMING && viewer.level().isClientSide
+                    ? DomainPacket.formationAge(viewer.level(), id, partial) : -1;
+            return age >= 0 ? age : now-opened+partial;
+        }
         var packet=DomainPacket.received(viewer.level(),id);
         if(state==DomainTimeline.State.FORMING && packet!=null)
             return DomainPacket.progress(viewer.level(),id,partial);
@@ -66,5 +70,14 @@ public record SovereignDomain(UUID id, UUID owner, RelicEnergy energy, Vec3 cent
     public int samples(Entity viewer) {
         var packet = DomainPacket.received(viewer.level(), id);
         return packet == null ? 8 : packet.samples();
+    }
+    public java.util.List<Vec3> towers(Entity viewer) {
+        var packet = DomainPacket.received(viewer.level(), id);
+        return packet == null ? java.util.List.of() : packet.towers();
+    }
+
+    public int construction(Entity viewer) {
+        var packet = DomainPacket.received(viewer.level(), id);
+        return packet == null ? 0 : packet.progress();
     }
 }

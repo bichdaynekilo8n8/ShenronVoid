@@ -156,7 +156,7 @@ public final class Controller {
                          boolean grab, Predicate<Action> enabled) {
         if (flight.escaping() || focus == null || !focus.visible || now < recovery || now < relocateUntil
                 || !within(d,p) || Holds.isHeld(p) || combo.step == ComboPlanner.Step.TAKEOFF
-                || combo.step == ComboPlanner.Step.EXIT || combo.step == ComboPlanner.Step.STRAFE) return null;
+                || !ground && !flight.attackWindow()) return null;
         var c = focus;
         boolean danger = AntiCheese.retreat(c.memory,c.distance,sensors.nearBlast(d,now));
         if (combo.step == ComboPlanner.Step.DEFEND && c.distance > 32
@@ -202,7 +202,6 @@ public final class Controller {
     }
 
     public void cast(Action a, ServerPlayer p, long now) {
-        flight.reset();
         combo.committed(a,p.getUUID(),now);
         utility.used(a, now);
         hazards.reserve(p.getUUID(), a, now+a.impact);
@@ -264,6 +263,11 @@ public final class Controller {
     public Vec3 landing(EnderDragon d, ServerPlayer p) {
         var c = sensors.contacts.get(p.getUUID());
         Vec3 aim = predict(d,p,10);
+        if (arena.layout != null && aim.subtract(arena.podium).horizontalDistanceSqr() < 22 * 22
+                && com.bich.shenron.reborn.world.EternityArena.get((ServerLevel)d.level()).alive() == 0) {
+            Vec3 rim = arena.podium.add(aim.subtract(arena.podium).multiply(1,0,1).normalize().scale(12));
+            if (flight.path(d, rim.subtract(d.position()), rim.add(0, 8, 0))) return rim;
+        }
         return c != null && c.visible && c.cluster > 0 ? aim.lerp(sensors.clusterCenter(c), .45) : aim;
     }
 

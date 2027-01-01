@@ -153,9 +153,6 @@ public final class GuardianWardenRenderer extends GeoReplacedEntityRenderer<Ward
             if (boss.isInvisible() && GuardianAppearance.combat(boss).attack() == GuardianAttack.BURROW) return;
             super.render(boss, yaw, partial, pose, buffers, light);
             if (trackingMorph) GuardianAwakeningVfx.aura(boss, pose, buffers, partial);
-            if (!forming) AbyssalVisuals.render(boss, partial, pose, buffers);
-            if (!forming && !ShaderPackState.shadowPass())
-                com.bich.shenron.client.renderer.abyssal.SoulBeamRenderer.render(boss, partial, pose, buffers);
         } finally {
             animatable.entity = null;
             trackingMorph = false;
@@ -220,9 +217,26 @@ public final class GuardianWardenRenderer extends GeoReplacedEntityRenderer<Ward
         @Override
         public void setCustomAnimations(Visual visual, long id, AnimationState<Visual> state) {
             if (visual.entity == null) return;
-            if (!visual.locomotion) return;
             Warden warden = visual.entity;
             double now = warden.level().getGameTime()+state.getPartialTick();
+            var cast = GuardianAppearance.combat(warden);
+            var hud = GuardianAppearance.abyssalHud(warden);
+            int cue = hud != null && hud.actionStart() == cast.tick() ? hud.cue() : 0;
+            int attack = cast.abyssalState(), phase = Math.max(1, cast.phase());
+            double age = now - cast.tick();
+            double inhalation = com.bich.shenron.world.fracture.AbyssalCues.charge(attack, phase, age, cue);
+            double recoil = com.bich.shenron.world.fracture.AbyssalCues.recoil(attack, phase, age, cue);
+            long heartTick = GuardianAppearance.beat(warden);
+            double beat = heartTick >= 0 ? 1 - com.bich.shenron.world.fracture.FractureTimeline.smooth(now - heartTick, 0, 9) : 0;
+            float spread = (float)(.12 * inhalation - .087 * recoil + .044 * beat);
+            getBone("ribs_l").ifPresent(bone -> bone.setRotY(bone.getRotY() + spread));
+            getBone("ribs_r").ifPresent(bone -> bone.setRotY(bone.getRotY() - spread));
+            if (!visual.locomotion) {
+                float echo = (float)(.145 * inhalation + .10 * recoil);
+                getBone("tendril2_l_tip").ifPresent(bone -> bone.setRotZ(bone.getRotZ() + echo));
+                getBone("tendril2_r_tip").ifPresent(bone -> bone.setRotZ(bone.getRotZ() - echo));
+                return;
+            }
             float listen = (float)(1-Mth.clamp((now-GuardianAppearance.sense(warden))/15,0,1));
             float lean = Mth.clamp(Mth.wrapDegrees(warden.yBodyRot-warden.yBodyRotO),-12,12)*Mth.DEG_TO_RAD*.78F;
             getBone("hips").ifPresent(hips -> hips.setRotZ(hips.getRotZ()-lean*.6F));

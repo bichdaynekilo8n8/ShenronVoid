@@ -2,7 +2,6 @@ package com.bich.shenron.combat;
 
 import com.bich.shenron.entity.ShenronBossEntity;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.core.particles.ParticleTypes;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
@@ -44,7 +43,6 @@ public final class ShenronFinalRage {
             ticket(b,false);
             b.advanceFinalRage();
             if(!b.isFinalRage()){ids.remove(id);release(l,id);}
-            if(l.getGameTime()%4==0&&b.isFinalRage())l.sendParticles(ParticleTypes.FLAME,b.getX(),b.getY()+1.3,b.getZ(),8,.75,1,.75,.035);
         }
     }
     @SubscribeEvent public static void join(EntityJoinLevelEvent e){if(e.getEntity() instanceof ShenronBossEntity b&&b.isFinalRage())track(b);}

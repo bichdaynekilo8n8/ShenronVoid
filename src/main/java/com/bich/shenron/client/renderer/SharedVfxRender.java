@@ -126,7 +126,7 @@ final class SharedVfxRender {
             if (layer.shape() == VfxLibrary.Shape.TRAIL) {
                 VfxRenderBackend.libraryTrail(level, key, material, at, size, rgb, alpha, instance.seed ^ slot);
             } else {
-                VfxRenderBackend.library(key, layer, material, at, end, axis, size, rgb, alpha, time,
+                VfxRenderBackend.library(key, layer, material, at, end, axis, instance.current.up(), size, rgb, alpha, time,
                         instance.seed ^ slot, options.distortion());
             }
         }

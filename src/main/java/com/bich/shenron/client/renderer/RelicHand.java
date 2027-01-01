@@ -137,7 +137,7 @@ final class RelicHand {
         return capturedPosition(holder, offHand, partial, 0);
     }
 
-    private static Vec3 capturedPosition(Player holder, boolean offHand, float partial, int slot) {
+    static Vec3 capturedPosition(Player holder, boolean offHand, float partial, int slot) {
         var mc = Minecraft.getInstance();
         var camera = mc.gameRenderer.getMainCamera();
         var item = offHand ? holder.getOffhandItem() : holder.getMainHandItem();

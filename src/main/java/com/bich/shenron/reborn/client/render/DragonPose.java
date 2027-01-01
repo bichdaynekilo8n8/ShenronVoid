@@ -207,6 +207,14 @@ final class DragonPose {
         double idle=beat*(1-(c==null?0:a)-(old==null?0:oldWeight));
         pose[jaw]-=idle*.012;
         pose[tongue]+=idle*.016;
+        // Add the wind-up to secondary bones while the contact bones follow the authored clip.
+        if (c==PLASMA || c==LASER || c==FIREBALL || c==ROAR) {
+            double age = time - m.start;
+            double pulse = a * Math.sin(Math.max(0, age) * .23);
+            pose[tongue] += pulse * .046;
+            pose[abdomen] -= pulse * .028;
+            pose[pelvis] += pulse * .016;
+        }
         double secondary=1-full;
         double breath=Math.sin(time*(2*Math.PI/73))*.42*secondary;
         double lag=m.value(YAW_LAG,partial)*freedom;

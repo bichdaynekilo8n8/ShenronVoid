@@ -332,6 +332,13 @@ public record FracturePacket(boolean fractured, boolean created, boolean collect
                     && (a.effect.kind == Kind.RELIC_TARGET || a.effect.started == incoming.started));
             return false;
         }
+        for (var active : effects) {
+            var previous = active.effect;
+            if (previous.link == null) continue;
+            boolean binding = previous.kind == Kind.RELIC_CHANNEL;
+            if (binding && incoming.kind == Kind.RELIC_TARGET) return false;
+            if (previous.kind == incoming.kind && previous.started > incoming.started) return false;
+        }
         effects.removeIf(a -> a.effect.link != null);
         return true;
     }
@@ -354,7 +361,7 @@ public record FracturePacket(boolean fractured, boolean created, boolean collect
                 }));
         UnknownGatewayPacket.register(event.registrar(PROTOCOL + "-gateway2"));
         AbyssalShake.register(registrar);
-        DomainPacket.register(event.registrar(PROTOCOL + "-domain2"));
+        DomainPacket.register(event.registrar(PROTOCOL + "-domain3"));
         registrar.playToClient(TYPE, CODEC, (packet, context) -> context.enqueueWork(() -> {
             var level = context.player().level();
             if (!level.isClientSide) return;
@@ -365,7 +372,7 @@ public record FracturePacket(boolean fractured, boolean created, boolean collect
             if (packet.effect != null) {
                 var effects = CLIENT_EFFECTS.computeIfAbsent(level, ignored -> new ArrayDeque<>());
                 if (packet.effect.link != null && !replaceLink(effects, packet.effect)) {
-                    if (packet.effect.strength > 0) INTERRUPTED.put(level, packet.effect);
+                    if (packet.effect.kind == Kind.RELIC_STOP && packet.effect.strength > 0) INTERRUPTED.put(level, packet.effect);
                     return;
                 }
                 var incoming = packet.effect;

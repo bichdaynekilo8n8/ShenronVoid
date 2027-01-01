@@ -13,9 +13,8 @@ import org.lwjgl.opengl.GL30;
 
 /** Borrowed render-thread state. Matrices are copied before another view can change them. */
 public final class RenderContext {
-    public enum Pass { MAIN, SHADOW, PORTAL, HAND, GUI }
-    public record Capabilities(boolean iris, boolean pack, boolean shadowQuery, boolean sodium,
-                               boolean portals) {}
+    public enum Pass { MAIN, SHADOW, HAND, GUI }
+    public record Capabilities(boolean iris, boolean pack, boolean shadowQuery, boolean sodium) {}
     public record Target(int drawFramebuffer, boolean main, boolean depth) {}
 
     private final Matrix4f view = new Matrix4f(), projection = new Matrix4f();
@@ -26,9 +25,8 @@ public final class RenderContext {
     private int generation;
     private Capabilities capabilities;
 
-    static Pass classify(boolean shadow, boolean portal, boolean hand, boolean gui) {
+    static Pass classify(boolean shadow, boolean hand, boolean gui) {
         if (shadow) return Pass.SHADOW;
-        if (portal) return Pass.PORTAL;
         if (hand) return Pass.HAND;
         return gui ? Pass.GUI : Pass.MAIN;
     }

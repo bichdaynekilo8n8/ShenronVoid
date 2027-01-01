@@ -76,13 +76,8 @@ public final class VoidEnergyShaderLayer
             return;
         }
 
-        if(boss.isSilverAwakening()){
-            renderSilver(poseStack,boss,bakedModel,bufferSource,partialTick,packedOverlay);
-            return;
-        }
-
-        float time = boss.isPhase3Awakening()?boss.getCinematicTicks(partialTick):boss.tickCount + partialTick;
-
+        if (boss.isSilverAwakening() || boss.isPhase3Awakening()) return;
+        float time = boss.tickCount + partialTick;
         boolean cracked = !boss.isDeathLanding() && boss.getShieldRatio() <= CRACK_THRESHOLD;
 
         int frame = Math.floorMod(
@@ -97,40 +92,10 @@ public final class VoidEnergyShaderLayer
         boolean softened = CovenantClientConfig.REALITY_REDUCED_FLASH.get();
         float phase = softened ? .5F : .5F + .5F * (float)Math.sin(time * (cracked ? .15F : .075F));
         float gain = cracked ? .54F + phase * .15F : .36F + phase * .10F;
-        if (boss.isPhase3Awakening())
-            gain = com.bich.shenron.combat.AbyssalAwakeningRules.glow(time, gain, false);
         var type = CinematicMaterials.glow(texture);
         getRenderer().reRender(bakedModel, poseStack, bufferSource, boss, type, bufferSource.getBuffer(type),
                 partialTick, CinematicMaterials.emissiveLight(), packedOverlay,
                 (Math.round(255 * gain * (float)CinematicMaterials.emission()) << 24) | 0xbcc3d6);
     }
 
-    private void renderSilver(PoseStack stack,ShenronBossEntity boss,BakedGeoModel model,
-                              MultiBufferSource buffers,float partial,int overlay){
-        float t=boss.getCinematicTicks(partial);
-        int frame=Math.floorMod((int)t,FRAME_COUNT);
-        // Hide only non-armor cubes. Preserve child traversal so armor attached to the body remains.
-        var bones=getRenderer().getGeoModel().getAnimationProcessor().getRegisteredBones();
-        var visibility=new java.util.IdentityHashMap<software.bernie.geckolib.cache.object.GeoBone,boolean[]>();
-        try{
-            for(var bone:bones)if(!bone.getName().startsWith("void_armor_")){
-                visibility.put(bone,new boolean[]{bone.isHidden(),bone.isHidingChildren()});
-                boolean children=bone.isHidingChildren();bone.setHidden(true);bone.setChildrenHidden(children);
-            }
-            float flow = com.bich.shenron.combat.SilverAwakeningRules.glow(t, .43F);
-            silverPass(model, stack, buffers, boss, CinematicMaterials.glow(SHIELD_GLOW[frame]),
-                    partial, overlay, flow);
-            // One UV-bound fissure pass, using the existing cracked atlas's transparent glowmask.
-            silverPass(model,stack,buffers,boss,CinematicMaterials.glow(CRACK_GLOW[frame]),partial,overlay,
-                    com.bich.shenron.combat.SilverAwakeningRules.crack(t));
-        }finally{
-            visibility.forEach((bone,flags)->{bone.setHidden(flags[0]);bone.setChildrenHidden(flags[1]);});
-        }
-    }
-    private void silverPass(BakedGeoModel model,PoseStack stack,MultiBufferSource buffers,ShenronBossEntity boss,
-                            RenderType type,float partial,int overlay,float alpha){
-        if(alpha<=0)return;
-        getRenderer().reRender(model,stack,buffers,boss,type,buffers.getBuffer(type),partial,CinematicMaterials.emissiveLight(),overlay,
-                (Math.round(255*alpha*(float)CinematicMaterials.emission())<<24)|com.bich.shenron.combat.SilverAwakeningRules.SILVER);
-    }
 }

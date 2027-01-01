@@ -58,7 +58,7 @@ final class RelicResonanceRenderer {
         if(connection<.001) return;
         Vec3 head=RelicVisualPath.channelHead(e.energy(), hand, body, age);
         double width=(.092+.069*charge+.061*bloom)*(dragon?1.46:1);
-        channel(ribbons,e.energy(),hand,body,connection,width,power*(.81+.16*bloom),age);
+
         if (age < 108) {
             Vec3 tangent = head.subtract(RelicVisualPath.channelHead(e.energy(),hand,body,age-2));
             double headGlow = power * (1 - smooth(age, 98, 108));
@@ -73,7 +73,7 @@ final class RelicResonanceRenderer {
                 var at=boss==null ? body.add((i-1.5)*2.8,.9+(i&1),1.7-i)
                         : GuardianAwakeningVfx.socketPoint(boss,e.energy(),slot,partial);
                 Vec3 tip=RelicVisualPath.channelPoint(e.energy(),body,at,ramp);
-                channel(ribbons,e.energy(),body,at,ramp,width*(dragon?.67:.57),power*ramp*.72,age+i*3);
+
                 double branchCore=width*ribbons.nearScale(tip);
                 style.model(lanes[10+i],tip,UP,branchCore*1.37,branchCore*1.51,branchCore*1.37,power*ramp*.63,age+i);
             }

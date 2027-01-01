@@ -17,6 +17,7 @@ import net.minecraft.world.entity.boss.enderdragon.phases.DragonPhaseInstance;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
@@ -25,6 +26,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(EnderDragon.class)
 public abstract class EnderDragonMixin implements FlightPose.Client {
+   @Shadow @Nullable public net.minecraft.world.entity.boss.enderdragon.EndCrystal nearestCrystal;
    @org.spongepowered.asm.mixin.Unique
    private static final net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> REBORN_IMMUNE =
       net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK,
@@ -51,6 +53,26 @@ public abstract class EnderDragonMixin implements FlightPose.Client {
    @Unique private FlightPose reborn$pose;
    @Unique private FlightPose reborn$clientPose;
    @Override public FlightPose reborn$flight() { return reborn$clientPose; }
+
+   @Inject(method = "checkCrystals", at = @At("HEAD"))
+   private void shenron$dropUnmanagedCrystal(CallbackInfo ci) {
+      var dragon = (EnderDragon)(Object)this;
+      if (nearestCrystal != null && dragon.level() instanceof ServerLevel server
+            && com.bich.shenron.reborn.BetterEnderDragon.active(dragon)
+            && !com.bich.shenron.reborn.world.EternityArena.get(server).isOwned(nearestCrystal))
+         nearestCrystal = null;
+   }
+
+   @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "checkCrystals", at = @At(value = "INVOKE",
+      target = "Lnet/minecraft/world/level/Level;getEntitiesOfClass(Ljava/lang/Class;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;"))
+   private <T extends Entity> List<T> shenron$healingCrystals(net.minecraft.world.level.Level level, Class<T> type,
+         net.minecraft.world.phys.AABB area, com.llamalad7.mixinextras.injector.wrapoperation.Operation<List<T>> original) {
+      var found = original.call(level, type, area);
+      var dragon = (EnderDragon)(Object)this;
+      if (!(level instanceof ServerLevel server) || !com.bich.shenron.reborn.BetterEnderDragon.active(dragon)) return found;
+      var arena = com.bich.shenron.reborn.world.EternityArena.get(server);
+      return found.stream().filter(e -> e instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal c && arena.isOwned(c)).toList();
+   }
 
    // Keep vanilla's part history, contacts and tracking. Only replace the offsets that
    // would otherwise be reconstructed from the vanilla phase's delayed flight history.

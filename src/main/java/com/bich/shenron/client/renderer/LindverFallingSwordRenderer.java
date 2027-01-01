@@ -75,7 +75,7 @@ public final class LindverFallingSwordRenderer
     @Override
     public RenderType getRenderType(LindverFallingSwordEntity sword, ResourceLocation texture,
                                     MultiBufferSource buffers, float partialTick) {
-        return RenderType.entityCutoutNoCull(texture);
+        return RenderType.entityTranslucent(texture);
     }
 
     @Override

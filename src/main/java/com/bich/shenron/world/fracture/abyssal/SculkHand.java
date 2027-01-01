@@ -1,5 +1,8 @@
 package com.bich.shenron.world.fracture.abyssal;
 
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import com.bich.shenron.world.fracture.AbyssalTerrain;
 import com.bich.shenron.world.fracture.GuardiansOfReality;
 import net.minecraft.world.entity.EntityType;
@@ -12,6 +15,16 @@ import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.animation.AnimatableManager.ControllerRegistrar;
 
 public class SculkHand extends FxEntity {
+   private static final EntityDataAccessor<Integer> VISUAL_ANCHOR =
+         SynchedEntityData.defineId(SculkHand.class, EntityDataSerializers.INT);
+
+   @Override protected void defineSynchedData(SynchedEntityData.Builder builder) {
+      super.defineSynchedData(builder);
+      builder.define(VISUAL_ANCHOR, -1);
+   }
+
+   public int visualGripId() { return entityData.get(VISUAL_ANCHOR); }
+
    private static final RawAnimation RISE_HOLD = RawAnimation.begin().thenPlay("rise").thenLoop("hold");
    private LivingEntity grabbed;
    private float damage = 3.0F;
@@ -50,6 +63,7 @@ public class SculkHand extends FxEntity {
             // All hands in the cast share a lease table, including simultaneous grabs.
             if (outcome != null && !outcome.grab(e, 46)) continue;
             grabbed = e;
+            entityData.set(VISUAL_ANCHOR, e.getId());
             setLifetime(52 + delay);
             impactWisps(e.getBoundingBox().getCenter(),6);
             applyHit(e, damage * 2);
@@ -80,6 +94,7 @@ public class SculkHand extends FxEntity {
    private void releaseGrip() {
       if (grabbed != null && outcome != null) outcome.release(grabbed);
       grabbed = null;
+      if (!level().isClientSide) entityData.set(VISUAL_ANCHOR, -1);
    }
 
    @Override

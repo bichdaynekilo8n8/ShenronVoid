@@ -1,14 +1,377 @@
 {
   "dragon_breath": {
     "base": "shenronvoid:shared/energy_beam",
-    "palette": "lindver_dragon"
+    "palette": "lindver_dragon",
+    "material": "lindver_silver"
   },
   "phantom_dissolve": {
     "base": "shenronvoid:shared/noise_dissolve",
-    "palette": "lindver_phantom"
+    "palette": "lindver_phantom",
+    "material": "lindver_shroud"
   },
   "spectral_trail": {
     "base": "shenronvoid:shared/energy_trail",
+    "palette": "lindver_dragon",
+    "material": "lindver_silver"
+  },
+  "contact": {
+    "base": "shenronvoid:shared/energy_impact",
+    "palette": "lindver_dragon",
+    "material": "lindver_contact"
+  },
+  "compression": {
+    "base": "shenronvoid:shared/energy_core",
+    "palette": "lindver_dragon",
+    "material": "lindver_steel"
+  },
+  "ground_break": {
+    "base": "shenronvoid:shared/crystal_debris",
     "palette": "lindver_dragon"
+  },
+  "wingburst": {
+    "base": "shenronvoid:shared/pulse_shockwave",
+    "palette": "lindver_dragon",
+    "material": "lindver_sigil"
+  },
+  "body_current": {
+    "family": "soul",
+    "palette": "lindver_dragon",
+    "duration": 24,
+    "fade_in": 2,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "lindver_soul",
+        "start_size": 0.8,
+        "end_size": 1.4,
+        "offset": [
+          0,
+          -0.36,
+          0
+        ],
+        "travel": [
+          0,
+          1.0,
+          0
+        ],
+        "opacity": 0.44
+      },
+      {
+        "shape": "sprite",
+        "material": "lindver_soul",
+        "detail": true,
+        "accent": true,
+        "start_size": 0.6,
+        "end_size": 0.86,
+        "travel": [
+          0,
+          1.75,
+          0
+        ],
+        "opacity": 0.73
+      }
+    ]
+  },
+  "rage": {
+    "family": "soul",
+    "palette": "lindver_rage",
+    "duration": 22,
+    "fade_in": 1,
+    "fade_out": 6,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "lindver_soul",
+        "start_size": 0.74,
+        "end_size": 1.45,
+        "opacity": 0.66
+      },
+      {
+        "shape": "ground",
+        "material": "lindver_sigil",
+        "accent": true,
+        "start_size": 0.4,
+        "end_size": 1.8,
+        "opacity": 0.8
+      }
+    ]
+  },
+  "warning": {
+    "family": "decal",
+    "palette": "lindver_dragon",
+    "duration": 22,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "ground",
+        "material": "lindver_sigil",
+        "opacity": 0.76,
+        "critical": true
+      },
+      {
+        "shape": "ground",
+        "material": "lindver_sigil",
+        "detail": true,
+        "accent": true,
+        "start_size": 0.36,
+        "end_size": 1,
+        "opacity": 0.52
+      }
+    ]
+  },
+  "shadow_trap": {
+    "family": "decal",
+    "palette": "lindver_phantom",
+    "duration": 24,
+    "fade_in": 4,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "ground",
+        "material": "lindver_sigil",
+        "accent": true,
+        "opacity": 0.97
+      },
+      {
+        "shape": "sprite",
+        "material": "lindver_soul",
+        "detail": true,
+        "start_size": 0.25,
+        "end_size": 0.64,
+        "offset": [
+          0,
+          0.12,
+          0
+        ],
+        "travel": [
+          0,
+          0.42,
+          0
+        ],
+        "opacity": 0.35
+      }
+    ]
+  },
+  "air_blade": {
+    "family": "slash",
+    "palette": "lindver_dragon",
+    "duration": 10,
+    "fade_in": 0,
+    "fade_out": 3,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "lindver_steel",
+        "model": "shenronvoid:models/vfx/lindver/crescent.obj"
+      },
+      {
+        "shape": "trail",
+        "material": "lindver_silver",
+        "detail": true,
+        "start_size": 0.32,
+        "end_size": 0.21,
+        "opacity": 0.55
+      }
+    ]
+  },
+  "dragon_head": {
+    "family": "soul",
+    "palette": "lindver_dragon",
+    "duration": 14,
+    "fade_in": 0,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "lindver_steel",
+        "model": "shenronvoid:models/vfx/lindver/dragon_head.obj"
+      },
+      {
+        "shape": "trail",
+        "material": "lindver_silver",
+        "start_size": 0.4,
+        "end_size": 0.27,
+        "opacity": 0.8
+      }
+    ]
+  },
+  "chain": {
+    "family": "trail",
+    "palette": "lindver_phantom",
+    "duration": 18,
+    "fade_in": 0,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "link",
+        "material": "lindver_bind",
+        "model": "shenronvoid:models/vfx/lindver/chain.obj"
+      },
+      {
+        "shape": "beam",
+        "material": "lindver_silver",
+        "detail": true,
+        "start_size": 0.16,
+        "end_size": 0.1,
+        "opacity": 0.38
+      }
+    ],
+    "span": [
+      0,
+      0,
+      4
+    ]
+  },
+  "impaler": {
+    "family": "energy_core",
+    "palette": "lindver_dragon",
+    "duration": 18,
+    "fade_in": 0,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "link",
+        "material": "lindver_steel",
+        "model": "shenronvoid:models/vfx/lindver/impaler.obj"
+      },
+      {
+        "shape": "beam",
+        "material": "lindver_silver",
+        "detail": true,
+        "start_size": 0.23,
+        "end_size": 0.14,
+        "opacity": 0.43
+      }
+    ],
+    "span": [
+      0,
+      0,
+      3
+    ]
+  },
+  "orb": {
+    "family": "energy_core",
+    "palette": "lindver_dragon",
+    "duration": 24,
+    "fade_in": 0,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "model",
+        "material": "lindver_steel",
+        "model": "shenronvoid:models/vfx/shared/plasma_core.obj",
+        "spin": 0.38
+      },
+      {
+        "shape": "trail",
+        "material": "lindver_silver",
+        "start_size": 0.58,
+        "end_size": 0.37,
+        "opacity": 0.77
+      }
+    ]
+  },
+  "orb_impact": {
+    "family": "impact",
+    "palette": "lindver_dragon",
+    "duration": 14,
+    "fade_in": 0,
+    "fade_out": 5,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "lindver_contact",
+        "start_size": 0.62,
+        "end_size": 1.4
+      },
+      {
+        "shape": "model",
+        "material": "lindver_steel",
+        "model": "shenronvoid:models/vfx/shared/plasma_core.obj",
+        "detail": true,
+        "start_size": 0.4,
+        "end_size": 0.1,
+        "spin": 0.75
+      }
+    ]
+  },
+  "afterimage": {
+    "family": "dissolve",
+    "palette": "lindver_phantom",
+    "duration": 10,
+    "fade_in": 0,
+    "fade_out": 5,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "lindver_shroud",
+        "start_size": 0.84,
+        "end_size": 1.28,
+        "opacity": 0.65
+      }
+    ]
+  },
+  "mark": {
+    "family": "decal",
+    "palette": "lindver_phantom",
+    "duration": 24,
+    "fade_in": 1,
+    "fade_out": 4,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "ground",
+        "material": "lindver_sigil",
+        "opacity": 0.74
+      },
+      {
+        "shape": "sprite",
+        "material": "lindver_soul",
+        "detail": true,
+        "accent": true,
+        "start_size": 0.5,
+        "end_size": 1,
+        "opacity": 0.44
+      }
+    ]
+  },
+  "directed_contact": {
+    "family": "impact",
+    "palette": "lindver_dragon",
+    "duration": 13,
+    "fade_in": 0,
+    "fade_out": 6,
+    "radius": 1,
+    "layers": [
+      {
+        "shape": "sprite",
+        "material": "lindver_contact",
+        "start_size": 0.58,
+        "end_size": 1.25
+      },
+      {
+        "shape": "model",
+        "material": "lindver_steel",
+        "model": "shenronvoid:models/vfx/lindver/splinters.obj",
+        "detail": true,
+        "start_size": 0.35,
+        "end_size": 1.3,
+        "opacity": 0.86,
+        "until": 0.74
+      }
+    ]
   }
 }

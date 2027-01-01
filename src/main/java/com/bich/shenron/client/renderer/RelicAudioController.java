@@ -134,7 +134,7 @@ final class RelicAudioController {
         if (CinematicMix.crossed(formed,age,55)) sound(FORMATION,"relic.abyssal.soul",gather,.46,.75);
         if (age >= 55 && age < 244) loop(FORMATION,"relic.abyssal.trail",gather,
                 .3*smooth(age,55,128)*(1-smooth(age,198,244)),.74+age*.0016,112,Bus.RELIC,MOVING);
-        if (CinematicMix.crossed(formed,age,195)) sound(FORMATION,"relic.crystal_vibrate",heart,.52,.88);
+        if (CinematicMix.crossed(formed,age,FractureTimeline.ASSEMBLY)) sound(FORMATION,"relic.crystal_vibrate",heart,.52,.88);
         if (CinematicMix.crossed(formed,age,240)) sound(FORMATION,"relic.materialize",heart,.63,.87);
         if (CinematicMix.crossed(formed,age,288)) sound(FORMATION,"relic.fragment_rotate",heart,.4,.76);
         if (CinematicMix.crossed(formed,age,324)) sound(FORMATION,"relic.shell_close",heart,.57,.83);
@@ -166,6 +166,9 @@ final class RelicAudioController {
                 for (var e : ENERGIES) if (cross(p,age,23+5*e.ordinal()))
                     sound(p.owner,"relic.socket_lock",socket(level,p,e,at),.29,.84+.17*e.ordinal());
                 if (cross(p,age,37)) sound(p.owner,"relic.shell_close",at,.54,1.06);
+            }
+            case GUARDIAN_DENIED -> {
+                if (cross(p, age, 0)) sound(p.owner, "relic.channel_cancel", at, .42, .73);
             }
             case RELIC_TARGET -> {
                 if (!fx.link().boss().equals(detected) && age <= 1)

@@ -3,6 +3,7 @@ package com.bich.shenron.world.fracture;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.reborn.BetterEnderDragon;
 import com.bich.shenron.reborn.monster.DragonPhase3;
+import com.bich.shenron.reborn.world.EternityArena;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.*;
@@ -33,7 +34,10 @@ final class DomainLifecycle {
     static boolean active(LivingEntity boss) {
         if (!(boss.level() instanceof ServerLevel level)) return false;
         var d = FractureData.get(level.getServer()).domains.get(boss.getUUID());
-        return d != null && d.fighting() && level.dimension() == d.world();
+        if (d == null || !d.fighting() || level.dimension() != d.world()) return false;
+        if (d.energy != RelicEnergy.ETERNITY) return true;
+        var arena = EternityArena.get(level);
+        return arena.belongs(d.id) && arena.committed();
     }
     static void abort(FractureData data, DomainInstance d) {
         if (d == null || d.resolved || d.failed) return;
@@ -52,7 +56,10 @@ final class DomainLifecycle {
         if (d.state == state) return;
         d.state = state;
         d.since = now;
-        if (state == State.FORMING) d.opened = now;
+        if (state == State.FORMING) {
+            d.opened = now;
+            if (d.energy == RelicEnergy.ETERNITY) { d.lastBeat = -1; d.progress = 0; }
+        }
         d.revision++;
         data.setDirty();
         if (level != null) {
@@ -265,7 +272,7 @@ final class DomainLifecycle {
                 d.retryAt = now + 5;
                 if (now - d.since > 6000) {
                     ShenronMod.LOGGER.error("Vault {} deferred recovery after a blocked return", d.id);
-                    d.terrain.release(arena, d.id);
+                    if (d.terrain != null) d.terrain.release(arena, d.id);
                     originTicket(home, d, now, false);
                     d.retryAt = now + 1200;
                     d.since = now;
@@ -338,20 +345,72 @@ final class DomainLifecycle {
         if (d.state == State.PREPARING) {
             GuardiansOfReality.preparing(where, data, d, boss, now);
             if (!trial.ready || !ready) return;
-            if (boss instanceof EnderDragon dragon) DomainCinematic.path(d, dragon);
+            if (boss instanceof EnderDragon dragon) {
+                var podium = BetterEnderDragon.podium(arena, dragon.getFightOrigin());
+                if (podium == null) return;
+                d.eternity(podium, d.radius);
+                DomainCinematic.path(d, dragon);
+            }
             change(arena, data, d, State.FORMING, now);
             data.checkpoint(server);
             return;
         }
         if (!ready) return;
+        if (d.state == State.ACTIVE && boss instanceof EnderDragon dragon
+                && (!EternityArena.get(arena).belongs(d.id) || !EternityArena.get(arena).committed())) {
+            // Old saves decorated the vanilla ring. The same transaction migrates it before combat resumes.
+            var podium = BetterEnderDragon.podium(arena, dragon.getFightOrigin());
+            if (podium == null) return;
+            d.eternity(podium, d.radius);
+            d.eternityMigration = true;
+            DomainCinematic.path(d, dragon);
+            change(arena, data, d, State.FORMING, now);
+            return;
+        }
         if (d.state == State.FORMING) {
             long age = Math.max(0, now - d.opened);
             int beat = DomainTimeline.beat(age, d.duration, d.view().canonicalTicks());
-            DomainCinematic.tick(d, arena, boss, beat);
             if (age > d.duration + 3600) { abort(data, d); return; }
+            if (boss instanceof EnderDragon dragon) {
+                var construction = EternityArena.get(arena);
+                var result = construction.form(arena, d.id, dragon.getUUID(), BlockPos.containing(d.center), d.radius,
+                        DomainConfig.of(d.energy).towerRadius.get(), beat, d.eternityMigration, DragonPhase3.phase(dragon) == 3);
+                if (result == EternityArena.Result.FAILED) {
+                    ShenronMod.LOGGER.warn("Eternity {} could not form: {}", d.id, construction.obstruction());
+                    abort(data, d);
+                    return;
+                }
+                var layout = EternityArena.layout(arena);
+                if (layout != null && layout.radius() != d.radius) d.eternity(layout.podium(), layout.radius());
+                int progress = (int)Math.round(100 * construction.progress());
+                if (d.progress != progress && (now % 10 == 0 || progress == 100)) {
+                    d.progress = progress;
+                    data.setDirty();
+                }
+                if (result != EternityArena.Result.READY) {
+                    DomainCinematic.tick(d, arena, boss, Math.min(319, beat));
+                    if (now % 10 == 0) DomainPacket.broadcast(arena, d);
+                    return;
+                }
+                if (beat >= 320) {
+                    int takeoff = Math.max(320, Math.min(beat, d.lastBeat + 1));
+                    if (takeoff == 360 && !com.bich.shenron.reborn.monster.ai.FlightController.availableForCombat(dragon)) {
+                        var landing = layout.center().add(0, layout.highest() + 19 - layout.center().y, 0);
+                        com.bich.shenron.reborn.monster.ai.FlightController.forming(dragon, landing, now);
+                        return;
+                    }
+                    DomainCinematic.tick(d, arena, boss, takeoff);
+                    if (takeoff < 360) {
+                        if (now % 10 == 0) DomainPacket.broadcast(arena, d);
+                        return;
+                    }
+                } else {
+                    DomainCinematic.tick(d, arena, boss, beat);
+                    if (now % 10 == 0) DomainPacket.broadcast(arena, d);
+                }
+            } else DomainCinematic.tick(d, arena, boss, beat);
             if (age < d.duration) return;
             change(arena, data, d, State.ACTIVE, now);
-            if (boss instanceof EnderDragon dragon) BetterEnderDragon.awaken(arena, dragon);
             data.checkpoint(server);
         }
         fight(data,d,arena,boss,now);
@@ -360,6 +419,7 @@ final class DomainLifecycle {
     private static void fight(FractureData data,DomainInstance d,ServerLevel arena,LivingEntity boss,long now) {
         var trial=d.trial;
         if (!d.fighting()) return;
+        if (boss instanceof EnderDragon) EternityArena.get(arena).reconcileCrystals(arena);
         DomainCombat.updateBoss(d, boss);
         GuardiansOfReality.combat(arena, data, d, boss, now);
         int phase = boss instanceof EnderDragon dragon ? DragonPhase3.phase(dragon) : trial.combatPhase;
@@ -394,6 +454,8 @@ final class DomainLifecycle {
         data.setDirty();
     }
     private static boolean recover(MinecraftServer server, DomainInstance d, ServerLevel arena, ServerLevel home) {
+        if (d.energy == RelicEnergy.ETERNITY && arena != null && !EternityArena.get(arena).rollback(arena, d.id, d.resolved))
+            return false;
         var origin = d.trial.origin;
         var source = d.legacyTransfer ? arena : home;
         var boss = source == null ? null : d.trial.find(source);

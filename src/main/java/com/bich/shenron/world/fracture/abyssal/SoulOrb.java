@@ -1,5 +1,8 @@
 package com.bich.shenron.world.fracture.abyssal;
 
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.entity.monster.warden.Warden;
 
 import net.minecraft.util.Mth;
@@ -18,6 +21,20 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.HitResult.Type;
 
 public class SoulOrb extends FxEntity {
+   private static final EntityDataAccessor<Integer> VISUAL_ANCHOR =
+         SynchedEntityData.defineId(SoulOrb.class, EntityDataSerializers.INT);
+
+   private static final EntityDataAccessor<Boolean> VISUAL_LAUNCH =
+         SynchedEntityData.defineId(SoulOrb.class, EntityDataSerializers.BOOLEAN);
+
+   @Override protected void defineSynchedData(SynchedEntityData.Builder builder) {
+      super.defineSynchedData(builder);
+      builder.define(VISUAL_ANCHOR, -1);
+      builder.define(VISUAL_LAUNCH, false);
+   }
+
+   public int visualOwnerId() { return entityData.get(VISUAL_ANCHOR); }
+
    private static final double SPEED = 0.7;
    private Warden owner;
    private int index;
@@ -35,6 +52,7 @@ public class SoulOrb extends FxEntity {
    public SoulOrb(Level level, Warden owner, int index, int count, float damage) {
       this(WREntities.SOUL_ORB.get(), level);
       this.owner = owner;
+      entityData.set(VISUAL_ANCHOR, owner.getId());
       this.index = index;
       this.count = count;
       this.damage = damage;
@@ -44,7 +62,7 @@ public class SoulOrb extends FxEntity {
    }
 
    public boolean isLaunched() {
-      return this.launchedAt >= 0;
+      return level().isClientSide ? entityData.get(VISUAL_LAUNCH) : this.launchedAt >= 0;
    }
 
    private Vec3 signal(LivingEntity victim) {
@@ -61,6 +79,7 @@ public class SoulOrb extends FxEntity {
    public void launch(LivingEntity target, Vec3 aim) {
       this.target = target;
       this.launchedAt = this.age;
+      entityData.set(VISUAL_LAUNCH, true);
       this.velocity = aim.subtract(this.position()).normalize().scale(SPEED);
       this.playSound(WRSounds.BOSS_SONIC_CHARGE.get(), 1.0F, 1.8F);
    }

@@ -113,7 +113,24 @@ public final class ModSounds {
         return entry.get();
     }
 
+    public static SoundEvent phaseCue(String cue) { return cinematic("phase." + cue); }
+
     static {
+        for (String cue : java.util.List.of(
+                "silver.seal", "silver.splinter", "silver.inhale", "silver.plate",
+                "silver.ascend", "silver.roar", "silver.tail", "silver.bed",
+                "abyss.pulse", "abyss.corrosion", "abyss.tear", "abyss.absorb",
+                "abyss.hush", "abyss.implosion", "abyss.roar", "abyss.bed",
+                "invocation.chant", "invocation.crush", "invocation.rupture", "invocation.chain",
+                "invocation.arrival", "invocation.step", "invocation.transfer", "invocation.shut",
+                "invocation.bed", "rebirth.farewell", "rebirth.reconstruct", "rebirth.crown",
+                "rebirth.ascend", "rebirth.roar", "rebirth.bed", "rage.shatter",
+                "rage.scream", "rage.heartbeat", "rage.arc", "rage.overload",
+                "rage.handoff", "rage.bed"))
+            registerCue("phase." + cue, 96);
+        for (String cue : java.util.List.of("wind", "rupture", "whisper", "charge", "pulse", "rain",
+                "vent", "thunder", "hiss", "other_side", "heart", "glass", "weight", "split", "wind_bed", "rain_bed"))
+            registerCue("fracture_" + cue, 128);
         registerCue("cinematic.covenant_fracture", 96);
         registerCue("cinematic.covenant_iron", 96);
         registerCue("cinematic.silver_bloom", 96);
@@ -186,6 +203,10 @@ public final class ModSounds {
         registerCue("relic.awakening_spawn", 80);
         registerCue("relic.channel_beam", 80);
         registerCue("relic.channel_cancel", 80);
+        for (String guardian : new String[]{"abyssal", "destruction", "eternity"}) {
+            registerCue("guardian." + guardian + ".contact", 64);
+            registerCue("guardian." + guardian + ".release", 80);
+        }
         registerCue("relic.channel_loop", 80);
         registerCue("relic.channel_start", 80);
         registerCue("relic.claim", 80);

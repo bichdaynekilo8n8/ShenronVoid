@@ -7,11 +7,11 @@ import com.bich.shenron.combat.LindverDragonShadowFlight;
 import com.bich.shenron.combat.LindverDragonShadowFlight.Point;
 import com.bich.shenron.combat.LindverDragonShadowFlight.Segment;
 import com.bich.shenron.combat.LindverEnderDragonShadowSystem;
+import com.bich.shenron.combat.LindverVfxCuePacket;
 import com.bich.shenron.combat.LindverRageSystem;
 import com.bich.shenron.combat.LindverTacticalAI;
 import com.bich.shenron.registry.ModEntities;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -31,12 +31,32 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.EventHooks;
 
+import software.bernie.geckolib.animatable.GeoEntity;
+import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.util.GeckoLibUtil;
+
 /**
  * Skill 13 only. A short-lived Entity, never a dragon/Mob/multipart entity.
  * The server owns flight, swept damage and terrain destruction. The client
  * only interpolates the tracked position and draws the energy dragon.
  */
-public final class LindverEnderDragonShadowEntity extends Entity implements com.bich.shenron.temporal.TemporalClockOwner {
+public final class LindverEnderDragonShadowEntity extends Entity implements GeoEntity, com.bich.shenron.temporal.TemporalClockOwner {
+    private static final RawAnimation FLIGHT = RawAnimation.begin().thenLoop("animation.lindver_dragon.flight");
+    private static final RawAnimation DISSOLVE = RawAnimation.begin().thenPlayAndHold("animation.lindver_dragon.dissolve");
+    private final AnimatableInstanceCache animations = GeckoLibUtil.createInstanceCache(this);
+
+    @Override
+    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        controllers.add(new AnimationController<>(this, "shadow_flight", 2,
+                state -> state.setAndContinue(isDissolving() ? DISSOLVE : FLIGHT)));
+    }
+
+    @Override
+    public AnimatableInstanceCache getAnimatableInstanceCache() { return animations; }
+
     private static final EntityDataAccessor<Long> DATA_TEMPORAL_OFFSET=SynchedEntityData.defineId(
             LindverEnderDragonShadowEntity.class,EntityDataSerializers.LONG);
     @Override public long temporalOffset() { return entityData.get(DATA_TEMPORAL_OFFSET); }
@@ -62,7 +82,6 @@ public final class LindverEnderDragonShadowEntity extends Entity implements com.
     private LindverEntity caster;
     private LindverDragonShadowFlight flight;
     private boolean rageRewarded;
-    private boolean clientDissolveParticles;
     private long clientDissolveTime = -1L;
     private int lerpSteps;
     private double lerpX;
@@ -162,7 +181,6 @@ public final class LindverEnderDragonShadowEntity extends Entity implements com.
                         getZ() + (lerpZ - getZ()) / lerpSteps);
                 --lerpSteps;
             }
-            if (!isInherited()) emitClientParticles();
             return;
         }
         if (!(level() instanceof ServerLevel server)) return;
@@ -241,8 +259,9 @@ public final class LindverEnderDragonShadowEntity extends Entity implements com.
                 LindverRageSystem.onSkillHit(caster);
             }
             Vec3 hit = victim.getBoundingBox().getCenter();
-            level.sendParticles(ParticleTypes.DRAGON_BREATH,
-                    hit.x, hit.y, hit.z, 12, 0.6D, 0.6D, 0.6D, 0.06D);
+            if (!isInherited())
+                LindverVfxCuePacket.emit(level, this, LindverVfxCuePacket.Cue.SHADOW_CONTACT,
+                        tickCount, victim.getId(), hit, Vec3.directionFromRotation(getXRot(), getYRot()));
         }
     }
 
@@ -289,21 +308,6 @@ public final class LindverEnderDragonShadowEntity extends Entity implements com.
         LindverEnderDragonShadowSystem.onShadowFinished(caster, this);
         caster = null;
         flight = null;
-    }
-
-    private void emitClientParticles() {
-        if (isDissolving() && !clientDissolveParticles) {
-            clientDissolveParticles = true;
-            for (int i = 0; i < 32; i++) level().addParticle(ParticleTypes.REVERSE_PORTAL,
-                    getX() + (random.nextDouble() - 0.5D) * 6.0D,
-                    getY() + (random.nextDouble() - 0.5D) * 4.0D,
-                    getZ() + (random.nextDouble() - 0.5D) * 6.0D, 0.0D, 0.03D, 0.0D);
-        }
-        if (!isDissolving()) for (int i = 0; i < 3; i++) level().addParticle(
-                i == 0 ? ParticleTypes.REVERSE_PORTAL : ParticleTypes.DRAGON_BREATH,
-                getX() + (random.nextDouble() - 0.5D) * 4.0D,
-                getY() + (random.nextDouble() - 0.5D) * 2.5D,
-                getZ() + (random.nextDouble() - 0.5D) * 4.0D, 0.0D, 0.02D, 0.0D);
     }
 
     @Override public boolean isPickable() { return false; }

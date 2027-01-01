@@ -6,7 +6,6 @@ import com.bich.shenron.world.altar.ArenaResonanceProfile;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.LindverEntity;
 import com.bich.shenron.entity.LindverShadeEntity;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -25,7 +24,6 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
-import org.joml.Vector3f;
 
 import java.util.HashSet;
 import java.util.ArrayList;
@@ -74,8 +72,6 @@ public final class LindverShadowChainSystem {
     // They begin 1.2 blocks from the center and travel the remaining 22.8.
     private static final double BLADE_SPEED = 2.85D;
     private static final double BLADE_WIDTH = 0.65D;
-    private static final DustParticleOptions EDGE =
-            new DustParticleOptions(new Vector3f(0.83F, 0.68F, 1.0F), 1.1F);
 
     private LindverShadowChainSystem() { }
 
@@ -145,10 +141,8 @@ public final class LindverShadowChainSystem {
         Vec3 point=target.position().add(LindverTacticalAI.boundedLead(target,1));
         CompoundTag aim=new CompoundTag();aim.putDouble(X,point.x);aim.putDouble(Y,point.y);aim.putDouble(Z,point.z);
         aim.putFloat("Yaw",target.getYRot());caster.getPersistentData().put(STAGE_AIM+stage,aim);
-        for(int i=0;i<8;i++){
-            double angle=i*Math.PI/4;
-            level.sendParticles(EDGE,point.x+Math.cos(angle)*1.25,point.y+.15,point.z+Math.sin(angle)*1.25,1,0,0,0,0);
-        }
+        LindverShadowChainPacket.send(level, caster, caster.getPersistentData().getInt(SEQUENCE),
+                Cue.WARN, stage, point, List.of());
     }
 
     /** The eight slashes radiate from the locked impact spot, never a dodging target. */
@@ -210,7 +204,7 @@ public final class LindverShadowChainSystem {
         }
         data.put(LINES, lines);
         if (!lines.isEmpty()) {
-            LindverShadowChainPacket.send(level, caster, data.getInt(SEQUENCE), Cue.DASH, stage, origin, paths);
+            LindverShadowChainPacket.send(level, caster, data.getInt(SEQUENCE), Cue.DASH, stage, origin, paths, target);
             if (stage == 5) {
                 level.playSound(null, target.getX(), target.getY(), target.getZ(),
                         SoundEvents.TRIDENT_THUNDER.value(),
@@ -394,10 +388,8 @@ public final class LindverShadowChainSystem {
             blades.add(blade);
         }
         caster.getPersistentData().put(BLADES, blades);
-        level.sendParticles(ParticleTypes.EXPLOSION,
-                center.x, center.y, center.z, 3, 1.0D, 0.7D, 1.0D, 0.04D);
-        level.sendParticles(EDGE, center.x, center.y, center.z,
-                14, 1.0D, 0.8D, 1.0D, 0.1D);
+        LindverShadowChainPacket.send(level, caster, caster.getPersistentData().getInt(SEQUENCE),
+                Cue.FINISH, 5, center, List.of());
         level.playSound(null, center.x, center.y, center.z,
                 SoundEvents.TRIDENT_RIPTIDE_3.value(), SoundSource.HOSTILE, 1.8F, 0.68F);
     }
