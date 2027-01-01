@@ -49,9 +49,12 @@ public final class EternityCombatVfx {
             int age = dragon.dragonDeathTime;
             if (chest != null) {
                 double rise = smooth(age, 5, 68) * (1 - smooth(age, 158, 200));
-                point(level, ETERNITY + "dissolve", dragon, awakening, 30, chest, 2.8 + rise * 2.2, .72 * rise);
-                beam(level, ETERNITY + "beam", dragon, awakening, 31, chest, chest.add(0, 66, 0),
-                        .8, .72 * smooth(age, 95, 141) * (1 - smooth(age, 166, 200)));
+                point(level, ETERNITY + "dissolve", dragon, awakening, 30, chest, 3.3 + rise * 3.6, .84 * rise);
+                if (age >= 158 && age <= 160) {
+                    long beat = now - age + 158;
+                    burst(level, ETERNITY + "rupture", dragon, awakening, 31, beat, chest, 6.4, 1);
+                    burst(level, ETERNITY + "pressure", dragon, awakening, 32, beat, dragon.position(), 10, .68);
+                }
             }
             return;
         }

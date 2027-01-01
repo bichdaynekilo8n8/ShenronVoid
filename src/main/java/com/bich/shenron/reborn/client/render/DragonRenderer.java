@@ -379,7 +379,6 @@ public final class DragonRenderer extends GeoReplacedEntityRenderer<EnderDragon,
         try {
             super.render(dragon, yaw, partial, pose, buffers, light);
             if (ShaderPackState.shadowPass() || dragon.isInvisible()) return;
-            if (sockets) GuardianAwakeningVfx.aura(dragon, pose, buffers, partial);
             if (captureEffects) {
                 var track = animatable.track;
                 track.socketTick = dragon.level().getGameTime();

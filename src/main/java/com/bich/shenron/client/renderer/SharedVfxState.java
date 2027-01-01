@@ -22,6 +22,7 @@ final class SharedVfxState {
     Vec3 impactPoint;
     private boolean pendingContact;
     private boolean skipInitialImpact;
+    private boolean guardianBurst;
 
     SharedVfxState(SharedVfx.Options options) { this.options = options; }
 
@@ -124,6 +125,18 @@ final class SharedVfxState {
         previousEnd = !ready || end.distanceToSqr(next) > 32 * 32 ? next : end;
         end = next;
         ready = true;
+
+        var guardian = GuardianReferenceVfx.look(instance.key.effect().getPath());
+        if (guardian != null) {
+            if (instance.fadeTicks == 0) {
+                boolean first = !continuous() && age >= 1 && age <= 6 && !guardianBurst;
+                var origin = guardian.shape() == GuardianReferenceVfx.Shape.BOLT ? end : at;
+                GuardianReferenceVfx.particles(level, guardian, origin, size(preset), intensity(definition, age),
+                        now, instance.seed, first, false);
+                guardianBurst |= first;
+            }
+            return;
+        }
 
         Vec3 orb = at;
         if (kind == SharedVfx.Kind.ORB) {

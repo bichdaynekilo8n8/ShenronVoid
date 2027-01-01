@@ -39,6 +39,7 @@ final class SharedVfxRender {
     }
 
     static void submit(ClientLevel level, VfxDirector.Instance i, VfxDefinition d, long age) {
+        if (GuardianReferenceVfx.look(i.key.effect().getPath()) != null) return;
         var state = i.shared;
         if (!state.ready) return;
         var preset = d.shared();

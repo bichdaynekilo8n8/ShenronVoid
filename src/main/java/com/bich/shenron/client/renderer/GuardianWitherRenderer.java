@@ -86,7 +86,6 @@ final class GuardianWitherRenderer extends MobRenderer<WitherBoss, GuardianRig<W
                     anchor(pose, boss, 0, "netherStar", partial);
                     for (int i = 0; i < HEADS.length; i++) anchor(pose, boss, i + 1, HEADS[i], partial);
                     anchor(pose, boss, 4, "tail", partial);
-                    GuardianAwakeningVfx.aura(boss, pose, buffers, partial);
                 }
                 if (CinematicRenderPipeline.mainView() && DomainClient.owns(boss)) {
                     Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();

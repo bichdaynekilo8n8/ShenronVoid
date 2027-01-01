@@ -23,6 +23,7 @@ public class FxRenderer<T extends FxEntity> extends GeoEntityRenderer<T> {
    @Override
    public void render(T fx, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
       if (fx instanceof SonicWave wave && wave.bladeShape()) return;
+      if (fx instanceof LeapMarker marker && marker.gaps() != 0) return;
       if (!energy || !com.bich.shenron.client.renderer.ShaderPackState.shadowPass())
          super.render(fx, yaw, partial, pose, buffers, light);
    }

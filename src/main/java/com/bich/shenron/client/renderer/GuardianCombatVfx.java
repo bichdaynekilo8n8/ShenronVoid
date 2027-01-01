@@ -115,6 +115,7 @@ public final class GuardianCombatVfx {
                 double power = smooth(boss.deathTime, 90, 116) * (1 - smooth(boss.deathTime, 168, 200));
                 beam(level, DESTRUCTION + "beam", boss, awakening, 40, center, center.add(0, 112, 0), .98, power);
                 point(level, DESTRUCTION + "dissolve", boss, awakening, 41, center, 2.8, power * .6);
+                point(level, DESTRUCTION + "core", boss, awakening, 43, center, 2.2 + 3.7 * power, .7 * power);
             }
             return;
         }

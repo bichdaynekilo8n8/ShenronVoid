@@ -34,7 +34,7 @@ final class FracturePresentationVfx {
             DomainClient.tick(mc);
             PhenomenonPresentation.tick(mc);
             RelicCinematics.photon(level);
-            GuardianAwakeningVfx.photon(level);
+            GuardianAwakeningVfx.cores(level);
             GuardianCombatVfx.tick(level);
         }
         for (var key : active) if (!seen.contains(key)) SharedVfx.stop(level, key, now, 0);

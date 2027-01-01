@@ -29,6 +29,7 @@ final class VfxRenderBackend {
 
     @SubscribeEvent
     public static void view(RenderLevelStageEvent event) {
+        if (CinematicRenderPipeline.translucent(event)) GuardianReferenceVfx.render(event);
         if (CinematicRenderPipeline.opaque(event) && !ShaderPackState.shadowPass()) {
             frustum = event.getFrustum();
             for (var i : VfxDirector.instances(Minecraft.getInstance().level)) {

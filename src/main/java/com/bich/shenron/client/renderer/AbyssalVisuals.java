@@ -183,25 +183,20 @@ final class AbyssalVisuals {
         switch (child) {
             case SonicWave wave -> {
                 point(level, ABYSSAL + "trail", child, 0, 0, at, wave.bladeShape() ? .38 : .75, alpha * .89);
-                var direction = Vec3.directionFromRotation(wave.getFxPitch(), wave.getYRot());
-                beam(level, ABYSSAL + (wave.bladeShape() ? "blade" : "beam"), child, 0, 1,
-                        at.subtract(direction.scale(.81)), at, wave.bladeShape() ? .95 : .72, alpha);
+                if (wave.bladeShape()) {
+                    var direction = Vec3.directionFromRotation(wave.getFxPitch(), wave.getYRot());
+                    beam(level, ABYSSAL + "blade", child, 0, 1, at.subtract(direction.scale(.81)), at, .95, alpha);
+                }
             }
             case SoulOrb orb -> {
-                point(level, ABYSSAL + "core", orb, 0, 0, at, orb.isLaunched() ? .33 : .51, alpha);
                 if (rich(orb)) {
                     point(level, ABYSSAL + "trail", orb, 0, 1, at, .31, alpha);
                     if (!orb.isLaunched() && level.getEntity(orb.visualOwnerId()) instanceof Warden boss)
                         beam(level, ABYSSAL + "thread", orb, 0, 2, at, socket(boss, AbyssalCues.Anchor.HEART), .13, .55 * alpha);
                 }
             }
-            case EchoPulse ignored -> {
-                point(level, ABYSSAL + "warning", child, 0, 1, at.add(0,.05,0), child.getScaleXZ(), .59 * alpha);
-            }
             case LeapMarker marker -> {
-                if (marker.gaps() == 0) {
-                    point(level, ABYSSAL + "warning", marker, 0, 1, at.add(0,.042,0), marker.getScaleXZ(), .85 * alpha);
-                } else if (marker.tickCount < 38) {
+                if (marker.gaps() != 0 && marker.tickCount < 38) {
                     var ring = ENCLOSURES.get(marker);
                     if (ring == null || now >= ring.until()) {
                         var edges = new Vec3[16];
@@ -230,7 +225,6 @@ final class AbyssalVisuals {
                 }
             }
             case SculkMound ignored -> point(level, ABYSSAL + "dissolve", child, 0, 1, at.add(0,.28,0), 1.27, .79 * alpha);
-            case Shockwave ignored -> point(level, ABYSSAL + "warning", child, 0, 1, at.add(0,.06,0), child.getScaleXZ(), .55 * alpha);
             default -> { }
         }
     }

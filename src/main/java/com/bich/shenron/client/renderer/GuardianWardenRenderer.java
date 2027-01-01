@@ -152,7 +152,6 @@ public final class GuardianWardenRenderer extends GeoReplacedEntityRenderer<Ward
         try {
             if (boss.isInvisible() && GuardianAppearance.combat(boss).attack() == GuardianAttack.BURROW) return;
             super.render(boss, yaw, partial, pose, buffers, light);
-            if (trackingMorph) GuardianAwakeningVfx.aura(boss, pose, buffers, partial);
         } finally {
             animatable.entity = null;
             trackingMorph = false;

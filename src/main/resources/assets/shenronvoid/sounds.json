@@ -850,32 +850,34 @@
   "unknown_realm.wind": {"subtitle": "subtitles.shenronvoid.unknown_realm.wind", "sounds": [{"name": "shenronvoid:unknown_realm/wind", "attenuation_distance": 80}]},
   "guardian.abyssal.contact": {
     "sounds": [
-      "shenronvoid:guardian/abyssal_contact"
+      {"name":"shenronvoid:abyssal_warden/slam","volume":0.55}
     ]
   },
   "guardian.abyssal.release": {
     "sounds": [
-      "shenronvoid:guardian/abyssal_release"
+      {"name":"shenronvoid:abyssal_warden/sonic_charge","volume":0.45}
     ]
   },
   "guardian.destruction.contact": {
     "sounds": [
-      "shenronvoid:guardian/destruction_contact"
+      {"name":"shenronvoid:entities/wither/projectile_explosion1","volume":0.5},
+      {"name":"shenronvoid:entities/wither/projectile_explosion2","volume":0.5}
     ]
   },
   "guardian.destruction.release": {
     "sounds": [
-      "shenronvoid:guardian/destruction_release"
+      {"name":"shenronvoid:entities/wither/shoot1","volume":0.42},
+      {"name":"shenronvoid:entities/wither/shoot2","volume":0.42}
     ]
   },
   "guardian.eternity.contact": {
     "sounds": [
-      "shenronvoid:guardian/eternity_contact"
+      {"type":"event","name":"minecraft:entity.dragon_fireball.explode","volume":0.48}
     ]
   },
   "guardian.eternity.release": {
     "sounds": [
-      "shenronvoid:guardian/eternity_release"
+      {"type":"event","name":"minecraft:entity.ender_dragon.shoot","volume":0.5}
     ]
   },
   "phase.silver.seal": {
