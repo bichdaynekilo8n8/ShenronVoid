@@ -1,5 +1,6 @@
 package com.bich.shenron.reborn.entity;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.reborn.world.Zipline;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.syncher.SynchedEntityData.Builder;
@@ -91,7 +92,7 @@ public class ZiplineHandle extends Entity {
    }
 
    private static boolean passable(ServerLevel level, Entity rider, net.minecraft.world.phys.AABB box) {
-      return level.hasChunksAt(net.minecraft.core.BlockPos.containing(box.minX, box.minY, box.minZ),
+      return ChunkAvailability.hasChunks(level, net.minecraft.core.BlockPos.containing(box.minX, box.minY, box.minZ),
             net.minecraft.core.BlockPos.containing(box.maxX, box.maxY, box.maxZ))
             && level.getWorldBorder().isWithinBounds(box) && level.noBlockCollision(rider, box);
    }

@@ -365,7 +365,7 @@ public record FracturePacket(boolean fractured, boolean created, boolean collect
                 context.enqueueWork(() -> {
                     if (context.player() instanceof ServerPlayer player) FalseVictory.ready(player, message.id());
                 }));
-        UnknownGatewayPacket.register(event.registrar(PROTOCOL + "-gateway_trinity1"));
+        UnknownGatewayPacket.register(event.registrar(PROTOCOL + "-gateway_eclipse2"));
         AbyssalShake.register(registrar);
         DomainPacket.register(event.registrar(PROTOCOL + "-domain3"));
         registrar.playToClient(TYPE, CODEC, (packet, context) -> context.enqueueWork(() -> {

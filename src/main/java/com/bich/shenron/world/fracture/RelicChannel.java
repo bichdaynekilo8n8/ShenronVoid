@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import com.bich.shenron.world.ChunkAvailability;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -212,7 +213,7 @@ public final class RelicChannel {
         if (level.isOutsideBuildHeight(lo) || level.isOutsideBuildHeight(hi)
                 || box.minX < border.getMinX() || box.maxX > border.getMaxX()
                 || box.minZ < border.getMinZ() || box.maxZ > border.getMaxZ()
-                || !level.hasChunksAt(lo,hi)) return false;
+                || !ChunkAvailability.hasChunks(level, lo,hi)) return false;
         for (var shape : level.getBlockCollisions(caster,box))
             for (var block : shape.toAabbs())
                 if (RelicFlight.contact(from,to,block,Vec3.ZERO)<=1) return false;

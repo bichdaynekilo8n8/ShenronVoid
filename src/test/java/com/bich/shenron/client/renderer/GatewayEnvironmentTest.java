@@ -24,31 +24,26 @@ class GatewayEnvironmentTest {
 
     @Test
     void stabilizationConnectsToOpenWithoutAnExposureJump() {
-        for (int duration : new int[]{300, 800}) {
+        for (int duration : new int[]{360, 900}) {
             var ritual = scene(Stage.OPENING, duration, 0);
-            double previous = 0;
-            for (int tick = 0; tick <= duration; tick++) {
-                double strength = GatewayEnvironment.envelope(ritual, tick);
-                assertTrue(strength + 1e-9 >= previous);
-                previous = strength;
-            }
-            assertEquals(1, previous, 1e-9);
-            assertTrue(GatewayEnvironment.envelope(ritual,
-                    GatewayRitualTimeline.at(duration, GatewayRitualTimeline.Phase.STABILIZATION)) > .99);
+            assertEquals(0, GatewayEnvironment.envelope(ritual, 0));
+            double peak=GatewayEnvironment.envelope(ritual,
+                    GatewayRitualTimeline.at(duration, GatewayRitualTimeline.Phase.MANIFESTATION));
+            assertTrue(peak > .95);
+            assertEquals(GatewayEnvironment.OPEN_DARKNESS, GatewayEnvironment.envelope(ritual,duration),1e-9);
         }
-        assertEquals(1, GatewayEnvironment.envelope(scene(Stage.OPEN, 250, 0), 0));
-        assertEquals(1, GatewayEnvironment.envelope(scene(Stage.RETURN, 250, 0), 240));
-        assertEquals(0, GatewayEnvironment.envelope(scene(Stage.PREVIEW, 240, 0), 0));
+        assertEquals(GatewayEnvironment.OPEN_DARKNESS, GatewayEnvironment.envelope(scene(Stage.OPEN, 250, 0), 0));
+        assertEquals(GatewayEnvironment.OPEN_DARKNESS, GatewayEnvironment.envelope(scene(Stage.RETURN, 250, 0), 240));
     }
 
     @Test
     void closingAndFailedRitualFadeFromTheirPreviousExposure() {
         var closing = scene(Stage.CLOSING, GatewayRitualTimeline.CLOSE, 0);
-        assertEquals(1, GatewayEnvironment.envelope(closing, 0));
-        assertEquals(.5, GatewayEnvironment.envelope(closing, GatewayRitualTimeline.CLOSE / 2));
+        assertEquals(GatewayEnvironment.OPEN_DARKNESS, GatewayEnvironment.envelope(closing, 0));
+        assertEquals(GatewayEnvironment.OPEN_DARKNESS*.5, GatewayEnvironment.envelope(closing, GatewayRitualTimeline.CLOSE / 2));
         assertEquals(0, GatewayEnvironment.envelope(closing, GatewayRitualTimeline.CLOSE));
         var failed = scene(Stage.FAILED, GatewayRitualTimeline.FAILURE, 620);
-        assertEquals(GatewayEnvironment.envelope(scene(Stage.OPENING, 800, 0), 620),
+        assertEquals(GatewayEnvironment.envelope(scene(Stage.OPENING, 900, 0), 620),
                 GatewayEnvironment.envelope(failed, 0));
         assertEquals(0, GatewayEnvironment.envelope(failed, GatewayRitualTimeline.FAILURE));
     }

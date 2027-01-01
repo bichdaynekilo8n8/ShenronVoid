@@ -88,7 +88,7 @@ public final class DragonPhase3 {
          finish(dragon, level, data, true);
          return false;
       } else {
-         transition(dragon, level, data, (int)(now - (state.phase3End() - 80L)), state.phase3End() - now, now);
+         transition(dragon, level, data, (int)(now - (state.phase3End() - 80L)), now);
          return true;
       }
    }
@@ -126,9 +126,8 @@ public final class DragonPhase3 {
       DragonSkills.debug(level, "phase3_start", null);
    }
 
-   private static void transition(EnderDragon dragon, ServerLevel level, ServerData data, int age, long ticksLeft, long now) {
+   private static void transition(EnderDragon dragon, ServerLevel level, ServerData data, int age, long now) {
       ServerData.intelligence(dragon).flight.transition(dragon);
-      dragon.setHealth(dragon.getHealth() + (dragon.getMaxHealth() - dragon.getHealth()) / (float)Math.max(1L, ticksLeft));
       Vec3 body = DragonPhase2.body(dragon);
 
       if (age == 40) {
@@ -173,7 +172,6 @@ public final class DragonPhase3 {
          data.crystalQueue.clear();
       }
       if (normal && !DragonPhase2.dying(dragon)) {
-         dragon.setHealth(dragon.getMaxHealth());
          if (dragon.getPhaseManager().getCurrentPhase().getPhase() == EnderDragonPhase.HOLDING_PATTERN) {
             dragon.getPhaseManager().getCurrentPhase().begin();
          }

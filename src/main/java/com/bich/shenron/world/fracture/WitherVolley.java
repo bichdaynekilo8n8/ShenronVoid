@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import com.bich.shenron.world.ChunkAvailability;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
@@ -329,7 +330,7 @@ final class WitherVolley {
         GuardianAppearance.mark(skull, true);
         if (blue) GuardianAppearance.reflectable(skull, true);
         var box = skull.getBoundingBox();
-        if (!level.hasChunksAt(net.minecraft.core.BlockPos.containing(box.minX, box.minY, box.minZ),
+        if (!ChunkAvailability.hasChunks(level, net.minecraft.core.BlockPos.containing(box.minX, box.minY, box.minZ),
                 net.minecraft.core.BlockPos.containing(box.maxX, box.maxY, box.maxZ))
                 || !level.noCollision(skull, box) || !level.addFreshEntity(skull)) return false;
         missiles.put(skull, batch.launch());
@@ -362,14 +363,14 @@ final class WitherVolley {
             WitherSkull s = entry.getKey();
             reflection(s, entry.getValue(), now);
             if (!s.isRemoved() && s.tickCount <= 200 && s.distanceToSqr(boss) <= 192 * 192
-                    && level.hasChunkAt(s.blockPosition())) continue;
+                    && ChunkAvailability.hasChunk(level, s.blockPosition())) continue;
             report(entry.getValue().settle(), now);
             it.remove();
             total[0]--;
             if (!s.isRemoved()) s.discard();
         }
         servantShots.removeIf(shot -> {
-            if (!shot.isRemoved() && shot.tickCount <= 65 && level.hasChunkAt(shot.blockPosition()) && shot.getOwner() != null) return false;
+            if (!shot.isRemoved() && shot.tickCount <= 65 && ChunkAvailability.hasChunk(level, shot.blockPosition()) && shot.getOwner() != null) return false;
             if (!shot.isRemoved()) shot.discard();
             total[0]--;
             return true;

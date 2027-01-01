@@ -7,7 +7,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type;
 
 public record BladeBlockPayload(boolean blocking) implements CustomPacketPayload {
-   public static final Type<BladeBlockPayload> TYPE = new Type(ResourceLocation.fromNamespaceAndPath("shenronvoid", "blade_block"));
+   public static final Type<BladeBlockPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("shenronvoid", "blade_block"));
    public static final StreamCodec<FriendlyByteBuf, BladeBlockPayload> STREAM_CODEC = new StreamCodec<FriendlyByteBuf, BladeBlockPayload>() {
       public BladeBlockPayload decode(FriendlyByteBuf buf) {
          return new BladeBlockPayload(buf.readBoolean());

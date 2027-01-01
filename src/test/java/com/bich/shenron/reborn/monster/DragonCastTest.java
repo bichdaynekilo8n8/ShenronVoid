@@ -1,5 +1,6 @@
 package com.bich.shenron.reborn.monster;
 
+import net.neoforged.neoforge.network.connection.ConnectionType;
 import com.bich.shenron.reborn.monster.ai.Action;
 import com.bich.shenron.reborn.monster.ai.FlightPose;
 import com.mojang.serialization.JsonOps;
@@ -19,7 +20,7 @@ class DragonCastTest {
         marks.add(new DragonCast.Mark(DragonCast.Shape.BEAM, new Vec3(4, 80, 12), new Vec3(-3, 67, 14), 44, 52, .82f, 13));
         var snapshot = new DragonCast(Action.CRYSTAL_RESONANCE, 1200, 2, 9100, marks);
         marks.clear();
-        var wire = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY);
+        var wire = new RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.EMPTY, ConnectionType.OTHER);
         try {
             DragonCast.CODEC.encode(wire, snapshot);
             assertEquals(snapshot, DragonCast.CODEC.decode(wire));

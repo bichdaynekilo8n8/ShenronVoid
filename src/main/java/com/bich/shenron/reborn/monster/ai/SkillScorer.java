@@ -14,7 +14,7 @@ final class SkillScorer {
         if (c.groundMode || c.phase<a.minPhase || d>DomainAwareness.REACH) return false;
         if (c.danger && a!=PREDATORS_FEINT && a!=FIREBALL && a!=VOID_STRAFING_RUN) return false;
         return switch (a) {
-            case FIREBALL -> d >= 11 && d <= 78 && c.angle > .4;
+            case FIREBALL -> d >= 8 && d <= 78 && c.angle > .36;
             case BITE -> c.bitePath && d >= 11 && d <= 37 && c.angle > .68 && y <= 23;
             case RAPT -> !c.edge && c.grab && c.open && c.grounded && d < 49 && c.angle > -.25;
             case FRACAS -> c.floor && c.open && c.grounded && d < 48 && c.angle > -.35;
@@ -22,7 +22,7 @@ final class SkillScorer {
             case PLASMA -> d >= 12 && d <= 65 && c.angle > -.15;
             case LASER -> c.phase >= 2 && d >= 10 && d <= 52 && c.angle > .05;
             case VOID_STRAFING_RUN -> d>=30 && d<=85 && c.angle>-.30;
-            case ECLIPSE_DIVE -> d>=39 && d<=80 && c.floor && c.open && !c.edge && c.angle>.25;
+            case ECLIPSE_DIVE -> d>=22 && d<=80 && c.floor && c.open && !c.edge && c.angle>.25;
             case CRYSTAL_RESONANCE, ETERNITY_CROSS -> d>=23 && d<=85 && c.floor && c.open && !c.edge;
             case VOID_CYCLONE -> d>=25 && d<=76 && y<57 && c.open && c.floor && !c.edge;
             case ABYSSAL_SWEEP -> d>=27 && d<=85 && c.angle>.20;
@@ -78,9 +78,9 @@ final class SkillScorer {
             case RAPT -> 9*p.shield + 7*p.heal;
             case BITE -> 12*p.flight + 9*p.orb;
             case BUFFET, SWEEP -> 10*p.close + 12*p.blind;
-            case GALE -> 9*p.blast + 6*p.crystal;
+            case GALE -> 9*p.blast + 12*p.crystal + 8*p.orb;
             case PLASMA -> 10*p.airborne + 7*Math.abs(p.dodge);
-            case LASER -> 8*p.heal + 9*p.ranged;
+            case LASER -> 11*p.heal + 9*p.ranged;
             default -> 3*p.ranged;
         });
         double risk = (a == FRACAS || a == RAPT ? 16*p.blast + Math.max(0, c.distance - 27)*.55 : 0)

@@ -7,7 +7,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type;
 
 public record WeatherAffectsODMPayload(boolean enabled) implements CustomPacketPayload {
-   public static final Type<WeatherAffectsODMPayload> TYPE = new Type(ResourceLocation.fromNamespaceAndPath("shenronvoid", "weather_affects_odm"));
+   public static final Type<WeatherAffectsODMPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("shenronvoid", "weather_affects_odm"));
    public static final StreamCodec<FriendlyByteBuf, WeatherAffectsODMPayload> STREAM_CODEC = StreamCodec.of(
       WeatherAffectsODMPayload::write, WeatherAffectsODMPayload::read
    );

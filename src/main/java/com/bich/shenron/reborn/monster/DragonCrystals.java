@@ -1,5 +1,6 @@
 package com.bich.shenron.reborn.monster;
 
+import com.bich.shenron.world.ChunkAvailability;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -28,7 +29,7 @@ public final class DragonCrystals {
 
    static boolean loaded(ServerLevel level, EndSpike spike) {
       AABB box = volume(spike);
-      return level.hasChunksAt(BlockPos.containing(box.minX,box.minY,box.minZ),
+      return ChunkAvailability.hasChunks(level, BlockPos.containing(box.minX,box.minY,box.minZ),
             BlockPos.containing(box.maxX,box.maxY,box.maxZ));
    }
 

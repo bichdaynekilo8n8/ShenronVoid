@@ -185,7 +185,8 @@ public class VoidOrb extends Entity {
                         this.entityData.set(DATA_CHARGE, 0);
                         this.targets.clear();
                         this.aims.clear();
-                        this.cooldown = (int)Math.round(BEDConfig.num(BEDConfig.DRAGON_ORB_BEAM_INTERVAL) * 20.0);
+                        this.cooldown = Math.max(12, (int)Math.round(BEDConfig.num(BEDConfig.DRAGON_ORB_BEAM_INTERVAL) * 20.0
+                              * com.bich.shenron.reborn.monster.ai.Config.cooldownScale(DragonPhase3.phase(dragon))));
                      } else {
                         this.entityData.set(DATA_CHARGE, charge);
                      }

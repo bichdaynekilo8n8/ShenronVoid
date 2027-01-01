@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.bich.shenron.reborn.client.render.DragonRenderer;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
@@ -209,7 +210,7 @@ final class DomainVfx {
             if (growth) {
                 var block = BlockPos.containing(at);
                 int height = 0, limit = roots ? 2 + lane % 3 : 7 + lane;
-                if (!level.hasChunkAt(block)) continue;
+                if (!ChunkAvailability.hasChunk(level, block)) continue;
                 while (height < limit) {
                     var actual = level.getBlockState(block.above(height));
                     if (!(roots ? DomainBlocks.isRoot(actual) : actual.is(net.minecraft.world.level.block.Blocks.POLISHED_BLACKSTONE_BRICKS))) break;
@@ -284,7 +285,7 @@ final class DomainVfx {
 
     private static void lease(ClientLevel level, UUID owner, long cast, String effect, int lane, Vec3 from, Vec3 to,
                               double size, double opacity, boolean distortion) {
-        if (opacity <= .018 || !level.hasChunkAt(BlockPos.containing(from))) return;
+        if (opacity <= .018 || !ChunkAvailability.hasChunk(level, BlockPos.containing(from))) return;
         FracturePresentationVfx.lease(level, "domain/" + effect, owner, cast, lane, new VfxAttachment.World(from),
                 to == null ? null : new VfxAttachment.World(to), size, opacity,
                 distortion && CovenantClientConfig.REALITY_DISTORTION.get(), null, cast);

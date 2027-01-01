@@ -1,5 +1,6 @@
 package com.bich.shenron.world.altar;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.combat.CelestialTerrain;
 import com.bich.shenron.combat.LindverCombatController;
@@ -154,7 +155,7 @@ public final class AltarEncounter {
     public static boolean canTeleport(Entity entity, Level level, Vec3 destination) {
         if (!bound(entity)) return true;
         var box = entity.getBoundingBox().move(destination.subtract(entity.position()));
-        return fits(entity, level, box) && level.hasChunksAt(BlockPos.containing(box.minX, box.minY, box.minZ),
+        return fits(entity, level, box) && ChunkAvailability.hasChunks(level, BlockPos.containing(box.minX, box.minY, box.minZ),
                 BlockPos.containing(Math.nextDown(box.maxX), box.maxY, Math.nextDown(box.maxZ)))
                 && level.noBlockCollision(entity, box) && !level.containsAnyLiquid(box);
     }

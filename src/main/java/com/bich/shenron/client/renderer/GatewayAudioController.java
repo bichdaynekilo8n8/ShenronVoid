@@ -141,7 +141,7 @@ public final class GatewayAudioController {
     }
 
     private static void update(Minecraft mc, Received packet, Scene s, long now) {
-        if (s == null || s.stage() == Stage.PREVIEW) return;
+        if (s == null) return;
         var b = find(s);
         if (b == null) {
             b = new Track(s);

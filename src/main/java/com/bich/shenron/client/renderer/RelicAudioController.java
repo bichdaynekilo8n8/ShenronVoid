@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.UnknownRealm;
 import com.bich.shenron.world.fracture.FracturePacket;
 import com.bich.shenron.world.fracture.FractureTimeline;
@@ -112,7 +113,7 @@ final class RelicAudioController {
             power = mask;
             if (!local || !first && now % 10 != 0) return;
             var level = player.level();
-            if (!level.hasChunkAt(player.blockPosition())) return;
+            if (!ChunkAvailability.hasChunk(level, player.blockPosition())) return;
             int zone = level.dimension() == UnknownRealm.KEY ? 4 : level.dimension() == Level.END ? 3
                     : level.dimension() == Level.NETHER ? 2 : level.getBiome(player.blockPosition()).is(Biomes.DEEP_DARK) ? 1 : 0;
             if (zone != 0 && zone != region && now > lastClaim + 44) {

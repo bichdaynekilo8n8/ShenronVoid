@@ -1,5 +1,6 @@
 package com.bich.shenron.entity;
 
+import com.bich.shenron.world.ChunkAvailability;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -31,7 +32,7 @@ final class ShenronRestorationSite {
             for (Direction dir : Direction.Plane.HORIZONTAL) {
                 BlockPos p = at.relative(dir);
                 if (Math.abs(p.getX() - center.getX()) > 24 || Math.abs(p.getZ() - center.getZ()) > 24
-                        || reachable.containsKey(column(p)) || !level.hasChunkAt(p)
+                        || reachable.containsKey(column(p)) || !ChunkAvailability.hasChunk(level, p)
                         || !level.getWorldBorder().isWithinBounds(p)) continue;
                 if (!walkable(level, p)) {
                     if (walkable(level, p.above()) && clear(level, at.above(2))) p = p.above();
@@ -62,7 +63,7 @@ final class ShenronRestorationSite {
     private static long column(BlockPos p) { return BlockPos.asLong(p.getX(), 0, p.getZ()); }
 
     private static BlockPos ground(ServerLevel level, BlockPos seed) {
-        if (!level.hasChunkAt(seed)) return null;
+        if (!ChunkAvailability.hasChunk(level, seed)) return null;
         for (int below = 0; below <= 48; below++) {
             BlockPos p = seed.below(below);
             if (walkable(level, p)) return p;
@@ -89,7 +90,7 @@ final class ShenronRestorationSite {
 
     static boolean safe(ServerLevel level, ShenronBossEntity boss, Vec3 point) {
         BlockPos feet = BlockPos.containing(point);
-        if (!level.isPositionEntityTicking(feet) || !level.hasChunksAt(feet.offset(-2, 0, -2), feet.offset(2, 7, 2))
+        if (!level.isPositionEntityTicking(feet) || !ChunkAvailability.hasChunks(level, feet.offset(-2, 0, -2), feet.offset(2, 7, 2))
                 || point.y + ShenronRestorationSwordEntity.HEIGHT > level.getMaxBuildHeight()
                 || !walkable(level, feet)) return false;
         AABB area = new AABB(point.x - .86, point.y, point.z - .86,

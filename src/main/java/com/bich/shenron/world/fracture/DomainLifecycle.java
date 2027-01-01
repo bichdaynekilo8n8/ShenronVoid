@@ -104,6 +104,9 @@ final class DomainLifecycle {
                     d.retryAt = now + (d.failed ? 200 : 1);
                     d.failed = true;
                     change(server.getLevel(d.world()),data,d,State.ABORTED,now);
+                } else if (d.state == State.RECOVERY && d.energy == RelicEnergy.ETERNITY
+                        && server.getLevel(d.world()) != null && EternityArena.get(server.getLevel(d.world())).belongs(d.id)) {
+                    d.retryAt = now + 20;
                 } else if (d.state == State.RECOVERY || d.state == State.CLEANUP) {
                     queueReturns(data, d);
                     release(server, data, d);
@@ -349,6 +352,7 @@ final class DomainLifecycle {
                 var podium = BetterEnderDragon.podium(arena, dragon.getFightOrigin());
                 if (podium == null) return;
                 d.eternity(podium, d.radius);
+                if (formEternity(arena, data, d, dragon, 0) == EternityArena.Result.FAILED) return;
                 DomainCinematic.path(d, dragon);
             }
             change(arena, data, d, State.FORMING, now);
@@ -363,6 +367,7 @@ final class DomainLifecycle {
             if (podium == null) return;
             d.eternity(podium, d.radius);
             d.eternityMigration = true;
+            if (formEternity(arena, data, d, dragon, 0) == EternityArena.Result.FAILED) return;
             DomainCinematic.path(d, dragon);
             change(arena, data, d, State.FORMING, now);
             return;
@@ -373,15 +378,9 @@ final class DomainLifecycle {
             if (age > d.duration + 3600) { abort(data, d); return; }
             if (boss instanceof EnderDragon dragon) {
                 var construction = EternityArena.get(arena);
-                var result = construction.form(arena, d.id, dragon.getUUID(), BlockPos.containing(d.center), d.radius,
-                        DomainConfig.of(d.energy).towerRadius.get(), beat, d.eternityMigration, DragonPhase3.phase(dragon) == 3);
-                if (result == EternityArena.Result.FAILED) {
-                    ShenronMod.LOGGER.warn("Eternity {} could not form: {}", d.id, construction.obstruction());
-                    abort(data, d);
-                    return;
-                }
+                var result = formEternity(arena, data, d, dragon, beat);
+                if (result == EternityArena.Result.FAILED) return;
                 var layout = EternityArena.layout(arena);
-                if (layout != null && layout.radius() != d.radius) d.eternity(layout.podium(), layout.radius());
                 int progress = (int)Math.round(100 * construction.progress());
                 if (d.progress != progress && (now % 10 == 0 || progress == 100)) {
                     d.progress = progress;
@@ -414,6 +413,21 @@ final class DomainLifecycle {
             data.checkpoint(server);
         }
         fight(data,d,arena,boss,now);
+    }
+
+    private static EternityArena.Result formEternity(ServerLevel level, FractureData data, DomainInstance d,
+                                                    EnderDragon dragon, int beat) {
+        var arena = EternityArena.get(level);
+        var result = arena.form(level, d.id, dragon.getUUID(), BlockPos.containing(d.center), d.radius,
+                DomainConfig.of(d.energy).towerRadius.get(), beat, d.eternityMigration, DragonPhase3.phase(dragon) == 3);
+        if (result == EternityArena.Result.FAILED) {
+            ShenronMod.LOGGER.warn("Eternity {} could not form: {}", d.id, arena.obstruction());
+            abort(data, d);
+        } else {
+            var layout = EternityArena.layout(level);
+            if (layout != null && layout.radius() != d.radius) d.eternity(layout.podium(), layout.radius());
+        }
+        return result;
     }
 
     private static void fight(FractureData data,DomainInstance d,ServerLevel arena,LivingEntity boss,long now) {

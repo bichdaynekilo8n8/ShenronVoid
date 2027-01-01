@@ -1,5 +1,6 @@
 package com.bich.shenron.reborn.monster;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.reborn.BEDConfig;
 import com.bich.shenron.reborn.BetterEnderDragon;
 import com.bich.shenron.reborn.entity.PlasmaBolt;
@@ -38,6 +39,7 @@ public final class DragonSkills {
    public static final String WING_GALE = "wing_gale";
    public static final String PLASMA_BARRAGE = "plasma_barrage";
    public static final String CRYSTAL_LASER = "crystal_laser";
+   static final int ETERNITY_EXHAUSTION = 72;
    private static final Action[] SHOWCASE_ORDER = {Action.GALE, Action.RAPT, Action.PLASMA, Action.LASER,
          Action.FRACAS, Action.BUFFET, Action.SWEEP, Action.VOID_STRAFING_RUN, Action.ECLIPSE_DIVE,
          Action.CRYSTAL_RESONANCE, Action.VOID_CYCLONE, Action.ABYSSAL_SWEEP, Action.PREDATORS_FEINT,
@@ -100,7 +102,7 @@ public final class DragonSkills {
          if (now<data.exhaustedUntil) {
             var marker=dragon.getExistingDataOrNull(BEDAttachments.STATE);
             if (marker==null || !marker.action().equals("eternity_exhausted"))
-               MonsterStates.play(dragon,"eternity_exhausted",data.exhaustedUntil-160);
+               MonsterStates.play(dragon,"eternity_exhausted",data.exhaustedUntil-ETERNITY_EXHAUSTION);
             if (ground) FlightController.stop(dragon);
             else ai.maneuver(dragon,level,now,false);
             return;
@@ -220,8 +222,8 @@ public final class DragonSkills {
       data.dragonSkill = null;
       skill.release(dragon);
       data.bite.reset();
-      if (!dragon.getPhaseManager().getCurrentPhase().isSitting()) data.ai.flight.handoff(dragon, now);
-      data.ai.finished(skill.kind, skill.target, now, result, skill.reason, skill.hit);
+      if (!dragon.getPhaseManager().getCurrentPhase().isSitting()) data.ai.flight.handoff();
+      data.ai.finished(skill.kind, skill.target, now, result, skill.reason, skill.hit, skill.deployed);
       if (result == Result.COMPLETED) {
          if (skill.nextPhase() != dragon.getPhaseManager().getCurrentPhase().getPhase())
             dragon.getPhaseManager().setPhase(skill.nextPhase());
@@ -336,7 +338,7 @@ public final class DragonSkills {
    }
 
    private static Vec3 ground(ServerLevel level, Vec3 at) {
-      if (!level.hasChunkAt(BlockPos.containing(at))) return at;
+      if (!ChunkAvailability.hasChunk(level, BlockPos.containing(at))) return at;
       BlockPos top = level.getHeightmapPos(Types.MOTION_BLOCKING_NO_LEAVES, BlockPos.containing(at));
       return top.getY() > level.getMinBuildHeight() && !(top.getY() > at.y + 1.0) ? new Vec3(at.x, top.getY(), at.z) : at;
    }
@@ -410,7 +412,7 @@ public final class DragonSkills {
       final EnderDragonPhase<?> phase;
       final ServerPlayer target;
       long start = -1, queued = -1, previous = -1;
-      boolean failed, hit;
+      boolean failed, hit, deployed;
       String reason = "";
 
       Skill(Action kind, double seconds, ServerPlayer target, EnderDragonPhase<?> phase) {
@@ -461,12 +463,17 @@ public final class DragonSkills {
             if (kind==Action.FALL_OF_ETERNITY) ServerData.of(d).ultimateUsed=true;
             onCommit(d,level,now);
             if (kind != Action.FIREBALL || firesOnAnimation()) MonsterStates.play(d,kind.key,now);
-            if (!showcase()) ServerData.of(d).cooldown(kind.key,now,cooldown()*Config.cooldownScale(DragonPhase3.phase(d)));
             debug(level,"cast",kind.key);
          }
          int age = (int)(now-start);
          ai(d).advance(kind,age);
          step(d,level,age);
+         int release = kind == Action.FIREBALL && !firesOnAnimation() ? 0 : kind.impact;
+         if (!deployed && (hit || !failed && age >= release)) {
+            deployed = true;
+            // Persist consumption even if the owner unloads before the animation finishes.
+            if (!showcase()) ServerData.of(d).cooldown(kind.key, now, cooldown() * Config.cooldownScale(DragonPhase3.phase(d)));
+         }
          return failed ? Result.FAILED : Result.RUNNING;
       }
 
@@ -759,7 +766,7 @@ public final class DragonSkills {
                   DragonSkills.moveDragon(dragon, DragonSkills.lerp(this.diveFrom, this.impact, smooth(t)), this.forward);
                   if (age == IMPACT) {
                      if (failed || dragon.position().distanceToSqr(impact) > .64
-                           || !ai(dragon).flight.supported(dragon) || !level.hasChunkAt(BlockPos.containing(impact))
+                           || !ai(dragon).flight.supported(dragon) || !ChunkAvailability.hasChunk(level, BlockPos.containing(impact))
                            || level.getHeightmapPos(Types.MOTION_BLOCKING_NO_LEAVES, BlockPos.containing(impact)).getY() != impact.y) {
                         fail("missed landing");
                         return;

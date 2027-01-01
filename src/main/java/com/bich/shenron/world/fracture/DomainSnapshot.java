@@ -6,6 +6,7 @@ import net.minecraft.core.registries.*;
 import net.minecraft.nbt.*;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.*;
@@ -70,6 +71,12 @@ final class DomainSnapshot {
         if(tile!=0) return DomainBlocks.state(TILES[tile-1]);
         return DomainGenerator.structure(layout,y,roof[k]);
     }
+    // The available occupancy predicates cannot return the exact ticket count needed by rollback.
+    @SuppressWarnings("deprecation")
+    private static int freePoiTickets(PoiManager manager, BlockPos pos) {
+        return manager.getFreeTickets(pos);
+    }
+
     private static void require(boolean ok,Object at) {
         if(!ok) throw new IllegalStateException("Unsafe domain snapshot at "+at);
     }
@@ -109,7 +116,7 @@ final class DomainSnapshot {
                 entities.put(p.immutable(),tag);
             }
             if(PoiTypes.forState(state).isPresent() && level.getPoiManager().getType(p).isPresent())
-                poi.put(p.immutable(),level.getPoiManager().getFreeTickets(p));
+                poi.put(p.immutable(),freePoiTickets(level.getPoiManager(), p));
         }
         var bes=new ListTag();
         entities.values().forEach(bes::add);
@@ -204,7 +211,7 @@ final class DomainSnapshot {
                 manager.add(p,type);
                 for(int i=type.value().maxTickets();i>entry.getValue();i--)
                     require(manager.take(type::equals,(t,at)->at.equals(p),p,1).isPresent(),p);
-                require(manager.getFreeTickets(p)==entry.getValue(),p);
+                require(freePoiTickets(manager, p)==entry.getValue(),p);
             }
             restoreTicks(level,blocks,BuiltInRegistries.BLOCK,level.getBlockTicks());
             restoreTicks(level,fluids,BuiltInRegistries.FLUID,level.getFluidTicks());

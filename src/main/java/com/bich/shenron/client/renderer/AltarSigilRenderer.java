@@ -299,8 +299,8 @@ public final class AltarSigilRenderer extends GeoEntityRenderer<ShenronSummoning
     }
 
     private static final class CageModel extends GeoModel<ShenronSummoningCageEntity> {
-        @Override public ResourceLocation getModelResource(ShenronSummoningCageEntity cage) { return GEOMETRY; }
+        @Override @Deprecated public ResourceLocation getModelResource(ShenronSummoningCageEntity cage) { return GEOMETRY; }
         @Override public ResourceLocation getAnimationResource(ShenronSummoningCageEntity cage) { return ANIMATIONS; }
-        @Override public ResourceLocation getTextureResource(ShenronSummoningCageEntity cage) { return TEXTURE; }
+        @Override @Deprecated public ResourceLocation getTextureResource(ShenronSummoningCageEntity cage) { return TEXTURE; }
     }
 }

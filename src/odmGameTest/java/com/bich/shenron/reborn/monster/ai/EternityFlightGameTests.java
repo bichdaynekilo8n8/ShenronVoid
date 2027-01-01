@@ -12,6 +12,42 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("shenronvoid")
 @PrefixGameTestTemplate(false)
 public final class EternityFlightGameTests {
+    @GameTest(template = "empty", batch = "eternity_flight", timeoutTicks = 40)
+    public static void handoffKeepsLowCourseTowardMovingPlayer(GameTestHelper test) {
+        var level = test.getLevel();
+        var origin = test.absolutePos(new BlockPos(2, 30, 2));
+        var aim = Vec3.atBottomCenterOf(origin);
+        var dragon = EntityType.ENDER_DRAGON.create(level);
+        test.assertTrue(dragon != null, "Dragon rig is available");
+        dragon.setFightOrigin(origin);
+        dragon.setPos(aim.add(0, 13, 34));
+        for (int x = -32; x <= 32; x += 16) for (int z = -16; z <= 64; z += 16)
+            level.getChunk(origin.offset(x, 0, z));
+
+        var arena = new DomainAwareness(dragon);
+        var graph = new DragonFlightGraph(arena.center, arena.radius, arena.layout);
+        var envelope = new FlightEnvelope(dragon, arena);
+        var pose = FlightPose.level(0);
+        var contact = new Perception.Contact(java.util.UUID.randomUUID());
+        contact.memory = new CombatMemory.Profile();
+        contact.visible = true;
+        contact.angle = 1;
+        contact.pos = aim;
+        long now = level.getGameTime();
+        var first = graph.choose(dragon, envelope, pose, arena, contact, null, 3, now);
+        test.assertTrue(first.waypoint().y - aim.y >= 6 && first.waypoint().y - aim.y <= 14,
+                "The approach uses the target's low altitude band");
+        test.assertTrue(first.waypoint().distanceToSqr(aim) < dragon.position().distanceToSqr(aim),
+                "The approach closes on the target");
+
+        graph.handoff();
+        contact.pos = aim.add(13, 0, 0);
+        var next = graph.choose(dragon, envelope, pose, arena, contact, null, 3, now + 1);
+        test.assertTrue(next.look().equals(contact.pos) && next.waypoint().distanceToSqr(contact.pos) < 24 * 24,
+                "Handoff replans toward the moving target, without a climb or outer lap");
+        test.succeed();
+    }
+
     @GameTest(template = "empty", batch = "eternity_flight", timeoutTicks = 30)
     public static void sweptWingFindsANewWall(GameTestHelper test) {
         var level = test.getLevel();

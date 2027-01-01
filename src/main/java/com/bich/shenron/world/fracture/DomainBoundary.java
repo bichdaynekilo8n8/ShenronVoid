@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.ShenronMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -216,7 +217,7 @@ public final class DomainBoundary {
     static boolean safe(DomainInstance d, Entity e, ServerLevel level, Vec3 pos) {
         if (!Double.isFinite(pos.lengthSqr())) return false;
         var box = e.getBoundingBox().move(pos.subtract(e.position()));
-        return d.fits(box) && level.hasChunkAt(BlockPos.containing(pos)) && level.noBlockCollision(e, box)
+        return d.fits(box) && ChunkAvailability.hasChunk(level, BlockPos.containing(pos)) && level.noBlockCollision(e, box)
                 && !level.containsAnyLiquid(box) && !level.getBlockState(BlockPos.containing(pos)).is(Blocks.SOUL_FIRE);
     }
     public static boolean canLand(ServerPlayer p, ServerLevel target, double x, double y, double z) {
@@ -346,7 +347,7 @@ public final class DomainBoundary {
             int z=(int)Math.floor(d.center.z+Math.sin(a)*(d.radius+3));
             for(int j=0;j<192;j++) {
                 var at=new BlockPos(x,p.getBlockY()+(j%2==0?j/2:-(j+1)/2),z);
-                if(level.isOutsideBuildHeight(at) || !level.hasChunkAt(at) || !level.getWorldBorder().isWithinBounds(at)
+                if(level.isOutsideBuildHeight(at) || !ChunkAvailability.hasChunk(level, at) || !level.getWorldBorder().isWithinBounds(at)
                         || level.dimension()==Level.NETHER && at.getY()>122) continue;
                 var point=Vec3.atBottomCenterOf(at);
                 if(com.bich.shenron.world.UnknownRealm.safe(level,point))
@@ -384,7 +385,7 @@ public final class DomainBoundary {
             for(int y=0;y<=10;y++) {
                 var at=new Vec3(point.x+x,d.center.y+y,point.z+z);
                 var below=BlockPos.containing(at).below();
-                if(!level.hasChunkAt(below) || !level.getBlockState(below).isFaceSturdy(level,below,net.minecraft.core.Direction.UP)) continue;
+                if(!ChunkAvailability.hasChunk(level, below) || !level.getBlockState(below).isFaceSturdy(level,below,net.minecraft.core.Direction.UP)) continue;
                 if(safe(d,p,level,at) && level.noCollision(p,p.getBoundingBox().move(at.subtract(p.position())))) return at;
             }
         }
@@ -455,10 +456,10 @@ public final class DomainBoundary {
     }
 
     static void correct(DomainInstance d, Entity e, ServerLevel arena, long now) {
-        if (!arena.hasChunkAt(BlockPos.containing(d.center))) return;
+        if (!ChunkAvailability.hasChunk(arena, BlockPos.containing(d.center))) return;
         if (e.isPassenger()) e.stopRiding();
         var id = e.getUUID();
-        if (e.level() == arena && d.fits(e.getBoundingBox()) && arena.hasChunkAt(e.blockPosition())
+        if (e.level() == arena && d.fits(e.getBoundingBox()) && ChunkAvailability.hasChunk(arena, e.blockPosition())
                 && arena.noBlockCollision(e, e.getBoundingBox())) {
             if ((now & 3) == 0 && safe(d, e, arena, e.position())) d.safe.put(id, e.position());
             return;

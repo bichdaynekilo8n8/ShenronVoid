@@ -18,13 +18,12 @@ public final class FlightController {
     private FlightEnvelope world;
     private DomainAwareness arena;
     private DragonFlightGraph graph;
-    private FlightPose pose, safePose, previousSafePose;
-    private Vec3 previousSafe;
+    private FlightPose pose;
     private long nextEscape, nextLift, detourUntil;
     private Vec3 waypoint, last, safe, escape, progressPoint, takeoff;
-    private long probeAt, dodgeUntil, nextDodge, escapeUntil, restoredAt = -1000, movedAt = -1;
+    private long probeAt, dodgeUntil, nextDodge, escapeUntil, movedAt = -1;
     private double distance, actual;
-    private int blocked, failures, recoveries, emergencyExits;
+    private int blocked, failures, emergencyExits;
     private boolean danger;
 
     void bind(EnderDragon d, DomainAwareness arena) {
@@ -33,11 +32,11 @@ public final class FlightController {
             this.arena = arena;
             world = new FlightEnvelope(d,arena);
             graph = new DragonFlightGraph(arena.center, arena.radius, arena.layout);
-            safe = previousSafe = null;
+            safe = null;
             reset();
         }
         if(lastApplied!=null && lastApplied.distanceToSqr(d.position())>36) {
-            safe=previousSafe=lastApplied=null;
+            safe=lastApplied=null;
             pose=null;
             reset();
         }
@@ -51,6 +50,7 @@ public final class FlightController {
 
     void reset() {
         route.clear();
+        if (graph != null) graph.handoff();
         physics.reset();
         leftUntil=rightUntil=checkWings=climbUntil=0;
         waypoint = last = progressPoint = escape = takeoff = null;
@@ -66,10 +66,8 @@ public final class FlightController {
     public boolean escaping() { return blocked >= 4*BEDConfig.INTELLIGENCE.stall() || escape != null; }
     boolean attackWindow() { return graph!=null && graph.allowedToCast(); }
     boolean preparationWindow() { return graph!=null && graph.preparationWindow(); }
-    public void handoff(EnderDragon dragon, long now) {
-        route.clear();
-        waypoint = null;
-        if (graph != null) graph.handoff(dragon.position(), dragon.getDeltaMovement(), Perception.front(dragon), now);
+    public void handoff() {
+        if (graph != null) graph.handoff();
     }
 
     public static void forming(EnderDragon dragon, Vec3 target, long now) {
@@ -91,7 +89,7 @@ public final class FlightController {
 
     String status() {
         return mode+" waypoint="+progressPoint+" speed="+actual+" velocity="+physics.velocity+" blocked="+blocked+" failures="+failures
-                +" obstacle="+world.reason+" replans="+route.replans+" teleports="+recoveries
+                +" obstacle="+world.reason+" replans="+route.replans
                 +" emergency="+emergencyExits+" route="+(graph == null ? "none" : graph.state())+" turn="+physics.turnRate();
     }
 
@@ -150,8 +148,8 @@ public final class FlightController {
         next=next.clearance(now<leftUntil?1:0,now<rightUntil?1:0);
         Vec3 end = d.position().add(motion);
         if (!world.sweep(d.position(),pose,end,next,leaving)) return false;
-        if(!leaving && motion.horizontalDistanceSqr()>.001
-                && !world.spanClear(d.position(),pose,end,next)) {
+        if ((motion.lengthSqr() > .001 || next != pose)
+                && !world.spanClear(d.position(),pose,end,next,leaving)) {
             // Commit to the blocked side through the turn, including when braking drops airspeed to zero.
             if(world.blockedWing<0) leftUntil=now+18;
             else rightUntil=now+18;
@@ -159,14 +157,7 @@ public final class FlightController {
             checkWings=now;
             return false;
         }
-        if (!world.overlap) {
-            if (safe != null && (previousSafe == null || previousSafe.distanceToSqr(safe) > 16)) {
-                previousSafe = safe;
-                previousSafePose = safePose;
-            }
-            safe = end;
-            safePose = next;
-        }
+        if (!world.overlap) safe = end;
         apply(d,end,next,motion);
         return true;
     }
@@ -353,7 +344,7 @@ public final class FlightController {
             actual = here.distanceTo(last);
             if (actual > 5) {
                 reset();
-                safe = previousSafe = null;
+                safe = null;
             } else if (progressPoint != null && distance > 1) {
                 double gain = distance - here.distanceTo(progressPoint);
                 turnTicks=turning ? turnTicks+1 : 0;
@@ -379,21 +370,10 @@ public final class FlightController {
         if (blocked >= 4*interval || escape != null) {
             if (blocked == 4 * interval && graph != null) graph.lost(now);
             if (escape(d,now,false)) return;
-            if (blocked >= 30*interval && failures >= 12*interval && now-restoredAt >= 600 && world.overlap) {
-                Vec3 pointSafe = safe;
-                FlightPose restorePose = safePose;
-                if (pointSafe == null || pointSafe.distanceToSqr(here) <= .25 || !world.clear(pointSafe,restorePose)) {
-                    pointSafe = previousSafe;
-                    restorePose = previousSafePose;
-                }
-                if (pointSafe == null || pointSafe.distanceToSqr(here) <= .25 || pointSafe.distanceToSqr(here) > 48*48
-                        || !arena.permits(here,pointSafe) || !world.clear(pointSafe,restorePose)) return;
-                d.teleportTo(pointSafe.x,pointSafe.y,pointSafe.z);
-                apply(d,pointSafe,restorePose,Vec3.ZERO);
-                d.hasImpulse = d.hurtMarked = true;
-                restoredAt = now;
-                recoveries++;
-                reset();
+            if (!world.overlap && blocked >= 6 * interval) {
+                blocked = 2 * interval;
+                route.clear();
+                probeAt = 0;
             }
             return;
         }
@@ -496,7 +476,7 @@ public final class FlightController {
                     new Vec3(Math.cos(a),i<8 ? 0 : i<16 ? 1 : -.65,Math.sin(a)).normalize();
             if (dir.lengthSqr() < .1) continue;
             Vec3 end = here.add(dir.scale(transition ? 3 : 6));
-            if (!world.sweep(here,pose,end,pose,true) || !world.clear(end,pose)) continue;
+            if (!world.sweep(here,pose,end,pose,true) || !world.spanClear(here,pose,end,pose,true) || !world.clear(end,pose)) continue;
             if (!move(d,dir.scale(.09),pose,true)) continue;
             physics.reset();
             route.clear();
@@ -513,24 +493,42 @@ public final class FlightController {
     }
 
     void tick(EnderDragon d, ServerLevel level, DomainAwareness arena, Perception sensors,
-              Perception.Contact c, ComboPlanner.Step plan, int phase, long now, Config cfg, boolean recovering) {
-        int crystals = com.bich.shenron.reborn.world.EternityArena.get(level).alive();
-        var course = graph.choose(d, world, pose, c, crystals, recovering || plan == ComboPlanner.Step.EXIT, now);
+              Perception.Contact c, int phase, long now, Config cfg) {
+        Vec3 defense = now < sensors.defendUntil ? sensors.defend : null;
+        var course = graph.choose(d, world, pose, arena, c, defense, phase, now);
         mode = switch (course.leg()) {
-            case PATROL, OBSERVE -> course.ring() == DragonFlightGraph.Ring.HIGH ? HIGH_ALTITUDE_ORBIT : PATROL;
+            case PATROL -> PATROL;
             case APPROACH -> INTERCEPT;
-            case ATTACK_PASS -> STRAFING;
-            case EXIT, CLIMB, REJOIN -> RECOVERY;
+            case PURSUIT -> LOW_ALTITUDE_HUNT;
+            case ATTACK_PASS -> PURSUIT;
+            case DETOUR -> TOWER_WEAVING;
         };
         double speed = cfg.flightSpeed(phase);
         if (course.leg() == DragonFlightGraph.Leg.ATTACK_PASS) speed *= 1.06;
-        if (course.leg() == DragonFlightGraph.Leg.CLIMB) speed *= .82;
-        if (sensors.dodge != null && now >= nextDodge && graph.leaving()) {
-            dodgeUntil = now + 10;
-            nextDodge = now + 65;
-        }
-        if (now < dodgeUntil && graph.leaving()) mode = EVASIVE_FLIGHT;
+        if (course.leg() == DragonFlightGraph.Leg.DETOUR) speed *= .82;
         waypoint = arena.constrain(course.waypoint(), level);
+        if (c != null && AntiCheese.retreat(c.memory, c.distance, sensors.nearBlast(d, now))) {
+            Vec3 dangerPoint = sensors.nearBlast(d, now) ? sensors.blast : c.pos;
+            Vec3 away = d.position().subtract(dangerPoint).multiply(1, 0, 1).normalize();
+            Vec3 retreat = arena.constrain(d.position().add(away.scale(17)), level);
+            if (retreat.distanceToSqr(dangerPoint) > d.distanceToSqr(dangerPoint)
+                    && world.sweep(d.position(), pose, retreat, pose, false)) {
+                waypoint = retreat;
+                mode = TACTICAL_RETREAT;
+            }
+        }
+        if (sensors.dodge != null && now >= nextDodge) {
+            dodgeUntil = now + 8;
+            nextDodge = now + 46;
+        }
+        if (now < dodgeUntil && sensors.dodge != null) {
+            Vec3 sidestep = arena.constrain(waypoint.add(sensors.dodge.scale(6)), level);
+            Vec3 sample = d.position().add(MovementPredictor.limit(sidestep.subtract(d.position()), 9));
+            if (world.sweep(d.position(), pose, sample, pose, false)) {
+                waypoint = sidestep;
+                mode = EVASIVE_FLIGHT;
+            }
+        }
         navigate(d, waypoint, course.look(), now, speed);
     }
 }

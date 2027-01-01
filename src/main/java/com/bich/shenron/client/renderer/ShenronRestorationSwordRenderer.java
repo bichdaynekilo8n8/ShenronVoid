@@ -22,7 +22,7 @@ public final class ShenronRestorationSwordRenderer extends EntityRenderer<Shenro
         shadowRadius = 0;
     }
 
-    @Override public ResourceLocation getTextureLocation(ShenronRestorationSwordEntity sword) { return net.minecraft.client.renderer.texture.TextureAtlas.LOCATION_BLOCKS; }
+    @Override public ResourceLocation getTextureLocation(ShenronRestorationSwordEntity sword) { return net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS; }
 
     @Override public boolean shouldRender(ShenronRestorationSwordEntity sword, Frustum view,
                                           double x, double y, double z) {

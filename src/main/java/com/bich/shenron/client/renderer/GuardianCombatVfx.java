@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.reborn.client.render.DragonRenderer;
 import com.bich.shenron.reborn.entity.PlasmaBolt;
@@ -72,7 +73,7 @@ public final class GuardianCombatVfx {
         var eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         long now = level.getGameTime();
         for (var entity : level.entitiesForRendering()) {
-            if (entity.isRemoved() || !level.hasChunkAt(entity.blockPosition())) continue;
+            if (entity.isRemoved() || !ChunkAvailability.hasChunk(level, entity.blockPosition())) continue;
             double distance = entity.distanceToSqr(eye);
             if (distance > 144 * 144) continue;
             switch (entity) {
@@ -267,7 +268,7 @@ public final class GuardianCombatVfx {
         var hit = event.hit;
         if (level == null || !CovenantClientConfig.REALITY_EFFECTS.get() || !SharedVfx.finite(hit.at())
                 || !SharedVfx.finite(hit.direction()) || !level.dimension().location().equals(hit.dimension())
-                || !level.hasChunkAt(net.minecraft.core.BlockPos.containing(hit.at()))) return;
+                || !ChunkAvailability.hasChunk(level, net.minecraft.core.BlockPos.containing(hit.at()))) return;
         long now = level.getGameTime();
         if (hit.tick() > now + 6 || now - hit.tick() > 10) return;
         var look = switch (hit.cue()) {

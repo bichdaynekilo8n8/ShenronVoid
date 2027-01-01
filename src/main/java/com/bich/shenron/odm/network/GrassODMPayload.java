@@ -7,7 +7,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type;
 
 public record GrassODMPayload(boolean allowed) implements CustomPacketPayload {
-   public static final Type<GrassODMPayload> TYPE = new Type(ResourceLocation.fromNamespaceAndPath("shenronvoid", "grass_odm"));
+   public static final Type<GrassODMPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("shenronvoid", "grass_odm"));
    public static final StreamCodec<FriendlyByteBuf, GrassODMPayload> STREAM_CODEC = StreamCodec.of(GrassODMPayload::write, GrassODMPayload::read);
 
    private static GrassODMPayload read(FriendlyByteBuf buf) {

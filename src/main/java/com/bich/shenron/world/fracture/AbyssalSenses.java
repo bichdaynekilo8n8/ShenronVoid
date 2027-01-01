@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.fracture.abyssal.WRConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -157,7 +158,7 @@ final class AbyssalSenses {
 
     private boolean muffled(Vec3 at) {
         var floor = BlockPos.containing(at.x, at.y - .2, at.z);
-        return !level.hasChunkAt(floor) || level.getBlockState(floor).is(BlockTags.DAMPENS_VIBRATIONS);
+        return !ChunkAvailability.hasChunk(level, floor) || level.getBlockState(floor).is(BlockTags.DAMPENS_VIBRATIONS);
     }
 
     void scent(long now) {

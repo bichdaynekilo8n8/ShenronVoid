@@ -1,5 +1,6 @@
 package com.bich.shenron.entity;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.combat.*;
 import com.bich.shenron.registry.ModEntities;
 import net.minecraft.core.BlockPos;
@@ -183,7 +184,7 @@ public final class ShenronRestorationRitual {
             if (state.health(i) <= 0 || swords[i] != null && !swords[i].isRemoved()) continue;
             // Unloaded != destroyed. Only reconstruct a missing proxy in loaded terrain.
             BlockPos p = BlockPos.containing(points[i]);
-            if (!level.isPositionEntityTicking(p) || !level.hasChunksAt(p.offset(-2,0,-2),p.offset(2,7,2))) continue;
+            if (!level.isPositionEntityTicking(p) || !ChunkAvailability.hasChunks(level, p.offset(-2,0,-2),p.offset(2,7,2))) continue;
             if (!ShenronRestorationSite.safe(level, boss, points[i]) || !spawn(level, i)) {
                 // A lost site or a rejected entity must not yield an unbreakable heal.
                 abort();

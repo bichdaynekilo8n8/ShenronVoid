@@ -1,5 +1,6 @@
 package com.bich.shenron.entity;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.combat.AbyssVortexRules;
 import com.bich.shenron.registry.ModParticles;
 import net.minecraft.core.BlockPos;
@@ -46,7 +47,7 @@ public final class ShenronAbyssVortexEntity extends Entity {
     /** Top collision surface, including slabs/snow; never requests an unloaded chunk. */
     public static double ground(Level level, double x, double z) {
         BlockPos column = BlockPos.containing(x, 0, z);
-        if (!level.hasChunkAt(column) || !level.getWorldBorder().isWithinBounds(column)) return Double.NaN;
+        if (!ChunkAvailability.hasChunk(level, column) || !level.getWorldBorder().isWithinBounds(column)) return Double.NaN;
         int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column.getX(), column.getZ());
         for (int y = top - 1; y >= level.getMinBuildHeight(); y--) {
             BlockPos pos = new BlockPos(column.getX(), y, column.getZ());

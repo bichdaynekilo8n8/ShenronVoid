@@ -61,13 +61,15 @@ final class BurstEmitter {
                 : source instanceof java.util.UUID
                 || source instanceof Number || source instanceof String || source instanceof CombatBursts.Owner
                 ? source.hashCode() : position.hashCode());
-        Runnable stopPhoton = PhotonCombatVfx.play(current, cue, style, preset, count, position, axis, seed);
+        boolean nativeRelic = cue.relic() || cue.name().startsWith("GATEWAY_");
+        Runnable stopPhoton = nativeRelic ? NativeRelicVfx.burst(current, style, preset, count, position, axis, seed)
+                : PhotonCombatVfx.play(current, cue, style, preset, count, position, axis, seed);
         if (stopPhoton == null) return false;
         ACTIVE.add(new Active(receipt, position, now + style.ttl + 3, count, stopPhoton));
-        if (impact || switch (cue) {
+        if (!nativeRelic && (impact || switch (cue) {
             case SCULK_BLOOM, SCULK_RESONANCE, RELIC_CONVERGENCE, RELIC_SEALING, ENERGY_ABSORB -> true;
             default -> false;
-        }) CinematicLights.fx(receipt, cue.name(), position, style.color & 0xffffff,
+        })) CinematicLights.fx(receipt, cue.name(), position, style.color & 0xffffff,
                 reduced ? .32 : .65, impact ? 14 : 9);
         if (RECENT.size() >= RECENT_LIMIT) RECENT.remove(RECENT.keySet().iterator().next());
         RECENT.put(receipt, now);

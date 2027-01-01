@@ -10,12 +10,8 @@ public enum State {
         REPOSITION, CRYSTAL_DEFENSE, TACTICAL_RETREAT, GROUND_COMBAT, RECOVERY
     }
 
-    static int interval(int phase, long seed) {
-        return switch (phase) {
-            case 1 -> 8 + Math.floorMod(seed, 3);
-            case 2 -> 5 + Math.floorMod(seed, 4);
-            default -> 4 + Math.floorMod(seed, 2);
-        };
+    static int interval(int phase) {
+        return phase == 1 ? 6 : phase == 2 ? 3 : 2;
     }
 
     public static Result approach(long elapsed, boolean ready) {

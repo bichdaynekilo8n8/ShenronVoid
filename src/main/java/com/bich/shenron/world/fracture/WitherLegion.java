@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.registry.ModParticles;
 import net.minecraft.core.BlockPos;
@@ -341,7 +342,7 @@ public final class WitherLegion {
             double x = Math.floor(target.getX() + Math.cos(angle) * radius) + .5;
             double z = Math.floor(target.getZ() + Math.sin(angle) * radius) + .5;
             var high = BlockPos.containing(x, referenceY + (role.aerial() ? 7 : 5), z);
-            if (!level.hasChunkAt(high)) continue;
+            if (!ChunkAvailability.hasChunk(level, high)) continue;
             Vec3 at;
             if (role.aerial()) at = new Vec3(x, referenceY + 3 + i % 3, z);
             else {
@@ -408,7 +409,7 @@ public final class WitherLegion {
                     return true;
                 }
                 return now >= entry.expires || entity != null || (now >= reconcileAfter && entry.lastPosition != null
-                        && level.hasChunkAt(entry.lastPosition) && level.isPositionEntityTicking(entry.lastPosition));
+                        && ChunkAvailability.hasChunk(level, entry.lastPosition) && level.isPositionEntityTicking(entry.lastPosition));
             });
             released.forEach(mob -> restore(level, mob));
             recount();

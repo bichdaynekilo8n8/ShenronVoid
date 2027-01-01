@@ -1,5 +1,6 @@
 package com.bich.shenron.odm;
 
+import com.bich.shenron.world.ChunkAvailability;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -24,7 +25,7 @@ final class ODMGlassSmash {
         int broken = 0;
         for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(box.minX, box.minY, box.minZ),
                 BlockPos.containing(box.maxX, box.maxY, box.maxZ))) {
-            if (!level.hasChunkAt(pos) || !level.mayInteract(player, pos)) continue;
+            if (!ChunkAvailability.hasChunk(level, pos) || !level.mayInteract(player, pos)) continue;
             var state = level.getBlockState(pos);
             if ((state.is(GLASS) || state.is(PANES)) && player.gameMode.destroyBlock(pos) && ++broken >= 32) break;
         }
@@ -49,7 +50,7 @@ final class ODMGlassSmash {
         Vec3 stopPoint = center.add(displacement.scale(Math.min(1, stop + .015)));
         for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(path.minX, path.minY, path.minZ),
                 BlockPos.containing(path.maxX, path.maxY, path.maxZ))) {
-            if (!level.hasChunkAt(pos) || !level.mayInteract(player, pos)) continue;
+            if (!ChunkAvailability.hasChunk(level, pos) || !level.mayInteract(player, pos)) continue;
             var state = level.getBlockState(pos);
             if (!state.is(GLASS) && !state.is(PANES)) continue;
             for (AABB shape : state.getCollisionShape(level, pos).toAabbs()) {

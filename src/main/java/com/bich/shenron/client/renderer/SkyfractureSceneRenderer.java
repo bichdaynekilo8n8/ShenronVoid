@@ -199,7 +199,7 @@ public final class SkyfractureSceneRenderer {
     public static float eclipseLight(float daylight) {
         var mc = Minecraft.getInstance();
         if (mc.level == null || !CovenantClientConfig.REALITY_EFFECTS.get()) return daylight;
-        return Math.min(1, daylight * (1 - .79F * PhenomenonPresentation.eclipse(mc.level))
+        return Math.min(1, GatewayEnvironment.light(daylight) * (1 - .79F * PhenomenonPresentation.eclipse(mc.level))
                 * PhenomenonPresentation.localSkyLight(mc.level)
                 * RelicCinematics.ambientLight(mc.level,mc.gameRenderer.getMainCamera().getPosition()));
     }

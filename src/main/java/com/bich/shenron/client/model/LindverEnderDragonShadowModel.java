@@ -12,7 +12,7 @@ public final class LindverEnderDragonShadowModel extends GeoModel<LindverEnderDr
     private static final ResourceLocation ANIMATION = ResourceLocation.fromNamespaceAndPath(
             "shenronvoid", "animations/entity/lindver_dragon_shadow.animation.json");
 
-    @Override public ResourceLocation getModelResource(LindverEnderDragonShadowEntity dragon) { return MODEL; }
-    @Override public ResourceLocation getTextureResource(LindverEnderDragonShadowEntity dragon) { return TEXTURE; }
+    @Override @Deprecated public ResourceLocation getModelResource(LindverEnderDragonShadowEntity dragon) { return MODEL; }
+    @Override @Deprecated public ResourceLocation getTextureResource(LindverEnderDragonShadowEntity dragon) { return TEXTURE; }
     @Override public ResourceLocation getAnimationResource(LindverEnderDragonShadowEntity dragon) { return ANIMATION; }
 }

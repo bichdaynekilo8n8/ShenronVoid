@@ -7,7 +7,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type;
 
 public record ChargedODMAttacksPayload(boolean enabled) implements CustomPacketPayload {
-   public static final Type<ChargedODMAttacksPayload> TYPE = new Type(ResourceLocation.fromNamespaceAndPath("shenronvoid", "charged_odm_attacks"));
+   public static final Type<ChargedODMAttacksPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("shenronvoid", "charged_odm_attacks"));
    public static final StreamCodec<FriendlyByteBuf, ChargedODMAttacksPayload> STREAM_CODEC = StreamCodec.of(
       ChargedODMAttacksPayload::write, ChargedODMAttacksPayload::read
    );

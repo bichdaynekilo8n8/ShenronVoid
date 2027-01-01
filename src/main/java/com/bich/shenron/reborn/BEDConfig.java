@@ -308,7 +308,7 @@ public final class BEDConfig {
       .defineInRange("radius", 3.0, 1.0, 8.0);
       DRAGON_RAIN_AREA = B.comment("Beams fall within this distance of the exit portal (blocks).")
       .translation("betterenderdragon.configuration.ender_dragon.rain_area")
-      .defineInRange("area", 70.0, 10.0, 120.0);
+      .defineInRange("area", (double)com.bich.shenron.reborn.world.EternityArenaLayout.DEFAULT_RADIUS, 10.0, 120.0);
       B.pop(2);
       B.push("ender_dragon.orb");
       DRAGON_ORB = toggle("false = no orb.");

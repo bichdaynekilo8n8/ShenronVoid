@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.registry.ModParticles;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -205,7 +206,7 @@ final class WitherTechniques {
     private boolean sameSpace(Vec3 point) {
         var pos = BlockPos.containing(point);
         if (pos.getY() < level.getMinBuildHeight() || pos.getY() >= level.getMaxBuildHeight()
-                || !level.getWorldBorder().isWithinBounds(pos) || !level.hasChunkAt(pos)) return false;
+                || !level.getWorldBorder().isWithinBounds(pos) || !ChunkAvailability.hasChunk(level, pos)) return false;
         var domain = DomainBoundary.forEntity(boss);
         return DomainBoundary.at(level, pos) == domain && (domain == null || domain.fighting());
     }

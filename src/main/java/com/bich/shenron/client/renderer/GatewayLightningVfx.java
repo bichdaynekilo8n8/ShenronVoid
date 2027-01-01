@@ -11,11 +11,43 @@ import static com.bich.shenron.client.renderer.GatewayVfx.*;
 import static com.bich.shenron.client.renderer.SkillMeshes.Asset.*;
 
 final class GatewayLightningVfx {
-    private static final SkillMeshes.Asset[] BOLTS = {GATEWAY_BOLT_0, GATEWAY_BOLT_1, GATEWAY_BOLT_2};
-
+    private static Strike storm;
+    private record Strike(long seed, long beat, Vec3 from, Vec3 to) {}
     private GatewayLightningVfx() {}
 
-    static void rim(Minecraft mc, Scene scene, Vec3 center, double spread, double alpha, double clock, double distance, boolean closing) {
+    static void clear() { storm = null; }
+
+    static void stormTick(Minecraft mc, Scene scene, double clock) {
+        if (clock < 160 || clock >= 260) return;
+        int age = (int)clock;
+        int beat = (age-160)/15;
+        if (storm != null && storm.seed == scene.seed() && storm.beat == beat) return;
+        double angle = unit(scene.seed()+beat*73L)*Math.TAU;
+        double radius = 15 + 16*(1-(clock-160)/100);
+        var column = scene.center().add(Math.cos(angle)*radius,0,Math.sin(angle)*radius);
+        var test = net.minecraft.core.BlockPos.containing(column);
+        Vec3 from = column.add(3,31,1);
+        Vec3 end = null;
+        if (mc.level.getChunkSource().hasChunk(test.getX() >> 4,test.getZ() >> 4)) {
+            var hit=mc.level.clip(new ClipContext(from,column.add(0,-12,0),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,mc.player));
+            if (hit.getType() == HitResult.Type.BLOCK) end=hit.getLocation();
+        }
+        storm = new Strike(scene.seed(),beat,from,end);
+        if (end != null) burst(mc.level,CombatBursts.Cue.GATEWAY_SPARK,scene,805,beat,end.add(0,.18,0),SkillMeshes.UP);
+    }
+
+    static void storm(net.neoforged.neoforge.client.event.RenderLevelStageEvent event, Scene scene,double clock) {
+        if (clock < 160 || clock >= 260 || scene.paused()) return;
+        var strike=storm;
+        int beat=(int)(clock-160)/15;
+        double phase=clock-160-beat*15;
+        if (strike == null || strike.to == null || strike.seed != scene.seed() || strike.beat != beat || phase>5) return;
+        GatewayRiftMesh.bolt(event.getPoseStack().last().pose(),event.getCamera().getPosition(),strike.from,strike.to,
+                scene.seed()+beat*73L,.062,(1-phase/5)*(reduced()?.32:.66));
+        NativeRelicVfx.flush();
+    }
+
+    static void rim(net.neoforged.neoforge.client.event.RenderLevelStageEvent event, Minecraft mc, Scene scene, Vec3 center, double spread, double alpha, double clock, double distance, boolean closing) {
         int detail = distance > 60 ? 1 : quality().arcs;
         double height = scene.height();
         for (int i = 0; i < detail; i++) {
@@ -43,14 +75,12 @@ final class GatewayLightningVfx {
                 var hit = mc.level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, mc.player));
                 if (hit.getType() != HitResult.Type.BLOCK) continue;
                 end = hit.getLocation();
-                if (tick < 1) burst(mc.level, CombatBursts.Cue.GATEWAY_SPARK, scene, 846, cycle, end, SkillMeshes.UP);
             } else if (i == 2) {
                 // Spatial arc escapes the plane in the direction of the active face.
                 var normal = Vec3.atLowerCornerOf(scene.facing().getNormal());
                 end = edge(scene, center, t + .18, side, spread).add(normal.scale(side*(.7+random)*scene.heightScale()));
             } else end = edge(scene, center, t + .20, side, spread);
-            bolt(mc, scene, 810 + i, start, end, .15 + .09 * random, alpha * (1 - tick / lifespan), clock,
-                    BOLTS[Math.floorMod(cycle + i, BOLTS.length)], tick < 1 && i < 3);
+            bolt(event,mc,start,end,.055+.03*random,alpha*(1-tick/lifespan),scene.seed()+cycle*31+i);
         }
     }
 
@@ -62,30 +92,13 @@ final class GatewayLightningVfx {
                 y*scene.heightScale(),x*tangent.getStepZ()*scene.heightScale());
     }
 
-    static void bolt(Minecraft mc, Scene scene, int slot, Vec3 start, Vec3 end,
-                     double width, double alpha, double time, long seed) {
-        bolt(mc, scene, slot, start, end, width, alpha, time, BOLTS[Math.floorMod(seed, BOLTS.length)], true);
-    }
-
-    private static void bolt(Minecraft mc, Scene scene, int slot, Vec3 start, Vec3 end,
-                             double width, double alpha, double time, SkillMeshes.Asset asset, boolean audible) {
-        if (alpha < .02) return;
-        var hit = clip(mc, start, end);
-        var axis = (hit.getType() == HitResult.Type.BLOCK ? hit.getLocation() : end).subtract(start);
-        double length = axis.length();
-        if (length < .25) return;
-        boolean rendered = model(asset, scene, slot, start, axis, width, width, length,
-                alpha * (reduced() ? .57 : .9), time);
-        if (rendered && com.bich.shenron.world.altar.CovenantClientConfig.GATEWAY_LIGHTS.get())
-            CinematicLights.fx(scene.base(), "arc", start.add(axis), audible ? 0xaa43ff : DESTRUCTION,
-                    alpha * (reduced() ? .19 : .44), 7);
-        if (rendered && audible && !scene.paused() && !mc.isPaused()) {
-            GatewayAudioController.discharge(mc, scene, slot, start, start.add(axis), time);
-        }
-    }
-
-    private static net.minecraft.world.phys.BlockHitResult clip(Minecraft mc, Vec3 start, Vec3 end) {
-        return mc.level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, mc.player));
+    static void bolt(net.neoforged.neoforge.client.event.RenderLevelStageEvent event, Minecraft mc,
+                     Vec3 from, Vec3 to, double width, double alpha, long seed) {
+        if (alpha < .015) return;
+        var hit = mc.level.clip(new ClipContext(from,to,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,mc.player));
+        var end = hit.getType() == HitResult.Type.BLOCK ? hit.getLocation() : to;
+        GatewayRiftMesh.bolt(event.getPoseStack().last().pose(),event.getCamera().getPosition(),from,end,seed,width,alpha);
+        NativeRelicVfx.flush();
     }
 
     static double unit(long seed) {

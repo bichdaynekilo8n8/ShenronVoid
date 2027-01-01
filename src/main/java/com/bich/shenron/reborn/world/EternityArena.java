@@ -1,5 +1,6 @@
 package com.bich.shenron.reborn.world;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.reborn.BEDConfig;
 import com.bich.shenron.reborn.monster.BEDAttachments;
 import net.minecraft.core.BlockPos;
@@ -27,6 +28,7 @@ import java.util.*;
 
 /** One End encounter owns the writes, the Crystal slots and the bounded construction tickets. */
 public final class EternityArena extends SavedData {
+    static final String DATA_ID = "shenronvoid_eternity_arena";
     private static final Factory<EternityArena> FACTORY = new Factory<>(EternityArena::new, EternityArena::load, null);
     private static final TicketType<UUID> BUILD = TicketType.create("eternity_construction", UUID::compareTo, 60);
     private static final BlockState AIR = Blocks.AIR.defaultBlockState(), STONE = Blocks.END_STONE.defaultBlockState();
@@ -44,12 +46,16 @@ public final class EternityArena extends SavedData {
     private record BlockEdit(BlockState before, BlockState after) {}
     private record Placement(BlockPos pos, BlockState state, BlockState retired, boolean required) {}
     private record Batch(ChunkPos chunk, List<Placement> placements) {}
+    private record TerrainWrite(ServerLevel level, BlockPos pos, BlockState state) {}
+    private static final ThreadLocal<TerrainWrite> INTERNAL_WRITE = new ThreadLocal<>();
+    private static final ThreadLocal<ServerLevel> VANILLA_FINISH = new ThreadLocal<>();
 
-    private EternityArenaLayout layout;
+    private volatile EternityArenaLayout layout;
     private final Map<Long, BlockEdit> journal = new LinkedHashMap<>();
     private final Set<ChunkPos> tickets = new HashSet<>();
     private List<Batch> work = List.of();
     private Stage planned;
+    private Batch floorBatch;
     private int stage, batch, cursor, oldCrystals, initialized, living, restored;
     private long recoveryAt;
     private int pendingRestore;
@@ -59,10 +65,50 @@ public final class EternityArena extends SavedData {
     private String obstruction = "";
 
     public static EternityArena get(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(FACTORY, "shenronvoid_eternity_arena");
+        return level.getDataStorage().computeIfAbsent(FACTORY, DATA_ID);
     }
 
     public static EternityArenaLayout layout(ServerLevel level) { return get(level).layout; }
+
+    public static boolean protectedAt(ServerLevel level, BlockPos pos) {
+        if (level.dimension() != net.minecraft.world.level.Level.END) return false;
+        var layout = layout(level);
+        return layout != null && layout.contains(pos);
+    }
+
+    public static boolean allowWrite(ServerLevel level, BlockPos pos, BlockState state) {
+        var write = INTERNAL_WRITE.get();
+        return VANILLA_FINISH.get() == level
+                || write != null && write.level() == level && write.pos().equals(pos) && write.state() == state
+                || !protectedAt(level, pos);
+    }
+
+    public static void finishDragonFight(ServerLevel level, UUID dragon, Runnable vanillaFinish) {
+        var layout = layout(level);
+        if (layout == null || !layout.dragon().equals(dragon)) {
+            vanillaFinish.run();
+            return;
+        }
+        var previous = VANILLA_FINISH.get();
+        VANILLA_FINISH.set(level);
+        try {
+            vanillaFinish.run();
+        } finally {
+            if (previous == null) VANILLA_FINISH.remove();
+            else VANILLA_FINISH.set(previous);
+        }
+    }
+
+    private static boolean write(ServerLevel level, BlockPos pos, BlockState state, int flags) {
+        var previous = INTERNAL_WRITE.get();
+        INTERNAL_WRITE.set(new TerrainWrite(level, pos, state));
+        try {
+            return level.setBlock(pos, state, flags);
+        } finally {
+            if (previous == null) INTERNAL_WRITE.remove();
+            else INTERNAL_WRITE.set(previous);
+        }
+    }
     public boolean committed() { return committed && !rollingBack; }
     public boolean belongs(UUID encounter) { return layout != null && layout.encounter().equals(encounter); }
     public String obstruction() { return obstruction; }
@@ -103,7 +149,7 @@ public final class EternityArena extends SavedData {
             if (!placeCrystals(level)) return failed ? Result.FAILED : Result.WAITING;
             committed = true;
             release(level);
-            level.getChunkSource().save(false);
+            level.getChunkSource().save(true);
             checkpoint(level);
             return Result.READY;
         }
@@ -116,6 +162,7 @@ public final class EternityArena extends SavedData {
             release(level);
             work = List.of();
             planned = null;
+            floorBatch = null;
             stage++;
             setDirty();
         }
@@ -143,13 +190,20 @@ public final class EternityArena extends SavedData {
                 }
             }
             case ISLAND -> {
-                for (var tower : layout.towers()) foundation(edits, tower);
+                if (layout.continuousFloor()) {
+                    int r = layout.radius();
+                    int x = layout.podium().getX(), z = layout.podium().getZ();
+                    return ChunkPos.rangeClosed(new ChunkPos((x - r) >> 4, (z - r) >> 4),
+                                    new ChunkPos((x + r) >> 4, (z + r) >> 4))
+                            .filter(this::intersectsFloor).map(chunk -> new Batch(chunk, List.of())).toList();
+                }
+                for (var tower : layout.towers()) legacyFoundation(edits, tower);
             }
             case SPIRES, CROWNS -> {
                 for (var tower : layout.towers()) {
                     EndSpike spike = tower.spike();
                     var blocks = decorated ? IslandTowers.shape(spike, tower.footing(),
-                            shards && layout.towerRadius() >= 89) : plain(tower);
+                            shards && layout.towerRadius() >= 89, layout.continuousFloor()) : plain(tower);
                     int divide = spike.getHeight() - 4;
                     for (var e : blocks.entrySet()) {
                         BlockPos p = e.getKey();
@@ -159,8 +213,11 @@ public final class EternityArena extends SavedData {
                             put(edits, p, e.getValue(), core);
                         }
                     }
-                    if (phase == Stage.CROWNS)
+                    if (phase == Stage.CROWNS) {
                         cap(spike).forEach((pos, state) -> put(edits, pos, state, true));
+                        if (layout.continuousFloor())
+                            EternityArenaLayout.approach(spike, tower.footing()).forEach((pos, state) -> put(edits, pos, state, true));
+                    }
                 }
                 if (phase == Stage.CROWNS && altar)
                     IslandAltar.shape(layout.podium(), layout.spikes()).forEach((pos, state) -> put(edits, pos, state, false));
@@ -168,14 +225,38 @@ public final class EternityArena extends SavedData {
             default -> throw new IllegalStateException("Crystal creation has its own lifecycle");
         }
         var byChunk = new LinkedHashMap<ChunkPos, List<Placement>>();
-        for (Placement e : edits.values()) byChunk.computeIfAbsent(new ChunkPos(e.pos()), p -> new ArrayList<>()).add(e);
+        for (Placement e : edits.values()) {
+            if (layout.continuousFloor() && !layout.contains(e.pos())) continue;
+            byChunk.computeIfAbsent(new ChunkPos(e.pos()), p -> new ArrayList<>()).add(e);
+        }
         // Include the center chunk even when a particular tower contains no removable geometry.
-        if (phase == Stage.RETIRE) for (var spike : SpikeFeature.getSpikesForLevel(level))
+        if (phase == Stage.RETIRE) for (var spike : SpikeFeature.getSpikesForLevel(level)) {
+            if (layout.continuousFloor() && !layout.contains(spike.getCenterX() + .5, spike.getCenterZ() + .5)) continue;
             byChunk.computeIfAbsent(new ChunkPos(spike.getCenterX() >> 4, spike.getCenterZ() >> 4), p -> new ArrayList<>());
+        }
         return byChunk.entrySet().stream().map(e -> new Batch(e.getKey(), e.getValue())).toList();
     }
 
-    private void foundation(Map<BlockPos, Placement> edits, EternityArenaLayout.Tower tower) {
+    private boolean intersectsFloor(ChunkPos chunk) {
+        int x = Math.clamp(layout.podium().getX(), chunk.getMinBlockX(), chunk.getMaxBlockX());
+        int z = Math.clamp(layout.podium().getZ(), chunk.getMinBlockZ(), chunk.getMaxBlockZ());
+        return layout.contains(x + .5, z + .5);
+    }
+
+    private Batch floor(ChunkPos chunk) {
+        var cells = new ArrayList<Placement>(768);
+        int y = layout.floorY();
+        for (int x = chunk.getMinBlockX(); x <= chunk.getMaxBlockX(); x++) {
+            for (int z = chunk.getMinBlockZ(); z <= chunk.getMaxBlockZ(); z++) {
+                if (!layout.contains(x + .5, z + .5)) continue;
+                for (int depth = 2; depth >= 0; depth--)
+                    cells.add(new Placement(new BlockPos(x, y - depth, z), STONE, null, depth == 0));
+            }
+        }
+        return new Batch(chunk, cells);
+    }
+
+    private void legacyFoundation(Map<BlockPos, Placement> edits, EternityArenaLayout.Tower tower) {
         int cx = tower.crystal().getX(), cz = tower.crystal().getZ();
         int rad = Math.round(Math.min(19, (float)layout.towerRadius() * .19F));
         double az = EternityArenaLayout.angle(tower.index());
@@ -240,11 +321,15 @@ public final class EternityArena extends SavedData {
         for (int i = batch; i < Math.min(work.size(), batch + TICKETS); i++) upcoming.add(work.get(i).chunk());
         retain(level, upcoming);
         int budget = BUDGET;
+        var changes = new ArrayList<Placement>(budget);
         while (batch < work.size() && budget > 0) {
             var next = work.get(batch);
             if (!loaded(level, next.chunk())) break;
+            if (phase == Stage.ISLAND && layout.continuousFloor()) {
+                if (floorBatch == null || !floorBatch.chunk().equals(next.chunk())) floorBatch = floor(next.chunk());
+                next = floorBatch;
+            }
             if (phase == Stage.RETIRE && cursor == 0) removeOldCrystals(level, next.chunk());
-            var changes = new ArrayList<Placement>();
             var bodies = phase == Stage.RETIRE ? List.<AABB>of() : occupied(level, next.chunk());
             int limit = Math.min(next.placements().size(), cursor + budget);
             int end = cursor;
@@ -257,16 +342,21 @@ public final class EternityArena extends SavedData {
                 if (record(level, phase, entry)) changes.add(entry);
                 if (failed) return false;
             }
-            // Persist the before-image before touching terrain. A replay observes the same expected state.
-            if (!changes.isEmpty()) {
-                checkpoint(level);
-                for (var e : changes) level.setBlock(e.pos(), e.state(), WRITE);
-            }
             budget -= end - cursor;
             cursor = end;
             if (cursor < next.placements().size()) break;
             batch++;
             cursor = 0;
+        }
+        // Share one before-image checkpoint across the tick's loaded chunks.
+        if (!changes.isEmpty()) {
+            checkpoint(level);
+            for (var e : changes) {
+                if (!write(level, e.pos(), e.state(), WRITE) && e.required() && level.getBlockState(e.pos()) != e.state()) {
+                    blocked(e.pos(), level.getBlockState(e.pos()));
+                    return false;
+                }
+            }
         }
         return batch == work.size();
     }
@@ -307,6 +397,8 @@ public final class EternityArena extends SavedData {
             case CROWNS -> natural || prior != null && prior.after() == before;
             default -> false;
         };
+        if (phase == Stage.ISLAND && layout.continuousFloor() && !before.isAir()
+                && before.isFaceSturdy(level, pos, net.minecraft.core.Direction.UP)) return false;
         if (level.isOutsideBuildHeight(pos) || level.getBlockEntity(pos) != null || !permitted
                 || !level.getWorldBorder().isWithinBounds(pos) || before.is(Blocks.END_PORTAL) || before.is(Blocks.END_GATEWAY)) {
             if (e.required() && (prior == null || before != prior.after())) blocked(pos, before);
@@ -329,6 +421,7 @@ public final class EternityArena extends SavedData {
         var old = EternityArenaLayout.order(SpikeFeature.getSpikesForLevel(level));
         for (int i = 0; i < old.size(); i++) {
             var spike = old.get(i);
+            if (layout.continuousFloor() && !layout.contains(spike.getCenterX() + .5, spike.getCenterZ() + .5)) continue;
             var pos = new BlockPos(spike.getCenterX(), spike.getHeight() + 1, spike.getCenterZ());
             if (!chunk.equals(new ChunkPos(pos))) continue;
             for (EndCrystal entity : crystals(level, pos)) {
@@ -385,7 +478,7 @@ public final class EternityArena extends SavedData {
             var fire = net.minecraft.world.level.block.BaseFireBlock.getState(level, pos);
             if (!journal.containsKey(pos.asLong())) journal.put(pos.asLong(), new BlockEdit(AIR, fire));
             checkpoint(level);
-            level.setBlock(pos, fire, 2);
+            write(level, pos, fire, WRITE);
         }
         return level.addFreshEntity(crystal);
     }
@@ -410,7 +503,7 @@ public final class EternityArena extends SavedData {
         if (!committed()) return List.of();
         var result = new ArrayList<EndCrystal>(EternityArenaLayout.COUNT);
         for (var tower : layout.towers()) {
-            if ((living & 1 << tower.index()) == 0 || !level.hasChunkAt(tower.crystal())) continue;
+            if ((living & 1 << tower.index()) == 0 || !ChunkAvailability.hasChunk(level, tower.crystal())) continue;
             for (var crystal : crystals(level, tower.crystal())) if (isOwned(crystal)) result.add(crystal);
         }
         return result;
@@ -425,10 +518,6 @@ public final class EternityArena extends SavedData {
                     && crystals(level, tower.crystal()).stream().noneMatch(this::isOwned)) living &= ~bit;
         }
         if (before != living) setDirty();
-    }
-
-    public void playerEdited(BlockPos pos) {
-        if (committed() && journal.remove(pos.asLong()) != null) setDirty();
     }
 
     public void destroyed(ServerLevel level, EndCrystal crystal) {
@@ -470,7 +559,7 @@ public final class EternityArena extends SavedData {
             var pos = entry.getKey();
             var previous = journal.get(pos.asLong());
             if (entry.getValue().is(Blocks.IRON_BARS) && previous != null && previous.after() == entry.getValue()
-                    && level.hasChunkAt(pos) && level.isEmptyBlock(pos)) level.setBlock(pos, entry.getValue(), WRITE);
+                    && ChunkAvailability.hasChunk(level, pos) && level.isEmptyBlock(pos)) write(level, pos, entry.getValue(), WRITE);
         }
         restored |= bit;
         living |= bit;
@@ -526,7 +615,7 @@ public final class EternityArena extends SavedData {
                 if (!chunk.equals(new ChunkPos(pos))) break;
                 var edit = entry.getValue();
                 if (rollbackMatches(level.getBlockState(pos), edit.after(),
-                        level.getBlockEntity(pos) != null)) level.setBlock(pos, edit.before(), WRITE);
+                        level.getBlockEntity(pos) != null)) write(level, pos, edit.before(), WRITE);
                 reverseAt++;
             }
             return false;
@@ -550,13 +639,14 @@ public final class EternityArena extends SavedData {
             returnAt++;
             return false;
         }
-        level.getChunkSource().save(false);
+        level.getChunkSource().save(true);
         release(level);
         layout = null;
         journal.clear();
         reverse = null;
         work = List.of();
         planned = null;
+        floorBatch = null;
         stage = batch = cursor = oldCrystals = initialized = living = restored = pendingRestore = removeAt = returnAt = reverseAt = 0;
         recoveryAt = 0;
         committed = failed = rollingBack = legacySlots = false;

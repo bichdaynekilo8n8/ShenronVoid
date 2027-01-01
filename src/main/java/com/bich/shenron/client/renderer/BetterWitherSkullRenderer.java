@@ -15,7 +15,6 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
 @OnlyIn(Dist.CLIENT)
-@SuppressWarnings({"rawtypes", "unchecked"})
 final class BetterWitherSkullRenderer extends EntityRenderer<WitherSkull> {
    private static final ResourceLocation WITHER_INVULNERABLE_LOCATION = ResourceLocation.fromNamespaceAndPath(
       "shenronvoid", "textures/entity/guardians/wither/wither_invulnerable.png"
@@ -25,13 +24,13 @@ final class BetterWitherSkullRenderer extends EntityRenderer<WitherSkull> {
    private static final ResourceLocation AURA_LOCATION = ResourceLocation.fromNamespaceAndPath(
       "shenronvoid", "textures/entity/guardians/wither/dangerous_wither_skull_aura.png"
    );
-   private final BetterWitherSkullModel model;
-   private final BetterWitherSkullModel modelDangerous;
+   private final BetterWitherSkullModel<WitherSkull> model;
+   private final BetterWitherSkullModel<WitherSkull> modelDangerous;
 
    public BetterWitherSkullRenderer(Context pContext) {
       super(pContext);
-      this.model = new BetterWitherSkullModel(BetterWitherSkullModel.createBodyLayer().bakeRoot());
-      this.modelDangerous = new BetterWitherSkullModel(BetterWitherSkullModel.createBodyLayerDangerous().bakeRoot());
+      this.model = new BetterWitherSkullModel<>(BetterWitherSkullModel.createBodyLayer().bakeRoot());
+      this.modelDangerous = new BetterWitherSkullModel<>(BetterWitherSkullModel.createBodyLayerDangerous().bakeRoot());
    }
 
    protected int getBlockLightLevel(WitherSkull pEntity, BlockPos pPos) {
@@ -44,7 +43,7 @@ final class BetterWitherSkullRenderer extends EntityRenderer<WitherSkull> {
       float f = pEntity.tickCount + pPartialTicks;
       pPoseStack.scale(-1.0F, -1.0F, 1.0F);
       pPoseStack.translate(0.0F, -1.501F, 0.0F);
-      BetterWitherSkullModel betterwitherskullmodel = pEntity.isDangerous() ? this.modelDangerous : this.model;
+      BetterWitherSkullModel<WitherSkull> betterwitherskullmodel = pEntity.isDangerous() ? this.modelDangerous : this.model;
       betterwitherskullmodel.setupAnim(pEntity, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F);
       betterwitherskullmodel.renderToBuffer(
          pPoseStack, pBuffer.getBuffer(betterwitherskullmodel.renderType(this.getTextureLocation(pEntity))), pPackedLight, OverlayTexture.NO_OVERLAY, -1

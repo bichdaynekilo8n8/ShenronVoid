@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.altar.ArenaResonance;
 import com.bich.shenron.world.altar.ArenaResonanceProfile;
 
@@ -55,7 +56,7 @@ public final class LindverSwordStormSystem {
                 || !caster.hasLineOfSight(target)) return 0;
         Vec3 ceilingTest = caster.position().add(0.0D, RISE_HEIGHT, 0.0D);
         if (ceilingTest.y >= level.getMaxBuildHeight() - 3
-                || !level.hasChunkAt(BlockPos.containing(ceilingTest))) return 0;
+                || !ChunkAvailability.hasChunk(level, BlockPos.containing(ceilingTest))) return 0;
         AABB raisedBox = caster.getBoundingBox().expandTowards(0.0D, RISE_HEIGHT, 0.0D);
         return LindverMidSkillSupport.loaded(level, raisedBox) && level.noCollision(caster, raisedBox)
                 ? SELECTION_WEIGHT : 0;

@@ -7,10 +7,12 @@ public class GasCanisterItemModel extends GeoModel<GasCanisterItem> {
    private static final ResourceLocation MODEL = ResourceLocation.fromNamespaceAndPath("shenronvoid", "geo/gas_canister.geo.json");
    private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath("shenronvoid", "textures/item/gas_canister.png");
 
+   @Deprecated
    public ResourceLocation getModelResource(GasCanisterItem animatable) {
       return MODEL;
    }
 
+   @Deprecated
    public ResourceLocation getTextureResource(GasCanisterItem animatable) {
       return TEXTURE;
    }

@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.altar.ArenaResonance;
 import com.bich.shenron.world.altar.ArenaResonanceProfile;
 
@@ -120,7 +121,7 @@ public final class ShenronThrowCollisionHandler {
                     1, 0.0D, 0.0D, 0.0D, 0.0D);
             BlockPos block = ground ? BlockPos.containing(contact.add(0, -.10, 0))
                     : BlockPos.containing(contact.add(victim.getKnownMovement().multiply(1, 0, 1).normalize().scale(.4)));
-            BlockState debris = level.hasChunkAt(block) ? level.getBlockState(block) : net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+            BlockState debris = ChunkAvailability.hasChunk(level, block) ? level.getBlockState(block) : net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
             if (debris.isAir()) {
                 debris = level.getBlockState(victim.blockPosition().below());
             }

@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import com.bich.shenron.world.ChunkAvailability;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
@@ -21,7 +22,7 @@ public final class AbyssalTerrain {
         return box.minY >= world.getMinBuildHeight() && box.maxY <= world.getMaxBuildHeight()
                 && world.getWorldBorder().isWithinBounds(BlockPos.containing(box.minX, box.minY, box.minZ))
                 && world.getWorldBorder().isWithinBounds(BlockPos.containing(box.maxX, box.maxY, box.maxZ))
-                && world.hasChunksAt(BlockPos.containing(box.minX, box.minY, box.minZ),
+                && ChunkAvailability.hasChunks(world, BlockPos.containing(box.minX, box.minY, box.minZ),
                                      BlockPos.containing(box.maxX, box.maxY, box.maxZ));
     }
 
@@ -102,7 +103,7 @@ public final class AbyssalTerrain {
 
     public static Vec3 floor(Level world, Vec3 point, int up, int down) {
         var pos = BlockPos.containing(point);
-        if (!world.hasChunkAt(pos) || !world.getWorldBorder().isWithinBounds(pos)) return null;
+        if (!ChunkAvailability.hasChunk(world, pos) || !world.getWorldBorder().isWithinBounds(pos)) return null;
         // Prefer the requested stratum. A higher roof is not the floor under a target.
         for (int step = 0; step <= up + down; step++) {
             int i = step <= up ? step : up - step;
@@ -250,7 +251,7 @@ public final class AbyssalTerrain {
 
     static boolean substrate(Level world, Vec3 point) {
         var pos = BlockPos.containing(point);
-        if (!world.hasChunkAt(pos) || !world.getWorldBorder().isWithinBounds(pos)) return false;
+        if (!ChunkAvailability.hasChunk(world, pos) || !world.getWorldBorder().isWithinBounds(pos)) return false;
         for (int i = 1; i <= 3; i++) {
             var ground = pos.below(i);
             if (world.isOutsideBuildHeight(ground)) return false;
@@ -263,6 +264,6 @@ public final class AbyssalTerrain {
 
     public static boolean routeLoaded(Mob mob, int range) {
         int r = range + 8;
-        return mob.level().hasChunksAt(mob.blockPosition().offset(-r, 0, -r), mob.blockPosition().offset(r, 0, r));
+        return ChunkAvailability.hasChunks(mob.level(), mob.blockPosition().offset(-r, 0, -r), mob.blockPosition().offset(r, 0, r));
     }
 }

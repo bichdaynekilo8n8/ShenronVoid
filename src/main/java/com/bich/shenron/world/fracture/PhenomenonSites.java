@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import com.bich.shenron.world.ChunkAvailability;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -85,7 +86,7 @@ final class PhenomenonSites {
         var level = player.serverLevel();
         var feet = player.blockPosition();
         // The End has no skylight layer. Use the terrain height to distinguish shelter from open air.
-        boolean open = realm != NETHER && level.hasChunkAt(feet)
+        boolean open = realm != NETHER && ChunkAvailability.hasChunk(level, feet)
                 && feet.getY() + 1 >= level.getHeight(Heightmap.Types.MOTION_BLOCKING, feet.getX(), feet.getZ());
         return switch (kind) {
             case VOID_THUNDERSTORM, BLACK_RAIN -> open;
@@ -204,7 +205,7 @@ final class PhenomenonSites {
                     if (kind == NETHER_CEILING_FRACTURE) {
                         for (int i = 0; i < 9; ++i) {
                             var cell = BlockPos.containing(at).above().offset((i + 4) % 3 - 1, 0, (i + 4) % 9 / 3 - 1);
-                            if (!level.hasChunkAt(cell) || level.getBlockState(cell).is(Blocks.BEDROCK)
+                            if (!ChunkAvailability.hasChunk(level, cell) || level.getBlockState(cell).is(Blocks.BEDROCK)
                                     || !level.getBlockState(cell).isCollisionShapeFullBlock(level, cell)
                                     || !level.getBlockState(cell.below()).isAir()) continue;
                             var p = Vec3.atBottomCenterOf(cell).add(0,-.08,0);
@@ -249,14 +250,14 @@ final class PhenomenonSites {
         var ahead = at.add(forward.scale(distance));
         var column = BlockPos.containing(ahead);
         double y = ahead.y;
-        if (level.hasChunkAt(column)) y = Math.max(y, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+        if (ChunkAvailability.hasChunk(level, column)) y = Math.max(y, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                 column.getX(), column.getZ()));
         return new Vec3(ahead.x, y + lift, ahead.z);
     }
 
     private static Vec3 ground(ServerLevel level, Vec3 at, int heightRange, boolean open) {
         var probe = BlockPos.containing(at);
-        if (!level.hasChunkAt(probe)) return null;
+        if (!ChunkAvailability.hasChunk(level, probe)) return null;
         int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, probe.getX(), probe.getZ());
         if (y <= level.getMinBuildHeight() || Math.abs(y - at.y) > heightRange) return null;
         var floor = new BlockPos(probe.getX(), y, probe.getZ());
@@ -282,7 +283,7 @@ final class PhenomenonSites {
             boolean hazardous = false;
             if (abyss) {
                 var column = BlockPos.containing(candidate);
-                if (!level.hasChunkAt(column)) continue;
+                if (!ChunkAvailability.hasChunk(level, column)) continue;
                 boolean pillar = base != null && level.getBlockState(BlockPos.containing(base).below()).is(Blocks.OBSIDIAN);
                 if (pillar) from = base;
                 else if (lane % 3 == 0 && level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column.getX(), column.getZ())
@@ -334,7 +335,7 @@ final class PhenomenonSites {
 
     private static Vec3 waterSurface(ServerLevel level, Vec3 pos) {
         var cell = BlockPos.containing(pos);
-        if (!level.hasChunkAt(cell)) return null;
+        if (!ChunkAvailability.hasChunk(level, cell)) return null;
         cell = cell.atY(level.getHeight(Heightmap.Types.MOTION_BLOCKING, cell.getX(), cell.getZ()) - 1);
         var fluid = level.getFluidState(cell);
         if (!fluid.is(FluidTags.WATER)) return null;
@@ -349,7 +350,7 @@ final class PhenomenonSites {
             double theta = random.nextDouble() * Math.TAU;
             double distance = 7 + random.nextDouble() * 34;
             int px = x + (int) (distance * Math.cos(theta)), pz = z + (int) (distance * Math.sin(theta));
-            if (!level.hasChunkAt(probe.set(px, y, pz))) continue;
+            if (!ChunkAvailability.hasChunk(level, probe.set(px, y, pz))) continue;
             int top = Math.min(level.getMaxBuildHeight() - 11, y + 7);
             for (int py = top; py >= Math.max(level.getMinBuildHeight() + 1, y - LAVA_VERTICAL_SEARCH); py--) {
                 if (!level.getFluidState(probe.set(px, py, pz)).is(FluidTags.LAVA)
@@ -377,7 +378,7 @@ final class PhenomenonSites {
             double theta = random.nextDouble() * Math.TAU;
             var sample = at.add(view.scale(9)).add(12 * Math.cos(theta), 0, 12 * Math.sin(theta));
             int x = Mth.floor(sample.x), y = Mth.floor(sample.y), z = Mth.floor(sample.z);
-            if (!level.hasChunkAt(probe.set(x, y, z))) continue;
+            if (!ChunkAvailability.hasChunk(level, probe.set(x, y, z))) continue;
             for (int q = y + 3; q <= Math.min(y + 28, level.getMaxBuildHeight() - 1); q++) {
                 if (level.getBlockState(probe.set(x, q, z)).isAir()) continue;
                 if (level.getBlockState(probe).isCollisionShapeFullBlock(level, probe)

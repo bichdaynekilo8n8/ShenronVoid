@@ -36,8 +36,8 @@ final class FractureAssets {
             base = material(name,texture,false);
             glow = material(name + "_glow",ResourceLocation.fromNamespaceAndPath(mod,"textures/" + folder + "_glowmask.png"),true);
         }
-        @Override public ResourceLocation getModelResource(GeoAnimatable v) { return model; }
-        @Override public ResourceLocation getTextureResource(GeoAnimatable v) { return texture; }
+        @Override @Deprecated public ResourceLocation getModelResource(GeoAnimatable v) { return model; }
+        @Override @Deprecated public ResourceLocation getTextureResource(GeoAnimatable v) { return texture; }
         @Override public ResourceLocation getAnimationResource(GeoAnimatable v) { return animation; }
     }
 

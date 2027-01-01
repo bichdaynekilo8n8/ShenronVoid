@@ -10,9 +10,9 @@ import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 
 public class SculkSpawnRenderer extends GeoEntityRenderer<SculkSpawn> {
    public SculkSpawnRenderer(Context context) {
-      super(context, new DefaultedEntityGeoModel(ResourceLocation.fromNamespaceAndPath("shenronvoid", "sculk_spawn"), true));
+      super(context, new DefaultedEntityGeoModel<>(ResourceLocation.fromNamespaceAndPath("shenronvoid", "sculk_spawn"), true));
       this.shadowRadius = 0.5F;
-      this.addRenderLayer(new AutoGlowingGeoLayer(this));
+      this.addRenderLayer(new AutoGlowingGeoLayer<>(this));
    }
 
    protected float getDeathMaxRotation(SculkSpawn animatable) {

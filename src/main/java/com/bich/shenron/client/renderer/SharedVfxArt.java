@@ -82,9 +82,10 @@ final class SharedVfxArt {
                     extent * .17, .18 * Math.sqrt(force), color(hot, .95), color(edge, 0), .07, false);
         }
         if (contact != null && contact.surface() != null && !contact.surface().isAir()) {
-            var material = contact.surface().getMapColor(level, BlockPos.containing(point.subtract(normal.scale(.05))));
+            BlockPos surfacePos = BlockPos.containing(point.subtract(normal.scale(.05)));
+            var material = contact.surface().getMapColor(level, surfacePos);
             int tint = material.col == 0 ? 0xa29890 : material.col;
-            var sound = contact.surface().getSoundType();
+            var sound = contact.surface().getSoundType(level, surfacePos, null);
             boolean soft = sound == SoundType.SAND || sound == SoundType.GRAVEL || sound == SoundType.GRASS
                     || sound == SoundType.WOOL || sound == SoundType.SNOW;
             boolean glass = sound == SoundType.GLASS || sound == SoundType.AMETHYST;

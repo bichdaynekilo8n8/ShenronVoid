@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import com.bich.shenron.world.ChunkAvailability;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
@@ -49,7 +50,7 @@ final class WitherFlight {
     }
 
     boolean loaded(Vec3 a, Vec3 b) {
-        return level.hasChunksAt(BlockPos.containing(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.min(a.z, b.z)),
+        return ChunkAvailability.hasChunks(level, BlockPos.containing(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.min(a.z, b.z)),
                 BlockPos.containing(Math.max(a.x, b.x), Math.max(a.y, b.y), Math.max(a.z, b.z)));
     }
 
@@ -77,7 +78,7 @@ final class WitherFlight {
         if (corridor.minY < level.getMinBuildHeight() || corridor.maxY > level.getMaxBuildHeight()) return false;
         var first = BlockPos.containing(corridor.minX, corridor.minY, corridor.minZ);
         var last = BlockPos.containing(corridor.maxX, corridor.maxY, corridor.maxZ);
-        if (!level.hasChunksAt(first, last) || !level.getWorldBorder().isWithinBounds(first)
+        if (!ChunkAvailability.hasChunks(level, first, last) || !level.getWorldBorder().isWithinBounds(first)
                 || !level.getWorldBorder().isWithinBounds(last)) return false;
         for (var shape : level.getBlockCollisions(boss, corridor)) {
             for (var block : shape.toAabbs()) if (sweptHit(body, step, block)) return false;

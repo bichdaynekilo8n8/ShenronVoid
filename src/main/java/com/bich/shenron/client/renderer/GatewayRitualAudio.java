@@ -22,7 +22,7 @@ final class GatewayRitualAudio {
         var focus=TrinityOrbitSolver.singularity(scene);
         double range=mc.player.distanceToSqr(focus);
         if (range>104*104) return;
-        int collapse=at(d,COLLAPSE), silence=at(d,SILENCE), hit=strike(d), tear=at(d,RIFT);
+        int collapse=at(d,CONVERGENCE), silence=at(d,DIMENSIONAL_ECLIPSE), hit=strike(d), tear=hit;
         double quiet=ease(t,silence-7,silence+3)*(1-ease(t,hit,hit+11))*(1-ease(Math.sqrt(range),14,51));
         duck(ENVIRONMENT,1-.81*quiet);
         duck(REALM,1-.85*quiet);
@@ -30,13 +30,22 @@ final class GatewayRitualAudio {
         duck(RELIC,1-.65*quiet);
 
         if (beat.at(0)) beat.cue("gateway.ritual_begin",focus,.61);
-        if (beat.at(at(d,SEPARATION)/3)) beat.cue("relic.shell_open",focus,.38);
-        if (beat.at(at(d,SEPARATION))) beat.cue("gateway.separation",focus,.55);
-        if (beat.at(at(d,ORBIT))) beat.cue("gateway.orb_launch",focus,.42);
-        double gain=ease(t,at(d,SEPARATION),at(d,ORBIT))*(1-ease(t,collapse,silence));
+        if (beat.at(at(d,WORLD_ECLIPSE))) {
+            beat.cue("gateway.separation",scene.center(),.46);
+            beat.cue("gateway.runes",scene.center(),.42);
+            GatewayAudioController.contact(mc, beat.owner, scene.center(), .48);
+        }
+        if (beat.at(at(d,HEAVENLY_WRATH))) beat.cue("gateway.wind",focus,.53,.74);
+        int wrath = at(d,HEAVENLY_WRATH), rise = at(d,ASCENSION);
+        if (beat.at(wrath+3)) beat.cue("gateway.thunder_far",focus.add(26,12,18),.44,.76);
+        if (beat.at((wrath+rise)/2)) beat.cue("gateway.thunder_rolling",focus.add(-16,8,12),.54,.88);
+        if (beat.at(rise-9)) beat.cue("gateway.thunder_near",focus.add(7,3,-8),.51,.96);
+        if (beat.at(at(d,ASCENSION))) beat.cue("relic.shell_open",focus,.52);
+        if (beat.at(at(d,REALMS_ARRIVAL))) beat.cue("gateway.orb_launch",focus,.52);
+        double gain=ease(t,at(d,REALMS_ARRIVAL),at(d,ACCELERATION))*(1-ease(t,collapse,silence));
         for (int lane=0;lane<3;lane++) {
             Vec3 point=TrinityOrbitSolver.opening(scene,lane,t);
-            if (beat.at(at(d,SEPARATION)+lane*4)) beat.cue(SIGNATURE[lane],point,.41);
+            if (beat.at(at(d,REALMS_ARRIVAL)+lane*4)) beat.cue(SIGNATURE[lane],point,.41);
             if (gain>.014) {
                 double speed=TrinityOrbitSolver.opening(scene,lane,t-1).distanceTo(point);
                 loop(beat.owner,CORE[lane],point,gain*(.12+.28*ease(speed,0,.43)),
@@ -53,7 +62,7 @@ final class GatewayRitualAudio {
         if (beat.at(hit+4)) beat.cue("gateway.debris",focus,.29);
         if (beat.at(tear)) beat.cue("gateway.reality_tear",focus,.65,.97);
         if (beat.at(at(d,STABILIZATION))) beat.cue("gateway.stabilize",focus,.56);
-        if (beat.at(at(d,ACTIVE))) beat.cue("relic.shell_close",focus,.37);
+        if (beat.at(d-4)) beat.cue("relic.shell_close",focus,.37);
     }
 
     static void closing(Scene scene,GatewayAudioController.Track beat) {

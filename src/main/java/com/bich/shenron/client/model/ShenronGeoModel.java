@@ -127,6 +127,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
     }
 
     @Override
+    @Deprecated
     public ResourceLocation getModelResource(ShenronBossEntity entity) {
         if (entity.isPhase5()) return SOVEREIGN_MODEL;
         if (entity.isDeathCinematic() || entity.isDeathLanding()) {
@@ -141,6 +142,7 @@ public class ShenronGeoModel extends GeoModel<ShenronBossEntity> {
     }
 
     @Override
+    @Deprecated
     public ResourceLocation getTextureResource(ShenronBossEntity entity) {
         if (entity.isPhase5() && (entity.isDeathCharging() || entity.isDeathCinematic())) return SOVEREIGN_FRACTURED;
         if (entity.isDeathLanding() || entity.isDeathCinematic()) {

@@ -17,9 +17,11 @@ public final class ShenronGiantSwordGeoModel extends GeoModel<ShenronGiantSwordE
             ShenronMod.MODID, "animations/void_sovereign_blade.animation.json");
 
     @Override
+    @Deprecated
     public ResourceLocation getModelResource(ShenronGiantSwordEntity entity) { return MODEL; }
 
     @Override
+    @Deprecated
     public ResourceLocation getTextureResource(ShenronGiantSwordEntity entity) { return TEXTURE; }
 
     @Override

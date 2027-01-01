@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket.Received;
 import com.bich.shenron.world.fracture.UnknownGatewayPacket.Scene;
@@ -42,6 +43,7 @@ final class GatewayVfx {
     }
 
     static void clear() {
+        GatewayLightningVfx.clear();
         for (var burst : burstBudget) VfxDirector.stopBurst(burst.cue, burst.key);
         burstBudget.clear();
         lastBeat.clear();
@@ -83,7 +85,7 @@ final class GatewayVfx {
         var key = key(scene, slot);
         if (lastBeat.getOrDefault(key, Long.MIN_VALUE) == tick) return;
         int cost = 18;
-        if (reserved + cost > quality().particles || !level.hasChunkAt(net.minecraft.core.BlockPos.containing(at))) return;
+        if (reserved + cost > quality().particles || !ChunkAvailability.hasChunk(level, net.minecraft.core.BlockPos.containing(at))) return;
         if (CombatBursts.play(cue, key, tick, at, axis)) {
             lastBeat.put(key, tick);
             reserved += cost;
@@ -91,7 +93,55 @@ final class GatewayVfx {
         }
     }
 
-    static void reconcile(Received received) {
+    static void tick(Minecraft mc, Received received) {
+        NativeRelicVfx.tick(mc.level);
+        reconcile(received);
+        if (mc.level == null || mc.player == null || received == null) return;
+        var scene = received.packet().scene();
+        var existing = received.packet().existing();
+        if (scene == null || scene.stage() != Stage.OPENING || scene.paused()
+                || received.age(mc.level.getGameTime(),0)>=com.bich.shenron.world.fracture.GatewayRitualTimeline.at(
+                        scene.duration(),com.bich.shenron.world.fracture.GatewayRitualTimeline.Phase.ASCENSION))
+            GatewayLightningVfx.clear();
+        if (scene != null) emit(mc, received, scene);
+        if (existing != null) emit(mc, received, existing);
+    }
+
+    private static void emit(Minecraft mc, Received received, Scene scene) {
+        if (scene.paused() || scene.center().distanceToSqr(mc.player.position()) > 64 * 64
+                || !ChunkAvailability.hasChunk(mc.level, scene.base())) return;
+        long tick = mc.level.getGameTime();
+        double age = scene.age(tick - received.receivedAt(), 0);
+        var focus = com.bich.shenron.world.fracture.TrinityOrbitSolver.singularity(scene);
+        double clock = scene.stage() == Stage.OPENING
+                ? com.bich.shenron.world.fracture.GatewayRitualTimeline.canonicalAge(scene.duration(), age) : age;
+        var random = net.minecraft.util.RandomSource.create(scene.seed() ^ tick * 0x9e3779b97f4a7c15L);
+        if (scene.stage() == Stage.OPENING) {
+            GatewayLightningVfx.stormTick(mc,scene,clock);
+            if (clock >= 53 && clock < 69) burst(mc.level, terrain(mc.level, scene.center()), scene, 747,
+                    scene.serverStart()+60, scene.center().add(0,.13,0), SkillMeshes.UP);
+            if (clock >= 260 && clock < 360 && tick % 3 == 0) {
+                var point = scene.center().add(random.nextDouble()-.5,.08,random.nextDouble()-.5);
+                NativeRelicVfx.mote(mc.level,point,new Vec3(0,.09,0),focus,.065f,24,0xcfc1ff);
+            }
+            if (clock >= 360 && clock < 630) for (int lane = 0; lane < 3; lane++) {
+                if ((tick + lane * 2) % (reduced() ? 8 : 3) != 0) continue;
+                var at = com.bich.shenron.world.fracture.TrinityOrbitSolver.opening(scene,lane,age);
+                var motion = at.subtract(com.bich.shenron.world.fracture.TrinityOrbitSolver.opening(scene,lane,age-1));
+                NativeRelicVfx.mote(mc.level, at, motion.scale(-.28), clock > 580 ? focus : null,
+                        .085f, 19, COLORS[lane]);
+            }
+        }
+        double aperture = UnknownGatewayRenderer.aperture(scene, age);
+        if (aperture > .08 && tick % (reduced() ? 8 : 4) == 0) {
+            var edge = GatewayLightningVfx.edge(scene, scene.center(), .07 + .86 * random.nextDouble(),
+                    random.nextBoolean() ? 1 : -1, aperture);
+            NativeRelicVfx.mote(mc.level,edge.add(random.nextDouble()-.5,0,random.nextDouble()-.5),
+                    Vec3.ZERO,focus,.08f,29,COLORS[random.nextInt(3)]);
+        }
+    }
+
+    private static void reconcile(Received received) {
         if (burstBudget.isEmpty()) return;
         var scene = received == null ? null : received.packet().scene();
         var existing = received == null ? null : received.packet().existing();

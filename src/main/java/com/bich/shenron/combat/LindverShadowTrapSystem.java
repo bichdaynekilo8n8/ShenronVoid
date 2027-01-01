@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.altar.AltarEffects;
 
 import com.bich.shenron.entity.LindverEntity;
@@ -217,7 +218,7 @@ public final class LindverShadowTrapSystem {
                 double dz = backward.x * Math.sin(radians) + backward.z * Math.cos(radians);
                 Vec3 at = from.add(dx * length, 0.0D, dz * length);
                 BlockPos check = BlockPos.containing(at);
-                if (!level.hasChunkAt(check)) continue;
+                if (!ChunkAvailability.hasChunk(level, check)) continue;
                 Vec3 scanFrom = at.add(0.0D, 0.2D, 0.0D);
                 Vec3 scanTo = at.add(0.0D, -3.0D, 0.0D);
                 HitResult floor = level.clip(new ClipContext(scanFrom, scanTo,
@@ -232,7 +233,7 @@ public final class LindverShadowTrapSystem {
                 boolean clear = true;
                 for (int i = 1; i <= steps; i++) {
                     Vec3 p = from.lerp(end, i / (double) steps);
-                    if (!level.hasChunkAt(BlockPos.containing(p))
+                    if (!ChunkAvailability.hasChunk(level, BlockPos.containing(p))
                             || !level.noCollision(caster,
                                     caster.getBoundingBox().move(p.subtract(from)))) {
                         clear = false;

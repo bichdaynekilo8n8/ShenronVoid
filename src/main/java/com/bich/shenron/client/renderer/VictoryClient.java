@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.item.SkyfractureRelicItem;
 import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.bich.shenron.world.fracture.*;
@@ -169,7 +170,7 @@ public final class VictoryClient {
         last=now;
         VOICES.removeIf(v->!mc.getSoundManager().isActive(v));
         boolean end=world.dimension()==Level.END;
-        if (mc.screen == null && mc.player.isAlive() && now >= retry && world.hasChunkAt(mc.player.blockPosition())) {
+        if (mc.screen == null && mc.player.isAlive() && now >= retry && ChunkAvailability.hasChunk(world, mc.player.blockPosition())) {
             if (end && portal < 0) {
                 var pos = mc.player.blockPosition();
                 if (world.getBlockState(pos).is(Blocks.END_PORTAL) || world.getBlockState(pos.below()).is(Blocks.END_PORTAL))

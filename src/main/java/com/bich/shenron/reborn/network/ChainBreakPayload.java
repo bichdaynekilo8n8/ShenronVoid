@@ -8,7 +8,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type;
 import net.minecraft.resources.ResourceLocation;
 
 public record ChainBreakPayload(double x, double y, double z, long anchor) implements CustomPacketPayload {
-   public static final Type<ChainBreakPayload> TYPE = new Type(ResourceLocation.fromNamespaceAndPath("betterenderdragon", "chain_break"));
+   public static final Type<ChainBreakPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("betterenderdragon", "chain_break"));
    public static final StreamCodec<ByteBuf, ChainBreakPayload> STREAM_CODEC = StreamCodec.composite(
       ByteBufCodecs.DOUBLE,
       ChainBreakPayload::x,

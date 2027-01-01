@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
@@ -29,7 +30,7 @@ public final class EarthshatterSurface {
 
     public record Tile(BlockPos pos, BlockState state, double distance, double variation, EarthshatterWave.Profile profile) {
         public boolean isPresent(Level level) {
-            return level.hasChunkAt(pos) && level.getBlockState(pos) == state && level.getBlockState(pos.above()).isAir();
+            return ChunkAvailability.hasChunk(level, pos) && level.getBlockState(pos) == state && level.getBlockState(pos.above()).isAir();
         }
 
         public double lift(double age) {
@@ -60,11 +61,14 @@ public final class EarthshatterSurface {
             BlockPos search = frontier.removeFirst();
             long column = column(search.getX(), search.getZ());
             double distance = Math.hypot(search.getX() + .5 - point.x, search.getZ() + .5 - point.z);
-            if (distance > profile.radius() || !level.hasChunkAt(search) || tiles.containsKey(column)
+            if (distance > profile.radius() || !ChunkAvailability.hasChunk(level, search) || tiles.containsKey(column)
                     || !visited.add(search.asLong())) continue;
             BlockPos pos = surface(level, search, seed.getY(), inside);
             if (pos == null) continue;
-            tiles.put(column, new Tile(pos, level.getBlockState(pos), distance, (Mth.getSeed(pos) & 255) / 255D, profile));
+            // Keep the position-only variation stable when a block supplies its own model seed.
+            @SuppressWarnings("deprecation")
+            double variation = (Mth.getSeed(pos) & 255) / 255D;
+            tiles.put(column, new Tile(pos, level.getBlockState(pos), distance, variation, profile));
             for (Direction side : SIDES) frontier.addLast(pos.relative(side));
         }
         return new EarthshatterSurface(tiles);

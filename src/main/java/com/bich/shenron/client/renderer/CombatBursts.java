@@ -128,6 +128,8 @@ public final class CombatBursts {
             event.registerReloadListener((ResourceManagerReloadListener) resources -> {
                 SkillMomentRenderer.clearParticles();
                 com.bich.shenron.client.particle.ShenronThroatGrabParticle.clearHolds();
+                NativeRelicVfx.clear();
+                GatewayVfx.clear();
                 BurstEmitter.reload(resources);
                 PhotonSkillVfx.reload();
                 ShenronCinematicVfx.clear(true);

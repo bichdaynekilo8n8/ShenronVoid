@@ -34,16 +34,16 @@ final class FlightPhysics {
         if(Math.abs(error)>171 && Math.abs(angular)>1) error=Math.copySign(Math.abs(error),angular);
         if(range>5) error+=6*(p.left()-p.right());
         boolean dive=delta.y<-.7*range && delta.y<-.8;
-        if(diving && !dive && p.pitch()<-18) recovery=21;
+        if(diving && !dive && p.pitch()<-18) recovery=9;
         diving=dive;
-        double authority=evade?.167:.126;
+        double authority=evade ? .167 : Math.clamp(.145 - .014 * h, .126, .145);
         float limit=(float)Math.min(8.4,Math.toDegrees(authority/Math.max(.18,h)));
         float wanted=Mth.clamp(error*.31f,-limit,limit);
         angular=Mth.approach(angular,wanted,evade?1.8f:1.04f);
         float heading=Mth.wrapDegrees(bearing+Mth.clamp(angular,-limit,limit));
         double corner=Math.clamp((126-Math.abs(error))/85,.13,1);
         double distance=delta.length();
-        double cruise=Math.min(speed,Math.min(distance*.32,Math.sqrt(.25*distance)));
+        double cruise = Math.min(speed, Math.min(distance * .32, Math.sqrt(.25 * distance)));
         double target=brake?0:cruise*corner*range/Math.max(distance,.01);
         double drag=.023*h*h;
         wingCycle=(wingCycle+.29+.05*Math.min(1.8,h))%(2*Math.PI);
@@ -52,7 +52,9 @@ final class FlightPhysics {
         double forward=Math.clamp((target-h)*.51 + .015*pulse,-.146,.112);
         thrust+=Math.clamp(forward+drag-thrust,-.047,.047);
         double next=Math.max(0,h+thrust-drag);
-        double vertical=brake?0:cruise*delta.y/Math.max(.01,distance);
+        // Brake descent closer to the low waypoint so inertia cannot carry the body through the floor.
+        double vertical = brake ? 0 : Math.clamp(cruise * delta.y / Math.max(.01, distance),
+                -Math.sqrt(.22 * Math.max(0, -delta.y)), .55);
         double weight=.072;
         double support=(.045*Math.min(1,h*h)+.014*pulse)*Math.cos(Math.toRadians(p.bank()));
         double climb=Math.clamp((vertical-old.y)*.46,-.14,.145);

@@ -14,13 +14,66 @@ import org.joml.Matrix4f;
 
 import static com.bich.shenron.world.fracture.GatewayRitualTimeline.*;
 
-final class GatewayEnvironment {
+public final class GatewayEnvironment {
     private static final int RADIUS = 128;
     private static final Matrix4f INVERSE = new Matrix4f();
-    private static int fogFallback = -1;
+    static final double OPEN_DARKNESS = .72;
 
-    record Field(Vec3 offset, float intensity, float height) {
-        static final Field NONE = new Field(Vec3.ZERO, 0, 1);
+    private record Sky(double weight, double time, double storm, double darkness, double falseDawn) {
+        static final Sky CLEAR = new Sky(0,0,0,0,0);
+    }
+
+    private static Sky sky() {
+        var mc = Minecraft.getInstance();
+        var level = mc.level;
+        var camera = mc.gameRenderer.getMainCamera();
+        if (level == null || !camera.isInitialized() || !CinematicRenderPipeline.primaryCamera()
+                || !com.bich.shenron.world.altar.CovenantClientConfig.REALITY_EFFECTS.get()) return Sky.CLEAR;
+        var received = UnknownGatewayPacket.client(level);
+        if (received == null || received.packet().scene() == null) return Sky.CLEAR;
+        var scene = received.packet().scene();
+        if (scene.stage() == UnknownGatewayPacket.Stage.RETURN) return Sky.CLEAR;
+        float partial = mc.getTimer().getGameTimeDeltaPartialTick(false);
+        double age = received.age(level.getGameTime(), partial);
+        double distance = camera.getPosition().distanceTo(scene.center());
+        double local = 1 - ease(distance, 45, RADIUS);
+        double weight = local * envelope(scene, age);
+        double clock = scene.stage() == UnknownGatewayPacket.Stage.OPENING ? canonicalAge(scene.duration(),age) : 900;
+        double dawn = scene.night() ? ease(clock,60,107)*(1-ease(clock,108,160)) : 0;
+        double storm = local * ease(clock,151,214)*(1-ease(clock,794,900));
+        return new Sky(weight, .5-.25*dawn, storm, weight, dawn*local);
+    }
+
+    public static float skyAngle(float original) {
+        Sky sky=sky();
+        double delta = sky.time - original;
+        delta -= Math.floor(delta + .5);
+        return (float)(original + delta * Math.min(1, sky.weight*1.37 + sky.falseDawn));
+    }
+
+    public static float stars(float original) {
+        Sky sky=sky();
+        return (float)Math.clamp(original*(1-.75*sky.falseDawn)+.78*sky.weight*(1-sky.storm),0,1);
+    }
+
+    public static Vec3 skyColor(Vec3 original) {
+        Sky sky=sky();
+        var dusk = new Vec3(.45,.18,.28).lerp(new Vec3(.024,.013,.064),Math.min(1,sky.darkness*1.6));
+        return original.lerp(dusk,sky.weight).lerp(new Vec3(.66,.34,.42),sky.falseDawn*.7);
+    }
+
+    public static Vec3 cloudColor(Vec3 original) {
+        Sky sky=sky();
+        return original.lerp(new Vec3(.08,.06,.13),Math.min(.93,sky.storm*.67+sky.weight*.76));
+    }
+
+    public static float light(float original) {
+        Sky sky=sky();
+        return (float)Math.clamp(original*(1-.88*sky.darkness)+.38*sky.falseDawn,0,1);
+    }
+
+    record Field(Vec3 offset, float intensity, float height, float glow) {
+        static final Field NONE = new Field(Vec3.ZERO, 0, 1,0);
 
         float atEye() {
             return intensity * (float) falloff(offset.length());
@@ -29,15 +82,15 @@ final class GatewayEnvironment {
 
     private static double ritual(int duration,double age) {
         double clock=canonicalAge(duration,age);
-        return .28*ease(clock,0,61)+.38*ease(clock,60,244)
-                +.27*ease(clock,240,481)+.07*ease(clock,519,680);
+        return .48*ease(clock,60,160)+.18*ease(clock,160,254)+.34*ease(clock,628,683)
+                - .28*ease(clock,793,900);
     }
 
     static double envelope(Scene scene, double age) {
         return switch (scene.stage()) {
             case OPENING -> ritual(scene.duration(),age);
-            case OPEN, RETURN -> 1;
-            case CLOSING -> 1-ease(age,0,CLOSE);
+            case OPEN, RETURN -> OPEN_DARKNESS;
+            case CLOSING -> OPEN_DARKNESS*(1-ease(age,0,CLOSE));
             case FAILED, CANCELLED -> ritual(com.bich.shenron.world.fracture.UnknownGateway.DURATION,scene.collapseAt())
                     *(1-ease(age,0,FAILURE));
             default -> 0;
@@ -55,7 +108,9 @@ final class GatewayEnvironment {
         float intensity = (float) envelope(scene, scene.age(offset, partial));
         // A viewer beyond the server sync radius cannot contribute visible gateways.
         if (relative.lengthSqr() > 244 * 244 || intensity < .001f) return Field.NONE;
-        return new Field(relative, intensity, height);
+        float glow = com.bich.shenron.world.altar.CovenantClientConfig.GATEWAY_LIGHTS.get()
+                ? (float)UnknownGatewayRenderer.aperture(scene, scene.age(offset, partial)) : 0;
+        return new Field(relative, intensity, height, glow);
     }
 
     static void composite(Camera camera) {
@@ -79,13 +134,12 @@ final class GatewayEnvironment {
                     uniforms(effect, "FieldA", first);
                     uniforms(effect, "FieldB", second);
                     effect.safeGetUniform("Height").set(first.height, second.height);
+                    effect.safeGetUniform("PortalGlow").set(first.glow,second.glow);
                 })) {
-                    fogFallback = -1;
                     return;
                 }
             }
         }
-        fogFallback = context.generation();
         float dim = Math.max(first.atEye(), second.atEye());
         if (dim > .002f) CinematicPost.apply(CinematicPost.Film.ECLIPSE_COLOR,
                 effect -> effect.safeGetUniform("Density").set(dim));
@@ -98,8 +152,6 @@ final class GatewayEnvironment {
 
     static void fog(ViewportEvent.ComputeFogColor event) {
         if (!CinematicRenderPipeline.primaryCamera() || !PhenomenonPresentation.clearView(event.getCamera())) return;
-        if (!ShaderPackState.active() && CinematicMaterials.enhancements()
-                && fogFallback != CinematicRenderPipeline.generation()) return;
         var level = Minecraft.getInstance().level;
         var received = UnknownGatewayPacket.client(level);
         if (level == null || received == null) return;
@@ -109,7 +161,7 @@ final class GatewayEnvironment {
         var packet = received.packet();
         float density = Math.max(field(packet.scene(), eye, offset, partial).atEye(),
                 field(packet.existing(), eye, offset, partial).atEye());
-        float dim = density * .36f;
+        float dim = density * (CinematicMaterials.enhancements() && !ShaderPackState.active() ? .18f : .36f);
         if (dim <= .001f) return;
         event.setRed(event.getRed() * (1 - dim) + .047f * dim);
         event.setGreen(event.getGreen() * (1 - dim) + .028f * dim);

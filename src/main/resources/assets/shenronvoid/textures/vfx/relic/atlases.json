@@ -1,0 +1,14 @@
+[
+  {
+    "width": 128, "height": 128, "frames": 4, "border": 1, "frameTicks": 3,
+    "textures": ["abyss_core", "ruin_core", "eternity_core", "silver_core", "convergence_core"]
+  },
+  {
+    "width": 128, "height": 128, "frames": 4, "border": 1, "frameTicks": 2,
+    "textures": [
+      "abyss_flow", "ruin_flow", "eternity_flow", "silver_flow", "convergence_flow",
+      "abyss_trail", "ruin_trail", "eternity_trail", "silver_trail", "convergence_trail",
+      "abyss_burst", "ruin_burst", "eternity_burst", "silver_burst", "convergence_burst"
+    ]
+  }
+]

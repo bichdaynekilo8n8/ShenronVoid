@@ -1,5 +1,6 @@
 package com.bich.shenron.reborn;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.mixin.reborn.EnderDragonFightAccessor;
 import com.bich.shenron.reborn.entity.BEDEntities;
 import com.bich.shenron.reborn.monster.*;
@@ -34,6 +35,7 @@ public final class BetterEnderDragon {
         DragonPhase2.register();
         DragonEvents.register();
         NeoForge.EVENT_BUS.addListener(AltarGuard::onDetonate);
+        NeoForge.EVENT_BUS.addListener(BetterEnderDragon::piston);
         NeoForge.EVENT_BUS.addListener(Zipline::onDamage);
         NeoForge.EVENT_BUS.addListener(BetterEnderDragon::crystalJoined);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, BetterEnderDragon::playerBreak);
@@ -85,7 +87,7 @@ public final class BetterEnderDragon {
             if (portal != null) return portal;
         }
         var ground = EndPodiumFeature.getLocation(fightOrigin);
-        if (!level.hasChunkAt(ground)) return null;
+        if (!ChunkAvailability.hasChunk(level, ground)) return null;
         return level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, ground).below();
     }
 
@@ -100,15 +102,30 @@ public final class BetterEnderDragon {
 
     private static void playerBreak(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent event) {
         if (event.getLevel() instanceof ServerLevel level && level.dimension() == Level.END)
-            EternityArena.get(level).playerEdited(event.getPos());
+            if (EternityArena.protectedAt(level, event.getPos())) event.setCanceled(true);
     }
 
     private static void playerPlace(net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer) || !(event.getLevel() instanceof ServerLevel level)
-                || level.dimension() != Level.END) return;
-        var arena = EternityArena.get(level);
-        if (event instanceof net.neoforged.neoforge.event.level.BlockEvent.EntityMultiPlaceEvent multi)
-            multi.getReplacedBlockSnapshots().forEach(snapshot -> arena.playerEdited(snapshot.getPos()));
-        else arena.playerEdited(event.getPos());
+        if (!(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.END) return;
+        if (EternityArena.protectedAt(level, event.getPos())
+                || event instanceof net.neoforged.neoforge.event.level.BlockEvent.EntityMultiPlaceEvent multi
+                && multi.getReplacedBlockSnapshots().stream().anyMatch(snapshot -> EternityArena.protectedAt(level, snapshot.getPos())))
+            event.setCanceled(true);
+    }
+
+    private static void piston(net.neoforged.neoforge.event.level.PistonEvent.Pre event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.END
+                || EternityArena.layout(level) == null) return;
+        if (EternityArena.protectedAt(level, event.getPos()) || EternityArena.protectedAt(level, event.getFaceOffsetPos())) {
+            event.setCanceled(true);
+            return;
+        }
+        var structure = event.getStructureHelper();
+        if (structure == null || !structure.resolve()) return;
+        var direction = structure.getPushDirection();
+        if (structure.getToPush().stream().anyMatch(pos -> EternityArena.protectedAt(level, pos)
+                || EternityArena.protectedAt(level, pos.relative(direction)))
+                || structure.getToDestroy().stream().anyMatch(pos -> EternityArena.protectedAt(level, pos)))
+            event.setCanceled(true);
     }
 }

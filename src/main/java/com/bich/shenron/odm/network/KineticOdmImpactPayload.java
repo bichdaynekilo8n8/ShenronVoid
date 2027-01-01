@@ -7,7 +7,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type;
 
 public record KineticOdmImpactPayload(float speed) implements CustomPacketPayload {
-   public static final Type<KineticOdmImpactPayload> TYPE = new Type(ResourceLocation.fromNamespaceAndPath("shenronvoid", "kinetic_odm_impact"));
+   public static final Type<KineticOdmImpactPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("shenronvoid", "kinetic_odm_impact"));
    public static final StreamCodec<FriendlyByteBuf, KineticOdmImpactPayload> STREAM_CODEC = StreamCodec.of(
       KineticOdmImpactPayload::write, KineticOdmImpactPayload::read
    );

@@ -49,11 +49,13 @@ public class LindverGeoModel extends GeoModel<LindverEntity> {
             "shenronvoid", "animations/entity/lindver.animation.json");
 
     @Override
+    @Deprecated
     public ResourceLocation getModelResource(LindverEntity entity) {
         return GEO;
     }
 
     @Override
+    @Deprecated
     public ResourceLocation getTextureResource(LindverEntity entity) {
         return TEXTURE;
     }

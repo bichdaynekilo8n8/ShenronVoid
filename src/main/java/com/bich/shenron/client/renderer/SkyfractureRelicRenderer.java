@@ -27,6 +27,7 @@ import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
 import static com.bich.shenron.world.fracture.FractureTimeline.smooth;
 
 public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureRelicItem> {
+    static double gatewayShell;
     private static double resonanceEnvelope(double age, double duration) {
         return smooth(age, 0, duration * .18) * (1 - smooth(age, duration * .64, duration));
     }
@@ -128,6 +129,22 @@ public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureR
         var gateway = UnknownGatewayPacket.client(minecraft.level);
         boolean localHand=minecraft.player!=null && context!=null && context.firstPerson();
         float partial = CinematicRenderPipeline.partialTick(minecraft.getTimer().getGameTimeDeltaPartialTick(false));
+        if (gateway != null && inHand(context) && gateway.packet().scene() != null
+                && minecraft.level.getEntity(gateway.packet().scene().carrierId()) instanceof net.minecraft.world.entity.player.Player holder) {
+            var scene = gateway.packet().scene();
+            var held = scene.offHand() ? holder.getOffhandItem() : holder.getMainHandItem();
+            var seal = stack.get(RelicComponents.SEAL.get());
+            double age = gateway.age(minecraft.level.getGameTime(), partial);
+            boolean projected = switch (scene.stage()) {
+                case OPENING -> com.bich.shenron.world.fracture.GatewayRitualTimeline.ease(
+                        com.bich.shenron.world.fracture.GatewayRitualTimeline.canonicalAge(scene.duration(),age),800,896) <= .995;
+                case FAILED, CANCELLED -> age < scene.duration()-1;
+                default -> false;
+            };
+            if (projected && holder.position().distanceToSqr(scene.center()) < 32*32
+                    && seal != null && seal.equals(held.get(RelicComponents.SEAL.get())))
+                return;
+        }
         int previousTint = domainTint;
         domainTint = !inHand(context) ? 0
                 : SkyfractureRelicItem.veiled(stack) && VictoryClient.crossing() && CovenantClientConfig.REALITY_EFFECTS.get()
@@ -336,9 +353,14 @@ public final class SkyfractureRelicRenderer extends GeoItemRenderer<SkyfractureR
                 double angle=energy.ordinal()*2.094;
                 pose.translate(Math.cos(angle)*breathe,.014*Math.sin(handTime*.19)*response,Math.sin(angle)*breathe);
             }
+            if (energy != null && gatewayShell > 0 && renderPerspective == ItemDisplayContext.GROUND) {
+                double angle = energy.ordinal() * Math.TAU/3;
+                pose.translate(Math.cos(angle)*.16*gatewayShell,.055*gatewayShell,Math.sin(angle)*.16*gatewayShell);
+                pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees((float)(8*gatewayShell)));
+            }
             if (!reRender) RelicHand.capture(currentItemStack, renderPerspective, pose, bone);
             if(emissionPass && "inner_core".equals(bone.getName()))
-                color=ShenronVfxGeometry.color(boundedGlow(RelicEnergy.awakened(renderedMask) ? .79*mergeReveal : .075),0xead6ff);
+                color=ShenronVfxGeometry.color(boundedGlow(RelicEnergy.awakened(renderedMask) ? .79*mergeReveal+.09*gatewayShell : .075),0xead6ff);
             if(emissionPass && "seal_fragments".equals(bone.getName()))
                 color=ShenronVfxGeometry.color(boundedGlow(RelicEnergy.awakened(renderedMask) ? .64*mergeReveal : .026),0xe4a8ff);
             if(emblem!=null) {

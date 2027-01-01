@@ -62,7 +62,9 @@ public final class ShenronScytheRenderer extends GeoObjectRenderer<ShenronScythe
             super.handleAnimations(visual, id, state, partial);
             poses.save(visual);
         }
+        @Deprecated
         public ResourceLocation getModelResource(Visual v){return GEO;}
+        @Deprecated
         public ResourceLocation getTextureResource(Visual v){return TEXTURE;}
         public ResourceLocation getAnimationResource(Visual v){return ANIMATIONS;}
         @Override public void setCustomAnimations(Visual v,long id,AnimationState<Visual> state){

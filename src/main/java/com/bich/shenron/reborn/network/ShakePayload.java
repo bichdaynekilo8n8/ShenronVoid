@@ -8,7 +8,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type;
 import net.minecraft.resources.ResourceLocation;
 
 public record ShakePayload(float strength, int ticks) implements CustomPacketPayload {
-   public static final Type<ShakePayload> TYPE = new Type(ResourceLocation.fromNamespaceAndPath("betterenderdragon", "shake"));
+   public static final Type<ShakePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("betterenderdragon", "shake"));
    public static final StreamCodec<ByteBuf, ShakePayload> STREAM_CODEC = StreamCodec.composite(
       ByteBufCodecs.FLOAT, ShakePayload::strength, ByteBufCodecs.VAR_INT, ShakePayload::ticks, ShakePayload::new
    );

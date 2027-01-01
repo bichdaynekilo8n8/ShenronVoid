@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.world.altar.ArenaResonance;
 import com.bich.shenron.world.altar.ArenaResonanceProfile;
 
@@ -61,7 +62,7 @@ public final class ShenronPhase5Mirror {
             for (int dy : new int[]{1, 2, 0, -1, 3}) {
                 double y = original.getY() + dy;
                 BlockPos pos = BlockPos.containing(x, y, z);
-                if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos)) continue;
+                if (!ChunkAvailability.hasChunk(level, pos) || !level.getWorldBorder().isWithinBounds(pos)) continue;
                 mirror.moveTo(x, y, z, original.getYRot(), original.getXRot());
                 if (!level.noCollision(mirror)) continue;
                 placed = true;

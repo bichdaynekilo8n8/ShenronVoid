@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import com.bich.shenron.world.ChunkAvailability;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
@@ -152,7 +153,7 @@ public final class FractureField {
 
     public static boolean lavaSource(Level level, Vec3 from) {
         var cell = BlockPos.containing(from.add(0, -.06, 0));
-        if (!level.hasChunkAt(cell)) return false;
+        if (!ChunkAvailability.hasChunk(level, cell)) return false;
         var fluid = level.getFluidState(cell);
         return fluid.is(FluidTags.LAVA)
                 && Math.abs(cell.getY() + fluid.getHeight(level, cell) - from.y) < .19;
@@ -160,7 +161,7 @@ public final class FractureField {
 
     public static boolean ceilingSource(Level level, Vec3 from) {
         var cell = BlockPos.containing(from.add(0, .11, 0));
-        if (!level.hasChunkAt(cell)) return false;
+        if (!ChunkAvailability.hasChunk(level, cell)) return false;
         var state = level.getBlockState(cell);
         return !state.is(Blocks.BEDROCK) && state.isFaceSturdy(level, cell, Direction.DOWN);
     }
@@ -234,7 +235,7 @@ public final class FractureField {
 
     public static boolean open(Level level, Vec3 p) {
         BlockPos pos = BlockPos.containing(p);
-        return level.hasChunkAt(pos) && p.y >= level.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ());
+        return ChunkAvailability.hasChunk(level, pos) && p.y >= level.getHeight(Heightmap.Types.MOTION_BLOCKING, pos.getX(), pos.getZ());
     }
 
     /** Guard the complete ray before clip. The bounding rectangle is tiny for local motion. */
@@ -260,7 +261,7 @@ public final class FractureField {
     public static double floor(Level level, Vec3 p, int down) {
         var cell = new BlockPos.MutableBlockPos();
         cell.set(p.x, p.y, p.z);
-        if (!level.hasChunkAt(cell)) return Double.NaN;
+        if (!ChunkAvailability.hasChunk(level, cell)) return Double.NaN;
         int top = cell.getY();
         for (int y = top; y >= top - down && y >= level.getMinBuildHeight(); y--) {
             cell.setY(y);

@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.client.renderer.SkillMeshes.Asset;
 import com.bich.shenron.client.renderer.SkillMeshes.Priority;
@@ -45,7 +46,7 @@ import java.util.Optional;
 public final class SovereignAssetRenderer {
     private record Key(Asset asset, Object owner) {}
     record TextureRegion(float u, float v, float width, float height) {}
-    private record Draw(Asset asset, Vec3 at, Vec3 axis, float x, float y, float z, int alpha, int frame,
+    private record Draw(Asset asset, Vec3 at, Vec3 axis, float x, float y, float z, int alpha, double age,
                         Priority priority, boolean surface, double distance, Quaternionf rotation, TextureRegion region) {
         boolean opaque() { return (asset.solid() || asset == Asset.GATEWAY_ABYSS_SURFACE) && alpha >= 249; }
     }
@@ -58,6 +59,7 @@ public final class SovereignAssetRenderer {
     private static final Map<Asset, Materials> MATERIALS = new EnumMap<>(Asset.class);
     private static final Quaternionf ROTATION = new Quaternionf();
     private static volatile Map<String, Mesh> meshes = Map.of();
+    private static volatile Map<String, RelicMaterialAtlas> relicAtlases = Map.of();
     private static ByteBufferBuilder storage;
     private static ClientLevel world;
     private static long gatewayDraws;
@@ -69,7 +71,7 @@ public final class SovereignAssetRenderer {
         var axis = direction.lengthSqr() > 1e-8 ? direction.normalize()
                 : surface ? SkillMeshes.UP : SkillMeshes.FORWARD;
         return enqueue(owner, new Draw(asset, at, axis, scale(x), scale(y), scale(z), alpha(opacity),
-                SkillMeshes.atlasFrame(age), priority, surface, distance, null, null));
+                age, priority, surface, distance, null, null));
     }
 
     static void submitRotated(Asset asset, Object owner, Vec3 at, Quaternionfc rotation, double opacity,
@@ -85,7 +87,7 @@ public final class SovereignAssetRenderer {
     static void submitRotated(Asset asset, Object owner, Vec3 at, Quaternionfc rotation, double x, double y, double z,
                               double opacity, double age, Priority priority, double distance) {
         enqueue(owner, new Draw(asset, at, null, scale(x), scale(y), scale(z), alpha(opacity),
-                SkillMeshes.atlasFrame(age), priority, false, distance, new Quaternionf(rotation), null));
+                age, priority, false, distance, new Quaternionf(rotation), null));
     }
 
     static void groundDecal(Asset asset, Object owner, Vec3 point, double width, double depth, double opacity,
@@ -191,7 +193,7 @@ public final class SovereignAssetRenderer {
         int light;
         if (draw.asset.solid()) {
             var pos = net.minecraft.core.BlockPos.containing(draw.at);
-            light = world.hasChunkAt(pos) ? net.minecraft.client.renderer.LevelRenderer.getLightColor(world, pos)
+            light = ChunkAvailability.hasChunk(world, pos) ? net.minecraft.client.renderer.LevelRenderer.getLightColor(world, pos)
                     : CinematicMaterials.Profile.SURFACE.light();
         } else {
             light = switch (draw.asset) {
@@ -201,11 +203,15 @@ public final class SovereignAssetRenderer {
                 default -> CinematicMaterials.emissiveLight();
             };
         }
+        var atlas = draw.asset.relic() ? relicAtlases.get(draw.asset.texturePath()) : null;
+        int frame = atlas != null ? atlas.frame(draw.age) : SkillMeshes.atlasFrame(draw.age);
         for (var corner : mesh.triangles) {
             var region = draw.region;
             float localU = region == null ? corner.u : region.u + corner.u * region.width;
             float v = region == null ? corner.v : region.v + corner.v * region.height;
-            float u = draw.asset.flipbook() ? (localU * .992F + .004F + draw.frame) * .25F : localU;
+            float u = atlas != null ? atlas.u(localU,frame)
+                    : draw.asset.flipbook() && !draw.asset.relic() ? (localU * .992F + .004F + frame) * .25F : localU;
+            if (atlas != null) v = atlas.v(v);
             out.addVertex(pose, corner.x, corner.y, corner.z).setColor(tint).setUv(u, v)
                     .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light)
                     .setNormal(pose, corner.nx, corner.ny, corner.nz);
@@ -252,6 +258,7 @@ public final class SovereignAssetRenderer {
         Map<String, Mesh> loaded = new HashMap<>();
         seen.forEach((id, mesh) -> mesh.ifPresent(value -> loaded.put(id, value)));
         meshes = Map.copyOf(loaded);
+        relicAtlases = RelicMaterialAtlas.read(resources);
     }
 
     static List<Corner> corners(String path) {

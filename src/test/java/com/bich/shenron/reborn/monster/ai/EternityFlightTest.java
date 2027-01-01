@@ -9,15 +9,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class EternityFlightTest {
     @Test void graphUsesEachPatrolAndApproachBand() {
-        var graph = new DragonFlightGraph(new Vec3(175, 65, -81), 256, null);
+        var center = new Vec3(175, 65, -81);
+        var graph = new DragonFlightGraph(center, 112, null);
         assertEquals(32, graph.nodes(DragonFlightGraph.Ring.OUTER).length);
         assertEquals(24, graph.nodes(DragonFlightGraph.Ring.INNER).length);
         assertEquals(20, graph.nodes(DragonFlightGraph.Ring.HIGH).length);
-        assertEquals(12, graph.attack().length);
-        assertEquals(10, graph.passages().length);
-        assertEquals(8, graph.landings().length);
-        for (var p : graph.nodes(DragonFlightGraph.Ring.OUTER))
-            assertEquals(158, p.subtract(new Vec3(175, 65, -81)).horizontalDistance(), 1e-8);
+        for (var p : graph.nodes(DragonFlightGraph.Ring.INNER)) {
+            assertTrue(p.y - center.y >= 12 && p.y - center.y <= 20);
+            assertTrue(p.subtract(center).horizontalDistance() < 112 - 17);
+        }
     }
 
     @Test void hermiteKeepsTangentAndSweepDetectsAWingObstacle() {

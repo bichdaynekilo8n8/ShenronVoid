@@ -91,6 +91,12 @@
       ]
     },
     {
+      "name":"PortalGlow",
+      "type":"float",
+      "count":2,
+      "values":[0, 0]
+    },
+    {
       "name":"Height",
       "type":"float",
       "count":2,

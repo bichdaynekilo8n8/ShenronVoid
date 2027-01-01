@@ -75,7 +75,10 @@ public final class ShatteredChunkGenerator extends ChunkGenerator {
     @Override public void createReferences(WorldGenLevel level, StructureManager structures, ChunkAccess chunk) { }
     @Override public void applyBiomeDecoration(WorldGenLevel level, ChunkAccess chunk, StructureManager structures) {
         if (level instanceof WorldGenRegion region) {
-            if (debugLevel.get() != region.getLevel()) debugLevel = new WeakReference<>(region.getLevel());
+            // The debug view reads the layout cache for the actual level being generated.
+            @SuppressWarnings("deprecation")
+            ServerLevel world = region.getLevel();
+            if (debugLevel.get() != world) debugLevel = new WeakReference<>(world);
             ShatteredCityGeneration.decorate(region, chunk.getPos());
         }
     }

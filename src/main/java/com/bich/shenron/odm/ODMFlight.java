@@ -1,5 +1,6 @@
 package com.bich.shenron.odm;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.combat.RealityInversion;
 import com.bich.shenron.combat.ShenronStunHandler;
@@ -701,7 +702,7 @@ public final class ODMFlight {
         if (range > 1.0e-6) {
             for (double step = Math.min(8, range); ; step = Math.min(range, step + 8)) {
                 var point = BlockPos.containing(from.lerp(dest, step / range));
-                if (!player.level().hasChunkAt(point) || !player.level().getWorldBorder().isWithinBounds(point)) {
+                if (!ChunkAvailability.hasChunk(player.level(), point) || !player.level().getWorldBorder().isWithinBounds(point)) {
                     player.setDeltaMovement(Vec3.ZERO);
                     return;
                 }
@@ -823,7 +824,7 @@ public final class ODMFlight {
     }
 
     static boolean loaded(Player player, BlockPos pos) {
-        return player.level().hasChunkAt(pos) && player.level().getWorldBorder().isWithinBounds(pos);
+        return ChunkAvailability.hasChunk(player.level(), pos) && player.level().getWorldBorder().isWithinBounds(pos);
     }
 
     static boolean allowedBlock(Block block, boolean grass) {

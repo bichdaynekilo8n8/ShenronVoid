@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.mixin.reborn.EnderDragonFightAccessor;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.minecraft.commands.CommandSourceStack;
@@ -32,6 +33,7 @@ public final class GuardianCommands {
                 .then(target("full", (s, p) -> relic(s, p, true))));
         root.then(Commands.literal("gateway")
                 .then(openGateway("open"))
+                .then(debugGateway())
                 .then(Commands.literal("close").executes(c -> closeGateway(c.getSource()))));
         summon.then(openGateway("gateway"));
         root.then(Commands.literal("close").then(Commands.literal("gateway")
@@ -39,6 +41,20 @@ public final class GuardianCommands {
         summon.then(target("warden", (s, p) -> summon(s, p, RelicEnergy.ABYSSAL)));
         summon.then(target("wither", (s, p) -> summon(s, p, RelicEnergy.DESTRUCTION)));
         summon.then(target("ender_dragon", (s, p) -> summon(s, p, RelicEnergy.ETERNITY)));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> debugGateway() {
+        var debug = Commands.literal("phase").requires(source -> source.hasPermission(2));
+        for (var phase : GatewayRitualTimeline.Phase.values()) {
+            debug.then(Commands.literal(phase.name().toLowerCase(java.util.Locale.ROOT)).executes(context -> {
+                var source = context.getSource();
+                String error = UnknownGateway.debug(source.getPlayerOrException(), phase);
+                if (error != null) return gatewayError(source, error);
+                source.sendSuccess(() -> Component.literal("Gateway cinematic " + phase.name()), false);
+                return 1;
+            }));
+        }
+        return debug;
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> openGateway(String name) {
@@ -140,7 +156,7 @@ public final class GuardianCommands {
                 var point = player.position().add(direction.scale(distance));
                 for (int dy : new int[]{0, 1, -1, 2, -2}) {
                     var pos = BlockPos.containing(point.x, point.y + dy, point.z);
-                    if (!level.hasChunkAt(pos) || level.isOutsideBuildHeight(pos)
+                    if (!ChunkAvailability.hasChunk(level, pos) || level.isOutsideBuildHeight(pos)
                             || level.isOutsideBuildHeight(pos.above(3))) continue;
                     boss.moveTo(pos.getX() + .5, pos.getY(), pos.getZ() + .5, player.getYRot() + i * 45 + 180, 0);
                     var box = boss.getBoundingBox();

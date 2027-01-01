@@ -1,5 +1,6 @@
 package com.bich.shenron.combat;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.combat.LindverImpalePacket.Stage;
 import com.bich.shenron.world.altar.AltarEffects;
 
@@ -430,8 +431,8 @@ public final class LindverImpaleSystem {
         Vec3 proposed = target.position().subtract(forward.scale(RUSH_END_DISTANCE));
         Vec3 scanFrom = proposed.add(0.0D, 0.35D, 0.0D);
         Vec3 scanTo = proposed.add(0.0D, -4.0D, 0.0D);
-        if (!level.hasChunkAt(BlockPos.containing(scanFrom))
-                || !level.hasChunkAt(BlockPos.containing(scanTo))) return null;
+        if (!ChunkAvailability.hasChunk(level, BlockPos.containing(scanFrom))
+                || !ChunkAvailability.hasChunk(level, BlockPos.containing(scanTo))) return null;
         HitResult floor = level.clip(new ClipContext(scanFrom, scanTo,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
         if (floor.getType() == HitResult.Type.MISS) return null;
@@ -440,7 +441,7 @@ public final class LindverImpaleSystem {
         int steps = Math.max(16, (int) Math.ceil(start.distanceTo(end) * 5.0D));
         for (int i = 1; i <= steps; i++) {
             Vec3 point = start.lerp(end, i / (double) steps);
-            if (!level.hasChunkAt(BlockPos.containing(point))
+            if (!ChunkAvailability.hasChunk(level, BlockPos.containing(point))
                     || !level.noCollision(boss,
                             boss.getBoundingBox().move(point.subtract(start)))) return null;
         }

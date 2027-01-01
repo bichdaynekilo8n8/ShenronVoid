@@ -7,7 +7,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type;
 
 public record BladeReloadPayload() implements CustomPacketPayload {
-   public static final Type<BladeReloadPayload> TYPE = new Type(ResourceLocation.fromNamespaceAndPath("shenronvoid", "blade_reload"));
+   public static final Type<BladeReloadPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("shenronvoid", "blade_reload"));
    public static final StreamCodec<FriendlyByteBuf, BladeReloadPayload> STREAM_CODEC = StreamCodec.unit(new BladeReloadPayload());
 
    public Type<? extends CustomPacketPayload> type() {

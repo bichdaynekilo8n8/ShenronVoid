@@ -1,5 +1,6 @@
 package com.bich.shenron.world.fracture;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.registry.ModItems;
 import com.bich.shenron.registry.ModSounds;
@@ -109,7 +110,7 @@ public final class RealityFracture {
             for (int i = 0; i < 16; i++) {
                 double angle = i * Math.TAU / 16;
                 var column = fountain.offset((int) Math.round(radius * Math.cos(angle)), 0, (int) Math.round(radius * Math.sin(angle)));
-                if (!end.hasChunkAt(column)) continue;
+                if (!ChunkAvailability.hasChunk(end, column)) continue;
                 var pos = end.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
                 if (impactSafe(end, pos)) return pos;
             }
@@ -118,10 +119,10 @@ public final class RealityFracture {
     }
 
     private static boolean impactSafe(ServerLevel level, BlockPos pos) {
-        if (!level.hasChunkAt(pos) || pos.getY() <= level.getMinBuildHeight() + 1 || pos.getY() + 5 >= level.getMaxBuildHeight()) return false;
+        if (!ChunkAvailability.hasChunk(level, pos) || pos.getY() <= level.getMinBuildHeight() + 1 || pos.getY() + 5 >= level.getMaxBuildHeight()) return false;
         for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
             var foot = pos.offset(x, 0, z);
-            if (!level.hasChunkAt(foot) || !level.getWorldBorder().isWithinBounds(foot)) return false;
+            if (!ChunkAvailability.hasChunk(level, foot) || !level.getWorldBorder().isWithinBounds(foot)) return false;
             var floor = foot.below();
             var state = level.getBlockState(floor);
             if (!state.isFaceSturdy(level, floor, Direction.UP) || !state.getFluidState().isEmpty()
@@ -144,7 +145,7 @@ public final class RealityFracture {
         }
         if (age < FractureTimeline.CLAIM || data.custody != PENDING || now < data.nextAttempt
                 || data.location != null && !data.location.dimension().equals(Level.END)) return;
-        if (data.location != null && !end.hasChunkAt(data.location.pos())) return;
+        if (data.location != null && !ChunkAvailability.hasChunk(end, data.location.pos())) return;
         if (data.location == null || !impactSafe(end, data.location.pos())) {
             var replacement = impactSite(end, end.getDragonFight());
             if (replacement == null) {
@@ -455,7 +456,7 @@ public final class RealityFracture {
                         && (data.location == null || data.location.dimension().equals(Level.END))) return;
                 if (data.location == null || now < data.nextAttempt) return;
                 var level = server.getLevel(data.location.dimension());
-                if (level != null && level.hasChunkAt(data.location.pos())) {
+                if (level != null && ChunkAvailability.hasChunk(level, data.location.pos())) {
                     boolean previouslyCreated = data.created;
                     issue(level, data);
                     if (!previouslyCreated && data.created) FracturePacket.broadcast(server, data);

@@ -14,9 +14,11 @@ public final class LindverShadeGeoModel extends GeoModel<LindverShadeEntity> {
             "shenronvoid", "animations/entity/lindver.animation.json");
 
     @Override
+    @Deprecated
     public ResourceLocation getModelResource(LindverShadeEntity entity) { return GEO; }
 
     @Override
+    @Deprecated
     public ResourceLocation getTextureResource(LindverShadeEntity entity) { return TEXTURE; }
 
     @Override

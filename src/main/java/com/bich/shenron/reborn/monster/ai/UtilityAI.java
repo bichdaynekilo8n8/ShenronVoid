@@ -21,8 +21,7 @@ final class UtilityAI {
             double penalty = (a == last ? 21 : 8)*recent;
             if (combo.step == ComboPlanner.Step.COUNTER && a == Action.GALE
                     || combo.step == ComboPlanner.Step.GROUND && a == Action.BUFFET) penalty -= 12;
-            double variation = Math.sin((now / 5 + a.ordinal()*31)*1.719)*1.2;
-            double score = SkillScorer.score(a, c, p, now, combo.wants(a), penalty) + variation;
+            double score = SkillScorer.score(a, c, p, now, combo.wants(a), penalty);
             if (debug) scores.put(a, Math.round(score*10)/10.0);
             if (score > highest) {
                 highest = score;
@@ -43,19 +42,30 @@ final class UtilityAI {
                 && now >= clocks.getOrDefault(chain ? "combo" : a.lane.name(), 0L);
     }
 
-    static long recovery(Map<String, Long> clocks, Action a, long now, double scale, int heavy, boolean done,int phase) {
-        double base=!done?22:a==Action.FALL_OF_ETERNITY?160:
-                a.lane==Action.Lane.HEAVY || a.goldenWindow() ? (phase==1?55:phase==2?43:34) : 17;
-        long until=now+Math.max(10,Math.round(base*scale));
-        clocks.put("dragon_skill", until);
-        clocks.put("combo", until + 5);
-        int lane = switch (a.lane) {
-            case HEAVY -> Math.min(85,heavy);
-            case DEFENSE -> 62;
-            case REACTION -> 30;
-            default -> 38;
-        };
-        clocks.put(a.lane.name(), done ? Math.max(until, now + Math.round(lane*scale*Config.cooldownScale(phase))) : until);
+    static void phaseChanged(Map<String, Long> clocks, int phase, long now) {
+        int previous = clocks.getOrDefault("scheduler_phase", (long)phase).intValue();
+        if (previous != phase && previous >= 1 && previous <= 3) {
+            double ratio = Config.cooldownScale(phase) / Config.cooldownScale(previous);
+            clocks.replaceAll((key, until) -> key.equals("scheduler_phase") || until <= now ? until
+                    : now + Math.max(1, Math.round((until - now) * ratio)));
+        }
+        clocks.put("scheduler_phase", (long)phase);
+    }
+
+    static long recovery(Map<String, Long> clocks, Action a, long now, double scale, boolean deployed, int phase) {
+        int rest = phase == 1 ? 30 : phase == 2 ? 15 : 4;
+        long until = now + (deployed ? Math.max(2, Math.round(rest * scale)) : State.interval(phase));
+        clocks.merge("dragon_skill", until, Math::max);
+        if (deployed) {
+            clocks.put("combo", until);
+            int lane = switch (a.lane) {
+                case HEAVY -> 70;
+                case DEFENSE -> 35;
+                case REACTION -> 18;
+                default -> 20;
+            };
+            clocks.merge(a.lane.name(), now + Math.round(lane * scale * Config.cooldownScale(phase)), Math::max);
+        }
         return until;
     }
 }

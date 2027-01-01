@@ -36,7 +36,7 @@ public record BladeAnimSyncPayload(int entityId, Slash action) implements Custom
          return charged ? CHARGED_MAIN : MAIN;
       }
    }
-   public static final Type<BladeAnimSyncPayload> TYPE = new Type(ResourceLocation.fromNamespaceAndPath("shenronvoid", "blade_anim_sync"));
+   public static final Type<BladeAnimSyncPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("shenronvoid", "blade_anim_sync"));
    public static final StreamCodec<FriendlyByteBuf, BladeAnimSyncPayload> STREAM_CODEC = StreamCodec.of((buf, payload) -> {
       buf.writeVarInt(payload.entityId());
       buf.writeEnum(payload.action());

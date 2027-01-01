@@ -1,5 +1,6 @@
 package com.bich.shenron.world.altar;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.entity.ShenronSummoningCageEntity;
 import com.bich.shenron.registry.ModItems;
@@ -298,7 +299,7 @@ public final class AltarSigil {
     private static Runtime runtime(ServerLevel level) { return RUNTIMES.computeIfAbsent(level, ignored -> new Runtime()); }
 
     private static boolean validCore(ServerLevel level) {
-        return level.hasChunkAt(BlockPos.ZERO) && AltarEncounter.core(level, BlockPos.ZERO)
+        return ChunkAvailability.hasChunk(level, BlockPos.ZERO) && AltarEncounter.core(level, BlockPos.ZERO)
                 && level.getBlockState(BlockPos.ZERO).isFaceSturdy(level, BlockPos.ZERO, Direction.UP);
     }
 

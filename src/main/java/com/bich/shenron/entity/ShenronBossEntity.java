@@ -1,5 +1,6 @@
 package com.bich.shenron.entity;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.combat.InheritedSlashCut;
 import com.bich.shenron.world.UnknownRealm;
 import com.bich.shenron.world.altar.UnknownRealmMusic;
@@ -1506,7 +1507,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
         return com.bich.shenron.world.altar.AltarEncounter.fits(this, level(), box)
                 && box.minY > level().getMinBuildHeight() && box.maxY < level().getMaxBuildHeight()
                 && level().getWorldBorder().isWithinBounds(box)
-                && level().hasChunksAt(BlockPos.containing(box.minX, box.minY, box.minZ),
+                && ChunkAvailability.hasChunks(level(), BlockPos.containing(box.minX, box.minY, box.minZ),
                         BlockPos.containing(box.maxX, box.maxY, box.maxZ))
                 && !level().containsAnyLiquid(box);
     }
@@ -1515,7 +1516,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     private boolean canLandSafely() {
         for (int drop = 0; drop <= 12; drop++) {
             BlockPos floor = BlockPos.containing(getX(), getY() - drop - 0.05D, getZ());
-            if (!level().hasChunkAt(floor)) return false;
+            if (!ChunkAvailability.hasChunk(level(), floor)) return false;
             if (level().getBlockState(floor).isFaceSturdy(level(), floor, Direction.UP)) {
                 Vec3 offset = new Vec3(0, floor.getY() + 1.0D - getY(), 0);
                 AABB landing = getBoundingBox().move(offset);
@@ -3057,7 +3058,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                         : !this.isPhase2() && pursued.onGround();
                 if (y <= level.getMinBuildHeight()
                         || y + this.getBbHeight() >= level.getMaxBuildHeight()
-                        || !level.hasChunkAt(feet)
+                        || !ChunkAvailability.hasChunk(level, feet)
                         || !level.getWorldBorder().isWithinBounds(feet)
                         || (requiresFloor && !level.getBlockState(floor)
                         .isFaceSturdy(level, floor, Direction.UP))
@@ -3067,7 +3068,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
                         x - this.getX(), y - this.getY(), z - this.getZ());
                 boolean safe = !usesPhase123Tactics()
                         || (level.getWorldBorder().isWithinBounds(box)
-                            && level.hasChunksAt(BlockPos.containing(box.minX, box.minY, box.minZ),
+                            && ChunkAvailability.hasChunks(level, BlockPos.containing(box.minX, box.minY, box.minZ),
                                 BlockPos.containing(box.maxX, box.maxY, box.maxZ))
                             && !level.containsAnyLiquid(box));
                 if (safe && level.noCollision(this, box)
@@ -4509,7 +4510,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
             BlockPos pos = BlockPos.containing(x, y, z);
             AABB candidate = this.getBoundingBox().move(
                     x - this.getX(), y - this.getY(), z - this.getZ());
-            if (this.level().hasChunkAt(pos)
+            if (ChunkAvailability.hasChunk(this.level(), pos)
                     && this.level().getWorldBorder().isWithinBounds(pos)
                     && this.level().noCollision(this, candidate)) {
                 Vec3 departure = this.position();
@@ -4760,6 +4761,7 @@ public class ShenronBossEntity extends Monster implements GeoEntity, com.bich.sh
     }
 
     @Override
+    @SuppressWarnings("deprecation") // NeoForge retains this override-only effect hook.
     public boolean canBeAffected(MobEffectInstance effect) {
         if (isNegativeEffect(effect)) {
             return false;

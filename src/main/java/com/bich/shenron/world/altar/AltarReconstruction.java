@@ -1,5 +1,6 @@
 package com.bich.shenron.world.altar;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.world.UnknownRealm;
 import net.minecraft.core.BlockPos;
@@ -281,7 +282,7 @@ public final class AltarReconstruction {
         var min = BlockPos.containing(box.minX, box.minY, box.minZ);
         var max = BlockPos.containing(box.maxX, box.maxY, box.maxZ);
         return box.maxY <= level.getMaxBuildHeight() && level.getWorldBorder().isWithinBounds(box)
-                && level.hasChunksAt(min, max) && !touches(incoming, box) && level.noCollision(entity, box);
+                && ChunkAvailability.hasChunks(level, min, max) && !touches(incoming, box) && level.noCollision(entity, box);
     }
 
     private static void effect(ServerLevel level, AltarRepairData.Repair repair, long age) {

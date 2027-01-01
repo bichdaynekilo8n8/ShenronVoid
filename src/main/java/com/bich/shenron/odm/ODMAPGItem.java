@@ -62,7 +62,7 @@ public class ODMAPGItem extends Item implements GeoItem {
    }
 
    public void registerControllers(ControllerRegistrar controllers) {
-      controllers.add(new AnimationController(this, 20, state -> PlayState.CONTINUE));
+      controllers.add(new AnimationController<>(this, 20, state -> PlayState.CONTINUE));
    }
 
    public AnimatableInstanceCache getAnimatableInstanceCache() {

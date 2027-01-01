@@ -27,9 +27,21 @@ public record UnknownGatewayPacket(Scene scene, int resonance, Scene existing, l
         @Override public Type<Travel> type() { return ID; }
     }
 
-    public enum Stage { OPENING, OPEN, RETURN, PREVIEW, CLOSING, CANCELLED, FAILED }
+    record Debug(Scene scene) implements CustomPacketPayload {
+        private static final Type<Debug> ID = new Type<>(ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, "gateway_debug"));
+        private static final StreamCodec<RegistryFriendlyByteBuf, Debug> CODEC =
+                StreamCodec.of((buf, debug) -> write(buf, debug.scene), buf -> new Debug(read(buf)));
+        @Override public Type<Debug> type() { return ID; }
+    }
+
+    public enum Stage { OPENING, OPEN, RETURN, CLOSING, CANCELLED, FAILED }
     public record Scene(Stage stage, BlockPos base, Direction facing, int height, int elapsed, int duration,
-                        int carrierId, long seed, long serverStart, boolean paused, boolean offHand, int collapseAt) {
+                        int carrierId, long seed, long serverStart, boolean paused, boolean offHand, int collapseAt, boolean night, Vec3 launch) {
+        public Scene(Stage stage, BlockPos base, Direction facing, int height, int elapsed, int duration,
+                     int carrierId, long seed, long serverStart, boolean paused, boolean offHand, int collapseAt) {
+            this(stage, base, facing, height, elapsed, duration, carrierId, seed, serverStart, paused, offHand,
+                    collapseAt, false, null);
+        }
         public double heightScale() { return height / (double) GatewayGeometry.HEIGHT; }
 
         public Vec3 center() { return Vec3.atBottomCenterOf(base); }
@@ -56,7 +68,7 @@ public record UnknownGatewayPacket(Scene scene, int resonance, Scene existing, l
                 write(buf, packet.scene);
                 write(buf, packet.existing);
             }, UnknownGatewayPacket::decode);
-    private static final WeakHashMap<Level, Received> CLIENT = new WeakHashMap<>();
+    private static final WeakHashMap<Level, Received> CLIENT = new WeakHashMap<>(), DEBUG = new WeakHashMap<>();
 
     private static UnknownGatewayPacket decode(RegistryFriendlyByteBuf buf) {
         int resonance = Math.clamp(buf.readByte(), 0, 5);
@@ -76,8 +88,9 @@ public record UnknownGatewayPacket(Scene scene, int resonance, Scene existing, l
         buf.writeVarInt(scene.carrierId);
         buf.writeLong(scene.seed);
         buf.writeLong(scene.serverStart);
-        buf.writeByte((scene.paused ? 1 : 0) | (scene.offHand ? 2 : 0));
+        buf.writeByte((scene.paused ? 1 : 0) | (scene.offHand ? 2 : 0) | (scene.night ? 4 : 0) | (scene.launch != null ? 8 : 0));
         buf.writeVarInt(scene.collapseAt);
+        if (scene.launch != null) { buf.writeDouble(scene.launch.x); buf.writeDouble(scene.launch.y); buf.writeDouble(scene.launch.z); }
     }
 
     private static Scene read(RegistryFriendlyByteBuf buf) {
@@ -92,13 +105,32 @@ public record UnknownGatewayPacket(Scene scene, int resonance, Scene existing, l
                 || duration<=0 || duration>UnknownGateway.DURATION || elapsed<0 || elapsed>duration
                 || collapseAt<0 || collapseAt>UnknownGateway.DURATION || carrier<0)
             throw new IllegalArgumentException("Invalid gateway scene");
+        Vec3 launch = (flags & 8) != 0 ? new Vec3(buf.readDouble(),buf.readDouble(),buf.readDouble()) : null;
+        if (launch != null && (!Double.isFinite(launch.lengthSqr()) || launch.distanceToSqr(Vec3.atBottomCenterOf(base)) > 32 * 32))
+            throw new IllegalArgumentException("Invalid relic launch point");
         return new Scene(stage,base,facing,height,elapsed,duration,carrier,seed,start,
-                (flags&1)!=0,(flags&2)!=0,collapseAt);
+                (flags&1)!=0,(flags&2)!=0,collapseAt,(flags&4)!=0,launch);
     }
 
     @Override public Type<UnknownGatewayPacket> type() { return TYPE; }
 
-    public static Received client(Level level) { return CLIENT.get(level); }
+    public static Received client(Level level) {
+        var debug = DEBUG.get(level);
+        if (debug != null) {
+            var scene = debug.packet.scene;
+            var phases = GatewayRitualTimeline.Phase.values();
+            int next = GatewayRitualTimeline.phase(scene.duration, scene.elapsed).ordinal()+1;
+            int end = next == phases.length ? scene.duration : GatewayRitualTimeline.at(scene.duration, phases[next]);
+            if (debug.age(level.getGameTime(), 0) < end) return debug;
+        }
+        DEBUG.remove(level);
+        return CLIENT.get(level);
+    }
+
+    static void debug(ServerPlayer player, Scene scene) {
+        if (player.connection != null && player.connection.getConnection().channel() != null
+                && NetworkRegistry.hasChannel(player.connection, Debug.ID.id())) PacketDistributor.sendToPlayer(player,new Debug(scene));
+    }
 
     public static boolean suppresses(Level level, Vec3 position) {
         var received = client(level);
@@ -118,6 +150,11 @@ public record UnknownGatewayPacket(Scene scene, int resonance, Scene existing, l
     }
 
     static void register(PayloadRegistrar registrar) {
+        registrar.playToClient(Debug.ID, Debug.CODEC, (debug, context) -> context.enqueueWork(() -> {
+            var level = context.player().level();
+            if (level.isClientSide && debug.scene != null)
+                DEBUG.put(level, new Received(new UnknownGatewayPacket(debug.scene, 0), level.getGameTime()));
+        }));
         registrar.playToClient(Travel.ID, Travel.CODEC, (travel, context) -> context.enqueueWork(() ->
                 com.bich.shenron.client.renderer.GatewayTransition.receive(travel)));
         registrar.playToClient(TYPE, CODEC, (packet, context) -> context.enqueueWork(() -> {

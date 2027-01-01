@@ -30,7 +30,8 @@ public final class ServerData {
    public static boolean holdsSupport(EnderDragon dragon, long now) {
       var data = of(dragon);
       return now < data.exhaustedUntil
-            || data.dragonSkill instanceof DragonTactics && data.dragonSkill.start >= 0;
+            || data.dragonSkill != null && data.dragonSkill.kind == com.bich.shenron.reborn.monster.ai.Action.FALL_OF_ETERNITY
+                  && data.dragonSkill.start >= 0;
    }
 
    final ChargeBite bite = new ChargeBite();
@@ -81,7 +82,7 @@ public final class ServerData {
          MonsterStates.play(dragon, "", now);
          dragon.setData(BEDAttachments.LASER, Laser.NONE);
          dragon.setData(BEDAttachments.CAST,DragonCast.NONE);
-         data.cooldown("dragon_skill", now, BEDConfig.num(BEDConfig.DRAGON_SKILL_COOLDOWN));
+         data.readyAt.put("dragon_skill", Math.max(now + 4, data.exhaustedUntil));
          data.interrupted = false;
       }
       if (data.groundUntil < now || data.groundUntil > now + 2400 && !BEDConfig.on(BEDConfig.DRAGON_SHOWCASE))

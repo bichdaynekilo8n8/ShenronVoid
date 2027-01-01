@@ -4,6 +4,9 @@ import com.bich.shenron.reborn.monster.DragonEffects;
 import com.bich.shenron.reborn.world.IslandChains;
 import com.bich.shenron.reborn.world.EternityArena;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.level.dimension.end.EndDragonFight;
@@ -17,6 +20,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class EnderDragonFightMixin {
    @Shadow @org.spongepowered.asm.mixin.Final private ServerLevel level;
    @Shadow private int crystalsAlive;
+
+   @WrapMethod(method = "setDragonKilled")
+   private void shenron$finishEternity(EnderDragon dragon, Operation<Void> original) {
+      EternityArena.finishDragonFight(level, dragon.getUUID(), () -> original.call(dragon));
+   }
 
    @Inject(method = "getCrystalsAlive", at = @At("HEAD"), cancellable = true)
    private void shenron$activeCrystals(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Integer> cir) {

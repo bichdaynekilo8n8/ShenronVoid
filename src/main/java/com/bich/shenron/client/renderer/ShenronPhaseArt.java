@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer;
 
+import com.bich.shenron.world.ChunkAvailability;
 import com.bich.shenron.ShenronMod;
 import com.bich.shenron.combat.ShenronPhase5Ritual;
 import com.bich.shenron.entity.ShenronBossEntity;
@@ -346,7 +347,7 @@ final class ShenronPhaseArt {
 
     static Vec3 floor(ClientLevel level, Vec3 guess) {
         var mc = Minecraft.getInstance();
-        if (mc.player == null || !level.hasChunkAt(BlockPos.containing(guess))) return guess;
+        if (mc.player == null || !ChunkAvailability.hasChunk(level, BlockPos.containing(guess))) return guess;
         var hit = level.clip(new ClipContext(guess.add(0, 2, 0), guess.add(0, -8, 0), ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.NONE, mc.player));
         return hit.getType() == HitResult.Type.BLOCK ? hit.getLocation().add(0, .015, 0) : guess;
