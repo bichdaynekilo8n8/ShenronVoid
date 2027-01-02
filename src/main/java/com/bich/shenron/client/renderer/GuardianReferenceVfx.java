@@ -2,34 +2,25 @@ package com.bich.shenron.client.renderer;
 
 import com.bich.shenron.registry.ModParticles;
 import com.bich.shenron.world.fracture.abyssal.WRParticles;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import org.joml.Matrix4f;
+
+import java.util.LinkedHashSet;
 
 /** Client presentation of the existing guardian casts and hit receipts. */
 final class GuardianReferenceVfx {
-    private static final ResourceLocation SOUL_BEAM = GuardianModels.id("textures/entity/soul_beam.png");
-    private static final ResourceLocation WITHER_LASER = GuardianModels.texture("wither", "wither_laser.png");
-    enum Style {
-        SCULK(0xc3fff1, 0x29cebb), WITHER(0xfff6ef, 0xb68ac9), DRAGON(0xf0c9ff, 0xb358e5);
-
-        final int light, edge;
-
-        Style(int light, int edge) {
-            this.light = light;
-            this.edge = edge;
-        }
-    }
+    enum Style { SCULK, WITHER, DRAGON }
 
     enum Shape { BEAM, THREAD, BOLT, BLADE, WARNING, WAVE, IMPACT, CORE, TRAIL, CLOUD }
 
@@ -86,20 +77,18 @@ final class GuardianReferenceVfx {
         var mc = Minecraft.getInstance();
         var level = mc.level;
         if (level == null) return;
-        var buffers = mc.renderBuffers().bufferSource();
+        var buffers = CinematicMaterials.SHEETS;
         var camera = event.getCamera();
         var eye = camera.getPosition();
-        var matrix = event.getPoseStack().last().pose();
         var pose = event.getPoseStack().last();
         float partial = CinematicRenderPipeline.context().partialTick();
-        var material = GuardianVfxMaterial.LIGHT;
-        VertexConsumer vertices = null;
+        var used = new LinkedHashSet<RenderType>();
         double time = level.getGameTime() + partial;
         for (var effect : VfxDirector.instances(level)) {
             var state = effect.shared;
             if (state == null || !state.ready || effect.current == null) continue;
             var look = look(effect.key.effect().getPath());
-            if (look == null) continue;
+            if (look == null || look.shape() == Shape.TRAIL) continue;
             var definition = VfxRegistry.get(effect.key.effect());
             if (definition == null) continue;
             double age = time - effect.start;
@@ -113,81 +102,41 @@ final class GuardianReferenceVfx {
             var bounds = new AABB(at, end).inflate(size + 1);
             if (bounds.distanceToSqr(eye) > 128 * 128
                     || event.getFrustum() != null && !event.getFrustum().isVisible(bounds)) continue;
-            if (vertices == null) vertices = buffers.getBuffer(material);
-            boolean detail = !GuardianCombatVfx.low() && at.distanceToSqr(eye) < 56 * 56;
+            var material = GuardianVfxMaterial.type(look);
+            used.add(material);
             double progress = state.progress(definition, age);
-            draw(vertices, matrix, camera, look, at.subtract(eye), end.subtract(eye), size, power, progress,
-                    time, effect.seed, detail);
-            if (look.shape() != Shape.BEAM || look.style() == Style.DRAGON) continue;
-            var texture = look.style() == Style.SCULK ? SOUL_BEAM : WITHER_LASER;
-            var beam = CinematicMaterials.glow(texture);
-            buffers.endBatch(material);
-            vertices = null;
-            texturedRay(buffers.getBuffer(beam), pose, at.subtract(eye), end.subtract(eye), size, power, time,
-                    look.style());
-            buffers.endBatch(beam);
+            draw(buffers.getBuffer(material), pose, camera, look, at.subtract(eye), end.subtract(eye), size,
+                    power, progress, time);
+            if (look.style() == Style.DRAGON && look.shape() == Shape.IMPACT) {
+                var fragment = GuardianVfxMaterial.DRAGON_FRAGMENT;
+                used.add(fragment);
+                boolean detail = !GuardianCombatVfx.low() && at.distanceToSqr(eye) < 56 * 56;
+                dragonFragments(buffers.getBuffer(fragment), pose, at.subtract(eye), size,
+                        power * (1 - progress), progress, effect.seed, detail);
+            }
         }
-        if (vertices != null) buffers.endBatch(material);
+        used.forEach(buffers::endBatch);
     }
 
-    private static void texturedRay(VertexConsumer out, com.mojang.blaze3d.vertex.PoseStack.Pose pose,
-                                    Vec3 from, Vec3 to, double radius, double power, double tick, Style style) {
-        var forward = to.subtract(from).normalize();
-        if (forward.lengthSqr() < .001) return;
-        var up = Math.abs(forward.y) > .96 ? new Vec3(1, 0, 0) : SkillMeshes.UP;
-        var across = forward.cross(up).normalize();
-        up = across.cross(forward);
-        double turn = style == Style.WITHER ? tick * .15 : 0;
-        for (int side = 0; side < 2; side++) {
-            double angle = turn + side * Math.PI * .5;
-            var edge = across.scale(Math.cos(angle)).add(up.scale(Math.sin(angle))).scale(radius * .65);
-            int tint = color(0xffffff, power * (style == Style.SCULK ? .79 : .72));
-            var a = from.subtract(edge);
-            var b = from.add(edge);
-            var c = to.add(edge);
-            var d = to.subtract(edge);
-            texturedVertex(out, pose, a, 0, 0, tint);
-            texturedVertex(out, pose, b, 0, 1, tint);
-            texturedVertex(out, pose, c, 1, 1, tint);
-            texturedVertex(out, pose, d, 1, 0, tint);
-        }
-    }
-
-    private static void texturedVertex(VertexConsumer out, com.mojang.blaze3d.vertex.PoseStack.Pose pose,
-                                       Vec3 point, float u, float v, int tint) {
-        out.addVertex(pose, (float)point.x, (float)point.y, (float)point.z).setColor(tint).setUv(u, v)
-                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(CinematicMaterials.emissiveLight())
-                .setNormal(pose, 0, 1, 0);
-    }
-
-    private static void draw(VertexConsumer out, Matrix4f matrix, Camera camera, Look look, Vec3 at, Vec3 end,
-                             double size, double power, double progress, double time, long seed, boolean detail) {
-        var style = look.style();
+    private static void draw(VertexConsumer out, PoseStack.Pose pose, Camera camera, Look look,
+                             Vec3 at, Vec3 end, double size, double power, double progress, double time) {
         switch (look.shape()) {
-            case BEAM, THREAD, BLADE, BOLT ->
-                    ray(out, matrix, look, at, end, size, power, time, seed, detail);
-            case WARNING -> circle(out, matrix, at, size, size * .021 + .027, style, power, time, false, detail);
-            case WAVE -> circle(out, matrix, at, size * (.12 + .88 * SharedVfx.Easing.EASE_OUT.apply(progress)),
-                    .07 + size * .018, style, power * (1 - .72 * progress), time, true, detail);
+            case BEAM, THREAD, BLADE, BOLT -> ray(out, pose, look, at, end, size, power, time);
+            case WARNING -> ground(out, pose, at, size, time * .006, power);
+            case WAVE -> ground(out, pose, at, size * (.12 + .88 * SharedVfx.Easing.EASE_OUT.apply(progress)),
+                    time * .009, power * (1 - .72 * progress));
             case IMPACT -> {
                 double fade = 1 - SharedVfx.Easing.EASE_OUT.apply(progress);
-                flare(out, matrix, camera, at, size * (.24 + progress), style, power * fade, time);
-                if (style == Style.DRAGON)
-                    dragonFragments(out, matrix, at, size, power * (1 - progress), progress, seed, detail);
-                else
-                    circle(out, matrix, at, size * (.26 + .74 * progress), .09, style, power * fade, time, true, detail);
+                billboard(out, pose, camera, at, size * (.24 + progress), time * .02, power * fade);
             }
-            case CORE -> flare(out, matrix, camera, at, size, style, power, time);
+            case CORE -> billboard(out, pose, camera, at, size * (.94 + .06 * Math.sin(time * .26)), time * .024, power);
+            case CLOUD -> billboard(out, pose, camera, at, size * (.76 + .28 * progress), time * .008, power * .56);
             case TRAIL -> { } // The tick-owned particles follow the projectile at its sampled position.
-            case CLOUD -> {
-                if (style == Style.WITHER)
-                    flare(out, matrix, camera, at, size * .76, style, power * .24, time);
-            }
         }
     }
 
-    private static void dragonFragments(VertexConsumer out, Matrix4f matrix, Vec3 at, double size, double power,
-                                        double progress, long seed, boolean detail) {
+    private static void dragonFragments(VertexConsumer out, PoseStack.Pose pose, Vec3 at, double size,
+                                        double alpha, double progress, long seed, boolean detail) {
         var random = RandomSource.create(seed);
         int count = detail ? 16 : 7;
         for (int i = 0; i < count; i++) {
@@ -196,119 +145,68 @@ final class GuardianReferenceVfx {
             double radius = size * (.11 + .89 * progress) * (.52 + .75 * random.nextDouble());
             var head = at.add(outward.scale(radius));
             var tail = head.subtract(outward.scale(size * (.1 + .21 * (1 - progress))));
-            var cross = outward.cross(SkillMeshes.UP).normalize();
-            stripe(out, matrix, tail, head, cross, size * .052, Style.DRAGON.edge, power * .68);
-            stripe(out, matrix, tail, head, outward.cross(cross).normalize(), size * .018, Style.DRAGON.light, power);
+            var cross = outward.cross(SkillMeshes.UP).normalize().scale(size * .07);
+            quad(out, pose, tail.subtract(cross), tail.add(cross), head.add(cross), head.subtract(cross), alpha);
         }
     }
 
-    private static void ray(VertexConsumer out, Matrix4f matrix, Look look, Vec3 from, Vec3 to,
-                            double size, double power, double time, long seed, boolean detail) {
+    private static void ray(VertexConsumer out, PoseStack.Pose pose, Look look, Vec3 from, Vec3 to,
+                            double radius, double power, double time) {
         var axis = to.subtract(from);
-        double length = axis.length();
-        if (length < .05) return;
-        var forward = axis.scale(1 / length);
-        var side = forward.cross(Math.abs(forward.y) > .96 ? new Vec3(1, 0, 0) : SkillMeshes.UP).normalize();
-        var up = forward.cross(side);
-        var style = look.style();
-        if (look.shape() == Shape.BOLT) {
-            Vec3 last = from;
-            var random = RandomSource.create(seed ^ (long)(time / 2));
-            int pieces = detail ? 11 : 6;
-            for (int i = 1; i <= pieces; i++) {
-                double f = (double)i / pieces;
-                double spread = Math.sin(f * Math.PI) * Math.min(1.5, length * .14);
-                var next = from.lerp(to, f).add(side.scale(spread * (random.nextDouble() - .5)))
-                        .add(up.scale(spread * (random.nextDouble() - .5)));
-                stripe(out, matrix, last, next, side, size * .26, style.light, power);
-                stripe(out, matrix, last, next, up, size * .53, style.edge, power * .6);
-                last = next;
-            }
-            return;
-        }
-        if (look.shape() == Shape.BLADE) {
-            stripe(out, matrix, from, to, side, size, style.edge, power * .76);
-            stripe(out, matrix, from, to, up, size * .18, style.light, power);
-            return;
-        }
-        if (style == Style.WITHER && look.shape() == Shape.BEAM) {
-            // Square white core and scrolling cage from the reference's beacon-style laser.
-            double roll = time * .14;
-            for (int i = 0; i < 4; i++) {
-                double angle = roll + Math.PI * i * .5;
-                var corner = side.scale(Math.cos(angle)).add(up.scale(Math.sin(angle)));
-                var other = side.scale(-Math.sin(angle)).add(up.scale(Math.cos(angle)));
-                var a = corner.scale(size * .56);
-                var b = other.scale(size * .56);
-                int tint = color(i % 2 == 0 ? style.light : style.edge, power * .70);
-                quad(out, matrix, from.add(a), from.add(b), to.add(b), to.add(a), tint, tint, tint, tint);
-                stripe(out, matrix, from, to, corner, size * .84, style.edge, power * .31);
-            }
-        } else {
-            stripe(out, matrix, from, to, side, size * .8, style.edge, power * .59);
-            stripe(out, matrix, from, to, up, size * .8, style.edge, power * .51);
-        }
-        stripe(out, matrix, from, to, side, size * .22, style.light, power);
-        stripe(out, matrix, from, to, up, size * .22, style.light, power);
-        if (!detail || look.shape() == Shape.THREAD) return;
-        int bands = Math.clamp((int)(length / 2), 3, 14);
-        for (int i = 0; i < bands; i++) {
-            double f = (i + (time * .12 % 1)) / bands;
-            var center = from.lerp(to, f);
-            double breadth = size * (.6 + .4 * Math.sin(f * Math.PI));
-            Vec3 across = style == Style.SCULK ? side : side.add(up.scale(Math.cos(time * .16 + i))).normalize();
-            stripe(out, matrix, center.subtract(across.scale(breadth)), center.add(across.scale(breadth)),
-                    forward, size * .09, style.light, power * .57);
+        if (axis.lengthSqr() < .0025) return;
+        var forward = axis.normalize();
+        var across = forward.cross(Math.abs(forward.y) > .96 ? new Vec3(1, 0, 0) : SkillMeshes.UP).normalize();
+        var up = across.cross(forward);
+        double roll = look.style() == Style.WITHER ? time * .14 : 0;
+        double width = radius * switch (look.shape()) {
+            case BEAM -> .86;
+            case BOLT -> 1.15;
+            case BLADE -> 1.05;
+            default -> .67;
+        };
+        for (int side = 0; side < 2; side++) {
+            double angle = roll + side * Math.PI / 2;
+            var edge = across.scale(Math.cos(angle) * width).add(up.scale(Math.sin(angle) * width));
+            quad(out, pose, from.subtract(edge), from.add(edge), to.add(edge), to.subtract(edge),
+                    side == 0 ? power : power * .72);
         }
     }
 
-    private static void circle(VertexConsumer out, Matrix4f matrix, Vec3 at, double radius, double width,
-                               Style style, double power, double time, boolean pulse, boolean detail) {
-        int count = detail ? 40 : 24;
-        for (int i = 0; i < count; i++) {
-            double a = Math.TAU * i / count;
-            double b = Math.TAU * (i + 1) / count;
-            var inner = at.add(Math.cos(a) * radius, .02, Math.sin(a) * radius);
-            var outer = at.add(Math.cos(b) * radius, .02, Math.sin(b) * radius);
-            double flicker = pulse ? .68 + .32 * Math.sin(a * 9 - time * .24) : .9;
-            var across = new Vec3(Math.cos((a+b)*.5), pulse ? .4 : 0, Math.sin((a+b)*.5));
-            stripe(out, matrix, inner, outer, across, width * 2, style.edge, power * flicker * .73);
-            stripe(out, matrix, inner, outer, across, width * .48, style.light, power * flicker);
-        }
+    private static void ground(VertexConsumer out, PoseStack.Pose pose, Vec3 at, double radius,
+                               double turn, double alpha) {
+        // The engraved rim sits inside its alpha margin. Match its visible radius to the hit warning.
+        radius /= .85;
+        var across = new Vec3(Math.cos(turn), 0, Math.sin(turn)).scale(radius);
+        var away = new Vec3(-across.z, 0, across.x);
+        plane(out, pose, at.add(0, .025, 0), across, away, alpha);
     }
 
-    private static void flare(VertexConsumer out, Matrix4f matrix, Camera camera, Vec3 at,
-                              double size, Style style, double power, double time) {
+    private static void billboard(VertexConsumer out, PoseStack.Pose pose, Camera camera, Vec3 at,
+                                  double radius, double turn, double alpha) {
         var right = new Vec3(camera.getLeftVector());
         var up = new Vec3(camera.getUpVector());
-        double pulse = .84 + .16 * Math.sin(time * .26);
-        stripe(out, matrix, at.subtract(up.scale(size)), at.add(up.scale(size)), right,
-                size * pulse * .63, style.edge, power * .52);
-        stripe(out, matrix, at.subtract(up.scale(size * .51)), at.add(up.scale(size * .51)), right,
-                size * (style == Style.DRAGON ? .17 : .32), style.light, power * .85);
-        if (style == Style.WITHER)
-            stripe(out, matrix, at.subtract(right.scale(size * 1.2)), at.add(right.scale(size * 1.2)),
-                    up, size * .16, style.light, power * .75);
+        double c = Math.cos(turn) * radius, s = Math.sin(turn) * radius;
+        plane(out, pose, at, right.scale(c).add(up.scale(s)), up.scale(c).subtract(right.scale(s)), alpha);
     }
 
-    private static void stripe(VertexConsumer out, Matrix4f matrix, Vec3 from, Vec3 to, Vec3 across,
-                               double width, int rgb, double opacity) {
-        var side = across.scale(width);
-        int center = color(rgb, opacity);
-        quad(out, matrix, from.subtract(side), to.subtract(side), to, from, rgb, rgb, center, center);
-        quad(out, matrix, from, to, to.add(side), from.add(side), center, center, rgb, rgb);
+    private static void plane(VertexConsumer out, PoseStack.Pose pose, Vec3 center, Vec3 across, Vec3 up, double alpha) {
+        var left = center.subtract(across);
+        var right = center.add(across);
+        quad(out, pose, left.add(up), left.subtract(up), right.subtract(up), right.add(up), alpha);
     }
 
-    private static void quad(VertexConsumer out, Matrix4f m, Vec3 a, Vec3 b, Vec3 c, Vec3 d,
-                             int ac, int bc, int cc, int dc) {
-        out.addVertex(m, (float)a.x, (float)a.y, (float)a.z).setColor(ac);
-        out.addVertex(m, (float)b.x, (float)b.y, (float)b.z).setColor(bc);
-        out.addVertex(m, (float)c.x, (float)c.y, (float)c.z).setColor(cc);
-        out.addVertex(m, (float)d.x, (float)d.y, (float)d.z).setColor(dc);
+    private static void quad(VertexConsumer out, PoseStack.Pose pose, Vec3 a, Vec3 b, Vec3 c, Vec3 d, double alpha) {
+        int tint = (int) (255 * Math.clamp(alpha, 0, 1)) << 24 | 0xffffff;
+        vertex(out, pose, a, 0, 0, tint);
+        vertex(out, pose, b, 0, 1, tint);
+        vertex(out, pose, c, 1, 1, tint);
+        vertex(out, pose, d, 1, 0, tint);
     }
 
-    private static int color(int rgb, double alpha) {
-        return (int)(255 * Math.clamp(alpha, 0, 1)) << 24 | rgb;
+    private static void vertex(VertexConsumer out, PoseStack.Pose pose, Vec3 point, float u, float v, int tint) {
+        out.addVertex(pose, (float)point.x, (float)point.y, (float)point.z).setColor(tint).setUv(u, v)
+                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(CinematicMaterials.emissiveLight())
+                .setNormal(pose, 0, 1, 0);
     }
 
     static void particles(ClientLevel level, Look look, Vec3 at, double size, double power, long tick,

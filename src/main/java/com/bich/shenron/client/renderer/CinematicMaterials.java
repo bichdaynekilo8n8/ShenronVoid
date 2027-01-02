@@ -15,7 +15,6 @@ import net.minecraft.resources.ResourceLocation;
 public final class CinematicMaterials extends RenderType {
     public static final RenderType MIST = VfxMaterialRegistry.SOFT_SMOKE.type();
     static final RenderType NEBULA = VfxMaterialRegistry.COSMIC.type();
-    static final ResourceLocation NEBULA_MAP = texture("sky/betterend/nebula_2");
     static final RenderType PORTAL = sheet("portal", "effect/celestial_portal", false);
     static final RenderType PORTAL_SURFACE = VfxMaterialRegistry.PORTAL_SURFACE.type();
     static final RenderType RIBBON = VfxMaterialRegistry.MAGIC_RIBBON.type();

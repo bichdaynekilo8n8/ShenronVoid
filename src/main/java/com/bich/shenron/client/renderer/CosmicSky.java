@@ -28,6 +28,8 @@ public final class CosmicSky {
     private static final ResourceLocation LUNAR = GuardianModels.id("textures/fracture/cosmic/lunar.png");
     private static final ResourceLocation DISK = atlas("disk"), CORONA = atlas("corona"), AURORA = atlas("aurora"),
             SEAM = atlas("rift"), CLOUD = atlas("fog"), EYE = atlas("eye");
+    private static final ResourceLocation ABYSSAL_SKY = domainTexture("sculk_sky"),
+            DESTRUCTION_SKY = domainTexture("ruin_sky"), ETERNITY_SKY = domainTexture("eternity_sky");
     private CosmicSky() {}
 
     record Eclipse(double separation, double cover, double scene, double age, boolean lunar, boolean ritual, int stage) {
@@ -182,8 +184,13 @@ public final class CosmicSky {
         var matrix = new Matrix4f(event.getModelViewMatrix()).m30(0).m31(0).m32(0);
         var sky = new SkyPose(new Vec3(.14, .72, -.83), SPHERE);
         int frame = (int)(view.age() / 14) & 3;
+        var map = switch (view.kind()) {
+            case ABYSSAL -> ABYSSAL_SKY;
+            case DESTRUCTION -> DESTRUCTION_SKY;
+            case ETERNITY -> ETERNITY_SKY;
+        };
         CinematicRenderPipeline.drawCosmicSky(pass ->
-                layer(pass, matrix, sky, VEIL, AURORA, 134, 109, frame, .72 * mix, 0xc8a3f8, false));
+                layer(pass, matrix, sky, VEIL, map, 134, 109, frame, .72 * mix, 0xffffff, false));
     }
 
     private static Vec3 celestial(ClientLevel level, float partial, boolean lunar) {
@@ -233,6 +240,10 @@ public final class CosmicSky {
 
     private static ResourceLocation atlas(String name) {
         return GuardianModels.id("textures/fracture/catastrophe/" + name + ".png");
+    }
+
+    private static ResourceLocation domainTexture(String name) {
+        return GuardianModels.id("textures/vfx/domain/" + name + ".png");
     }
 
     private static void layer(CinematicRenderPipeline.SkyPass pass, Matrix4f view, SkyPose pose, String mesh,

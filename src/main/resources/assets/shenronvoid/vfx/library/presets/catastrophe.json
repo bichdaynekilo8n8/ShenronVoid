@@ -1,15 +1,18 @@
 {
   "collapse": {
     "base": "shenronvoid:shared/pulse_shockwave",
-    "palette": "ender_gravity"
+    "palette": "ender_gravity",
+    "material": "catastrophe_rupture_wave"
   },
   "stormstrike": {
     "base": "shenronvoid:shared/arc_lightning",
-    "palette": "shenron_void"
+    "palette": "shenron_void",
+    "material": "catastrophe_storm_chain"
   },
   "basalt_burst": {
     "base": "shenronvoid:shared/crystal_debris",
-    "palette": "wither_magma"
+    "palette": "wither_magma",
+    "material": "catastrophe_scoria"
   },
   "crack": {
     "family": "dimensional_rift",
@@ -158,7 +161,7 @@
     "layers": [
       {
         "shape": "sprite",
-        "material": "catastrophe_fog",
+        "material": "catastrophe_storm_front",
         "opacity": 0.76
       },
       {
@@ -231,7 +234,7 @@
       },
       {
         "shape": "sprite",
-        "material": "catastrophe_rift",
+        "material": "catastrophe_shadow_gate",
         "opacity": 0.46,
         "detail": true
       }
@@ -311,7 +314,7 @@
     "layers": [
       {
         "shape": "link",
-        "material": "catastrophe_rift",
+        "material": "catastrophe_ceiling_fault",
         "model": "shenronvoid:models/vfx/catastrophe/sky_disc.obj",
         "opacity": 0.92
       }
@@ -344,7 +347,7 @@
     "layers": [
       {
         "shape": "model",
-        "material": "catastrophe_pulse",
+        "material": "catastrophe_heartbeat",
         "opacity": 0.91,
         "model": "shenronvoid:models/vfx/catastrophe/ground_disc.obj"
       }
@@ -407,7 +410,7 @@
     "layers": [
       {
         "shape": "trail",
-        "material": "catastrophe_aurora",
+        "material": "catastrophe_dragon_wake",
         "opacity": 0.63
       }
     ]
@@ -443,7 +446,7 @@
     "layers": [
       {
         "shape": "model",
-        "material": "catastrophe_rift",
+        "material": "catastrophe_reality_seam",
         "opacity": 0.96,
         "model": "shenronvoid:models/vfx/catastrophe/rift.obj"
       },
@@ -473,7 +476,7 @@
       },
       {
         "shape": "sprite",
-        "material": "catastrophe_aurora",
+        "material": "catastrophe_return_oath",
         "opacity": 0.57,
         "accent": true
       }
@@ -666,7 +669,7 @@
     "layers": [
       {
         "shape": "beam",
-        "material": "catastrophe_bolt",
+        "material": "catastrophe_storm_chain",
         "opacity": 0.72
       }
     ]
@@ -680,7 +683,7 @@
     "layers": [
       {
         "shape": "link",
-        "material": "catastrophe_pulse",
+        "material": "catastrophe_rupture_wave",
         "model": "shenronvoid:models/vfx/catastrophe/sky_disc.obj",
         "opacity": 0.76
       }

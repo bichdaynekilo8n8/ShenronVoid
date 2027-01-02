@@ -53,10 +53,10 @@ final class GatewaySpiritSurface {
         for (int edge = 0; edge <= 1; edge++) {
             final int x = edge;
             double width = Math.max(.055, scale * .30);
-            spirits.filament(t -> point(rim,side,x,t,height,spread,scale,time),
+            spirits.rim(t -> point(rim,side,x,t,height,spread,scale,time),
                     width,gain*.81,time,ETERNITY.color,SILVER.hot);
             if (detail > 0) {
-                spirits.filament(t -> point(rim,side,x,t,height,spread,scale,time)
+                spirits.rim(t -> point(rim,side,x,t,height,spread,scale,time)
                                 .add(side.scale((x == 0 ? -1 : 1) * scale * Math.sin(t * 22 + time * .10) * .14)),
                         width*.71,gain*.49,time, ABYSSAL.color,ETERNITY.hot);
             }

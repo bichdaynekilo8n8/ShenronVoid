@@ -290,7 +290,7 @@
         "glowmask",
         "flipbook"
       ],
-      "mask": "shenronvoid:textures/vfx/guardian/abyssal_ground.png"
+      "mask": "shenronvoid:textures/vfx/guardian/abyssal_ground_glowmask.png"
     },
     "guardian_destruction_core": {
       "map": "shenronvoid:textures/vfx/guardian/destruction_core.png",
@@ -316,7 +316,7 @@
         "glowmask",
         "flipbook"
       ],
-      "mask": "shenronvoid:textures/vfx/guardian/destruction_ground.png"
+      "mask": "shenronvoid:textures/vfx/guardian/destruction_ground_glowmask.png"
     },
     "guardian_eternity_core": {
       "map": "shenronvoid:textures/vfx/guardian/eternity_core.png",
@@ -342,7 +342,7 @@
         "glowmask",
         "flipbook"
       ],
-      "mask": "shenronvoid:textures/vfx/guardian/eternity_ground.png"
+      "mask": "shenronvoid:textures/vfx/guardian/eternity_ground_glowmask.png"
     },
     "guardian_abyssal_echo": {
       "map": "shenronvoid:textures/vfx/guardian/abyssal_echo.png",
@@ -620,6 +620,137 @@
     },
     "domain_marks": {
       "map": "shenronvoid:textures/vfx/domain/marks.png",
+      "features": [
+        "flipbook",
+        "emissive"
+      ]
+    },
+    "catastrophe_ceiling_fault": {
+      "map": "shenronvoid:textures/fracture/catastrophe/ceiling_fault.png",
+      "features": [
+        "flipbook",
+        "emissive",
+        "flow",
+        "scroll"
+      ],
+      "noise": "shenronvoid:textures/vfx/shared/library_dissolve.png"
+    },
+    "catastrophe_storm_front": {
+      "map": "shenronvoid:textures/fracture/catastrophe/storm_front.png",
+      "features": [
+        "flipbook",
+        "emissive",
+        "soft",
+        "scroll"
+      ]
+    },
+    "catastrophe_heartbeat": {
+      "map": "shenronvoid:textures/fracture/catastrophe/heartbeat.png",
+      "features": [
+        "flipbook",
+        "emissive"
+      ]
+    },
+    "catastrophe_dragon_wake": {
+      "map": "shenronvoid:textures/fracture/catastrophe/dragon_wake.png",
+      "features": [
+        "flipbook",
+        "emissive",
+        "soft",
+        "scroll"
+      ]
+    },
+    "catastrophe_shadow_gate": {
+      "map": "shenronvoid:textures/fracture/catastrophe/shadow_gate.png",
+      "features": [
+        "flipbook",
+        "emissive",
+        "flow",
+        "scroll"
+      ],
+      "noise": "shenronvoid:textures/vfx/shared/library_dissolve.png"
+    },
+    "catastrophe_reality_seam": {
+      "map": "shenronvoid:textures/fracture/catastrophe/reality_seam.png",
+      "features": [
+        "flipbook",
+        "emissive",
+        "flow",
+        "scroll"
+      ],
+      "noise": "shenronvoid:textures/vfx/shared/library_dissolve.png"
+    },
+    "catastrophe_return_oath": {
+      "map": "shenronvoid:textures/fracture/catastrophe/return_oath.png",
+      "features": [
+        "flipbook",
+        "emissive",
+        "soft",
+        "scroll"
+      ]
+    },
+    "catastrophe_rupture_wave": {
+      "map": "shenronvoid:textures/fracture/catastrophe/rupture_wave.png",
+      "features": [
+        "flipbook",
+        "emissive"
+      ]
+    },
+    "catastrophe_storm_chain": {
+      "map": "shenronvoid:textures/fracture/catastrophe/storm_chain.png",
+      "features": [
+        "flipbook",
+        "emissive",
+        "flow",
+        "scroll"
+      ],
+      "noise": "shenronvoid:textures/vfx/shared/library_dissolve.png"
+    },
+    "domain_ruin_warning": {
+      "map": "shenronvoid:textures/vfx/domain/ruin_warning.png",
+      "features": [
+        "flipbook",
+        "emissive"
+      ]
+    },
+    "domain_eternity_warning": {
+      "map": "shenronvoid:textures/vfx/domain/eternity_warning.png",
+      "features": [
+        "flipbook",
+        "emissive"
+      ]
+    },
+    "domain_ruin_front": {
+      "map": "shenronvoid:textures/vfx/domain/ruin_front.png",
+      "features": [
+        "flipbook",
+        "emissive"
+      ]
+    },
+    "domain_eternity_front": {
+      "map": "shenronvoid:textures/vfx/domain/eternity_front.png",
+      "features": [
+        "flipbook",
+        "emissive"
+      ]
+    },
+    "domain_null_boundary": {
+      "map": "shenronvoid:textures/vfx/domain/null_boundary.png",
+      "features": [
+        "flipbook",
+        "emissive"
+      ]
+    },
+    "domain_sculk_bank": {
+      "map": "shenronvoid:textures/vfx/domain/sculk_bank.png",
+      "features": [
+        "flipbook",
+        "emissive",
+        "soft"
+      ]
+    },
+    "domain_silver_ward": {
+      "map": "shenronvoid:textures/vfx/domain/silver_ward.png",
       "features": [
         "flipbook",
         "emissive"

@@ -162,7 +162,7 @@ final class UnknownRealmSky {
     }
 
     private static ResourceLocation texture(String name) {
-        return ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, "textures/sky/betterend/" + name + ".png");
+        return ResourceLocation.fromNamespaceAndPath(ShenronMod.MODID, "textures/sky/unknown_realm/" + name + ".png");
     }
 
     private static float phase(long tick, float partial, int period) {

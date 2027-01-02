@@ -41,6 +41,7 @@ public final class SkyfractureSceneRenderer {
     private static final ResourceLocation CANOPY = ResourceLocation.fromNamespaceAndPath(
             ShenronMod.MODID, "meshes/fracture/sky.json");
     private static final ResourceLocation ECLIPSE_VEIL = GuardianModels.id("textures/fracture/catastrophe/eclipse_veil.png");
+    private static final ResourceLocation RELIC_NEBULA = GuardianModels.id("textures/sky/unknown_realm/nebula_2.png");
     private static float[][] canopy = new float[0][];
     private static ItemStack relicProjection;
 
@@ -130,7 +131,7 @@ public final class SkyfractureSceneRenderer {
 
     private static void drawDomainSky(RenderLevelStageEvent event, float partial) {
         var view = DomainClient.view(partial);
-        if (view != null && view.kind() == com.bich.shenron.world.fracture.RelicEnergy.ETERNITY && DomainClient.visuals())
+        if (view != null && DomainClient.visuals())
             CosmicSky.domain(event, view);
     }
 
@@ -189,7 +190,7 @@ public final class SkyfractureSceneRenderer {
         boolean realm = Minecraft.getInstance().level.dimension().equals(com.bich.shenron.world.UnknownRealm.KEY);
         double opacity = weight * CinematicMaterials.atmosphere();
         CinematicRenderPipeline.drawSky(realm, pass ->
-                pass.draw(CinematicMaterials.NEBULA_MAP, com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS,
+                pass.draw(RELIC_NEBULA, com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS,
                         false, false, out -> {
                     for (float[] v : canopy)
                         pass.vertex(out, matrix, v[0], v[1], v[2], v[3], v[4], color(opacity * v[5], rgb), true);
