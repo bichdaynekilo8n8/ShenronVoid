@@ -1,5 +1,7 @@
 package com.bich.shenron.reborn.client;
 
+import net.minecraft.network.chat.Component;
+
 /** Visual history for one tracked UUID. Time is measured in fractional client ticks. */
 final class DragonHudState {
     static final float DEATH_TICKS = 17;
@@ -11,8 +13,7 @@ final class DragonHudState {
     private int phase;
     private double switched = -100;
     boolean started;
-    String numbers;
-    String maneuver = "";
+    Component numbers, maneuver;
     float age, entry, exit, fill, trail, damage, breakAt, danger, attack, resonance, light, breath, phaseLight;
 
     void sample(double now, float health, float maximum, boolean spawning, int phase,
@@ -40,12 +41,12 @@ final class DragonHudState {
             this.phase = phase;
             hp = health;
             max = maximum;
-            numbers = phase == 0 ? Math.round(100 * ratio) + "%"
+            numbers = Component.literal(phase == 0 ? Math.round(100 * ratio) + "%"
                     : number(health) + " / " + number(maximum) + switch (phase) {
                         case 2 -> " · II";
                         case 3 -> " · III";
                         default -> " · I";
-                    };
+                    });
         }
         if (health == 0 && !dying()) death = now;
         if (health > 0) death = Double.NaN;

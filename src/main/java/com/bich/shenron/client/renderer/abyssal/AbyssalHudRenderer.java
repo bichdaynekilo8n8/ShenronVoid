@@ -1,10 +1,9 @@
 package com.bich.shenron.client.renderer.abyssal;
 
+import com.bich.shenron.hud.client.BossHudText;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -64,7 +63,7 @@ final class AbyssalHudRenderer {
             buffers.endBatch(Materials.GLOW);
             current.front(buffers.getBuffer(Materials.ATLAS),s);
             buffers.endBatch(Materials.ATLAS);
-            current.labels(g,stack,s,title);
+            current.labels(g,s,title);
             g.flush();
         } finally {
             current.out=null;
@@ -339,33 +338,24 @@ final class AbyssalHudRenderer {
             .setLight(15728880);
     }
 
-    private void labels(GuiGraphics g, PoseStack p, AbyssalHudState s, Component title) {
+    private void labels(GuiGraphics g, AbyssalHudState s, Component title) {
         float a=s.fade*smooth((s.age-5)/9);
         if(a<.05f) return;
-        Font font=Minecraft.getInstance().font;
-        label(g,p,font,title,177,25,186,2.14f,argb(0xe5faf4,a));
-        label(g,p,font,LABELS[s.phase],490,26,98,1.85f,argb(mix(soul,WHITE,.3f),a));
-        label(g,p,font,s.health,601,26,114,1.88f,argb(0xe8fcf7,a));
+        BossHudText.draw(g, title, BossHudText.TITLE, 177, 34, 260, 186, 1.65f, argb(0xe5faf4, a));
+        BossHudText.draw(g, LABELS[s.phase], BossHudText.BODY, 490, 34, 260, 98, 1.75f, argb(mix(soul, WHITE, .3f), a));
+        BossHudText.draw(g, s.health, BossHudText.BODY, 601, 34, 260, 114, 1.75f, argb(0xe8fcf7, a));
         if (s.skill != null) {
-            g.fill(72,84,282,111,argb(0x020a10,.78f*a));
-            label(g,p,font,s.skill,177,86,198,1.38f,argb(mix(soul,WHITE,.56f),a));
+            g.fill(72,84,282,s.direction == 0 ? 111 : 120,argb(0x020a10,.78f*a));
+            BossHudText.draw(g, s.skill, BossHudText.BODY, 177, 93, 260, 198, 1.55f, argb(mix(soul, WHITE, .56f), a));
             if (s.charge > .025f) {
-                g.fill(98,104,256,108,argb(0x17243f,a*.82f));
-                g.fill(98,105,98+(int)(158*unit(s.charge)),107,argb(soul,a*.9f));
+                g.fill(98,101,256,105,argb(0x17243f,a*.82f));
+                g.fill(98,102,98+(int)(158*unit(s.charge)),104,argb(soul,a*.9f));
             }
-            if (s.direction != 0)
-                label(g,p,font,s.direction < 0 ? SWEEP_LEFT : SWEEP_RIGHT,177,110,140,1.02f,argb(soul,a*.88f));
+            if (s.direction != 0) {
+                BossHudText.draw(g, s.direction < 0 ? SWEEP_LEFT : SWEEP_RIGHT, BossHudText.BODY,
+                        177, 112, 260, 198, 1.25f, argb(mix(soul, WHITE, .3f), a));
+            }
         }
-    }
-    private static void label(GuiGraphics g,PoseStack p,Font f,Component text,int x,int y,int width,float size,int color) {
-        int pixels=f.width(text);
-        float k=Math.min(size,(float)width/Math.max(1,pixels));
-        p.pushPose();
-        try {
-            p.translate(x-k*pixels*.5f,y+(size-k)*4,260);
-            p.scale(k,k,1);
-            g.drawString(f,text,0,0,color,true);
-        } finally { p.popPose(); }
     }
     private static final Component SWEEP_LEFT = Component.translatable("hud.shenronvoid.abyssal.sweep_left");
     private static final Component SWEEP_RIGHT = Component.translatable("hud.shenronvoid.abyssal.sweep_right");

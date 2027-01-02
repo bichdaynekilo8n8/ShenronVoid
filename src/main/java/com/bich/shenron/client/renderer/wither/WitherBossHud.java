@@ -11,7 +11,6 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.BossEvent;
@@ -52,7 +51,6 @@ public final class WitherBossHud {
         final WitherBoss boss;
         final WitherHudState state;
         final long awakenedAt;
-        Component title;
         int lastSeen, phase;
         boolean drawn, outro;
 
@@ -143,16 +141,12 @@ public final class WitherBossHud {
         boolean alreadyDrawn = row.drawn;
         row.drawn = true;
         row.lastSeen = mc.gui.getGuiTicks();
+        // The entity name and ServerBossEvent can arrive in either order on rename.
+        row.state.title = bar.getName();
         if (alreadyDrawn || com.bich.shenron.client.renderer.DomainClient.introducing(row.boss)) {
             event.setCanceled(true);
             event.setIncrement(0);
             return;
-        }
-        // The entity name and ServerBossEvent can arrive in either order on rename.
-        Component title = bar.getName();
-        if (row.title != title || row.state.title == null) {
-            row.title = title;
-            row.state.title = title == null ? "W I T H E R" : title.getString();
         }
         boolean forming = bar.getColor() == BossEvent.BossBarColor.WHITE;
         int phase = GuardianAppearance.combat(row.boss).phase();

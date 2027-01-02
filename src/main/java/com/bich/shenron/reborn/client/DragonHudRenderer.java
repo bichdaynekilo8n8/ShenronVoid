@@ -1,10 +1,9 @@
 package com.bich.shenron.reborn.client;
 
+import com.bich.shenron.hud.client.BossHudText;
 import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
@@ -233,28 +232,12 @@ final class DragonHudRenderer {
     }
 
     private static void labels(GuiGraphics g, Component name, DragonHudState s, float alpha) {
-        Font font = Minecraft.getInstance().font;
-        String title = name.getString();
-        if (font.width(title) > 220) title = font.plainSubstrByWidth(title, 208) + "...";
-        label(g, font, title, 21, Math.min(2.9f, 265f / Math.max(1, font.width(title))), tint(0xffeaff, alpha));
-        if (!s.maneuver.isBlank() && !s.dying()) {
-            String caption=font.plainSubstrByWidth(s.maneuver,164);
-            label(g,font,caption,41,Math.min(1.4f,210f/Math.max(1,font.width(caption))),tint(0xe3b9ff,alpha));
+        BossHudText.draw(g, name, BossHudText.TITLE, CENTRE, 30, 79, 265, 2.1f, tint(0xffeaff, alpha));
+        if (s.maneuver != null && !s.dying()) {
+            BossHudText.draw(g, s.maneuver, BossHudText.BODY, CENTRE, 45, 79, 265, 1.45f, tint(0xe3b9ff, alpha));
         }
-        label(g, font, s.numbers, 85, Math.min(2.42f, 191f / Math.max(1, font.width(s.numbers))),
+        BossHudText.draw(g, s.numbers, BossHudText.BODY, CENTRE, 94, 79, 215, 2.15f,
                 tint(mix(0xe4caff, 0xff94af, s.danger), alpha));
-    }
-
-    private static void label(GuiGraphics g, Font font, String text, int y, float size, int color) {
-        PoseStack p = g.pose();
-        p.pushPose();
-        try {
-            p.translate(CENTRE, y + (y == 21 ? 2.9f - size : 2.42f - size) * 3.5f, 79);
-            p.scale(size, size, 1);
-            g.drawString(font, text, -font.width(text) * .5f, 0, color, true);
-        } finally {
-            p.popPose();
-        }
     }
 
     static int tint(int rgb, float alpha) {

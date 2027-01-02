@@ -1,5 +1,6 @@
 package com.bich.shenron.client.renderer.wither;
 
+import com.bich.shenron.hud.client.BossHudText;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -97,12 +98,13 @@ final class WitherHudRenderer {
             frame.ash(s);
             frame.plate(-183,44,73,12,181);
             frame.plate(183,44,73,12,181);
-            frame.plate(0,101,s.label.length()>8 ? 100 : 65,11,181);
+            frame.plate(0,101,172,11,181);
             buffers.endBatch(MATERIAL);
             if (s.opacity > .12f) {
-                label(gui,s.title,-183,44,2.45f,135,tint(0xfff4e7,s.opacity));
-                label(gui,s.numbers,183,44,2.42f,136,tint(0xffffff,s.opacity));
-                label(gui,s.label,0,101,2.03f,188,tint(mix(hue,0xffffff,.71f),s.opacity));
+                BossHudText.draw(gui, s.title, BossHudText.TITLE, -183, 44, 205, 135, 1.75f, tint(0xfff4e7, s.opacity));
+                BossHudText.draw(gui, s.numbers, BossHudText.BODY, 183, 44, 205, 136, 2.15f, tint(0xffffff, s.opacity));
+                BossHudText.draw(gui, s.label, BossHudText.BODY, 0, 101, 205, 332, 1.95f,
+                        tint(mix(hue, 0xffffff, .71f), s.opacity));
             }
         } finally {
             p.popPose();
@@ -209,19 +211,6 @@ final class WitherHudRenderer {
 
     private static void beamVertex(VertexConsumer out, Matrix4f m, float x, float y, float u, float v, int c) {
         out.addVertex(m,x,y,151).setColor(c).setUv(u,v).setLight(FULL);
-    }
-
-    private static void label(GuiGraphics gui, String text, float x, float y, float size, int max, int color) {
-        var font = Minecraft.getInstance().font;
-        int w = font.width(text);
-        float sc = Math.min(size,max/(float)Math.max(1,w));
-        var p = gui.pose();
-        p.pushPose();
-        try {
-            p.translate(x,y,205);
-            p.scale(sc,sc,sc);
-            gui.drawString(font,text,-w/2,-4,color,true);
-        } finally { p.popPose(); }
     }
 
     /** Local perspective divide after bone transforms, before the orthographic GUI pass.

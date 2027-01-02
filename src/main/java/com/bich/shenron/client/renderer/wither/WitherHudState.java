@@ -5,7 +5,8 @@ import com.bich.shenron.world.altar.CovenantClientConfig;
 import com.bich.shenron.world.fracture.GuardianAppearance;
 import com.bich.shenron.world.fracture.GuardianAttack;
 import com.bich.shenron.world.fracture.GuardianAwakening;
-import net.minecraft.client.resources.language.I18n;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import static com.bich.shenron.world.fracture.GuardianAttack.*;
@@ -25,7 +26,7 @@ final class WitherHudState {
     private int hp10 = -1, max10 = -1, percent = -1;
     private float hp, ratio;
     private String activity, mode;
-    String numbers, label, title;
+    Component numbers, label, title;
     float constant, entry, opacity, death, cracks, spawn, flash, power, armour, elapsed;
     float fill, trail, damage, lean, forward, charge, barrage, open, surge, laser, beam, laserPitch, range, phaseLight;
     boolean spawning, blue, powered, stunned, dying, aiming, reduced;
@@ -169,7 +170,7 @@ final class WitherHudState {
         if (hp10 != h || max10 != m) {
             hp10 = h;
             max10 = m;
-            numbers = number(h) + " / " + number(m);
+            numbers = Component.literal(number(h) + " / " + number(m));
         }
         String status = dying ? "death" : spawning ? (awakened ? "awakening" : "spawning") : phase == 3 ? "phase3"
                 : phase == 2 ? "phase2" : phase == 1 ? "phase1" : powered ? "powered" : "normal";
@@ -194,10 +195,11 @@ final class WitherHudState {
             activity = move;
             percent = pct;
             legionLabel = squad;
-            label = I18n.get("hud.shenronvoid.wither."+status);
-            if (spawning) label += "  "+pct+"%";
-            else if (!move.isEmpty()) label += " / "+I18n.get("hud.shenronvoid.wither."+move);
-            if (!squad.isEmpty()) label += " · " + squad;
+            MutableComponent line = Component.translatable("hud.shenronvoid.wither." + status);
+            if (spawning) line.append("  " + pct + "%");
+            else if (!move.isEmpty()) line.append(" / ").append(Component.translatable("hud.shenronvoid.wither." + move));
+            if (!squad.isEmpty()) line.append(" · " + squad);
+            label = line;
         }
     }
 
